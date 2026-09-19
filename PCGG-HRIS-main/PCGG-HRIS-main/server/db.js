@@ -1,0 +1,52 @@
+/**
+ * PostgreSQL Connection Pool
+ * 
+ * This is like a connection pool in MySQL — it manages multiple connections
+ * so you don't open/close a new one for every query.
+ * 
+ * The `pg` library is the PostgreSQL equivalent of `mysql2` in Node.js.
+ */
+const { Pool, types } = require('pg');
+require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
+
+// --- FIX DATE AND TIMESTAMP PARSING ---
+// OID 1082 is for PostgreSQL DATE type
+// By default pg converts DATE into a JS Date set to Midnight UTC, which gets timezone-shifted locally.
+types.setTypeParser(1082, function(stringValue) {
+  return stringValue; // Keep as exact string: 'YYYY-MM-DD'
+});
+
+// OID 1114 (TIMESTAMP) & OID 1184 (TIMESTAMPTZ)
+// Format timestamps to remove '.000Z' and timezone offsets so they look nice out of the box in the UI
+const parseTimestamp = (stringValue) => {
+  // Usually comes in as '2024-03-31 16:30:00.000+08'
+  // Let's strip the fractional seconds and timezone info to keep it clean: '2024-03-31 16:30:00'
+  return stringValue.substring(0, 19);
+};
+types.setTypeParser(1114, parseTimestamp);
+types.setTypeParser(1184, parseTimestamp);
+
+// Managed Postgres providers (Render, Neon, Supabase, Heroku) require SSL.
+// Enable it when DATABASE_SSL=true or when the connection string asks for it.
+// Locally (no SSL) this stays off so nothing changes for development.
+const connectionString = process.env.DATABASE_URL;
+const useSSL =
+  process.env.DATABASE_SSL === 'true' ||
+  /[?&]sslmode=require/i.test(connectionString || '');
+
+const pool = new Pool({
+  connectionString,
+  ssl: useSSL ? { rejectUnauthorized: false } : false,
+});
+
+// Test connection on startup
+pool.query('SELECT NOW()')
+  .then(res => {
+    console.log('Connected to PostgreSQL at:', res.rows[0].now);
+  })
+  .catch(err => {
+    console.error('Database connection failed:', err.message);
+    process.exit(1);
+  });
+
+module.exports = pool;

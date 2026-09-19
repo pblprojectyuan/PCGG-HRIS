@@ -1,0 +1,113 @@
+/**
+ * API Helper — Centralized fetch wrapper
+ * 
+ * All API calls go through here. Automatically:
+ * - Adds the base URL
+ * - Includes the JWT token in headers
+ * - Parses JSON responses
+ * - Handles errors
+ */
+
+// API base URL resolution (in priority order):
+//   1. VITE_API_BASE build-time env var — explicit override (e.g. separate API host)
+//   2. Relative '/api' — works in production (Express serves the SPA on the same
+//      origin) AND in local dev (Vite proxies '/api' -> http://localhost:3000, see
+//      vite.config.js). This avoids hardcoding a port/protocol and works over HTTPS.
+const API_BASE = import.meta.env.VITE_API_BASE || '/api';
+
+function getToken() {
+  return sessionStorage.getItem('hris_token');
+}
+
+function setToken(token) {
+  sessionStorage.setItem('hris_token', token);
+}
+
+function clearToken() {
+  sessionStorage.removeItem('hris_token');
+}
+
+async function api(endpoint, options = {}) {
+  const token = getToken();
+
+  const config = {
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+    ...options,
+  };
+
+  // Handle FormData (for file uploads) - don't stringify and remove Content-Type header
+  if (config.body instanceof FormData) {
+    delete config.headers['Content-Type']; // Let browser set it with boundary
+  }
+  // Don't stringify body if it's already a string
+  else if (config.body && typeof config.body !== 'string') {
+    config.body = JSON.stringify(config.body);
+  }
+
+  const response = await fetch(`${API_BASE}${endpoint}`, config);
+
+  // Handle 401 — token expired or invalid
+  // Skip redirect for the login endpoint itself (wrong password returns 401 too)
+  const isAuthFlow = /\/auth\/(login|login\/mfa-verify|verify-email)/.test(endpoint);
+  if (response.status === 401 && !isAuthFlow) {
+    clearToken();
+    sessionStorage.removeItem('hris_user');
+    window.location.href = '/login';
+    throw new Error('Session expired. Please log in again.');
+  }
+
+  let data;
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    try {
+      data = await response.json();
+    } catch (error) {
+      data = {};
+    }
+  } else {
+    const text = await response.text();
+    data = text ? { error: text } : {};
+  }
+
+  if (!response.ok) {
+    const rawMessage = typeof data?.error === 'string' ? data.error : '';
+    const cleanMessage = rawMessage
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    throw new Error(cleanMessage || `API error: ${response.status}` || 'Request failed.');
+  }
+
+  return data;
+}
+
+// Convenience methods
+const apiGet = (endpoint) => api(endpoint, { method: 'GET' });
+
+const apiPost = (endpoint, body) => api(endpoint, { method: 'POST', body });
+
+const apiPut = (endpoint, body) => api(endpoint, { method: 'PUT', body });
+
+const apiDelete = (endpoint) => api(endpoint, { method: 'DELETE' });
+
+export { api, apiGet, apiPost, apiPut, apiDelete, getToken, setToken, clearToken, API_BASE };
+
+/**
+ * Format a date value (ISO timestamp or date string) to YYYY-MM-DD
+ * PostgreSQL returns dates as ISO timestamps like "2024-11-19T16:00:00.000Z"
+ * This normalizes them to simple "2024-11-19" format.
+ */
+export function formatDate(dateVal) {
+  if (!dateVal) return '—';
+  const str = String(dateVal);
+  // If already YYYY-MM-DD, return as-is
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  // If ISO timestamp, extract the date part
+  if (str.includes('T')) return str.split('T')[0];
+  return str;
+}

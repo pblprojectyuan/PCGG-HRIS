@@ -1,0 +1,200 @@
+# Deploying PCGG HRIS to Render
+
+This guide deploys the **whole app as one Render web service** (the Express API
+serves the built React SPA on the same domain) plus a **managed PostgreSQL**
+database. Everything is pre-configured — just follow the steps.
+
+> The code changes needed for hosting are already done:
+>
+> - Frontend uses a relative `/api` path (works over HTTPS, no hardcoded port).
+> - Server CORS accepts your live `APP_URL`.
+> - The Postgres pool enables SSL when `DATABASE_SSL=true`.
+> - `render.yaml` provisions the web service **and** the database automatically.
+
+---
+
+## What you'll end up with
+
+- **App URL:** `https://pcgg-hris.onrender.com` (your name may differ)
+- **API:** same domain, under `/api`
+- **Database:** managed PostgreSQL 16 on Render
+
+---
+
+## Prerequisites (one-time)
+
+1. A free **Render** account → [https://render.com](https://render.com) (sign up with GitHub).
+2. A **GitHub** repo containing this project.
+3. **PostgreSQL client tools** installed locally (you already have these — they
+  include `pg_dump`, `pg_restore`, `psql` from your PostgreSQL 16 install,
+   usually at `C:\Program Files\PostgreSQL\16\bin\`).
+
+---
+
+## Step 1 — Push the project to GitHub
+
+If it isn't on GitHub yet, from the project root:
+
+```bash
+git add .
+git commit -m "Add Render deploy config"
+git branch -M main
+git remote add origin https://github.com/<your-username>/pcgg-hris.git
+git push -u origin main
+```
+
+> If your default branch isn't `main`, open `render.yaml` and change the
+> `branch:` value to match.
+
+---
+
+## Step 2 — Create the Blueprint on Render
+
+1. In the Render dashboard click **New +** → **Blueprint**.
+2. Connect your GitHub account and select this repository.
+3. Render detects `render.yaml` and shows it will create:
+  - a web service **pcgg-hris**
+  - a database **pcgg-hris-db**
+4. Click **Apply**.
+
+Render will now build the app. The first build takes a few minutes (it installs
+deps, builds the React app, then starts the server).
+
+---
+
+## Step 3 — Set the `APP_URL` env var
+
+After the service is created you'll know its URL (e.g.
+`https://pcgg-hris.onrender.com`).
+
+1. Open the **pcgg-hris** service → **Environment**.
+2. Edit **APP_URL** and set it to your live URL (no trailing slash):
+  `https://pcgg-hris.onrender.com`
+3. Save — this triggers a redeploy. (This value drives CORS + email links.)
+
+> `DATABASE_URL`, `DATABASE_SSL`, `JWT_SECRET`, and `FORCE_HTTPS` are already set
+> automatically by the blueprint — you don't touch them.
+
+---
+
+## Step 4 — Load the database
+
+The app starts fine with an empty database, but you need tables + data before you
+can log in. Pick **ONE** option.
+
+First, get the **External** connection string:
+Render dashboard → **pcgg-hris-db** → **Connections** → copy the
+**External Database URL** (looks like
+`postgresql://user:pass@dpg-xxxx.singapore-postgres.render.com/pcgg_hris`).
+
+### Option A — Migrate your existing local data (recommended)
+
+This keeps all your current employees/presentation data.
+
+1. Export your local DB (you already have a helper):
+  - Run `**EXPORT-DATABASE.bat`** → produces `pcgg_hris_backup_YYYYMMDD.dump`.
+2. Restore that dump into the Render database.
+
+**PowerShell** (use a backtick ``` for line continuation, NOT `^` which is CMD-only):
+
+```powershell
+pg_restore --no-owner --no-acl --clean --if-exists `
+  -d "PASTE_EXTERNAL_DATABASE_URL_HERE" `
+  "pcgg_hris_backup_YYYYMMDD.dump"
+```
+
+Or just paste it all on one line (safest):
+
+```powershell
+pg_restore --no-owner --no-acl --clean --if-exists -d "PASTE_EXTERNAL_DATABASE_URL_HERE" "pcgg_hris_backup_YYYYMMDD.dump"
+```
+
+**macOS / Linux (bash):**
+
+```bash
+pg_restore --no-owner --no-acl --clean --if-exists \
+  -d "PASTE_EXTERNAL_DATABASE_URL_HERE" \
+  "pcgg_hris_backup_YYYYMMDD.dump"
+```
+
+### Option B — Start fresh (create tables + seed sample data)
+
+From the project root, point the setup scripts at the Render DB and run them:
+
+PowerShell:
+
+```powershell
+$env:DATABASE_URL="PASTE_EXTERNAL_DATABASE_URL_HERE"
+$env:DATABASE_SSL="true"
+npm --prefix server run setup
+# optional richer demo data:
+# node server/seed-presentation-data.js
+```
+
+`npm --prefix server run setup` runs `init-tables.js` (creates all tables) then
+`seed.js` (inserts default accounts/data).
+
+---
+
+## Step 5 — Verify
+
+1. Health check: open `https://pcgg-hris.onrender.com/api/health` → should return
+  `{"status":"ok",...}`.
+2. Open the app URL and log in with your seeded admin account.
+
+Done. 🎉
+
+---
+
+## Important caveats on the FREE plan
+
+The blueprint defaults to free tier so you can deploy at zero cost, but be aware:
+
+
+| Limitation                            | Impact                                                                           | Fix                                        |
+| ------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------ |
+| **Service sleeps** after ~15 min idle | First request after idle takes ~30–60s to wake                                   | Upgrade web service to **Starter** ($7/mo) |
+| **Uploads are ephemeral**             | Files uploaded to the document repository are **lost** on every restart/redeploy | See "Persisting uploads" below             |
+| **Free DB expires** after ~30 days    | Database is deleted                                                              | Upgrade the database plan                  |
+
+
+### Persisting uploads (when you're ready)
+
+Uploaded documents go to `server/uploads/`, which doesn't survive on free tier.
+To keep them:
+
+1. In `render.yaml`, change the web service `plan` from `free` to `starter`.
+2. Uncomment the `disk:` block at the bottom of the web service.
+3. Commit + push. Render attaches a 1 GB persistent disk at the uploads path.
+
+(No code changes needed — the upload paths already point there.)
+
+---
+
+## Updating the app later
+
+Just push to your `main` branch:
+
+```bash
+git add .
+git commit -m "Your change"
+git push
+```
+
+Render auto-builds and redeploys (`autoDeploy: true`).
+
+---
+
+## Troubleshooting
+
+- **Build fails on `vite: not found`** — make sure `render.yaml`'s build command
+runs the root `npm install` first (it does by default).
+- `**Database connection failed` in logs** — confirm `DATABASE_SSL=true` is set on
+the service (the blueprint sets this) and that the DB finished provisioning.
+- **CORS / login errors in the browser** — confirm `APP_URL` exactly matches your
+live URL (https, no trailing slash) and that you redeployed after setting it.
+- **Email features not working** — set `SMTP_USER` and `SMTP_PASS` in the service
+Environment tab (optional; only needed for email verification / password reset).
+- **No Shell on free tier** — that's expected; run DB setup from your local machine
+against the External Database URL as shown in Step 4.
+

@@ -1,0 +1,113 @@
+/**
+ * Input Validation Middleware
+ *
+ * Provides reusable validators for common input fields.
+ * Rejects requests with inputs that exceed safe length limits
+ * or contain obviously invalid values.
+ */
+
+/**
+ * Validate and sanitize a string field.
+ * Returns the trimmed value, or throws if invalid.
+ */
+function validateString(value, fieldName, { required = false, maxLength = 500, minLength = 0 } = {}) {
+  if (value === undefined || value === null || value === '') {
+    if (required) throw new Error(`${fieldName} is required.`);
+    return value;
+  }
+  const str = String(value).trim();
+  if (str.length < minLength) throw new Error(`${fieldName} must be at least ${minLength} characters.`);
+  if (str.length > maxLength) throw new Error(`${fieldName} must not exceed ${maxLength} characters.`);
+  return str;
+}
+
+/**
+ * Middleware: validate login input
+ */
+function validateLogin(req, res, next) {
+  try {
+    const empId    = validateString(req.body.emp_id,   'Employee ID',  { required: true, maxLength: 30 });
+    const password = validateString(req.body.password, 'Password',     { required: true, maxLength: 128 });
+    req.body.emp_id   = empId;
+    req.body.password = password;
+    next();
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+}
+
+/**
+ * Middleware: validate leave request input
+ */
+function validateLeaveRequest(req, res, next) {
+  try {
+    validateString(req.body.emp_id,     'Employee ID', { required: true, maxLength: 30 });
+    validateString(req.body.leave_type, 'Leave type',  { required: true, maxLength: 100 });
+    validateString(req.body.reason,     'Reason',      { required: true, maxLength: 1000 });
+    validateString(req.body.start_date, 'Start date',  { required: true, maxLength: 20 });
+    validateString(req.body.end_date,   'End date',    { required: true, maxLength: 20 });
+
+    const days = parseFloat(req.body.days);
+    if (isNaN(days) || days <= 0 || days > 365) {
+      throw new Error('Days must be a positive number not exceeding 365.');
+    }
+    next();
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+/**
+ * Middleware: validate employee create/update input
+ */
+function validateEmployee(req, res, next) {
+  try {
+    if (req.body.first_name !== undefined)
+      validateString(req.body.first_name, 'First name', { required: true, maxLength: 100 });
+    if (req.body.last_name !== undefined)
+      validateString(req.body.last_name,  'Last name',  { required: true, maxLength: 100 });
+    if (req.body.email !== undefined)
+      validateString(req.body.email,      'Email',      { required: true, maxLength: 200 });
+    if (req.body.department !== undefined)
+      validateString(req.body.department, 'Department', { maxLength: 200 });
+    if (req.body.position !== undefined)
+      validateString(req.body.position,   'Position',   { maxLength: 200 });
+    next();
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+/**
+ * Middleware: validate password reset request
+ */
+function validateResetRequest(req, res, next) {
+  try {
+    validateString(req.body.emp_id, 'Employee ID', { required: true, maxLength: 30 });
+    validateString(req.body.email,  'Email',        { required: true, maxLength: 200 });
+    next();
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+/**
+ * Middleware: validate new password
+ */
+function validateNewPassword(req, res, next) {
+  try {
+    validateString(req.body.token,        'Token',        { required: true, maxLength: 1000 });
+    validateString(req.body.new_password, 'New password', { required: true, minLength: 8, maxLength: 128 });
+    next();
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
+module.exports = {
+  validateLogin,
+  validateLeaveRequest,
+  validateEmployee,
+  validateResetRequest,
+  validateNewPassword,
+};

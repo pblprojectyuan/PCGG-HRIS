@@ -1,0 +1,248 @@
+/**
+ * PCGG HRIS Backend API Server
+ * 
+ * Express.js server that connects React frontend to PostgreSQL.
+ * 
+ * Start: node server/index.js
+ * Dev:   node --watch server/index.js
+ */
+const express = require('express');
+const http = require('http');
+const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// Trust reverse proxy (IIS/nginx) for accurate req.ip in rate limits and audit logs
+app.set('trust proxy', 1);
+
+// Phase 2: enforce HTTPS in production when behind TLS terminator
+if (process.env.FORCE_HTTPS === 'true') {
+  app.use((req, res, next) => {
+    const proto = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http');
+    if (proto === 'https') return next();
+    return res.redirect(301, `https://${req.headers.host}${req.originalUrl}`);
+  });
+  app.use(helmet.hsts({ maxAge: 31536000, includeSubDomains: true }));
+}
+
+// ---- Security Headers (helmet) ----
+// Sets X-Frame-Options, X-Content-Type-Options, X-XSS-Protection, etc.
+app.use(helmet({
+  // Allow inline scripts/styles needed by the React SPA
+  contentSecurityPolicy: false,
+  // Allow the app to be embedded in iframes on the same origin (for printing)
+  frameguard: { action: 'sameorigin' },
+}));
+
+// ---- Rate Limiters ----
+// B1: Login — max 10 attempts per 15 minutes per IP
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 50,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many login attempts. Please wait 15 minutes before trying again.' },
+  skipSuccessfulRequests: true, // only count failed attempts
+});
+
+// B2: Password reset — max 5 requests per hour per IP
+const resetLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many password reset requests. Please wait 1 hour before trying again.' },
+});
+
+// ---- Middleware ----
+// Production origins (e.g. https://your-app.onrender.com). Comma-separated.
+// Falls back to APP_URL so a single deploy URL works out of the box.
+const allowedOrigins = (process.env.CORS_ORIGINS || process.env.APP_URL || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+app.use(cors({
+  origin: function(origin, callback) {
+    // Allow requests with no origin (mobile apps, curl, Postman, same-origin SPA)
+    if (!origin) return callback(null, true);
+    // Allow any origin on the local network (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
+    // and localhost for development
+    const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/.test(origin);
+    if (isLocal || allowedOrigins.includes(origin)) return callback(null, true);
+    callback(new Error('Not allowed by CORS'));
+  },
+  credentials: true
+}));
+app.use(express.json({ limit: '20mb' }));  // Parse JSON bodies (20MB to accommodate base64 med cert attachments)
+
+// Export limiters so auth routes can use them
+module.exports.loginLimiter = loginLimiter;
+module.exports.resetLimiter = resetLimiter;
+
+// ---- Request Logger (simple, like MySQL general log) ----
+app.use((req, res, next) => {
+  const timestamp = new Date().toLocaleTimeString();
+  console.log(`[${timestamp}] ${req.method} ${req.path}`);
+  next();
+});
+
+// ---- Routes ----
+const authRoutes = require('./routes/auth');
+const employeeRoutes = require('./routes/employees');
+const attendanceRoutes = require('./routes/attendance');
+const leaveRoutes = require('./routes/leaves');
+const payrollRoutes = require('./routes/payroll');
+const auditRoutes = require('./routes/audit');
+const trainingRoutes = require('./routes/training');
+const taxDistributionsRoutes = require('./routes/tax-distributions');
+const deductionsRoutes = require('./routes/deductions');
+const earningsRoutes = require('./routes/earnings');
+const costCentersRoutes = require('./routes/cost-centers');
+const documentsRoutes = require('./routes/documents');
+const departmentsRoutes = require('./routes/departments');
+const promotionsRoutes = require('./routes/promotions');
+const salaryGradesRoutes = require('./routes/salary-grades');
+const positionsRoutes = require('./routes/positions');
+const migrationRoutes = require('./routes/migration');
+const reportsRoutes = require('./routes/reports');
+const auditTrailRoutes = require('./routes/audit-trail');
+const licensesRoutes = require('./routes/licenses');
+const administrativeCasesRoutes = require('./routes/administrative-cases');
+const salnRoutes = require('./routes/saln');
+const holidaysRoutes = require('./routes/holidays');
+const shiftsRoutes = require('./routes/shifts');
+const payrollAdjustmentsRoutes = require('./routes/payroll-adjustments');
+const ctoRoutes = require('./routes/cto');
+const passSlipsRoutes = require('./routes/pass-slips');
+const overtimeRoutes = require('./routes/overtime');
+const shiftChangesRoutes = require('./routes/shift-changes');
+const dtrCorrectionsRoutes = require('./routes/dtr-corrections');
+const announcementsRoutes = require('./routes/announcements');
+const employmentHistoryRoutes = require('./routes/employment-history');
+const biometricImportRoutes = require('./routes/biometric-import');
+
+app.use('/api/auth', authRoutes);
+app.use('/api/employees', employeeRoutes);
+app.use('/api/attendance', attendanceRoutes);
+app.use('/api/leaves', leaveRoutes);
+app.use('/api/payroll', payrollRoutes);
+app.use('/api/audit', auditRoutes);
+app.use('/api/training', trainingRoutes);
+app.use('/api/tax-distributions', taxDistributionsRoutes);
+app.use('/api/deductions', deductionsRoutes);
+app.use('/api/earnings', earningsRoutes);
+app.use('/api/cost-centers', costCentersRoutes);
+app.use('/api/documents', documentsRoutes);
+app.use('/api/departments', departmentsRoutes);
+app.use('/api/promotions', promotionsRoutes);
+app.use('/api/salary-grades', salaryGradesRoutes);
+app.use('/api/positions', positionsRoutes);
+app.use('/api/migration', migrationRoutes);
+app.use('/api/reports', reportsRoutes);
+app.use('/api/audit-trail', auditTrailRoutes);
+app.use('/api/licenses', licensesRoutes);
+app.use('/api/administrative-cases', administrativeCasesRoutes);
+app.use('/api/saln', salnRoutes);
+app.use('/api/holidays', holidaysRoutes);
+app.use('/api/shifts', shiftsRoutes);
+app.use('/api/payroll-adjustments', payrollAdjustmentsRoutes);
+app.use('/api/cto', ctoRoutes);
+app.use('/api/pass-slips', passSlipsRoutes);
+app.use('/api/overtime', overtimeRoutes);
+app.use('/api/shift-changes', shiftChangesRoutes);
+app.use('/api/dtr-corrections', dtrCorrectionsRoutes);
+app.use('/api/announcements', announcementsRoutes);
+app.use('/api/employment-history', employmentHistoryRoutes);
+app.use('/api/biometric-import', biometricImportRoutes);
+
+// ---- Health Check (before SPA fallback so it is always reachable) ----
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+const path = require('path');
+const os   = require('os');
+
+// ---- Serve built frontend (production mode) ----
+// When running on the Windows Server, the built React app is served from ../dist
+const distPath = path.join(__dirname, '..', 'dist');
+const fs = require('fs');
+if (fs.existsSync(distPath)) {
+  app.use(express.static(distPath));
+  // SPA fallback — non-API GET routes only; unmatched /api/* falls through to 404
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) {
+      return next();
+    }
+    res.sendFile(path.join(distPath, 'index.html'));
+  });
+}
+
+// ---- 404 Handler ----
+app.use((req, res) => {
+  res.status(404).json({ error: 'The requested resource was not found.' });
+});
+
+// ---- Global Error Handler (B3: sanitize error messages) ----
+// Catches any error thrown or passed to next(err) in route handlers.
+// Logs the full error server-side but only returns a safe message to the client.
+app.use((err, req, res, next) => {
+  const status = err.status || err.statusCode || 500;
+
+  // Log full error details server-side only
+  console.error(`[${new Date().toISOString()}] ${req.method} ${req.path} → ${status}:`, err.message);
+  if (status === 500) console.error(err.stack);
+
+  // Return safe message to client — never expose err.message for 500s
+  if (status === 500) {
+    return res.status(500).json({ error: 'An internal server error occurred. Please try again or contact your administrator.' });
+  }
+
+  // For 4xx errors (validation, auth, etc.) the message is safe to return
+  res.status(status).json({ error: err.message || 'Request failed.' });
+});
+
+// ---- Get local network IP ----
+function getLocalIP() {
+  const interfaces = os.networkInterfaces();
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name]) {
+      if (iface.family === 'IPv4' && !iface.internal) {
+        return iface.address;
+      }
+    }
+  }
+  return 'unknown';
+}
+
+// ---- Start Server ----
+const server = http.createServer(app);
+
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`\n[HRIS] Port ${PORT} is already in use — another server is probably still running.`);
+    console.error(`[HRIS] Find it (PowerShell): Get-NetTCPConnection -LocalPort ${PORT} | Select-Object OwningProcess`);
+    console.error(`[HRIS] Stop it: Stop-Process -Id <OwningProcess> -Force`);
+    console.error(`[HRIS] Or use a different port: set PORT=3001 && npm start\n`);
+  } else {
+    console.error('[HRIS] Server failed to start:', err.message);
+  }
+  process.exit(1);
+});
+
+server.on('listening', () => {
+  const localIP = getLocalIP();
+  console.log(`\n=== PCGG HRIS Server ===`);
+  console.log(`Local:   http://localhost:${PORT}`);
+  console.log(`Network: http://${localIP}:${PORT}`);
+  console.log(`\nClients on the same network can access:`);
+  console.log(`  http://${localIP}:${PORT}`);
+  console.log(`\nPress Ctrl+C to stop.\n`);
+});
+
+server.listen(PORT, '0.0.0.0');

@@ -1,0 +1,2087 @@
+{
+  "employee-list": {
+    "title": "Employee Management",
+    "purpose": "View, search, filter, and manage employee records in the system.",
+    "workflows": [
+      {
+        "name": "Adding a New Employee",
+        "steps": [
+          "Click the '+ Add Employee' button in the top right",
+          "Fill in required fields: Employee ID, Name, Email, Department, Position",
+          "Set the employee's role and monthly salary",
+          "Click 'Save Employee' to create the record"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Searching for Employees",
+        "steps": [
+          "Use the search bar at the top to enter employee name, ID, or email",
+          "Results will filter automatically as you type",
+          "Clear the search to view all employees again"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Search",
+        "description": "Search employees by name, ID, or email using the search bar"
+      },
+      {
+        "name": "Filter by Department",
+        "description": "Use the department dropdown to view employees from specific departments"
+      },
+      {
+        "name": "Filter by Status",
+        "description": "Filter to show only Active or Inactive employees"
+      },
+      {
+        "name": "View Employee Details",
+        "description": "Click 'View' button to see complete employee information"
+      },
+      {
+        "name": "Deactivate/Reactivate",
+        "description": "Change employee status without deleting records (Actions column with Deactivate/Reactivate buttons)",
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "important",
+        "message": "Deactivating an employee does not delete their records. All historical data is preserved."
+      },
+      {
+        "type": "info",
+        "message": "Regular employees can only view employee details. The '+ Add Employee' button and Actions column (Deactivate/Reactivate) are only visible to HR Administrators."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Employee IDs follow the format PCGG-YYYY-XXX and are auto-generated"
+      },
+      {
+        "message": "Regular employees see a 'View' button instead of the full Actions column"
+      }
+    ]
+  }
+,
+  "employee-detail": {
+    "title": "Employee Profile",
+    "purpose": "View and manage comprehensive employee information including 201 file, PDS, documents, attendance, and payroll history.",
+    "workflows": [
+      {
+        "name": "Editing Employee Information",
+        "steps": [
+          "Click 'Edit Profile' button in the top right",
+          "Update the desired fields in the form",
+          "Click 'Save Changes' to apply updates",
+          "Changes are reflected immediately across the system"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Uploading Employee Documents",
+        "steps": [
+          "Navigate to the 'Documents' tab",
+          "Click 'Quick Upload' button",
+          "Select the document file (PDF, DOC, JPG, PNG)",
+          "Document is automatically linked to the employee"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "features": [
+      {
+        "name": "201 File Tab",
+        "description": "View employee basic information, salary, leave balances, and recent attendance"
+      },
+      {
+        "name": "Documents Tab",
+        "description": "Manage employee documents with upload, download, and delete capabilities"
+      },
+      {
+        "name": "Personal Info Tab",
+        "description": "Complete CS Form 212 Section I - Personal Information"
+      },
+      {
+        "name": "Family Tab",
+        "description": "Complete CS Form 212 Section II - Family Background (spouse, children, parents)"
+      },
+      {
+        "name": "Education Tab",
+        "description": "CS Form 212 Section III - Educational Background"
+      },
+      {
+        "name": "Export PDS",
+        "description": "Generate printable Personal Data Sheet (CS Form 212)"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "important",
+        "message": "PDS information follows the official CS Form 212 Revised 2025 format. Ensure accuracy for government compliance."
+      },
+      {
+        "type": "info",
+        "message": "Regular employees have read-only access. Only HR Administrators can edit profiles, upload documents, or delete documents."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Document uploads are limited to 10MB per file"
+      },
+      {
+        "message": "All document access is logged for audit trail purposes"
+      },
+      {
+        "message": "The 'Edit Profile' button, 'Quick Upload' button, and document delete buttons are only visible to HR Administrators"
+      }
+    ]
+  }
+,
+  "biometric-simulator": {
+    "title": "Biometric Data Simulator",
+    "purpose": "Simulate ZKTeco biometric attendance data for testing and development purposes.",
+    "workflows": [
+      {
+        "name": "Generating Single Day Attendance",
+        "steps": [
+          "Select the target date using the date picker",
+          "Click 'Generate Single Day' button",
+          "System creates realistic attendance records for all active employees",
+          "Success message confirms the number of records generated"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Generating Monthly Attendance",
+        "steps": [
+          "Select any date within the target month",
+          "Click 'Generate Entire Month' button",
+          "Confirm the bulk generation action",
+          "System generates attendance for all working days (excludes weekends)",
+          "Success message shows total records created"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "features": [
+      {
+        "name": "Realistic Time Variance",
+        "description": "Generates random time-in (7:30-9:00 AM) and time-out (4:45-5:30 PM) with natural variation"
+      },
+      {
+        "name": "Automatic Status Calculation",
+        "description": "Determines Present/Late/Absent status based on 8:10 AM grace period"
+      },
+      {
+        "name": "Realistic Absence Rate",
+        "description": "Simulates 5-10% absence rate for realistic testing scenarios"
+      },
+      {
+        "name": "Weekend Exclusion",
+        "description": "Bulk generation automatically skips Saturdays and Sundays"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "critical",
+        "message": "This is a DEMO/TESTING tool only. In production, this will be replaced with real ZKTeco ADMS API integration."
+      },
+      {
+        "type": "important",
+        "message": "Cannot generate data for dates that already have attendance records. Existing data is protected."
+      }
+    ],
+    "notes": [
+      {
+        "message": "All simulated records are tagged with source: 'ZKTeco Biometrics (Simulated)'"
+      },
+      {
+        "message": "Late threshold is set at 8:10 AM (10-minute grace period after 8:00 AM official time)"
+      }
+    ]
+  }
+,
+  "dtr-view": {
+    "title": "Daily Time Record (DTR)",
+    "purpose": "View and print official Daily Time Record (CS Form No. 48) for employees.",
+    "workflows": [
+      {
+        "name": "Viewing Employee DTR",
+        "steps": [
+          "Navigate from employee profile or attendance log",
+          "DTR displays full month with AM/PM time entries",
+          "Review attendance summary (Present, Late, Absent counts)",
+          "Click 'Print DTR' to generate official form"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "CS Form 48 Format",
+        "description": "Official Civil Service Commission DTR format with proper headers and signatures"
+      },
+      {
+        "name": "Monthly View",
+        "description": "Complete month display with all working days and weekends"
+      },
+      {
+        "name": "Attendance Summary",
+        "description": "Quick statistics showing days present, late arrivals, and absences"
+      },
+      {
+        "name": "Print-Optimized",
+        "description": "Clean print layout with PCGG branding and signature blocks"
+      }
+    ],
+    "warnings": [],
+    "notes": [
+      {
+        "message": "DTR follows the standard 8:00 AM - 5:00 PM official hours with 12:00-1:00 PM lunch break"
+      },
+      {
+        "message": "Weekends are clearly marked and excluded from attendance calculations"
+      },
+      {
+        "message": "Signature blocks are provided for employee and HR Administrator approval"
+      }
+    ]
+  }
+,
+  "leave-list": {
+    "title": "Leave Management",
+    "purpose": "File, review, approve, and manage employee leave applications using CS Form No. 6 (Revised 2020).",
+    "workflows": [
+      {
+        "name": "Filing a Leave Application",
+        "steps": [
+          "Click '+ File Leave' button",
+          "Select leave type (Vacation, Sick, Maternity, etc.)",
+          "Fill in type-specific details (location for VL, illness for SL)",
+          "Set start and end dates - system calculates working days",
+          "Choose commutation preference (Requested/Not Requested)",
+          "Enter reason/purpose and submit application"
+        ]
+      },
+      {
+        "name": "Processing Leave (HR/Supervisor)",
+        "steps": [
+          "Click 'Process' on a pending leave application",
+          "Review Section 7.A: Certification of Leave Credits",
+          "Adjust VL/SL earned and deductions as needed",
+          "Select recommendation: For approval or For disapproval",
+          "Fill in approved days (with pay, without pay, others)",
+          "Click 'Approve Leave' or 'Disapprove Leave' to finalize"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "features": [
+      {
+        "name": "CS Form 6 Compliance",
+        "description": "Full implementation of CS Form No. 6 Revised 2020 with all sections"
+      },
+      {
+        "name": "Leave Balance Display",
+        "description": "View current VL and SL balances (shown in card at top for Regular Employees, not shown for HR/Supervisors)"
+      },
+      {
+        "name": "Automatic Working Days Calculation",
+        "description": "System excludes weekends when calculating leave duration"
+      },
+      {
+        "name": "Type-Specific Forms",
+        "description": "Dynamic form fields based on leave type (VL location, SL illness, etc.)"
+      },
+      {
+        "name": "Print CS Form 6",
+        "description": "Generate official printable leave application form"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "important",
+        "message": "Leave credits are automatically deducted upon approval. Ensure accuracy before finalizing."
+      },
+      {
+        "type": "info",
+        "message": "Vacation Leave types include: VL, Mandatory/Forced Leave, SPL, Solo Parent, VAWC, Rehabilitation, Calamity, Adoption"
+      },
+      {
+        "type": "info",
+        "message": "Page display varies by role: Regular Employees see 'My Leave Balances' card and only their own leaves. HR/Supervisors see 'Employee' column in table and 'Process' button for pending leaves."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Sick Leave types include: Sick Leave and Special Leave Benefits for Women"
+      },
+      {
+        "message": "Maternity and Paternity leaves have separate processing rules"
+      },
+      {
+        "message": "The 'Employee' column in the leave table is only visible to HR Administrators and Department Supervisors"
+      },
+      {
+        "message": "The 'Process' button is only visible to HR Administrators and Department Supervisors for pending leave requests"
+      }
+    ]
+  }
+,
+  "payroll-list": {
+    "title": "Payroll Records",
+    "purpose": "View, filter, and manage semi-monthly payroll records for all employees.",
+    "workflows": [
+      {
+        "name": "Releasing Payroll",
+        "steps": [
+          "Review payroll records in 'Draft' status",
+          "Verify basic pay, allowances, and deductions are correct",
+          "Click 'Release' button to change status to 'Released'",
+          "Released payroll becomes visible to employees and locked from editing"
+        ],
+        "requiredRole": "Payroll Officer"
+      }
+    ],
+    "features": [
+      {
+        "name": "Multi-Period View",
+        "description": "Filter by month/year to view payroll across different periods"
+      },
+      {
+        "name": "Employee Filter",
+        "description": "View payroll records for specific employees"
+      },
+      {
+        "name": "Status Filter",
+        "description": "Filter by Draft or Released status"
+      },
+      {
+        "name": "Summary Statistics",
+        "description": "View total payroll records, gross pay, and net pay at a glance"
+      },
+      {
+        "name": "View Payslip",
+        "description": "Click to view detailed electronic payslip for any record"
+      },
+      {
+        "name": "Generate Payroll",
+        "description": "Access payroll generation page (button only visible to Payroll Officers)",
+        "requiredRole": "Payroll Officer"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "important",
+        "message": "Regular employees can only view their own payroll records. HR Administrators and Payroll Officers can view all records."
+      },
+      {
+        "type": "info",
+        "message": "The 'Generate Payroll' button and 'Release' button are only visible to Payroll Officers. Regular employees see only their own records."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Payroll is generated semi-monthly (1st-15th and 16th-end of month)"
+      },
+      {
+        "message": "Allowances and deductions are automatically calculated during payroll generation"
+      },
+      {
+        "message": "The 'Release' button only appears for Draft payrolls and only for Payroll Officers"
+      }
+    ]
+  }
+,
+  "payslip": {
+    "title": "Electronic Payslip",
+    "purpose": "View detailed breakdown of earnings, deductions, and net pay for a specific payroll period.",
+    "workflows": [
+      {
+        "name": "Viewing Your Payslip",
+        "steps": [
+          "Navigate from Payroll List or click payslip link",
+          "Review earnings section (basic pay + allowances)",
+          "Review deductions section (tax, SSS, PhilHealth, Pag-IBIG, LWOP)",
+          "Check net pay amount at the bottom",
+          "Click 'Print Payslip' to generate PDF"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Earnings Breakdown",
+        "description": "Detailed view of basic pay, rice subsidy, and transportation allowance"
+      },
+      {
+        "name": "Deductions Breakdown",
+        "description": "Line-by-line deductions with proper labels (Withholding Tax, SSS, PhilHealth, Pag-IBIG, LWOP)"
+      },
+      {
+        "name": "Net Pay Highlight",
+        "description": "Prominent display of final take-home pay after all deductions"
+      },
+      {
+        "name": "Print-Ready Format",
+        "description": "Professional layout with PCGG branding and signature blocks"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "critical",
+        "message": "Access Control: Regular employees can only view their own payslips. HR Administrators and Payroll Officers can view all employee payslips. Attempting to access another employee's payslip will be blocked for regular employees."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Payslip includes employee information, department, position, and pay period"
+      },
+      {
+        "message": "All amounts are displayed in Philippine Peso (₱) with proper formatting"
+      },
+      {
+        "message": "Access is role-based: Regular employees see only their own, while HR and Payroll Officers can view any employee's payslip"
+      }
+    ]
+  }
+,
+  "deduction-type-manager": {
+    "title": "Deduction Type Manager",
+    "purpose": "Configure and manage deduction types with flexible calculation methods for payroll processing.",
+    "workflows": [
+      {
+        "name": "Creating a Deduction Type",
+        "steps": [
+          "Click 'Add Deduction Type' button",
+          "Enter deduction code (e.g., SSS-LOAN) and name",
+          "Select calculation method: Fixed Amount, Percentage of Basic, Percentage of Gross, or Formula",
+          "Enter rate/amount based on selected method",
+          "Choose which employee types this applies to (All, Permanent, Job Order, etc.)",
+          "Mark as mandatory if required for all applicable employees",
+          "Click 'Save' to create the deduction type"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "features": [
+      {
+        "name": "Flexible Calculation Methods",
+        "description": "Support for fixed amounts, percentage-based, and custom formula calculations"
+      },
+      {
+        "name": "Employee Type Filtering",
+        "description": "Apply deductions to specific employee types (Permanent, Job Order, Contractual, Casual)"
+      },
+      {
+        "name": "Mandatory Flag",
+        "description": "Mark deductions as mandatory to auto-apply to all eligible employees"
+      },
+      {
+        "name": "Active/Inactive Status",
+        "description": "Deactivate deduction types without deleting them"
+      },
+      {
+        "name": "Filter by Employee Type",
+        "description": "Quick filter buttons to view deductions by employee type"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "important",
+        "message": "Deduction codes cannot be changed after creation. Choose carefully."
+      },
+      {
+        "type": "info",
+        "message": "Formula-based deductions support variables: basic_pay, gross_pay, allowances"
+      }
+    ],
+    "notes": [
+      {
+        "message": "Common deduction types: SSS, PhilHealth, Pag-IBIG, Withholding Tax, Loans, LWOP"
+      },
+      {
+        "message": "Inactive deduction types won't appear in payroll generation but historical data is preserved"
+      }
+    ]
+  }
+,
+  "employee-deductions": {
+    "title": "Employee Deductions",
+    "purpose": "Assign and manage employee-specific deductions with custom amounts and schedules.",
+    "workflows": [
+      {
+        "name": "Assigning a Deduction to Employee",
+        "steps": [
+          "Select an employee from the left sidebar",
+          "Click 'Assign Deduction' button",
+          "Choose deduction type from dropdown",
+          "Optionally enter custom amount to override default calculation",
+          "Set start date and optional end date",
+          "Mark as recurring if it should apply to every payroll period",
+          "Add notes if needed and click 'Assign Deduction'"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Pausing or Resuming a Deduction",
+        "steps": [
+          "Select employee with active deduction",
+          "Click 'Pause' button on the deduction card",
+          "Deduction status changes to 'Paused' and won't apply to payroll",
+          "Click 'Resume' to reactivate the deduction"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "features": [
+      {
+        "name": "Employee Sidebar",
+        "description": "Quick navigation to view deductions for any employee"
+      },
+      {
+        "name": "Custom Amount Override",
+        "description": "Override default calculation with a fixed custom amount"
+      },
+      {
+        "name": "Date Range Control",
+        "description": "Set start and end dates for temporary deductions"
+      },
+      {
+        "name": "Recurring Flag",
+        "description": "Mark deductions to apply automatically every payroll period"
+      },
+      {
+        "name": "Pause/Resume",
+        "description": "Temporarily pause deductions without removing them"
+      },
+      {
+        "name": "Notes Field",
+        "description": "Add context or reference information for each deduction"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "important",
+        "message": "Removing a deduction deletes it permanently. Use Pause instead for temporary suspension."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Custom amounts take precedence over calculation method from deduction type"
+      },
+      {
+        "message": "Paused deductions remain visible but won't be included in payroll calculations"
+      }
+    ]
+  }
+,
+  "credential-upload": {
+    "title": "Credential Upload",
+    "purpose": "Upload and submit credentials for promotion eligibility verification.",
+    "workflows": [
+      {
+        "name": "Uploading Credentials",
+        "steps": [
+          "Click 'Upload Credential' button",
+          "Select credential type (Diploma, Certificate, Training, etc.)",
+          "Choose file to upload (PDF, JPG, PNG)",
+          "Enter credential details (title, issuing institution, date)",
+          "Add notes if needed",
+          "Submit for verification"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Multiple File Types",
+        "description": "Support for PDF, JPG, and PNG file formats"
+      },
+      {
+        "name": "Credential Metadata",
+        "description": "Capture title, institution, date issued, and expiry information"
+      },
+      {
+        "name": "Verification Queue",
+        "description": "Submitted credentials enter verification queue for HR review"
+      },
+      {
+        "name": "Status Tracking",
+        "description": "Track credential status: Pending, Verified, Rejected"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "important",
+        "message": "Only verified credentials count toward promotion eligibility scores."
+      },
+      {
+        "type": "info",
+        "message": "Display varies by role: Regular employees see only their own credentials. HR Administrators see all employees' credentials with an additional 'Employee' column in the table."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Maximum file size: 10MB per credential"
+      },
+      {
+        "message": "Regular employees can upload credentials for themselves. HR Administrators can upload credentials for any employee."
+      },
+      {
+        "message": "The credentials table shows an 'Employee' column only for HR Administrators"
+      }
+    ]
+  },
+  "credential-verification-queue": {
+    "title": "Credential Verification Queue",
+    "purpose": "Review and verify employee-submitted credentials for promotion eligibility.",
+    "workflows": [
+      {
+        "name": "Verifying Credentials",
+        "steps": [
+          "Review pending credentials in the queue",
+          "Click to view credential details and uploaded document",
+          "Verify authenticity and accuracy",
+          "Click 'Approve' to verify or 'Reject' with reason",
+          "Verified credentials update promotion scores automatically"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "features": [
+      {
+        "name": "Document Preview",
+        "description": "View uploaded credential documents inline"
+      },
+      {
+        "name": "Bulk Actions",
+        "description": "Process multiple credentials efficiently"
+      },
+      {
+        "name": "Rejection Reasons",
+        "description": "Provide feedback when rejecting credentials"
+      },
+      {
+        "name": "Auto Score Update",
+        "description": "Promotion scores recalculate automatically upon verification"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "critical",
+        "message": "Credential verification directly impacts promotion eligibility. Verify authenticity carefully."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Verification actions are logged in the audit trail"
+      }
+    ]
+  }
+,
+  "attendance-anomaly-review": {
+    "title": "Attendance Anomaly Review",
+    "purpose": "Review and resolve attendance anomalies that may affect promotion eligibility.",
+    "workflows": [
+      {
+        "name": "Reviewing Anomalies",
+        "steps": [
+          "View list of employees with attendance flags",
+          "Click to see detailed anomaly breakdown",
+          "Review attendance patterns and flag reasons",
+          "Mark anomalies as resolved or escalate for further review",
+          "Resolved anomalies update promotion scores"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "features": [
+      {
+        "name": "Anomaly Detection",
+        "description": "Automatic detection of excessive tardiness, absences, and patterns"
+      },
+      {
+        "name": "Flag Categories",
+        "description": "Categorized flags: Excessive Late, Frequent Absence, Pattern Issues"
+      },
+      {
+        "name": "Resolution Tracking",
+        "description": "Track which anomalies have been reviewed and resolved"
+      },
+      {
+        "name": "Impact on Promotion",
+        "description": "See how anomalies affect promotion eligibility scores"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "important",
+        "message": "Unresolved attendance anomalies may disqualify employees from promotion consideration."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Anomalies are recalculated monthly based on attendance data"
+      }
+    ]
+  },
+  "promotion-threshold-config": {
+    "title": "Promotion Threshold Configuration",
+    "purpose": "Configure minimum promotion point thresholds per position level or department.",
+    "workflows": [
+      {
+        "name": "Creating a Promotion Threshold",
+        "steps": [
+          "Click '+ Create Threshold' button",
+          "Select position level (or leave blank for all positions)",
+          "Select department (or leave blank for all departments)",
+          "Enter threshold value (0-100) - minimum promotion points required",
+          "Set effective from date (when threshold becomes active)",
+          "Optionally set effective to date (when threshold expires)",
+          "Click 'Preview Impact' to see how many candidates will be affected",
+          "Review impact preview showing total vs eligible candidates",
+          "Click 'Create Threshold' to save"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Editing an Existing Threshold",
+        "steps": [
+          "Click 'Edit' button on the threshold you want to modify",
+          "Update threshold value, effective from, or effective to dates",
+          "Click 'Preview Impact' to see updated candidate counts",
+          "Click 'Update Threshold' to save changes"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "features": [
+      {
+        "name": "Position-Based Thresholds",
+        "description": "Set different minimum promotion points for specific positions"
+      },
+      {
+        "name": "Department-Based Thresholds",
+        "description": "Set different minimum promotion points for specific departments"
+      },
+      {
+        "name": "Global Thresholds",
+        "description": "Leave both position and department blank to apply threshold to all employees"
+      },
+      {
+        "name": "Impact Preview",
+        "description": "See how many candidates will meet the threshold before saving"
+      },
+      {
+        "name": "Effective Date Ranges",
+        "description": "Set start and optional end dates for threshold validity periods"
+      },
+      {
+        "name": "Historical Tracking",
+        "description": "View complete history of all threshold changes with audit trail"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "critical",
+        "message": "Thresholds filter the leaderboard immediately. Only candidates with promotion points >= threshold will appear as eligible."
+      },
+      {
+        "type": "important",
+        "message": "At least one of Position Level or Department must be specified when creating a threshold."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Threshold values are promotion points (0-100), not individual criteria like years of service or training hours"
+      },
+      {
+        "message": "Promotion points are calculated automatically by the system using the weighted formula: Credential (40%) + Performance (30%) + Attendance (30%)"
+      },
+      {
+        "message": "Active thresholds are those without an end date or with end date in the future"
+      },
+      {
+        "message": "Expired thresholds remain visible for historical reference but no longer affect eligibility"
+      }
+    ]
+  }
+,
+  "promotion-finalization": {
+    "title": "Promotion Finalization",
+    "purpose": "Review and finalize promotion recommendations for eligible employees.",
+    "workflows": [
+      {
+        "name": "Finalizing Promotions",
+        "steps": [
+          "Review list of eligible employees with complete scores",
+          "Verify all criteria are met (credentials, attendance, training)",
+          "Select employees to promote",
+          "Set effective date and new position details",
+          "Generate promotion documents",
+          "Click 'Finalize Promotions' to apply changes"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "features": [
+      {
+        "name": "Eligibility Dashboard",
+        "description": "View all eligible employees with complete score breakdowns"
+      },
+      {
+        "name": "Batch Processing",
+        "description": "Finalize multiple promotions simultaneously"
+      },
+      {
+        "name": "Document Generation",
+        "description": "Auto-generate promotion letters and appointment papers"
+      },
+      {
+        "name": "Salary Adjustment",
+        "description": "Automatically update salary based on new position"
+      },
+      {
+        "name": "Audit Trail",
+        "description": "Complete log of promotion decisions and approvals"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "critical",
+        "message": "Finalized promotions update employee records immediately and cannot be easily reversed. Verify all details before finalizing."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Promotion effective dates should align with payroll periods"
+      },
+      {
+        "message": "All finalization actions are logged for compliance and audit purposes"
+      }
+    ]
+  }
+,
+  "document-repository": {
+    "title": "Document Repository",
+    "purpose": "Centralized storage and management of employee 201 files and organizational documents.",
+    "workflows": [
+      {
+        "name": "Uploading Documents",
+        "steps": [
+          "Click 'Upload Document' button",
+          "Select employee from dropdown",
+          "Choose document type (Birth Certificate, Diploma, NBI Clearance, etc.)",
+          "Enter document title and description",
+          "Drag and drop file or click to browse (max 10MB)",
+          "Click 'Upload' to save document"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Finding Documents",
+        "steps": [
+          "Use employee filter to view documents for specific employee",
+          "Use document type filter to find specific document categories",
+          "Click 'Download' to retrieve document file",
+          "Click 'View Log' to see access history (HR only)"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Multi-Format Support",
+        "description": "Upload PDF, DOC, DOCX, JPG, PNG files up to 10MB"
+      },
+      {
+        "name": "Document Categories",
+        "description": "20+ predefined document types including certificates, IDs, contracts, evaluations"
+      },
+      {
+        "name": "Access Logging",
+        "description": "Complete audit trail of who accessed, downloaded, or deleted documents (HR only)",
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Drag-and-Drop Upload",
+        "description": "Easy file upload with drag-and-drop interface (HR only)",
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Search and Filter",
+        "description": "Filter by employee, document type, or upload date"
+      },
+      {
+        "name": "Document Download",
+        "description": "All users can download documents they have access to"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "critical",
+        "message": "Document deletion is permanent and cannot be undone. Ensure you have backups before deleting."
+      },
+      {
+        "type": "important",
+        "message": "All document access is logged for DPA 2012 compliance and audit purposes."
+      },
+      {
+        "type": "info",
+        "message": "Role-based access: All users can download documents. Only HR Administrators can upload documents, view access logs, and delete documents."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Documents are stored securely with access control based on user roles"
+      },
+      {
+        "message": "File size limit: 10MB per document"
+      },
+      {
+        "message": "Supported formats: PDF, DOC, DOCX, JPG, JPEG, PNG"
+      },
+      {
+        "message": "The 'Upload Document' button is only visible to HR Administrators"
+      },
+      {
+        "message": "The 'View Log' and 'Delete' buttons in the Actions column are only visible to HR Administrators"
+      }
+    ]
+  }
+,
+  "department-manager": {
+    "title": "Department Management",
+    "purpose": "Create and manage organizational departments for employee grouping and reporting.",
+    "workflows": [
+      {
+        "name": "Adding a Department",
+        "steps": [
+          "Click '+ Add Department' button",
+          "Enter department code (e.g., HR, IT, FIN)",
+          "Enter full department name",
+          "Add optional description of department role",
+          "Set active status",
+          "Click 'Create Department'"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Editing a Department",
+        "steps": [
+          "Click 'Edit' button on department row",
+          "Update name, description, or active status",
+          "Click 'Update Department' to save changes",
+          "Changes reflect immediately in employee dropdowns"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "features": [
+      {
+        "name": "Department Codes",
+        "description": "Short codes for quick reference (cannot be changed after creation)"
+      },
+      {
+        "name": "Employee Count",
+        "description": "See how many employees are assigned to each department"
+      },
+      {
+        "name": "Active/Inactive Status",
+        "description": "Deactivate departments without deleting them or losing historical data"
+      },
+      {
+        "name": "Description Field",
+        "description": "Document department roles and responsibilities"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "important",
+        "message": "Department codes cannot be changed after creation. Choose carefully."
+      },
+      {
+        "type": "info",
+        "message": "Inactive departments won't appear in employee assignment dropdowns but historical data is preserved."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Deleting a department is only allowed if no employees are assigned to it"
+      },
+      {
+        "message": "Department names should follow PCGG organizational structure"
+      }
+    ]
+  },
+  "cost-center-manager": {
+    "title": "Cost Center Manager",
+    "purpose": "Manage cost centers for payroll grouping, budget tracking, and financial reporting.",
+    "workflows": [
+      {
+        "name": "Creating a Cost Center",
+        "steps": [
+          "Click 'Add Cost Center' button",
+          "Enter cost center code (e.g., CC-EXEC)",
+          "Enter name and department",
+          "Add description and budget allocation",
+          "Set active status and save"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Viewing Cost Center Details",
+        "steps": [
+          "Click on cost center from the list",
+          "View statistics: total employees, salary budget, employee type breakdown",
+          "See list of all employees assigned to this cost center",
+          "Review budget allocation and utilization"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Budget Allocation",
+        "description": "Set and track budget allocation for each cost center"
+      },
+      {
+        "name": "Employee Statistics",
+        "description": "View total employees, salary budget, and breakdown by employee type"
+      },
+      {
+        "name": "Employee Assignment",
+        "description": "See which employees are assigned to each cost center"
+      },
+      {
+        "name": "Department Linking",
+        "description": "Link cost centers to departments for organizational structure"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "important",
+        "message": "Cost center codes cannot be changed after creation."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Cost centers are optional - employees can exist without cost center assignment"
+      },
+      {
+        "message": "Budget allocations are for tracking purposes and don't enforce spending limits"
+      }
+    ]
+  }
+,
+  "tax-distribution-manager": {
+    "title": "Tax Distribution Manager",
+    "purpose": "Manage 13th/14th month pay tax distributions with automatic monthly deduction calculation.",
+    "workflows": [
+      {
+        "name": "Creating Tax Distribution",
+        "steps": [
+          "Click 'Calculate & Create Distribution' button",
+          "Enter employee ID and bonus amount",
+          "Select bonus type (13th Month, 14th Month, Performance, Mid-Year)",
+          "Choose distribution period (6, 9, or 12 months)",
+          "Click 'Calculate' to see tax breakdown",
+          "Review taxable amount and monthly deduction",
+          "Click 'Create Distribution' to activate"
+        ],
+        "requiredRole": "Payroll Officer"
+      },
+      {
+        "name": "Managing Active Distributions",
+        "steps": [
+          "View active distributions with progress tracking",
+          "Monitor monthly deductions and remaining months",
+          "Click 'View' to see detailed distribution information",
+          "Click 'Cancel' to stop distribution if needed"
+        ],
+        "requiredRole": "Payroll Officer"
+      }
+    ],
+    "features": [
+      {
+        "name": "Tax Calculator",
+        "description": "Automatic calculation of taxable amount above ₱90,000 threshold"
+      },
+      {
+        "name": "Flexible Distribution",
+        "description": "Spread tax payments over 6, 9, or 12 months"
+      },
+      {
+        "name": "Progress Tracking",
+        "description": "Visual progress bars showing months completed vs remaining"
+      },
+      {
+        "name": "Bonus Type Settings",
+        "description": "Configure which bonus types count toward the ₱90,000 threshold"
+      },
+      {
+        "name": "Automatic Deduction",
+        "description": "Monthly deductions apply automatically during payroll generation"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "important",
+        "message": "Tax distributions follow BIR regulations for 13th/14th month pay. First ₱90,000 is tax-free, excess is taxable."
+      },
+      {
+        "type": "critical",
+        "message": "Cancelling a distribution stops future deductions but does not refund already-deducted amounts."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Tax-free threshold: ₱90,000 per year for 13th/14th month pay combined"
+      },
+      {
+        "message": "Monthly deductions are automatically included in payroll calculations"
+      },
+      {
+        "message": "Distribution end dates are calculated automatically based on start date and duration"
+      }
+    ]
+  }
+,
+  "reports": {
+    "title": "Reports Center",
+    "purpose": "Generate and export comprehensive HR reports including payroll register, DTR summary, government remittances, and leave utilization.",
+    "workflows": [
+      {
+        "name": "Generating Reports",
+        "steps": [
+          "Select report type from tabs (Payroll Register, DTR Summary, Remittances, Leave)",
+          "Review data displayed in the report",
+          "Click 'Print Report' to generate PDF",
+          "Use browser print dialog to save or print"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Payroll Register",
+        "description": "Complete payroll history with basic pay, allowances, deductions, and net pay"
+      },
+      {
+        "name": "DTR Summary",
+        "description": "Monthly attendance summary showing present, late, and absent days per employee"
+      },
+      {
+        "name": "Government Remittances",
+        "description": "SSS, PhilHealth, Pag-IBIG, and BIR withholding tax totals with per-employee breakdown"
+      },
+      {
+        "name": "Leave Utilization",
+        "description": "VL and SL balances and usage for all active employees"
+      },
+      {
+        "name": "Print-Optimized",
+        "description": "Clean layouts optimized for printing and PDF generation"
+      }
+    ],
+    "warnings": [],
+    "notes": [
+      {
+        "message": "DTR Summary shows current month data by default"
+      },
+      {
+        "message": "Payroll Register includes all periods with released payroll"
+      },
+      {
+        "message": "Government Remittances only include released payroll records"
+      },
+      {
+        "message": "Leave Utilization shows only approved leave applications"
+      }
+    ]
+  },
+  "training-list": {
+    "title": "Training & Development",
+    "purpose": "Track employee certifications, training hours, and assess promotion readiness based on training requirements.",
+    "workflows": [
+      {
+        "name": "Adding Training Record",
+        "steps": [
+          "Click '+ Add Training Record' button",
+          "Select employee from dropdown",
+          "Enter training/certificate title and provider",
+          "Select type (Certificate, Seminar, Workshop, Degree)",
+          "Enter completion date and training hours",
+          "Add certificate number if applicable",
+          "Click 'Save Record' - status is set to 'Pending'"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Verifying Training Records",
+        "steps": [
+          "Review pending training records in the list",
+          "Verify authenticity of certificate/training",
+          "Click 'Verify' button to approve",
+          "Verified records count toward promotion assessment"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Assessing Promotion Readiness",
+        "steps": [
+          "Switch to 'Promotion Assessment' tab",
+          "Review viability table showing all employees",
+          "Check years of service, training hours, and certifications",
+          "Identify employees marked as 'Eligible' for promotion",
+          "Use assessment data for promotion decisions"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Training Records Tab",
+        "description": "Complete list of all training, certifications, seminars, and degrees"
+      },
+      {
+        "name": "Promotion Assessment Tab",
+        "description": "Automated viability assessment comparing employees against promotion requirements"
+      },
+      {
+        "name": "Search and Filter",
+        "description": "Search by title/provider/cert number, filter by employee or training type"
+      },
+      {
+        "name": "Statistics Dashboard",
+        "description": "View total records, verified certificates, total hours, and unique employees"
+      },
+      {
+        "name": "Verification Workflow",
+        "description": "Pending → Verified status with HR approval"
+      },
+      {
+        "name": "Promotion Viability",
+        "description": "Automatic assessment showing which employees meet promotion criteria"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "important",
+        "message": "Only verified training records count toward promotion eligibility. Pending records are excluded from calculations."
+      },
+      {
+        "type": "info",
+        "message": "The '+ Add Training Record' button and 'Verify' button in the Actions column are only visible to HR Administrators. Regular employees have read-only access to training records."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Promotion assessment compares: years of service, training hours, and required certifications"
+      },
+      {
+        "message": "Viability shows X/3 criteria met, with 'Eligible' badge when all 3 are satisfied"
+      },
+      {
+        "message": "Training hours accumulate across all verified records for each employee"
+      },
+      {
+        "message": "The Actions column with 'Verify' button is only visible to HR Administrators"
+      }
+    ]
+  }
+,
+  "audit-trail": {
+    "title": "Audit Trail",
+    "purpose": "Immutable log of all system actions for compliance, security, and Data Privacy Act 2012 requirements.",
+    "workflows": [
+      {
+        "name": "Reviewing Audit Logs",
+        "steps": [
+          "View chronological list of all system actions",
+          "Review who performed each action and when",
+          "Check target entities affected by actions",
+          "Note IP addresses for security tracking",
+          "Use for compliance audits and investigations"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Complete Action Log",
+        "description": "Every system action is logged: logins, employee creation, leave approvals, payroll releases, etc."
+      },
+      {
+        "name": "User Attribution",
+        "description": "See which employee performed each action"
+      },
+      {
+        "name": "Timestamp Precision",
+        "description": "Exact date and time for every logged action"
+      },
+      {
+        "name": "IP Address Tracking",
+        "description": "Record IP address for security and access control"
+      },
+      {
+        "name": "Target Entity",
+        "description": "Identify which record or entity was affected by each action"
+      },
+      {
+        "name": "Color-Coded Actions",
+        "description": "Visual badges for different action types (success, info, warning, danger)"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "critical",
+        "message": "This log is READ-ONLY and IMMUTABLE. No one can edit or delete audit trail entries."
+      },
+      {
+        "type": "important",
+        "message": "Audit trail is required for DPA 2012 compliance and government audits. All actions are permanently recorded."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Audit trail includes: System Login, Employee Created, Leave Approved, Leave Rejected, Payroll Released, and more"
+      },
+      {
+        "message": "Logs are displayed in reverse chronological order (newest first)"
+      },
+      {
+        "message": "Each log entry has a unique Log ID for reference"
+      }
+    ]
+  },
+  "payroll-generation": {
+    "title": "Payroll Generation",
+    "purpose": "Generate monthly payroll for employees based on attendance, deductions, and salary information.",
+    "workflows": [
+      {
+        "name": "Generating Payroll",
+        "steps": [
+          "Select the month and year for payroll generation",
+          "Review the employee list and attendance data",
+          "Click 'Generate Payroll' to calculate salaries",
+          "Review generated payroll records for accuracy",
+          "Finalize payroll to lock the records"
+        ],
+        "requiredRole": "Payroll Officer"
+      }
+    ],
+    "features": [
+      {
+        "name": "Month Selection",
+        "description": "Choose the specific month and year for payroll processing"
+      },
+      {
+        "name": "Automatic Calculation",
+        "description": "System automatically calculates gross pay, deductions, and net pay"
+      },
+      {
+        "name": "Deduction Integration",
+        "description": "Automatically applies configured deductions to employee salaries"
+      },
+      {
+        "name": "Payslip Generation",
+        "description": "Generate and print individual payslips for employees"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "critical",
+        "message": "Once payroll is finalized, it cannot be edited. Ensure all data is accurate before finalizing."
+      },
+      {
+        "type": "important",
+        "message": "Verify attendance records are complete before generating payroll to avoid calculation errors."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Payroll calculations include base salary, overtime, and all configured deductions"
+      }
+    ]
+  },
+  "dashboard": {
+    "title": "Dashboard Overview",
+    "purpose": "View key metrics and statistics about employees, attendance, payroll, and system activity. Dashboard content varies based on your role.",
+    "workflows": [],
+    "features": [
+      {
+        "name": "Employee Statistics",
+        "description": "View total active employees, new hires, and department distribution"
+      },
+      {
+        "name": "Attendance Summary",
+        "description": "See today's attendance status and recent trends"
+      },
+      {
+        "name": "Payroll Overview",
+        "description": "View current month payroll status and pending actions"
+      },
+      {
+        "name": "Quick Actions",
+        "description": "Access frequently used features directly from the dashboard"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "info",
+        "message": "Dashboard displays different information based on your role. Each role sees metrics relevant to their responsibilities."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Dashboard data refreshes automatically when you navigate back to this page"
+      }
+    ],
+    "roleSpecific": {
+      "Regular Employee": {
+        "features": [
+          {
+            "name": "Personal Stats",
+            "description": "View your position, department, days present, late arrivals, and leave balances"
+          },
+          {
+            "name": "Recent Leave Requests",
+            "description": "See your recent leave applications and their status"
+          },
+          {
+            "name": "Recent Payslips",
+            "description": "Quick access to your recent payroll records"
+          }
+        ]
+      },
+      "HR Administrator": {
+        "features": [
+          {
+            "name": "HR Administration Stats",
+            "description": "View total headcount, active employees, pending leaves, and draft payrolls"
+          },
+          {
+            "name": "Headcount by Department",
+            "description": "See employee distribution across all departments"
+          },
+          {
+            "name": "Pending Approvals",
+            "description": "Quick view of leave requests awaiting approval"
+          }
+        ]
+      },
+      "Department Supervisor": {
+        "features": [
+          {
+            "name": "Team Management Stats",
+            "description": "View your department team size, pending leave requests, and team attendance"
+          },
+          {
+            "name": "Leave Requests to Approve",
+            "description": "See all pending leave requests from your team members"
+          }
+        ]
+      },
+      "Payroll Officer": {
+        "features": [
+          {
+            "name": "Payroll Processing Stats",
+            "description": "View active employees, released payslips, draft payrolls, and total net pay"
+          },
+          {
+            "name": "Recent Payroll Records",
+            "description": "Table view of recent payroll records with status"
+          }
+        ]
+      }
+    }
+  },
+  "wfh-time-clock": {
+    "title": "WFH Time Clock",
+    "purpose": "Record time in and time out on Fridays when all employees work from home and cannot use office biometrics.",
+    "workflows": [
+      {
+        "name": "Friday WFH attendance",
+        "steps": [
+          "Open WFH Time Clock on a Friday (Asia/Manila time)",
+          "Tap Time In when you start work",
+          "Tap Time Out when you finish work for the day",
+          "View your recorded times and Present/Late status on this page or in Attendance Log"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Friday only",
+        "description": "Web clocking is enabled only on Fridays; other weekdays use office biometric devices"
+      },
+      {
+        "name": "One time in and one time out",
+        "description": "Each employee may time in once and time out once per Friday"
+      },
+      {
+        "name": "Leave blocking",
+        "description": "Employees on approved leave for that Friday cannot use the web time clock"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "info",
+        "message": "Times are recorded in Asia/Manila. Late/Present status follows your assigned shift rules."
+      }
+    ],
+    "notes": [
+      {
+        "message": "If you forget to time out, contact HR for a DTR correction."
+      }
+    ]
+  },
+  "attendance-log": {
+    "title": "Attendance Log",
+    "purpose": "View and manage daily attendance records captured from biometric devices.",
+    "workflows": [
+      {
+        "name": "Viewing Attendance Records",
+        "steps": [
+          "Select a date using the date picker",
+          "View all time-in and time-out records for that day",
+          "Use filters to find specific employee records"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Date Selection",
+        "description": "Choose any date to view attendance records"
+      },
+      {
+        "name": "Real-time Updates",
+        "description": "Attendance records update automatically as employees clock in/out"
+      },
+      {
+        "name": "Employee Search",
+        "description": "Search for specific employee attendance records"
+      },
+      {
+        "name": "Export Records",
+        "description": "Export attendance data for reporting purposes"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "info",
+        "message": "Attendance records are captured automatically from biometric devices and cannot be manually edited."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Time records are stored in 24-hour format"
+      }
+    ]
+  },
+  "promotion-leaderboard": {
+    "title": "Promotion Leaderboard",
+    "purpose": "View employee rankings and eligibility for promotions based on performance metrics and attendance.",
+    "workflows": [
+      {
+        "name": "Reviewing Promotion Candidates",
+        "steps": [
+          "View the leaderboard showing all eligible employees",
+          "Review individual scores and metrics",
+          "Check attendance flags and credential verification status",
+          "Navigate to credential verification or finalization as needed"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Ranking Display",
+        "description": "See employees ranked by promotion eligibility score"
+      },
+      {
+        "name": "Score Breakdown",
+        "description": "View detailed breakdown of how scores are calculated"
+      },
+      {
+        "name": "Attendance Flags",
+        "description": "See attendance-related issues that may affect promotion eligibility"
+      },
+      {
+        "name": "Credential Status",
+        "description": "Check verification status of required credentials"
+      },
+      {
+        "name": "Export Report",
+        "description": "Generate and download leaderboard report (only visible to HR Administrators)",
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "important",
+        "message": "Scores are recalculated automatically when attendance or credential data changes."
+      },
+      {
+        "type": "info",
+        "message": "The 'Export Report' button is only visible to HR Administrators. Regular employees can view the leaderboard but cannot export."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Only employees meeting minimum eligibility criteria appear on the leaderboard"
+      },
+      {
+        "message": "Leaderboard is visible to all users, but export functionality is restricted to HR Administrators"
+      }
+    ]
+  },
+  "salary-grade-manager": {
+    "title": "Salary Grade Manager",
+    "purpose": "Manage the Philippine government salary grade schedule with 33 grades and 8 steps each. View and edit monthly salary amounts, import/export salary schedules, and see which positions are assigned to each grade.",
+    "workflows": [
+      {
+        "name": "Editing Salary Amounts",
+        "steps": [
+          "Click on any salary amount cell in the grid",
+          "Enter the new monthly salary amount",
+          "Press Enter or click outside the cell to save",
+          "Changes are applied immediately and logged to audit trail",
+          "Updated amounts will be used in the next payroll generation"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Importing Salary Schedule from CSV",
+        "steps": [
+          "Click 'Import CSV' button in the top right",
+          "Select a CSV file with format: grade,step,monthly_salary",
+          "System validates all rows before applying changes",
+          "Review import summary showing imported and updated records",
+          "If errors occur, fix the CSV and try again",
+          "Successful imports update the salary schedule immediately"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Exporting Salary Schedule to CSV",
+        "steps": [
+          "Click 'Export CSV' button in the top right",
+          "CSV file downloads automatically with all 264 salary grade records",
+          "File includes columns: grade, step, monthly_salary",
+          "Use this file as a template for bulk updates",
+          "Edit in Excel or similar tool and re-import"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Viewing Positions by Salary Grade",
+        "steps": [
+          "Click the '▶ Positions' button on any salary grade row",
+          "View all positions assigned to that grade",
+          "See employee count for each position",
+          "Use this to understand organizational structure by salary level",
+          "Click again to collapse the positions list"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "33x8 Salary Grid",
+        "description": "Complete Philippine government salary schedule with 33 grades and 8 steps (SG 33 has only 2 steps)"
+      },
+      {
+        "name": "Inline Editing",
+        "description": "Click any salary cell to edit the amount directly in the grid",
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "CSV Import/Export",
+        "description": "Bulk update salary schedules when government rates change using CSV files",
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Position Assignment View",
+        "description": "Expand any grade to see which positions and how many employees are at that salary level"
+      },
+      {
+        "name": "Effective Date Display",
+        "description": "Shows the current salary schedule effective date at the top of the page"
+      },
+      {
+        "name": "Automatic Validation",
+        "description": "System validates that salary amounts are positive numbers and grade-step combinations are valid"
+      },
+      {
+        "name": "Audit Trail Integration",
+        "description": "All salary changes are logged with user, timestamp, old value, and new value"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "critical",
+        "message": "Salary grade changes affect payroll calculations immediately. Updated amounts will be used in the next payroll generation for all employees at that grade and step."
+      },
+      {
+        "type": "important",
+        "message": "SG 33 (highest grade) only has Steps 1 and 2. Steps 3-8 are disabled for this grade."
+      },
+      {
+        "type": "important",
+        "message": "CSV import validates all rows before applying changes. If any row has errors, the entire import is rejected to maintain data integrity."
+      },
+      {
+        "type": "info",
+        "message": "Only HR Administrators can edit salary amounts or import/export schedules. All users can view the salary grid and positions."
+      }
+    ],
+    "notes": [
+      {
+        "message": "The salary grade system follows the official Philippine government salary schedule structure"
+      },
+      {
+        "message": "Total of 264 unique salary grade-step combinations (33 grades × 8 steps, minus 6 for SG 33)"
+      },
+      {
+        "message": "Employees are assigned to positions, which determine their salary grade. Step increments occur within the same position."
+      },
+      {
+        "message": "CSV format for import: grade,step,monthly_salary (no header row required)"
+      },
+      {
+        "message": "Example CSV row: 15,3,45678.00 (Grade 15, Step 3, ₱45,678.00 monthly salary)"
+      },
+      {
+        "message": "All salary amounts are stored with 2 decimal places and displayed with peso sign (₱) and thousand separators"
+      },
+      {
+        "message": "The 'Import CSV' and 'Export CSV' buttons are only visible to HR Administrators"
+      },
+      {
+        "message": "Inline editing is only enabled for HR Administrators - other users see read-only cells"
+      }
+    ]
+  },
+  "promotion-tracks-manager": {
+    "title": "Promotion Tracks Manager",
+    "purpose": "Define career progression paths and promotion requirements between positions. Set eligibility criteria including years of service, training hours, certifications, and performance ratings. Manage promotion tracks to guide employee career development and ensure qualified candidates for advancement.",
+    "workflows": [
+      {
+        "name": "Creating a Promotion Track",
+        "steps": [
+          "Click '+ Add Promotion Track' button in the top right",
+          "Select 'From Position' - the position employees are currently in",
+          "Select 'To Position' - the target position for promotion (only positions with higher salary grades are shown)",
+          "Set minimum years of service requirement (optional, e.g., 3 years)",
+          "Set minimum training hours requirement (optional, e.g., 40 hours)",
+          "Enter required certifications separated by commas (optional, e.g., 'PMP, CISSP')",
+          "Select minimum performance rating (optional: Outstanding, Very Satisfactory, or Satisfactory)",
+          "Enter education requirement (optional, e.g., 'Master's Degree')",
+          "Enter eligibility requirement (optional, e.g., 'Career Service Professional')",
+          "Click 'Create Track' to save the promotion path"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Editing an Existing Track",
+        "steps": [
+          "Click 'Edit' button on the promotion track row",
+          "Update any requirement: years of service, training hours, certifications, etc.",
+          "System validates that target position still has higher salary grade",
+          "Click 'Update Track' to save changes",
+          "Updated requirements apply immediately to promotion eligibility assessments"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Understanding Salary Increases",
+        "steps": [
+          "View the 'Salary Increase' column in the tracks table",
+          "Green amounts show the salary difference between from and to positions",
+          "Salary increase is calculated automatically based on salary grades",
+          "Use this information to communicate promotion benefits to employees",
+          "Note: Actual increase depends on employee's current step in the from position"
+        ]
+      },
+      {
+        "name": "Deleting a Promotion Track",
+        "steps": [
+          "Click 'Delete' button on the promotion track row",
+          "Confirm deletion in the dialog",
+          "Track is permanently removed from the system",
+          "Note: Deleting a track does not affect employees who were already promoted through it"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "features": [
+      {
+        "name": "Position-Based Tracks",
+        "description": "Define promotion paths from one position to another, creating clear career progression routes"
+      },
+      {
+        "name": "Automatic Grade Validation",
+        "description": "System ensures target position has higher salary grade than source position - invalid tracks cannot be created"
+      },
+      {
+        "name": "Flexible Requirements",
+        "description": "Set multiple criteria: years of service, training hours, certifications, performance ratings, education, and eligibility"
+      },
+      {
+        "name": "Salary Increase Display",
+        "description": "View automatic calculation of salary increase between positions based on their salary grades"
+      },
+      {
+        "name": "Requirements Summary",
+        "description": "See all requirements at a glance in the table view with clear formatting"
+      },
+      {
+        "name": "Smart Position Filtering",
+        "description": "When selecting 'From Position', the 'To Position' dropdown automatically filters to show only positions with higher salary grades"
+      },
+      {
+        "name": "Optional Requirements",
+        "description": "All requirement fields are optional - create tracks with only the criteria relevant to your organization"
+      },
+      {
+        "name": "Multiple Certifications",
+        "description": "Specify multiple required certifications separated by commas for positions requiring diverse qualifications"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "critical",
+        "message": "Target position MUST have a higher salary grade than source position. The system validates this rule and will reject tracks that violate it. This ensures promotions always result in salary increases."
+      },
+      {
+        "type": "important",
+        "message": "From position and to position must be different. You cannot create a promotion track from a position to itself."
+      },
+      {
+        "type": "important",
+        "message": "Changing track requirements affects promotion eligibility immediately. Employees who previously met criteria may no longer qualify if requirements are increased."
+      },
+      {
+        "type": "info",
+        "message": "Only HR Administrators can create, edit, or delete promotion tracks. All users can view the tracks list to understand career progression paths."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Promotion tracks define the 'rules' for career advancement - they specify what employees need to achieve to be eligible for promotion"
+      },
+      {
+        "message": "All requirement fields are optional - you can create a track with no specific requirements if promotions are based on other factors"
+      },
+      {
+        "message": "Years of service can include decimal values (e.g., 2.5 years) for more precise requirements"
+      },
+      {
+        "message": "Training hours accumulate across all verified training records for each employee"
+      },
+      {
+        "message": "Required certifications should be entered as comma-separated values (e.g., 'PMP, CISSP, ITIL')"
+      },
+      {
+        "message": "Performance ratings follow standard government ratings: Outstanding, Very Satisfactory, Satisfactory"
+      },
+      {
+        "message": "Education requirements are free-text fields - common values include 'Bachelor's Degree', 'Master's Degree', 'Doctorate'"
+      },
+      {
+        "message": "Eligibility requirements typically reference Civil Service eligibility (e.g., 'Career Service Professional', 'Career Service Sub-Professional')"
+      },
+      {
+        "message": "The salary increase shown is based on Step 1 of each position's salary grade - actual increase varies by employee's current step"
+      },
+      {
+        "message": "When a promotion is finalized, the employee's position changes and their step typically resets to Step 1 of the new position"
+      },
+      {
+        "message": "Multiple tracks can exist from the same source position to different target positions, creating branching career paths"
+      },
+      {
+        "message": "Tracks with no specific requirements set still enforce the salary grade validation rule"
+      },
+      {
+        "message": "The '+ Add Promotion Track' button is only visible to HR Administrators"
+      },
+      {
+        "message": "The 'Edit' and 'Delete' buttons in the Actions column are only visible to HR Administrators"
+      },
+      {
+        "message": "If no requirements are set, the requirements column shows 'No specific requirements' in muted text"
+      },
+      {
+        "message": "The 'To Position' dropdown is disabled until a 'From Position' is selected to enable smart filtering"
+      }
+    ]
+  },
+  "positions-manager": {
+    "title": "Positions Manager",
+    "purpose": "Create and manage organizational positions with salary grade assignments, position hierarchy, and employee tracking. Define job titles, requirements, and reporting relationships for the entire organization.",
+    "workflows": [
+      {
+        "name": "Creating a New Position",
+        "steps": [
+          "Click '+ Add Position' button in the top right",
+          "Enter position title (e.g., 'Administrative Aide VI')",
+          "Select salary grade and step from dropdown",
+          "Optionally select department from dropdown",
+          "Set position level (Entry, Mid, Senior, or Executive)",
+          "Optionally select 'Reports To' position for hierarchy",
+          "Add education requirement (e.g., 'Bachelor's Degree')",
+          "Add eligibility requirement (e.g., 'Career Service Professional')",
+          "Set active status (checked by default)",
+          "Click 'Create Position' to save"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Editing an Existing Position",
+        "steps": [
+          "Click 'Edit' button on the position row",
+          "Update any field: title, salary grade, department, requirements, etc.",
+          "System validates that no circular reporting relationships are created",
+          "Click 'Update Position' to save changes",
+          "Changes affect all employees assigned to this position"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Using Hierarchy View",
+        "steps": [
+          "Click '🌳 Hierarchy View' button to switch from list to tree view",
+          "View positions organized by reporting relationships",
+          "Click ▶ arrow to expand positions with direct reports",
+          "Click ▼ arrow to collapse expanded positions",
+          "See employee count and department for each position in the tree",
+          "Click '📋 List View' to return to table format"
+        ]
+      },
+      {
+        "name": "Filtering Positions",
+        "steps": [
+          "Use Department dropdown to filter by specific department",
+          "Use Salary Grade dropdown to filter by salary level",
+          "Use Status dropdown to show Active, Inactive, or All positions",
+          "Click 'Apply' to apply selected filters",
+          "Click 'Clear' to reset all filters and show all positions"
+        ]
+      },
+      {
+        "name": "Deleting a Position",
+        "steps": [
+          "Ensure no employees are assigned to the position (check employee count)",
+          "Click 'Delete' button on the position row",
+          "Confirm deletion in the dialog",
+          "Position is permanently removed from the system",
+          "Note: Cannot delete positions with assigned employees"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "features": [
+      {
+        "name": "Position List View",
+        "description": "Table view showing all positions with title, salary grade, department, level, employee count, and status"
+      },
+      {
+        "name": "Hierarchy View",
+        "description": "Tree view displaying organizational structure with reporting relationships and expandable/collapsible nodes",
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Salary Grade Assignment",
+        "description": "Link each position to a specific salary grade and step, determining base pay for employees in that position"
+      },
+      {
+        "name": "Position Hierarchy",
+        "description": "Define 'Reports To' relationships to build organizational chart and reporting structure"
+      },
+      {
+        "name": "Employee Count Tracking",
+        "description": "See how many employees are currently assigned to each position"
+      },
+      {
+        "name": "Department Linking",
+        "description": "Associate positions with departments for organizational grouping"
+      },
+      {
+        "name": "Position Levels",
+        "description": "Categorize positions as Entry, Mid, Senior, or Executive for career progression tracking"
+      },
+      {
+        "name": "Requirements Documentation",
+        "description": "Record education and eligibility requirements for each position"
+      },
+      {
+        "name": "Active/Inactive Status",
+        "description": "Deactivate positions without deleting them - inactive positions won't appear in employee assignment dropdowns"
+      },
+      {
+        "name": "Advanced Filtering",
+        "description": "Filter positions by department, salary grade, or active status"
+      },
+      {
+        "name": "Deletion Protection",
+        "description": "System prevents deletion of positions with assigned employees to maintain data integrity"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "critical",
+        "message": "Cannot delete positions with employees assigned. You must reassign all employees to other positions before deletion. The system shows employee count for each position to help you identify which positions have employees."
+      },
+      {
+        "type": "important",
+        "message": "Changing a position's salary grade affects all employees in that position. Their base pay will be recalculated based on the new grade and their current step."
+      },
+      {
+        "type": "important",
+        "message": "Position titles must be unique across the organization. The system will reject duplicate position titles."
+      },
+      {
+        "type": "important",
+        "message": "A position cannot report to itself. The system validates reporting relationships to prevent circular hierarchies."
+      },
+      {
+        "type": "info",
+        "message": "Only HR Administrators can create, edit, or delete positions. All users can view the positions list and hierarchy."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Positions are the link between employees and salary grades - employees are assigned to positions, not directly to salary grades"
+      },
+      {
+        "message": "Step increments occur within the same position (e.g., moving from Step 1 to Step 2 without changing position)"
+      },
+      {
+        "message": "Position hierarchy is optional - positions without a 'Reports To' value appear as top-level positions in the hierarchy view"
+      },
+      {
+        "message": "Inactive positions remain in the database and historical data is preserved, but they won't appear in dropdowns for new employee assignments"
+      },
+      {
+        "message": "Education requirements are free-text fields - common values include 'Bachelor's Degree', 'Master's Degree', 'High School Diploma'"
+      },
+      {
+        "message": "Eligibility requirements typically reference Civil Service eligibility (e.g., 'Career Service Professional', 'Career Service Sub-Professional')"
+      },
+      {
+        "message": "The salary grade dropdown shows all grades with their steps and monthly salary amounts for easy selection"
+      },
+      {
+        "message": "The 'Reports To' dropdown excludes the current position being edited to prevent self-reporting"
+      },
+      {
+        "message": "The '+ Add Position' button is only visible to HR Administrators"
+      },
+      {
+        "message": "The 'Edit' and 'Delete' buttons in the Actions column are only visible to HR Administrators"
+      },
+      {
+        "message": "Position level helps categorize positions for career progression and promotion track management"
+      },
+      {
+        "message": "Department field is optional - positions can exist without department assignment for organization-wide roles"
+      }
+    ]
+  }
+}
