@@ -160,17 +160,25 @@ export default function EmployeeDetail() {
   if (!emp) return <div className="page-content"><p>Employee not found.</p><Link to="/employees">← Back</Link></div>
 
   const pds = form.pds || EMPTY_PDS
+  // Sections I-III are edited in the PDS (CS Form 212) tab — the classic
+  // tabs below are read-only reference views of the same data.
+  const canEditPds = false
 
   const handleSave = async () => {
-    await updateEmployee(employeeId, form)
-    setEditing(false)
-    const [updated, history] = await Promise.all([
-      getEmployee(employeeId),
-      apiGet(`/employment-history/${employeeId}`).catch(() => [])
-    ])
-    setEmp(updated)
-    setForm(updated)
-    setEmploymentHistory(history || [])
+    try {
+      await updateEmployee(employeeId, form)
+      setEditing(false)
+      const [updated, history] = await Promise.all([
+        getEmployee(employeeId),
+        apiGet(`/employment-history/${employeeId}`).catch(() => [])
+      ])
+      setEmp(updated)
+      setForm(updated)
+      setEmploymentHistory(history || [])
+      showSuccess('Employee record saved successfully.', 'Saved')
+    } catch (err) {
+      showError(err.message || 'Failed to save changes.', 'Save Failed')
+    }
   }
 
   const handleIncrementStep = () => {
@@ -584,60 +592,60 @@ export default function EmployeeDetail() {
           <div className="card-header"><h3>I. Personal Information <span style={{fontSize:11,color:'var(--text-muted)'}}>CS Form 212 §I</span></h3></div>
           <div className="card-body">
             <div className="form-grid">
-              <div className="form-group"><label>1. Surname</label>{editing?<input value={form.last_name} onChange={e=>set('last_name',e.target.value)}/>:<p>{emp.last_name}</p>}</div>
-              <div className="form-group"><label>2. First Name</label>{editing?<input value={form.first_name} onChange={e=>set('first_name',e.target.value)}/>:<p>{emp.first_name}</p>}</div>
-              <div className="form-group"><label>Middle Name</label>{editing?<input value={pds.middle_name} onChange={e=>setPDS('middle_name',e.target.value)}/>:<p>{pds.middle_name||'—'}</p>}</div>
-              <div className="form-group"><label>Name Extension (JR., SR.)</label>{editing?<input value={pds.name_extension} onChange={e=>setPDS('name_extension',e.target.value)} placeholder="JR., SR., III, etc."/>:<p>{pds.name_extension||'—'}</p>}</div>
-              <div className="form-group"><label>3. Date of Birth (dd/mm/yyyy)</label>{editing?<input type="date" value={pds.date_of_birth} onChange={e=>setPDS('date_of_birth',e.target.value)}/>:<p>{pds.date_of_birth||'—'}</p>}</div>
-              <div className="form-group"><label>4. Place of Birth</label>{editing?<input value={pds.place_of_birth} onChange={e=>setPDS('place_of_birth',e.target.value)}/>:<p>{pds.place_of_birth||'—'}</p>}</div>
+              <div className="form-group"><label>1. Surname</label>{canEditPds?<input value={form.last_name} onChange={e=>set('last_name',e.target.value)}/>:<p>{emp.last_name}</p>}</div>
+              <div className="form-group"><label>2. First Name</label>{canEditPds?<input value={form.first_name} onChange={e=>set('first_name',e.target.value)}/>:<p>{emp.first_name}</p>}</div>
+              <div className="form-group"><label>Middle Name</label>{canEditPds?<input value={pds.middle_name} onChange={e=>setPDS('middle_name',e.target.value)}/>:<p>{pds.middle_name||'—'}</p>}</div>
+              <div className="form-group"><label>Name Extension (JR., SR.)</label>{canEditPds?<input value={pds.name_extension} onChange={e=>setPDS('name_extension',e.target.value)} placeholder="JR., SR., III, etc."/>:<p>{pds.name_extension||'—'}</p>}</div>
+              <div className="form-group"><label>3. Date of Birth (dd/mm/yyyy)</label>{canEditPds?<input type="date" value={pds.date_of_birth} onChange={e=>setPDS('date_of_birth',e.target.value)}/>:<p>{pds.date_of_birth||'—'}</p>}</div>
+              <div className="form-group"><label>4. Place of Birth</label>{canEditPds?<input value={pds.place_of_birth} onChange={e=>setPDS('place_of_birth',e.target.value)}/>:<p>{pds.place_of_birth||'—'}</p>}</div>
               <div className="form-group"><label>5. Sex at Birth</label>
-                {editing?<select value={pds.sex} onChange={e=>setPDS('sex',e.target.value)}><option value="">Select...</option><option>Male</option><option>Female</option></select>:<p>{pds.sex||'—'}</p>}
+                {canEditPds?<select value={pds.sex} onChange={e=>setPDS('sex',e.target.value)}><option value="">Select...</option><option>Male</option><option>Female</option></select>:<p>{pds.sex||'—'}</p>}
               </div>
               <div className="form-group"><label>6. Civil Status</label>
-                {editing?<select value={pds.civil_status} onChange={e=>setPDS('civil_status',e.target.value)}>
+                {canEditPds?<select value={pds.civil_status} onChange={e=>setPDS('civil_status',e.target.value)}>
                   <option value="">Select...</option><option>Single</option><option>Married</option><option>Widowed</option><option>Separated</option><option>Other/s</option>
                 </select>:<p>{pds.civil_status||'—'}{pds.civil_status==='Other/s'&&pds.civil_status_other?' – '+pds.civil_status_other:''}</p>}
               </div>
-              {(editing?pds.civil_status==='Other/s':pds.civil_status==='Other/s')&&(
-                <div className="form-group"><label>Please Specify</label>{editing?<input value={pds.civil_status_other} onChange={e=>setPDS('civil_status_other',e.target.value)}/>:<p>{pds.civil_status_other||'—'}</p>}</div>
+              {(canEditPds?pds.civil_status==='Other/s':pds.civil_status==='Other/s')&&(
+                <div className="form-group"><label>Please Specify</label>{canEditPds?<input value={pds.civil_status_other} onChange={e=>setPDS('civil_status_other',e.target.value)}/>:<p>{pds.civil_status_other||'—'}</p>}</div>
               )}
-              <div className="form-group"><label>7. Height (m)</label>{editing?<input type="number" step="0.01" value={pds.height_m} onChange={e=>setPDS('height_m',e.target.value)}/>:<p>{pds.height_m||'—'}</p>}</div>
-              <div className="form-group"><label>8. Weight (kg)</label>{editing?<input type="number" value={pds.weight_kg} onChange={e=>setPDS('weight_kg',e.target.value)}/>:<p>{pds.weight_kg||'—'}</p>}</div>
-              <div className="form-group"><label>9. Blood Type</label>{editing?<select value={pds.blood_type} onChange={e=>setPDS('blood_type',e.target.value)}>
+              <div className="form-group"><label>7. Height (m)</label>{canEditPds?<input type="number" step="0.01" value={pds.height_m} onChange={e=>setPDS('height_m',e.target.value)}/>:<p>{pds.height_m||'—'}</p>}</div>
+              <div className="form-group"><label>8. Weight (kg)</label>{canEditPds?<input type="number" value={pds.weight_kg} onChange={e=>setPDS('weight_kg',e.target.value)}/>:<p>{pds.weight_kg||'—'}</p>}</div>
+              <div className="form-group"><label>9. Blood Type</label>{canEditPds?<select value={pds.blood_type} onChange={e=>setPDS('blood_type',e.target.value)}>
                 <option value="">Select...</option>{['A+','A-','B+','B-','AB+','AB-','O+','O-'].map(x=><option key={x}>{x}</option>)}
               </select>:<p>{pds.blood_type||'—'}</p>}</div>
 
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>Government IDs</p></div>
-              <div className="form-group"><label>10. UMID ID No.</label>{editing?<input value={pds.umid_id} onChange={e=>setPDS('umid_id',e.target.value)}/>:<p>{pds.umid_id||'—'}</p>}</div>
-              <div className="form-group"><label>11. PAG-IBIG ID No.</label>{editing?<input value={pds.pagibig_id} onChange={e=>setPDS('pagibig_id',e.target.value)}/>:<p>{pds.pagibig_id||'—'}</p>}</div>
-              <div className="form-group"><label>12. PhilHealth No.</label>{editing?<input value={pds.philhealth_no} onChange={e=>setPDS('philhealth_no',e.target.value)}/>:<p>{pds.philhealth_no||'—'}</p>}</div>
-              <div className="form-group"><label>13. PhilSys Number (PSN)</label>{editing?<input value={pds.philsys_no} onChange={e=>setPDS('philsys_no',e.target.value)}/>:<p>{pds.philsys_no||'—'}</p>}</div>
-              <div className="form-group"><label>14. TIN No.</label>{editing?<input value={pds.tin_no} onChange={e=>setPDS('tin_no',e.target.value)}/>:<p>{pds.tin_no||'—'}</p>}</div>
-              <div className="form-group"><label>15. Agency Employee No.</label>{editing?<input value={pds.agency_employee_no} onChange={e=>setPDS('agency_employee_no',e.target.value)}/>:<p>{pds.agency_employee_no||'—'}</p>}</div>
+              <div className="form-group"><label>10. UMID ID No.</label>{canEditPds?<input value={pds.umid_id} onChange={e=>setPDS('umid_id',e.target.value)}/>:<p>{pds.umid_id||'—'}</p>}</div>
+              <div className="form-group"><label>11. PAG-IBIG ID No.</label>{canEditPds?<input value={pds.pagibig_id} onChange={e=>setPDS('pagibig_id',e.target.value)}/>:<p>{pds.pagibig_id||'—'}</p>}</div>
+              <div className="form-group"><label>12. PhilHealth No.</label>{canEditPds?<input value={pds.philhealth_no} onChange={e=>setPDS('philhealth_no',e.target.value)}/>:<p>{pds.philhealth_no||'—'}</p>}</div>
+              <div className="form-group"><label>13. PhilSys Number (PSN)</label>{canEditPds?<input value={pds.philsys_no} onChange={e=>setPDS('philsys_no',e.target.value)}/>:<p>{pds.philsys_no||'—'}</p>}</div>
+              <div className="form-group"><label>14. TIN No.</label>{canEditPds?<input value={pds.tin_no} onChange={e=>setPDS('tin_no',e.target.value)}/>:<p>{pds.tin_no||'—'}</p>}</div>
+              <div className="form-group"><label>15. Agency Employee No.</label>{canEditPds?<input value={pds.agency_employee_no} onChange={e=>setPDS('agency_employee_no',e.target.value)}/>:<p>{pds.agency_employee_no||'—'}</p>}</div>
 
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>16. Citizenship</p></div>
               <div className="form-group"><label>Type</label>
-                {editing?<select value={pds.citizenship} onChange={e=>setPDS('citizenship',e.target.value)}>
+                {canEditPds?<select value={pds.citizenship} onChange={e=>setPDS('citizenship',e.target.value)}>
                   <option>Filipino</option><option>Dual Citizenship</option>
                 </select>:<p>{pds.citizenship||'—'}</p>}
               </div>
               {pds.citizenship==='Dual Citizenship'&&(<>
                 <div className="form-group"><label>By</label>
-                  {editing?<select value={pds.dual_citizenship_type} onChange={e=>setPDS('dual_citizenship_type',e.target.value)}>
+                  {canEditPds?<select value={pds.dual_citizenship_type} onChange={e=>setPDS('dual_citizenship_type',e.target.value)}>
                     <option value="">Select...</option><option>by birth</option><option>by naturalization</option>
                   </select>:<p>{pds.dual_citizenship_type||'—'}</p>}
                 </div>
-                <div className="form-group"><label>Country</label>{editing?<input value={pds.dual_citizenship_country} onChange={e=>setPDS('dual_citizenship_country',e.target.value)}/>:<p>{pds.dual_citizenship_country||'—'}</p>}</div>
+                <div className="form-group"><label>Country</label>{canEditPds?<input value={pds.dual_citizenship_country} onChange={e=>setPDS('dual_citizenship_country',e.target.value)}/>:<p>{pds.dual_citizenship_country||'—'}</p>}</div>
               </>)}
 
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>Contact</p></div>
-              <div className="form-group"><label>19. Telephone No.</label>{editing?<input value={pds.telephone_no} onChange={e=>setPDS('telephone_no',e.target.value)}/>:<p>{pds.telephone_no||'—'}</p>}</div>
-              <div className="form-group"><label>20. Mobile No.</label>{editing?<input value={pds.mobile_no} onChange={e=>setPDS('mobile_no',e.target.value)}/>:<p>{pds.mobile_no||'—'}</p>}</div>
+              <div className="form-group"><label>19. Telephone No.</label>{canEditPds?<input value={pds.telephone_no} onChange={e=>setPDS('telephone_no',e.target.value)}/>:<p>{pds.telephone_no||'—'}</p>}</div>
+              <div className="form-group"><label>20. Mobile No.</label>{canEditPds?<input value={pds.mobile_no} onChange={e=>setPDS('mobile_no',e.target.value)}/>:<p>{pds.mobile_no||'—'}</p>}</div>
 
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>17. Residential Address</p></div>
-              <AddressBlock label="17. Residential Address" addr={pds.residential_address} editing={editing} onChange={(k,v)=>setAddr('residential_address',k,v)}/>
+              <AddressBlock label="17. Residential Address" addr={pds.residential_address} canEditPds={canEditPds} onChange={(k,v)=>setAddr('residential_address',k,v)}/>
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>18. Permanent Address</p></div>
-              <AddressBlock label="18. Permanent Address" addr={pds.permanent_address} editing={editing} onChange={(k,v)=>setAddr('permanent_address',k,v)}/>
+              <AddressBlock label="18. Permanent Address" addr={pds.permanent_address} canEditPds={canEditPds} onChange={(k,v)=>setAddr('permanent_address',k,v)}/>
             </div>
           </div>
         </div>
@@ -655,17 +663,17 @@ export default function EmployeeDetail() {
               ].map(([k,lbl])=>(
                 <div className="form-group" key={k}>
                   <label>{lbl}</label>
-                  {editing?<input value={pds.spouse?.[k]||''} onChange={e=>setSpouse(k,e.target.value)}/>:<p>{pds.spouse?.[k]||'—'}</p>}
+                  {canEditPds?<input value={pds.spouse?.[k]||''} onChange={e=>setSpouse(k,e.target.value)}/>:<p>{pds.spouse?.[k]||'—'}</p>}
                 </div>
               ))}
             </div>
             <hr style={{margin:'16px 0',borderColor:'var(--border)'}}/>
             <p style={{fontWeight:600,marginBottom:8}}>23. Children</p>
-            {editing&&<button className="btn btn-secondary btn-sm" style={{marginBottom:10}} onClick={addChild}>+ Add Child</button>}
-            {(pds.children||[]).length===0&&!editing&&<p style={{color:'var(--text-muted)',fontSize:13}}>No children recorded.</p>}
+            {canEditPds&&<button className="btn btn-secondary btn-sm" style={{marginBottom:10}} onClick={addChild}>+ Add Child</button>}
+            {(pds.children||[]).length===0&&!canEditPds&&<p style={{color:'var(--text-muted)',fontSize:13}}>No children recorded.</p>}
             {(pds.children||[]).map((c,i)=>(
               <div key={i} style={{display:'grid',gridTemplateColumns:'1fr 180px auto',gap:10,marginBottom:8,alignItems:'center'}}>
-                {editing?<>
+                {canEditPds?<>
                   <input placeholder="Full Name" value={c.name} onChange={e=>setChild(i,'name',e.target.value)}/>
                   <input type="date" value={c.date_of_birth} onChange={e=>setChild(i,'date_of_birth',e.target.value)}/>
                   <button className="btn btn-danger btn-sm" onClick={()=>removeChild(i)}>✕</button>
@@ -680,7 +688,7 @@ export default function EmployeeDetail() {
               {[['surname','Surname'],['first_name','First Name'],['name_extension','Extension'],['middle_name','Middle Name']].map(([k,lbl])=>(
                 <div className="form-group" key={k}>
                   <label>{lbl}</label>
-                  {editing?<input value={pds.father?.[k]||''} onChange={e=>setParent('father',k,e.target.value)}/>:<p>{pds.father?.[k]||'—'}</p>}
+                  {canEditPds?<input value={pds.father?.[k]||''} onChange={e=>setParent('father',k,e.target.value)}/>:<p>{pds.father?.[k]||'—'}</p>}
                 </div>
               ))}
             </div>
@@ -690,7 +698,7 @@ export default function EmployeeDetail() {
               {[['surname','Surname'],['first_name','First Name'],['middle_name','Middle Name']].map(([k,lbl])=>(
                 <div className="form-group" key={k}>
                   <label>{lbl}</label>
-                  {editing?<input value={pds.mother?.[k]||''} onChange={e=>setParent('mother',k,e.target.value)}/>:<p>{pds.mother?.[k]||'—'}</p>}
+                  {canEditPds?<input value={pds.mother?.[k]||''} onChange={e=>setParent('mother',k,e.target.value)}/>:<p>{pds.mother?.[k]||'—'}</p>}
                 </div>
               ))}
             </div>
@@ -713,7 +721,7 @@ export default function EmployeeDetail() {
                   {(pds.education||EMPTY_PDS.education).map((row,i)=>(
                     <tr key={i}>
                       <td><strong>{row.level}</strong></td>
-                      {editing?<>
+                      {canEditPds?<>
                         <td><input style={{width:'100%'}} value={row.school} onChange={e=>setEdu(i,'school',e.target.value)}/></td>
                         <td><input style={{width:'100%'}} value={row.course} onChange={e=>setEdu(i,'course',e.target.value)}/></td>
                         <td><input style={{width:60}} value={row.from_year} onChange={e=>setEdu(i,'from_year',e.target.value)}/></td>
