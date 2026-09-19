@@ -9,10 +9,12 @@ export default function DeductionTypeManager() {
   const [showModal, setShowModal] = useState(false)
   const [editingType, setEditingType] = useState(null)
   const [filter, setFilter] = useState('ALL')
+  const [employmentTypes, setEmploymentTypes] = useState([])
   const { modal, showError } = useModal()
 
   useEffect(() => {
     loadDeductionTypes()
+    loadEmploymentTypes()
   }, [])
 
   const loadDeductionTypes = async () => {
@@ -23,6 +25,15 @@ export default function DeductionTypeManager() {
       console.error('Error loading deduction types:', err)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const loadEmploymentTypes = async () => {
+    try {
+      const data = await apiGet('/employment-types?is_active=true')
+      setEmploymentTypes(data)
+    } catch (err) {
+      console.error('Error loading employment types:', err)
     }
   }
 
@@ -72,7 +83,7 @@ export default function DeductionTypeManager() {
         <div className="card-body">
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <label style={{ fontWeight: 500 }}>Filter by Employee Type:</label>
-            {['ALL', 'Permanent', 'Job Order', 'Contractual', 'Casual'].map(type => (
+            {['ALL', ...employmentTypes.map(t => t.name)].map(type => (
               <button
                 key={type}
                 onClick={() => setFilter(type)}
@@ -165,6 +176,7 @@ export default function DeductionTypeManager() {
       {showModal && (
         <DeductionTypeModal
           deductionType={editingType}
+          employmentTypes={employmentTypes}
           onClose={() => {
             setShowModal(false)
             setEditingType(null)
@@ -180,7 +192,7 @@ export default function DeductionTypeManager() {
   )
 }
 
-function DeductionTypeModal({ deductionType, onClose, onSave }) {
+function DeductionTypeModal({ deductionType, employmentTypes, onClose, onSave }) {
   const [formData, setFormData] = useState({
     deduction_code: deductionType?.deduction_code || '',
     name: deductionType?.name || '',
@@ -346,10 +358,9 @@ function DeductionTypeModal({ deductionType, onClose, onSave }) {
                   required
                 >
                   <option value="ALL">All Employees</option>
-                  <option value="Permanent">Permanent Only</option>
-                  <option value="Job Order">Job Order Only</option>
-                  <option value="Contractual">Contractual Only</option>
-                  <option value="Casual">Casual Only</option>
+                  {employmentTypes.map(t => (
+                    <option key={t.id} value={t.name}>{t.name} Only</option>
+                  ))}
                 </select>
               </div>
 

@@ -29,11 +29,13 @@ import CostCenterManager from './pages/settings/CostCenterManager'
 import DepartmentManager from './pages/settings/DepartmentManager'
 import SalaryGradeManager from './pages/settings/SalaryGradeManager'
 import PositionsManager from './pages/settings/PositionsManager'
+import EmploymentTypeManager from './pages/settings/EmploymentTypeManager'
 import PromotionTracksManager from './pages/settings/PromotionTracksManager'
 import MigrationStatus from './pages/settings/MigrationStatus'
 import DocumentRepository from './pages/documents/DocumentRepository'
 import HolidayManager from './pages/settings/HolidayManager'
 import LicenseManager from './pages/licenses/LicenseManager'
+import LicenseLookupManager from './pages/licenses/LicenseLookupManager'
 import AdministrativeCases from './pages/cases/AdministrativeCases'
 import SALNManager from './pages/saln/SALNManager'
 import ShiftManager from './pages/shifts/ShiftManager'
@@ -101,10 +103,12 @@ function AppRoutes() {
         <Route path="departments" element={<DepartmentManager />} />
         <Route path="salary-grades" element={<HROnlyRoute><SalaryGradeManager /></HROnlyRoute>} />
         <Route path="positions" element={<HROnlyRoute><PositionsManager /></HROnlyRoute>} />
+        <Route path="employment-types" element={<HROnlyRoute><EmploymentTypeManager /></HROnlyRoute>} />
         <Route path="promotion-tracks" element={<HROnlyRoute><PromotionTracksManager /></HROnlyRoute>} />
         <Route path="documents" element={<HROnlyRoute><DocumentRepository /></HROnlyRoute>} />
         <Route path="holidays" element={<HROnlyRoute><HolidayManager /></HROnlyRoute>} />
         <Route path="licenses" element={<HROnlyRoute><LicenseManager /></HROnlyRoute>} />
+        <Route path="licenses/reference-data" element={<HROnlyRoute><LicenseLookupManager /></HROnlyRoute>} />
         <Route path="administrative-cases" element={<HROnlyRoute><AdministrativeCases /></HROnlyRoute>} />
         <Route path="saln" element={<ProtectedRoute><SALNManager /></ProtectedRoute>} />
         <Route path="shifts" element={<HROnlyRoute><ShiftManager /></HROnlyRoute>} />

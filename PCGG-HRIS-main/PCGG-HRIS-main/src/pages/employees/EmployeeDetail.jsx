@@ -6,51 +6,7 @@ import { generatePDSForm } from '../../utils/printTemplates'
 import { apiGet, apiPost, apiDelete, API_BASE, getToken } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
-
-const EMPTY_PDS = {
-  middle_name:'',name_extension:'',date_of_birth:'',place_of_birth:'',sex:'',
-  civil_status:'',civil_status_other:'',height_m:'',weight_kg:'',blood_type:'',
-  umid_id:'',pagibig_id:'',philhealth_no:'',philsys_no:'',tin_no:'',agency_employee_no:'',
-  citizenship:'Filipino',dual_citizenship_type:'',dual_citizenship_country:'',
-  residential_address:{house_no:'',street:'',subdivision:'',barangay:'',city_municipality:'',province:'',zip_code:''},
-  permanent_address:{house_no:'',street:'',subdivision:'',barangay:'',city_municipality:'',province:'',zip_code:''},
-  telephone_no:'',mobile_no:'',
-  spouse:{surname:'',first_name:'',name_extension:'',middle_name:'',occupation:'',employer:'',business_address:'',telephone_no:''},
-  children:[],
-  father:{surname:'',first_name:'',name_extension:'',middle_name:''},
-  mother:{surname:'',first_name:'',middle_name:''},
-  education:[
-    {level:'Elementary',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
-    {level:'Secondary',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
-    {level:'Vocational/Trade Course',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
-    {level:'College',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
-    {level:'Graduate Studies',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
-  ]
-}
-
-function AddressBlock({ label, addr, editing, onChange }) {
-  const fields = [['house_no','House/Block/Lot No.'],['street','Street'],['subdivision','Subdivision/Village'],
-    ['barangay','Barangay'],['city_municipality','City/Municipality'],['province','Province'],['zip_code','ZIP Code']]
-  if (!editing) return (
-    <div className="info-item" style={{gridColumn:'span 2'}}>
-      <label>{label}</label>
-      <p>{addr ? `${addr.house_no} ${addr.street}, ${addr.subdivision}, ${addr.barangay}, ${addr.city_municipality}, ${addr.province} ${addr.zip_code}` : '—'}</p>
-    </div>
-  )
-  return (
-    <div style={{gridColumn:'span 2'}}>
-      <label style={{fontWeight:600,display:'block',marginBottom:8}}>{label}</label>
-      <div className="form-grid" style={{gridTemplateColumns:'repeat(3,1fr)'}}>
-        {fields.map(([k,lbl])=>(
-          <div className="form-group" key={k}>
-            <label>{lbl}</label>
-            <input value={addr?.[k]||''} onChange={e=>onChange(k,e.target.value)}/>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
+import PDSForm, { EMPTY_PDS, AddressBlock } from './PDSForm'
 
 function exportPDS(emp) {
   const html = generatePDSForm(emp)
@@ -252,12 +208,13 @@ export default function EmployeeDetail() {
   }
 
   const tabs = [
-    {id:'201',label:'201 File'},
+    {id:'201',label:'Basic Information'},
     {id:'documents',label:`Documents (${documents.length})`},
     {id:'personal',label:'I. Personal Info'},
     {id:'family',label:'II. Family'},
     {id:'education',label:'III. Education'},
     {id:'service-record',label:'Service Record'},
+    {id:'pds',label:'PDS (CS Form 212)'},
   ]
 
   return (
@@ -325,7 +282,7 @@ export default function EmployeeDetail() {
         <>
           <div className="card" style={{marginBottom:20}}>
             <div className="card-header">
-              <h3>Employee 201 File</h3>
+              <h3>Basic Information</h3>
               <span className={`badge badge-${emp.status==='Active'?'success':'default'}`}>{emp.status}</span>
             </div>
             <div className="card-body">
@@ -401,12 +358,15 @@ export default function EmployeeDetail() {
                     </select>
                   </div>
                   <div className="form-group"><label>Employment Type</label>
-                    <select value={form.employee_type||'Permanent'} onChange={e=>set('employee_type',e.target.value)}>
-                      <option value="Permanent">Permanent</option>
-                      <option value="Casual">Casual</option>
-                      <option value="Contractual">Contractual</option>
-                      <option value="Job Order">Job Order</option>
-                    </select>
+                    <input
+                      type="text"
+                      value={selectedPosition?.employment_type || form.employee_type || '—'}
+                      disabled
+                      style={{backgroundColor:'#f5f5f5',cursor:'not-allowed'}}
+                    />
+                    <small style={{fontSize:11,color:'var(--text-muted)'}}>
+                      Inherited from the selected plantilla position. Change it under System › Positions.
+                    </small>
                   </div>
                   <div className="form-group"><label>Date Hired</label><input type="date" value={form.date_hired} onChange={e=>set('date_hired',e.target.value)}/></div>
                 </div>
@@ -426,12 +386,8 @@ export default function EmployeeDetail() {
                   <div className="info-item"><label>Role</label><p>{emp.role}</p></div>
                   <div className="info-item"><label>Employment Type</label>
                     <p>
-                      <span style={{
-                        fontSize: 12, fontWeight: 600, padding: '2px 8px', borderRadius: 4,
-                        background: emp.employee_type === 'Casual' ? '#fef3c7' : emp.employee_type === 'Contractual' ? '#f0fdf4' : '#dbeafe',
-                        color:      emp.employee_type === 'Casual' ? '#92400e' : emp.employee_type === 'Contractual' ? '#166534' : '#1d4ed8'
-                      }}>
-                        {emp.employee_type || 'Permanent'}
+                      <span className="badge badge-info">
+                        {emp.employee_type || '—'}
                       </span>
                     </p>
                   </div>
@@ -925,6 +881,11 @@ export default function EmployeeDetail() {
             )}
           </div>
         </div>
+      )}
+
+      {/* ===== TAB: PDS (CS FORM 212) ===== */}
+      {activeTab==='pds' && (
+        <PDSForm emp={emp} form={form} setForm={setForm} editing={editing} />
       )}
 
       {/* ── Password Modal ── */}

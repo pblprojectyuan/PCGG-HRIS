@@ -1,0 +1,638 @@
+/**
+ * Personal Data Sheet (CS Form No. 212, Revised 2026)
+ *
+ * Renders the complete PDS — sections I through VIII plus items 34-42 —
+ * against the employee's `pds` JSONB column. The same markup serves both
+ * read and edit modes so HR sees one consistent form.
+ */
+
+export const EMPTY_PDS = {
+  // I. Personal Information
+  middle_name:'',name_extension:'',date_of_birth:'',place_of_birth:'',sex:'',
+  civil_status:'',civil_status_other:'',height_m:'',weight_kg:'',blood_type:'',
+  umid_id:'',pagibig_id:'',philhealth_no:'',philsys_no:'',tin_no:'',agency_employee_no:'',
+  citizenship:'Filipino',dual_citizenship_type:'',dual_citizenship_country:'',
+  residential_address:{house_no:'',street:'',subdivision:'',barangay:'',city_municipality:'',province:'',zip_code:''},
+  permanent_address:{house_no:'',street:'',subdivision:'',barangay:'',city_municipality:'',province:'',zip_code:''},
+  telephone_no:'',mobile_no:'',
+  // II. Family Background
+  spouse:{surname:'',first_name:'',name_extension:'',middle_name:'',occupation:'',employer:'',business_address:'',telephone_no:''},
+  children:[],
+  father:{surname:'',first_name:'',name_extension:'',middle_name:''},
+  mother:{surname:'',first_name:'',middle_name:''},
+  // III. Educational Background
+  education:[
+    {level:'Elementary',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
+    {level:'Secondary',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
+    {level:'Vocational/Trade Course',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
+    {level:'College',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
+    {level:'Graduate Studies',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
+  ],
+  // IV - VIII
+  eligibility:[],
+  work_experience:[],
+  learning_development:[],
+  voluntary_work:[],
+  skills:[],
+  non_academic_distinctions:[],
+  memberships:[],
+  // 34 - 40
+  questions:{},
+  // 41 - 42
+  references:[],
+  government_id:{ id_type:'', id_number:'', date_place_issuance:'', date_accomplished:'' },
+}
+
+// Blank row templates for each repeating section
+const ROW_TEMPLATES = {
+  eligibility:          { eligibility_name:'', rating:'', exam_date:'', exam_place:'', license_number:'', license_validity:'' },
+  work_experience:      { from_date:'', to_date:'', position_title:'', department_agency:'', monthly_salary:'', salary_grade:'', status_of_appointment:'', govt_service:'No' },
+  learning_development: { title:'', from_date:'', to_date:'', num_hours:'', ld_type:'', conducted_by:'' },
+  voluntary_work:       { organization:'', from_date:'', to_date:'', num_hours:'', position_nature:'' },
+  references:           { name:'', address:'', contact:'' },
+}
+
+// Items 34-40. `key` is stored under pds.questions; `detailLabel` null = no follow-up field.
+const QUESTIONS = [
+  { key:'q34a', number:'34a', text:'Are you related by consanguinity or affinity to the appointing or recommending authority, or to the chief of bureau or office, or to the person who has immediate supervision over you — within the third degree?', detailLabel:'If YES, give details' },
+  { key:'q34b', number:'34b', text:'…within the fourth degree (for Local Government Unit – Career Employees)?', detailLabel:'If YES, give details' },
+  { key:'q35a', number:'35a', text:'Have you ever been found guilty of any administrative offense?', detailLabel:'If YES, give details' },
+  { key:'q35b', number:'35b', text:'Have you been criminally charged before any court?', detailLabel:'If YES, give details (date filed / status of case/s)' },
+  { key:'q36',  number:'36',  text:'Have you ever been convicted of any crime or violation of any law, decree, ordinance or regulation by any court or tribunal?', detailLabel:'If YES, give details' },
+  { key:'q37',  number:'37',  text:'Have you ever been separated from the service in any of the following modes: resignation, retirement, dropped from the rolls, dismissal, termination, end of term, finished contract or phased out (abolition) in the public or private sector?', detailLabel:'If YES, give details' },
+  { key:'q38a', number:'38a', text:'Have you ever been a candidate in a national or local election held within the last year (except Barangay election)?', detailLabel:'If YES, give details' },
+  { key:'q38b', number:'38b', text:'Have you resigned from the government service during the three (3)-month period before the last election to promote/actively campaign for a national or local candidate?', detailLabel:'If YES, give details' },
+  { key:'q39',  number:'39',  text:'Have you acquired the status of an immigrant or permanent resident of another country?', detailLabel:'If YES, give details (country)' },
+  { key:'q40a', number:'40a', text:'Are you a member of any indigenous group? (RA 8371)', detailLabel:'If YES, please specify' },
+  { key:'q40b', number:'40b', text:'Are you a person with disability? (RA 7277, as amended)', detailLabel:'If YES, please specify ID No.' },
+  { key:'q40c', number:'40c', text:'Are you a solo parent? (RA 11861)', detailLabel:'If YES, please specify ID No.' },
+]
+
+function SectionHeading({ children, note }) {
+  return (
+    <div style={{ gridColumn:'span 2' }}>
+      <hr style={{ margin:'12px 0', borderColor:'var(--border)' }} />
+      <p style={{ fontWeight:600, fontSize:13, margin:'0 0 8px' }}>
+        {children}
+        {note && <span style={{ fontWeight:400, color:'var(--text-muted)', marginLeft:8 }}>{note}</span>}
+      </p>
+    </div>
+  )
+}
+
+function SectionCard({ title, subtitle, children }) {
+  return (
+    <div className="card" style={{ marginBottom:20 }}>
+      <div className="card-header">
+        <h3>{title}</h3>
+        {subtitle && <span style={{ fontSize:11, color:'var(--text-muted)' }}>{subtitle}</span>}
+      </div>
+      <div className="card-body">{children}</div>
+    </div>
+  )
+}
+
+export function AddressBlock({ label, addr, editing, onChange }) {
+  const fields = [['house_no','House/Block/Lot No.'],['street','Street'],['subdivision','Subdivision/Village'],
+    ['barangay','Barangay'],['city_municipality','City/Municipality'],['province','Province'],['zip_code','ZIP Code']]
+  if (!editing) return (
+    <div className="info-item" style={{ gridColumn:'span 2' }}>
+      <label>{label}</label>
+      <p>{addr ? `${addr.house_no} ${addr.street}, ${addr.subdivision}, ${addr.barangay}, ${addr.city_municipality}, ${addr.province} ${addr.zip_code}` : '—'}</p>
+    </div>
+  )
+  return (
+    <div style={{ gridColumn:'span 2' }}>
+      <label style={{ fontWeight:600, display:'block', marginBottom:8 }}>{label}</label>
+      <div className="form-grid" style={{ gridTemplateColumns:'repeat(3,1fr)' }}>
+        {fields.map(([k,lbl]) => (
+          <div className="form-group" key={k}>
+            <label>{lbl}</label>
+            <input value={addr?.[k] || ''} onChange={e => onChange(k, e.target.value)} />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Table-driven editor for the repeating PDS sections (eligibility, work
+ * experience, L&D, voluntary work, references).
+ */
+function RepeatingTable({ rows, columns, editing, emptyText, onAdd, onChange, onRemove }) {
+  const list = rows || []
+  return (
+    <>
+      {editing && (
+        <button type="button" className="btn btn-secondary btn-sm" style={{ marginBottom:10 }} onClick={onAdd}>
+          + Add Row
+        </button>
+      )}
+      {list.length === 0 ? (
+        <p style={{ color:'var(--text-muted)', fontSize:13, margin:0 }}>{emptyText}</p>
+      ) : (
+        <div className="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                {columns.map(c => <th key={c.key} style={{ minWidth:c.width || 120 }}>{c.label}</th>)}
+                {editing && <th style={{ width:44 }} />}
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((row, i) => (
+                <tr key={i}>
+                  {columns.map(c => (
+                    <td key={c.key}>
+                      {editing ? (
+                        c.type === 'select' ? (
+                          <select style={{ width:'100%' }} value={row[c.key] || ''} onChange={e => onChange(i, c.key, e.target.value)}>
+                            {c.options.map(o => <option key={o} value={o}>{o}</option>)}
+                          </select>
+                        ) : (
+                          <input
+                            style={{ width:'100%' }}
+                            type={c.type || 'text'}
+                            value={row[c.key] || ''}
+                            placeholder={c.placeholder || ''}
+                            onChange={e => onChange(i, c.key, e.target.value)}
+                          />
+                        )
+                      ) : (
+                        <span style={{ fontSize:13 }}>{row[c.key] || '—'}</span>
+                      )}
+                    </td>
+                  ))}
+                  {editing && (
+                    <td>
+                      <button type="button" className="btn btn-danger btn-sm" onClick={() => onRemove(i)}>✕</button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Simple editor for the free-form string lists in section VIII. */
+function StringList({ items, editing, placeholder, emptyText, onAdd, onChange, onRemove }) {
+  const list = items || []
+  return (
+    <>
+      {editing && (
+        <button type="button" className="btn btn-secondary btn-sm" style={{ marginBottom:10 }} onClick={onAdd}>
+          + Add
+        </button>
+      )}
+      {list.length === 0 && !editing && (
+        <p style={{ color:'var(--text-muted)', fontSize:13, margin:0 }}>{emptyText}</p>
+      )}
+      {list.map((value, i) => (
+        <div key={i} style={{ display:'flex', gap:8, marginBottom:6, alignItems:'center' }}>
+          {editing ? (
+            <>
+              <input style={{ flex:1 }} value={value} placeholder={placeholder} onChange={e => onChange(i, e.target.value)} />
+              <button type="button" className="btn btn-danger btn-sm" onClick={() => onRemove(i)}>✕</button>
+            </>
+          ) : (
+            <span style={{ fontSize:13 }}>• {value}</span>
+          )}
+        </div>
+      ))}
+    </>
+  )
+}
+
+export default function PDSForm({ emp, form, setForm, editing }) {
+  const pds = form.pds || EMPTY_PDS
+
+  // ── Setters ───────────────────────────────────────────────────────────────
+  const base = f => f.pds || EMPTY_PDS
+  const setPDS    = (k, v) => setForm(f => ({ ...f, pds:{ ...base(f), [k]:v } }))
+  const setNested = (group, k, v) => setForm(f => ({ ...f, pds:{ ...base(f), [group]:{ ...(f.pds?.[group] || {}), [k]:v } } }))
+  const setEdu    = (i, k, v) => setForm(f => {
+    const ed = [...(f.pds?.education || EMPTY_PDS.education)]
+    ed[i] = { ...ed[i], [k]:v }
+    return { ...f, pds:{ ...base(f), education:ed } }
+  })
+
+  // Generic helpers for the repeating array sections
+  const addRow    = key => setForm(f => ({ ...f, pds:{ ...base(f), [key]:[...(f.pds?.[key] || []), { ...ROW_TEMPLATES[key] }] } }))
+  const setRow    = (key, i, k, v) => setForm(f => {
+    const rows = [...(f.pds?.[key] || [])]
+    rows[i] = { ...rows[i], [k]:v }
+    return { ...f, pds:{ ...base(f), [key]:rows } }
+  })
+  const removeRow = (key, i) => setForm(f => {
+    const rows = [...(f.pds?.[key] || [])]
+    rows.splice(i, 1)
+    return { ...f, pds:{ ...base(f), [key]:rows } }
+  })
+
+  const addItem    = key => setForm(f => ({ ...f, pds:{ ...base(f), [key]:[...(f.pds?.[key] || []), ''] } }))
+  const setItem    = (key, i, v) => setForm(f => {
+    const items = [...(f.pds?.[key] || [])]
+    items[i] = v
+    return { ...f, pds:{ ...base(f), [key]:items } }
+  })
+  const removeItem = (key, i) => setForm(f => {
+    const items = [...(f.pds?.[key] || [])]
+    items.splice(i, 1)
+    return { ...f, pds:{ ...base(f), [key]:items } }
+  })
+
+  const setQuestion = (key, field, v) => setForm(f => ({
+    ...f,
+    pds:{ ...base(f), questions:{ ...(f.pds?.questions || {}), [key]:{ ...(f.pds?.questions?.[key] || {}), [field]:v } } }
+  }))
+
+  // Children use a different shape to the generic string/row helpers
+  const addChild    = () => setForm(f => ({ ...f, pds:{ ...base(f), children:[...(f.pds?.children || []), { name:'', date_of_birth:'' }] } }))
+  const setChild    = (i, k, v) => setForm(f => {
+    const ch = [...(f.pds?.children || [])]
+    ch[i] = { ...ch[i], [k]:v }
+    return { ...f, pds:{ ...base(f), children:ch } }
+  })
+  const removeChild = i => setForm(f => {
+    const ch = [...(f.pds?.children || [])]
+    ch.splice(i, 1)
+    return { ...f, pds:{ ...base(f), children:ch } }
+  })
+
+  const field = (label, key, type = 'text', extra = {}) => (
+    <div className="form-group">
+      <label>{label}</label>
+      {editing
+        ? <input type={type} value={pds[key] || ''} onChange={e => setPDS(key, e.target.value)} {...extra} />
+        : <p>{pds[key] || '—'}</p>}
+    </div>
+  )
+
+  return (
+    <>
+      {/* ===== I. PERSONAL INFORMATION ===== */}
+      <SectionCard title="I. Personal Information" subtitle="CS Form 212 §I">
+        <div className="form-grid">
+          <div className="form-group"><label>1. Surname</label>
+            {editing ? <input value={form.last_name || ''} onChange={e => setForm(f => ({ ...f, last_name:e.target.value }))} /> : <p>{emp.last_name}</p>}
+          </div>
+          <div className="form-group"><label>2. First Name</label>
+            {editing ? <input value={form.first_name || ''} onChange={e => setForm(f => ({ ...f, first_name:e.target.value }))} /> : <p>{emp.first_name}</p>}
+          </div>
+          {field('Middle Name', 'middle_name')}
+          {field('Name Extension (JR., SR.)', 'name_extension', 'text', { placeholder:'JR., SR., III, etc.' })}
+          {field('3. Date of Birth', 'date_of_birth', 'date')}
+          {field('4. Place of Birth', 'place_of_birth')}
+          <div className="form-group"><label>5. Sex at Birth</label>
+            {editing
+              ? <select value={pds.sex || ''} onChange={e => setPDS('sex', e.target.value)}><option value="">Select...</option><option>Male</option><option>Female</option></select>
+              : <p>{pds.sex || '—'}</p>}
+          </div>
+          <div className="form-group"><label>6. Civil Status</label>
+            {editing
+              ? <select value={pds.civil_status || ''} onChange={e => setPDS('civil_status', e.target.value)}>
+                  <option value="">Select...</option><option>Single</option><option>Married</option><option>Widowed</option><option>Separated</option><option>Other/s</option>
+                </select>
+              : <p>{pds.civil_status || '—'}{pds.civil_status === 'Other/s' && pds.civil_status_other ? ' – ' + pds.civil_status_other : ''}</p>}
+          </div>
+          {pds.civil_status === 'Other/s' && field('Please Specify', 'civil_status_other')}
+          {field('7. Height (m)', 'height_m', 'number', { step:'0.01' })}
+          {field('8. Weight (kg)', 'weight_kg', 'number')}
+          <div className="form-group"><label>9. Blood Type</label>
+            {editing
+              ? <select value={pds.blood_type || ''} onChange={e => setPDS('blood_type', e.target.value)}>
+                  <option value="">Select...</option>{['A+','A-','B+','B-','AB+','AB-','O+','O-'].map(x => <option key={x}>{x}</option>)}
+                </select>
+              : <p>{pds.blood_type || '—'}</p>}
+          </div>
+
+          <SectionHeading>Government IDs</SectionHeading>
+          {field('10. UMID ID No.', 'umid_id')}
+          {field('11. PAG-IBIG ID No.', 'pagibig_id')}
+          {field('12. PhilHealth No.', 'philhealth_no')}
+          {field('13. PhilSys Card Number (PCN)', 'philsys_no')}
+          {field('14. TIN No.', 'tin_no')}
+          {field('15. Agency Employee No.', 'agency_employee_no')}
+
+          <SectionHeading>16. Citizenship</SectionHeading>
+          <div className="form-group"><label>Type</label>
+            {editing
+              ? <select value={pds.citizenship || ''} onChange={e => setPDS('citizenship', e.target.value)}><option>Filipino</option><option>Dual Citizenship</option></select>
+              : <p>{pds.citizenship || '—'}</p>}
+          </div>
+          {pds.citizenship === 'Dual Citizenship' && (<>
+            <div className="form-group"><label>By</label>
+              {editing
+                ? <select value={pds.dual_citizenship_type || ''} onChange={e => setPDS('dual_citizenship_type', e.target.value)}>
+                    <option value="">Select...</option><option>by birth</option><option>by naturalization</option>
+                  </select>
+                : <p>{pds.dual_citizenship_type || '—'}</p>}
+            </div>
+            {field('Country', 'dual_citizenship_country')}
+          </>)}
+
+          <SectionHeading>Contact</SectionHeading>
+          {field('19. Telephone No.', 'telephone_no')}
+          {field('20. Mobile No.', 'mobile_no')}
+          <div className="form-group"><label>21. E-mail Address</label><p>{emp.email || '—'}</p></div>
+
+          <SectionHeading>17. Residential Address</SectionHeading>
+          <AddressBlock label="17. Residential Address" addr={pds.residential_address} editing={editing} onChange={(k,v) => setNested('residential_address', k, v)} />
+          <SectionHeading>18. Permanent Address</SectionHeading>
+          <AddressBlock label="18. Permanent Address" addr={pds.permanent_address} editing={editing} onChange={(k,v) => setNested('permanent_address', k, v)} />
+        </div>
+      </SectionCard>
+
+      {/* ===== II. FAMILY BACKGROUND ===== */}
+      <SectionCard title="II. Family Background" subtitle="CS Form 212 §II">
+        <p style={{ fontWeight:600, marginBottom:8 }}>22. Spouse</p>
+        <div className="form-grid">
+          {[['surname','Surname'],['first_name','First Name'],['name_extension','Extension'],['middle_name','Middle Name'],
+            ['occupation','Occupation'],['employer','Employer/Business Name'],['business_address','Business Address'],['telephone_no','Telephone No.']
+          ].map(([k,lbl]) => (
+            <div className="form-group" key={k}>
+              <label>{lbl}</label>
+              {editing ? <input value={pds.spouse?.[k] || ''} onChange={e => setNested('spouse', k, e.target.value)} /> : <p>{pds.spouse?.[k] || '—'}</p>}
+            </div>
+          ))}
+        </div>
+
+        <hr style={{ margin:'16px 0', borderColor:'var(--border)' }} />
+        <p style={{ fontWeight:600, marginBottom:8 }}>23. Children</p>
+        {editing && <button type="button" className="btn btn-secondary btn-sm" style={{ marginBottom:10 }} onClick={addChild}>+ Add Child</button>}
+        {(pds.children || []).length === 0 && !editing && <p style={{ color:'var(--text-muted)', fontSize:13 }}>No children recorded.</p>}
+        {(pds.children || []).map((c,i) => (
+          <div key={i} style={{ display:'grid', gridTemplateColumns:'1fr 180px auto', gap:10, marginBottom:8, alignItems:'center' }}>
+            {editing ? <>
+              <input placeholder="Full Name" value={c.name || ''} onChange={e => setChild(i,'name',e.target.value)} />
+              <input type="date" value={c.date_of_birth || ''} onChange={e => setChild(i,'date_of_birth',e.target.value)} />
+              <button type="button" className="btn btn-danger btn-sm" onClick={() => removeChild(i)}>✕</button>
+            </> : <>
+              <span>{c.name}</span><span style={{ fontSize:12, color:'var(--text-muted)' }}>{c.date_of_birth}</span><span />
+            </>}
+          </div>
+        ))}
+
+        <hr style={{ margin:'16px 0', borderColor:'var(--border)' }} />
+        <p style={{ fontWeight:600, marginBottom:8 }}>24. Father's Details</p>
+        <div className="form-grid">
+          {[['surname','Surname'],['first_name','First Name'],['name_extension','Extension'],['middle_name','Middle Name']].map(([k,lbl]) => (
+            <div className="form-group" key={k}>
+              <label>{lbl}</label>
+              {editing ? <input value={pds.father?.[k] || ''} onChange={e => setNested('father', k, e.target.value)} /> : <p>{pds.father?.[k] || '—'}</p>}
+            </div>
+          ))}
+        </div>
+
+        <hr style={{ margin:'16px 0', borderColor:'var(--border)' }} />
+        <p style={{ fontWeight:600, marginBottom:8 }}>25. Mother's Maiden Name</p>
+        <div className="form-grid">
+          {[['surname','Surname'],['first_name','First Name'],['middle_name','Middle Name']].map(([k,lbl]) => (
+            <div className="form-group" key={k}>
+              <label>{lbl}</label>
+              {editing ? <input value={pds.mother?.[k] || ''} onChange={e => setNested('mother', k, e.target.value)} /> : <p>{pds.mother?.[k] || '—'}</p>}
+            </div>
+          ))}
+        </div>
+      </SectionCard>
+
+      {/* ===== III. EDUCATIONAL BACKGROUND ===== */}
+      <SectionCard title="III. Educational Background" subtitle="CS Form 212 §III — item 26">
+        <div className="table-wrapper">
+          <table>
+            <thead><tr>
+              <th style={{ minWidth:130 }}>Level</th><th style={{ minWidth:180 }}>Name of School</th><th style={{ minWidth:200 }}>Basic Education/Degree/Course</th>
+              <th>From</th><th>To</th><th style={{ minWidth:100 }}>Units Earned</th><th>Yr Grad.</th><th style={{ minWidth:160 }}>Scholarship/Honors</th>
+            </tr></thead>
+            <tbody>
+              {(pds.education || EMPTY_PDS.education).map((row,i) => (
+                <tr key={i}>
+                  <td><strong>{row.level}</strong></td>
+                  {editing ? <>
+                    <td><input style={{ width:'100%' }} value={row.school || ''} onChange={e => setEdu(i,'school',e.target.value)} /></td>
+                    <td><input style={{ width:'100%' }} value={row.course || ''} onChange={e => setEdu(i,'course',e.target.value)} /></td>
+                    <td><input style={{ width:60 }} value={row.from_year || ''} onChange={e => setEdu(i,'from_year',e.target.value)} /></td>
+                    <td><input style={{ width:60 }} value={row.to_year || ''} onChange={e => setEdu(i,'to_year',e.target.value)} /></td>
+                    <td><input style={{ width:80 }} value={row.units_earned || ''} onChange={e => setEdu(i,'units_earned',e.target.value)} /></td>
+                    <td><input style={{ width:60 }} value={row.year_graduated || ''} onChange={e => setEdu(i,'year_graduated',e.target.value)} /></td>
+                    <td><input style={{ width:'100%' }} value={row.scholarship || ''} onChange={e => setEdu(i,'scholarship',e.target.value)} /></td>
+                  </> : <>
+                    <td>{row.school || '—'}</td><td>{row.course || '—'}</td>
+                    <td>{row.from_year || '—'}</td><td>{row.to_year || '—'}</td>
+                    <td>{row.units_earned || '—'}</td><td>{row.year_graduated || '—'}</td>
+                    <td>{row.scholarship || '—'}</td>
+                  </>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </SectionCard>
+
+      {/* ===== IV. CIVIL SERVICE ELIGIBILITY ===== */}
+      <SectionCard title="IV. Civil Service Eligibility" subtitle="CS Form 212 §IV — item 27">
+        <RepeatingTable
+          rows={pds.eligibility}
+          editing={editing}
+          emptyText="No eligibility records."
+          onAdd={() => addRow('eligibility')}
+          onChange={(i,k,v) => setRow('eligibility',i,k,v)}
+          onRemove={i => removeRow('eligibility',i)}
+          columns={[
+            { key:'eligibility_name', label:'Career Service / RA 1080 (Board/Bar) / CES / CSEE / Barangay Eligibility / Driver\u2019s License', width:240 },
+            { key:'rating',           label:'Rating', width:80 },
+            { key:'exam_date',        label:'Date of Examination / Conferment', type:'date', width:150 },
+            { key:'exam_place',       label:'Place of Examination / Conferment', width:180 },
+            { key:'license_number',   label:'License Number', width:130 },
+            { key:'license_validity', label:'Date of Validity', type:'date', width:140 },
+          ]}
+        />
+      </SectionCard>
+
+      {/* ===== V. WORK EXPERIENCE ===== */}
+      <SectionCard title="V. Work Experience" subtitle="CS Form 212 §V — item 28 (include private employment, start from most recent)">
+        <RepeatingTable
+          rows={pds.work_experience}
+          editing={editing}
+          emptyText="No work experience recorded."
+          onAdd={() => addRow('work_experience')}
+          onChange={(i,k,v) => setRow('work_experience',i,k,v)}
+          onRemove={i => removeRow('work_experience',i)}
+          columns={[
+            { key:'from_date',             label:'From', type:'date', width:140 },
+            { key:'to_date',               label:'To', type:'date', width:140 },
+            { key:'position_title',        label:'Position Title', width:200 },
+            { key:'department_agency',     label:'Department / Agency / Office / Company', width:230 },
+            { key:'monthly_salary',        label:'Monthly Salary', type:'number', width:120 },
+            { key:'salary_grade',          label:'Salary/Job/Pay Grade & Step', width:140 },
+            { key:'status_of_appointment', label:'Status of Appointment', width:150 },
+            { key:'govt_service',          label:'Gov\u2019t Service', type:'select', options:['No','Yes'], width:100 },
+          ]}
+        />
+      </SectionCard>
+
+      {/* ===== VI. LEARNING AND DEVELOPMENT ===== */}
+      <SectionCard title="VI. Learning and Development (L&D) Interventions / Training Programs" subtitle="CS Form 212 §VI — item 29">
+        <RepeatingTable
+          rows={pds.learning_development}
+          editing={editing}
+          emptyText="No learning and development records."
+          onAdd={() => addRow('learning_development')}
+          onChange={(i,k,v) => setRow('learning_development',i,k,v)}
+          onRemove={i => removeRow('learning_development',i)}
+          columns={[
+            { key:'title',        label:'Title of L&D Intervention / Training Program', width:260 },
+            { key:'from_date',    label:'From', type:'date', width:140 },
+            { key:'to_date',      label:'To', type:'date', width:140 },
+            { key:'num_hours',    label:'No. of Hours', type:'number', width:100 },
+            { key:'ld_type',      label:'Type of L&D', type:'select', options:['','Managerial','Supervisory','Technical','Foundation','Others'], width:130 },
+            { key:'conducted_by', label:'Conducted / Sponsored By', width:200 },
+          ]}
+        />
+      </SectionCard>
+
+      {/* ===== VII. VOLUNTARY WORK ===== */}
+      <SectionCard title="VII. Voluntary Work or Involvement in Civic / Non-Government Organizations" subtitle="CS Form 212 §VII — item 30">
+        <RepeatingTable
+          rows={pds.voluntary_work}
+          editing={editing}
+          emptyText="No voluntary work recorded."
+          onAdd={() => addRow('voluntary_work')}
+          onChange={(i,k,v) => setRow('voluntary_work',i,k,v)}
+          onRemove={i => removeRow('voluntary_work',i)}
+          columns={[
+            { key:'organization',    label:'Name & Address of Organization', width:280 },
+            { key:'from_date',       label:'From', type:'date', width:140 },
+            { key:'to_date',         label:'To', type:'date', width:140 },
+            { key:'num_hours',       label:'No. of Hours', type:'number', width:100 },
+            { key:'position_nature', label:'Position / Nature of Work', width:200 },
+          ]}
+        />
+      </SectionCard>
+
+      {/* ===== VIII. OTHER INFORMATION ===== */}
+      <SectionCard title="VIII. Other Information" subtitle="CS Form 212 §VIII — items 31-33">
+        <p style={{ fontWeight:600, marginBottom:8 }}>31. Special Skills and Hobbies</p>
+        <StringList
+          items={pds.skills} editing={editing}
+          placeholder="e.g., Public speaking, Photography"
+          emptyText="No skills or hobbies recorded."
+          onAdd={() => addItem('skills')}
+          onChange={(i,v) => setItem('skills',i,v)}
+          onRemove={i => removeItem('skills',i)}
+        />
+
+        <hr style={{ margin:'16px 0', borderColor:'var(--border)' }} />
+        <p style={{ fontWeight:600, marginBottom:8 }}>32. Non-Academic Distinctions / Recognition</p>
+        <StringList
+          items={pds.non_academic_distinctions} editing={editing}
+          placeholder="e.g., Outstanding Employee 2024"
+          emptyText="No distinctions recorded."
+          onAdd={() => addItem('non_academic_distinctions')}
+          onChange={(i,v) => setItem('non_academic_distinctions',i,v)}
+          onRemove={i => removeItem('non_academic_distinctions',i)}
+        />
+
+        <hr style={{ margin:'16px 0', borderColor:'var(--border)' }} />
+        <p style={{ fontWeight:600, marginBottom:8 }}>33. Membership in Association/Organization</p>
+        <StringList
+          items={pds.memberships} editing={editing}
+          placeholder="e.g., Integrated Bar of the Philippines"
+          emptyText="No memberships recorded."
+          onAdd={() => addItem('memberships')}
+          onChange={(i,v) => setItem('memberships',i,v)}
+          onRemove={i => removeItem('memberships',i)}
+        />
+      </SectionCard>
+
+      {/* ===== ITEMS 34-40 ===== */}
+      <SectionCard title="Questions 34 – 40" subtitle="CS Form 212 page 4">
+        {QUESTIONS.map(q => {
+          const answer = pds.questions?.[q.key] || {}
+          return (
+            <div key={q.key} style={{ marginBottom:16, paddingBottom:16, borderBottom:'1px solid var(--border)' }}>
+              <div style={{ display:'flex', gap:12, alignItems:'flex-start' }}>
+                <strong style={{ minWidth:38, fontSize:13 }}>{q.number}.</strong>
+                <div style={{ flex:1 }}>
+                  <p style={{ margin:'0 0 8px', fontSize:13 }}>{q.text}</p>
+                  {editing ? (
+                    <div style={{ display:'flex', gap:16, marginBottom:8 }}>
+                      {['Yes','No'].map(opt => (
+                        <label key={opt} style={{ display:'flex', alignItems:'center', gap:6, cursor:'pointer', fontSize:13 }}>
+                          <input
+                            type="radio"
+                            name={q.key}
+                            checked={answer.answer === opt}
+                            onChange={() => setQuestion(q.key, 'answer', opt)}
+                          />
+                          {opt}
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <p style={{ margin:'0 0 6px' }}>
+                      <span className={`badge badge-${answer.answer === 'Yes' ? 'warning' : answer.answer === 'No' ? 'success' : 'default'}`}>
+                        {answer.answer || 'Not answered'}
+                      </span>
+                    </p>
+                  )}
+                  {(editing ? answer.answer === 'Yes' : answer.answer === 'Yes' && answer.details) && (
+                    <div className="form-group" style={{ margin:0 }}>
+                      <label style={{ fontSize:12 }}>{q.detailLabel}</label>
+                      {editing
+                        ? <textarea rows="2" value={answer.details || ''} onChange={e => setQuestion(q.key, 'details', e.target.value)} />
+                        : <p style={{ fontSize:13 }}>{answer.details}</p>}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )
+        })}
+      </SectionCard>
+
+      {/* ===== 41. REFERENCES ===== */}
+      <SectionCard title="41. References" subtitle="Persons not related by consanguinity or affinity to the applicant/appointee">
+        <RepeatingTable
+          rows={pds.references}
+          editing={editing}
+          emptyText="No references recorded."
+          onAdd={() => addRow('references')}
+          onChange={(i,k,v) => setRow('references',i,k,v)}
+          onRemove={i => removeRow('references',i)}
+          columns={[
+            { key:'name',    label:'Name', width:220 },
+            { key:'address', label:'Office / Residential Address', width:280 },
+            { key:'contact', label:'Contact No. and/or Email', width:200 },
+          ]}
+        />
+      </SectionCard>
+
+      {/* ===== 42. GOVERNMENT ISSUED ID ===== */}
+      <SectionCard title="42. Government Issued ID" subtitle="Required for the oath — e.g. Passport, GSIS, SSS, PRC, Driver's License">
+        <div className="form-grid">
+          {[['id_type','Government Issued ID'],['id_number','ID / License / Passport No.'],
+            ['date_place_issuance','Date / Place of Issuance']].map(([k,lbl]) => (
+            <div className="form-group" key={k}>
+              <label>{lbl}</label>
+              {editing
+                ? <input value={pds.government_id?.[k] || ''} onChange={e => setNested('government_id', k, e.target.value)} />
+                : <p>{pds.government_id?.[k] || '—'}</p>}
+            </div>
+          ))}
+          <div className="form-group">
+            <label>Date Accomplished</label>
+            {editing
+              ? <input type="date" value={pds.government_id?.date_accomplished || ''} onChange={e => setNested('government_id', 'date_accomplished', e.target.value)} />
+              : <p>{pds.government_id?.date_accomplished || '—'}</p>}
+          </div>
+        </div>
+      </SectionCard>
+    </>
+  )
+}

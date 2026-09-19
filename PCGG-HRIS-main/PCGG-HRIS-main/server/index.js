@@ -125,6 +125,8 @@ const dtrCorrectionsRoutes = require('./routes/dtr-corrections');
 const announcementsRoutes = require('./routes/announcements');
 const employmentHistoryRoutes = require('./routes/employment-history');
 const biometricImportRoutes = require('./routes/biometric-import');
+const employmentTypesRoutes = require('./routes/employment-types');
+const { licenseTypesRouter, issuingAuthoritiesRouter } = require('./routes/license-lookups');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/employees', employeeRoutes);
@@ -159,6 +161,9 @@ app.use('/api/dtr-corrections', dtrCorrectionsRoutes);
 app.use('/api/announcements', announcementsRoutes);
 app.use('/api/employment-history', employmentHistoryRoutes);
 app.use('/api/biometric-import', biometricImportRoutes);
+app.use('/api/employment-types', employmentTypesRoutes);
+app.use('/api/license-types', licenseTypesRouter);
+app.use('/api/issuing-authorities', issuingAuthoritiesRouter);
 
 // ---- Health Check (before SPA fallback so it is always reachable) ----
 app.get('/api/health', (req, res) => {

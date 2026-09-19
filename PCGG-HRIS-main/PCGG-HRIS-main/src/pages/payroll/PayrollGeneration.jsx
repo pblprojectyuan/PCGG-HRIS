@@ -235,6 +235,7 @@ export default function PayrollGeneration() {
   const [error, setError] = useState('')
   const [employees, setEmployees] = useState([])
   const [costCenters, setCostCenters] = useState([])
+  const [employmentTypes, setEmploymentTypes] = useState([])
   const [filters, setFilters] = useState({ cost_center: '', employee_type: '' })
   const [detailsModal, setDetailsModal] = useState(null)
   const [replaceConfirm, setReplaceConfirm] = useState(null) // { count, onConfirm }
@@ -242,12 +243,14 @@ export default function PayrollGeneration() {
   useEffect(() => {
     const load = async () => {
       try {
-        const [emps, centers] = await Promise.all([
+        const [emps, centers, types] = await Promise.all([
           getEmployees(),
-          apiGet('/cost-centers').catch(() => [])
+          apiGet('/cost-centers').catch(() => []),
+          apiGet('/employment-types?is_active=true').catch(() => [])
         ])
         setEmployees(emps)
         setCostCenters(centers)
+        setEmploymentTypes(types)
       } catch {}
     }
     load()
@@ -505,10 +508,9 @@ export default function PayrollGeneration() {
               <label>Employee Type (Optional)</label>
               <select value={filters.employee_type} onChange={e => setFilters({ ...filters, employee_type: e.target.value })}>
                 <option value="">All Types</option>
-                <option value="Permanent">Permanent</option>
-                <option value="Job Order">Job Order</option>
-                <option value="Contractual">Contractual</option>
-                <option value="Casual">Casual</option>
+                {employmentTypes.map(t => (
+                  <option key={t.id} value={t.name}>{t.name}</option>
+                ))}
               </select>
             </div>
           </div>

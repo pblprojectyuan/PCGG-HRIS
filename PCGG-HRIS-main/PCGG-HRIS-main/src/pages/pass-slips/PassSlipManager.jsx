@@ -72,24 +72,24 @@ export default function PassSlipManager() {
 
       <div className="page-header">
         <div className="page-header-left">
-          <h2>Pass Slips</h2>
-          <p>File and track pass slips for official or personal business during work hours</p>
+          <h2>O.B. Slips</h2>
+          <p>File and track O.B. slips for official or personal business during work hours</p>
         </div>
         <button
           className="btn btn-primary"
           onClick={() => setShowModal(true)}
         >
-          + File Pass Slip
+          + File O.B. Slip
         </button>
       </div>
 
-      {/* Pass Slip History Table */}
+      {/* O.B. Slip History Table */}
       <div className="card">
         <div className="table-wrapper">
           <table>
             <thead>
               <tr>
-                <th>Pass Slip ID</th>
+                <th>O.B. Slip ID</th>
                 {(isHR() || isSupervisor()) && <th>Employee</th>}
                 <th>Date</th>
                 <th>Time Out</th>
@@ -163,7 +163,7 @@ export default function PassSlipManager() {
                     colSpan={canApprove ? ((isHR() || isSupervisor()) ? 10 : 9) : ((isHR() || isSupervisor()) ? 9 : 8)}
                     style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}
                   >
-                    No pass slips found.
+                    No O.B. slips found.
                   </td>
                 </tr>
               )}
@@ -241,7 +241,7 @@ function PassSlipModal({ empId, onClose, onSuccess }) {
       {modal}
       <div className="modal" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>File Pass Slip</h3>
+          <h3>File O.B. Slip</h3>
           <button className="close-btn" onClick={onClose}>×</button>
         </div>
         <form onSubmit={handleSubmit}>
@@ -306,7 +306,7 @@ function PassSlipModal({ empId, onClose, onSuccess }) {
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={loading}>
-              {loading ? 'Submitting...' : 'Submit Pass Slip'}
+              {loading ? 'Submitting...' : 'Submit O.B. Slip'}
             </button>
           </div>
         </form>
@@ -343,7 +343,7 @@ function ApproveModal({ slip, action, onClose, onSuccess }) {
       {modal}
       <div className="modal" style={{ maxWidth: 460 }} onClick={e => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>{isApprove ? 'Approve' : 'Reject'} Pass Slip</h3>
+          <h3>{isApprove ? 'Approve' : 'Reject'} O.B. Slip</h3>
           <button className="close-btn" onClick={onClose}>×</button>
         </div>
         <form onSubmit={handleSubmit}>
@@ -355,7 +355,7 @@ function ApproveModal({ slip, action, onClose, onSuccess }) {
               marginBottom: 16,
               fontSize: 13
             }}>
-              <div><strong>Pass Slip ID:</strong> {slip.pass_slip_id}</div>
+              <div><strong>O.B. Slip ID:</strong> {slip.pass_slip_id}</div>
               <div><strong>Date:</strong> {formatDate(slip.date)}</div>
               <div><strong>Time Out:</strong> {formatTime(slip.time_out)}</div>
               {slip.destination && <div><strong>Destination:</strong> {slip.destination}</div>}

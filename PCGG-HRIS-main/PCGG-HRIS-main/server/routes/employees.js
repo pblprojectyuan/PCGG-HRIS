@@ -283,7 +283,10 @@ router.post('/', authenticate, requireRole(...HR_ROLES), validateEmployee, async
     // Validate position_id exists if provided
     if (position_id) {
       const positionCheck = await pool.query(
-        'SELECT id, salary_grade_id FROM positions WHERE id = $1',
+        `SELECT p.id, p.salary_grade_id, et.name AS employment_type
+         FROM positions p
+         LEFT JOIN employment_types et ON p.employment_type_id = et.id
+         WHERE p.id = $1`,
         [position_id]
       );
       
@@ -294,6 +297,8 @@ router.post('/', authenticate, requireRole(...HR_ROLES), validateEmployee, async
 
       const positionData = positionCheck.rows[0];
       const salary_grade_id = positionData.salary_grade_id;
+      // Employment type is inherited from the plantilla position.
+      const employee_type = positionData.employment_type || 'Permanent';
 
       // Validate step is valid for the position's salary grade
       if (step) {
@@ -320,9 +325,9 @@ router.post('/', authenticate, requireRole(...HR_ROLES), validateEmployee, async
 
       // Insert employee with position_id, step, and salary_grade_id
       await pool.query(
-        `INSERT INTO employees (emp_id, biometric_id, first_name, last_name, email, department, position, status, date_hired, salary, pds, position_id, step, salary_grade_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-        [emp_id, biometric_id, first_name, last_name, email, department, position, status || 'Active', date_hired, salary || 0, pds ? JSON.stringify(pds) : null, position_id, step || 1, salary_grade_id]
+        `INSERT INTO employees (emp_id, biometric_id, first_name, last_name, email, department, position, status, date_hired, salary, pds, position_id, step, salary_grade_id, employee_type)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+        [emp_id, biometric_id, first_name, last_name, email, department, position, status || 'Active', date_hired, salary || 0, pds ? JSON.stringify(pds) : null, position_id, step || 1, salary_grade_id, employee_type]
       );
     } else {
       // Insert employee without position (legacy mode)
@@ -383,7 +388,7 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
     Object.assign(req.body, stripPrivilegedEmployeeFields(req.body));
   }
 
-  const { biometric_id, first_name, last_name, email, department, position, status, date_hired, salary, role, leave_balances, pds, position_id, step, employee_type } = req.body;
+  const { biometric_id, first_name, last_name, email, department, position, status, date_hired, salary, role, leave_balances, pds, position_id, step } = req.body;
 
   try {
     await pool.query('BEGIN');
@@ -391,9 +396,10 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
     // If position_id is being updated, validate it and get salary_grade_id
     let salary_grade_id = null;
     let oldEmployeeData = null;
+    let derivedEmployeeType = null;
 
     // Fetch current employee data for history logging whenever a tracked field changes
-    if (position_id !== undefined || step !== undefined || status !== undefined || employee_type !== undefined || department !== undefined) {
+    if (position_id !== undefined || step !== undefined || status !== undefined || department !== undefined) {
       const currentEmp = await pool.query(
         'SELECT position_id, step, salary_grade_id, status, employee_type, department FROM employees WHERE emp_id = $1',
         [req.params.id]
@@ -411,7 +417,10 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
       } else {
         // Validate position_id exists
         const positionCheck = await pool.query(
-          'SELECT id, salary_grade_id FROM positions WHERE id = $1',
+          `SELECT p.id, p.salary_grade_id, et.name AS employment_type
+           FROM positions p
+           LEFT JOIN employment_types et ON p.employment_type_id = et.id
+           WHERE p.id = $1`,
           [position_id]
         );
         
@@ -421,6 +430,10 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
         }
 
         const positionData = positionCheck.rows[0];
+
+        // Employment type is a property of the plantilla position, so the
+        // employee always inherits it rather than it being set by the client.
+        derivedEmployeeType = positionData.employment_type || null;
         const baseSalaryGradeId = positionData.salary_grade_id;
         
         // Get the grade from the base salary_grade_id
@@ -575,9 +588,11 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
       paramCount++;
     }
 
-    if (employee_type !== undefined) {
+    // Employment type is never taken from the request body — it is derived
+    // from the employment type of the plantilla position being assigned.
+    if (derivedEmployeeType !== null) {
       updates.push(`employee_type = $${paramCount}`);
-      values.push(employee_type);
+      values.push(derivedEmployeeType);
       paramCount++;
     }
 
@@ -707,8 +722,8 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
           }
         }
 
-        // Employment type changed
-        if (employee_type !== undefined) {
+        // Employment type changed (inherited from the new position)
+        if (derivedEmployeeType !== null) {
           const prevType = oldEmployeeData?.employee_type;
           if (prevType && prevType !== cur.employee_type) {
             historyEntries.push({
