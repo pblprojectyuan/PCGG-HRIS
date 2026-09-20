@@ -7,19 +7,24 @@ import PageGuide from '../../components/PageGuide'
 import Pagination from '../../components/Pagination'
 import { useModal } from '../../components/AppModals'
 
-function Modal({ onClose, onSave, employeeCount, departments, positions, salaryGrades, existingEmails }) {
-  const newId = `PCGG-2024-${String(employeeCount).padStart(3, '0')}`
+function Modal({ onClose, onSave, departments, positions, salaryGrades, existingEmails }) {
   const [form, setForm] = useState({
-    emp_id: newId, first_name: '', last_name: '', middle_name: '', name_extension: '',
+    emp_id: '', first_name: '', last_name: '', middle_name: '', name_extension: '',
     email: '', password: 'pcgg1234', role: 'Regular Employee', department: '',
     position: '', position_id: '', step: 1, status: 'Active', date_hired: '',
-    leave_balances: { vacation_leave: 15, sick_leave: 15 }, biometric_id: employeeCount + 100,
+    leave_balances: { vacation_leave: 15, sick_leave: 15 }, biometric_id: '',
     pds: null,
   })
   const [customPosition, setCustomPosition] = useState(false)
   const [emailError, setEmailError] = useState('')
   const { modal, showAlert } = useModal()
-  
+
+  useEffect(() => {
+    apiGet('/employees/next-id')
+      .then(({ emp_id, biometric_id }) => setForm(f => ({ ...f, emp_id, biometric_id })))
+      .catch(() => {})
+  }, [])
+
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
   const handleEmailChange = (email) => {
@@ -83,7 +88,8 @@ function Modal({ onClose, onSave, employeeCount, departments, positions, salaryG
             <div className="form-grid">
               <div className="form-group">
                 <label>Employee ID</label>
-                <input value={form.emp_id} onChange={e => set('emp_id', e.target.value)} required />
+                <input value={form.emp_id} readOnly disabled required style={{ backgroundColor: 'var(--surface-muted, #f3f4f6)', cursor: 'not-allowed' }} />
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>Auto-generated</div>
               </div>
               <div className="form-group">
                 <label>Date Hired</label>
@@ -173,7 +179,7 @@ function Modal({ onClose, onSave, employeeCount, departments, positions, salaryG
           </div>
           <div className="modal-footer">
             <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={!!emailError}>Save Employee</button>
+            <button type="submit" className="btn btn-primary" disabled={!!emailError || !form.emp_id}>Save Employee</button>
           </div>
         </form>
       </div>
@@ -547,7 +553,7 @@ export default function EmployeeList() {
         />
       </div>
 
-      {showModal && <Modal onClose={() => setShowModal(false)} onSave={handleAdd} employeeCount={employees.length} departments={departments} positions={positions} salaryGrades={salaryGrades} existingEmails={employees.map(e => e.email.toLowerCase())} />}
+      {showModal && <Modal onClose={() => setShowModal(false)} onSave={handleAdd} departments={departments} positions={positions} salaryGrades={salaryGrades} existingEmails={employees.map(e => e.email.toLowerCase())} />}
     </>
   )
 }

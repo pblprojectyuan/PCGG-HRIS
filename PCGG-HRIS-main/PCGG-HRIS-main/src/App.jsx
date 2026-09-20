@@ -12,7 +12,6 @@ import EmployeeDetail from './pages/employees/EmployeeDetail'
 import AttendanceLog from './pages/attendance/AttendanceLog'
 import DTRView from './pages/attendance/DTRView'
 import BiometricImport from './pages/attendance/BiometricImport'
-import LeaveList from './pages/leave/LeaveList'
 import PayrollList from './pages/payroll/PayrollList'
 import PayrollGeneration from './pages/payroll/PayrollGeneration'
 import Payslip from './pages/payroll/Payslip'
@@ -39,7 +38,6 @@ import LicenseLookupManager from './pages/licenses/LicenseLookupManager'
 import AdministrativeCases from './pages/cases/AdministrativeCases'
 import SALNManager from './pages/saln/SALNManager'
 import ShiftManager from './pages/shifts/ShiftManager'
-import CTOManager from './pages/cto/CTOManager'
 import PassSlipManager from './pages/pass-slips/PassSlipManager'
 import OvertimeManager from './pages/overtime/OvertimeManager'
 import ShiftChangeRequest from './pages/shifts/ShiftChangeRequest'
@@ -85,7 +83,6 @@ function AppRoutes() {
         <Route path="attendance/wfh-clock" element={<WfhTimeClock />} />
         <Route path="attendance/simulator" element={<BiometricImport />} />
         <Route path="attendance/dtr/:empId/:month" element={<DTRView />} />
-        <Route path="leave" element={<LeaveList />} />
         <Route path="payroll" element={<PayrollList />} />
         <Route path="payroll/generate" element={<PayrollGeneration />} />
         <Route path="payroll/payslip/:payrollId" element={<Payslip />} />
@@ -112,7 +109,6 @@ function AppRoutes() {
         <Route path="administrative-cases" element={<HROnlyRoute><AdministrativeCases /></HROnlyRoute>} />
         <Route path="saln" element={<ProtectedRoute><SALNManager /></ProtectedRoute>} />
         <Route path="shifts" element={<HROnlyRoute><ShiftManager /></HROnlyRoute>} />
-        <Route path="cto" element={<ProtectedRoute><CTOManager /></ProtectedRoute>} />
         <Route path="pass-slips" element={<ProtectedRoute><PassSlipManager /></ProtectedRoute>} />
         <Route path="overtime" element={<ProtectedRoute><OvertimeManager /></ProtectedRoute>} />
         <Route path="shift-changes" element={<ProtectedRoute><ShiftChangeRequest /></ProtectedRoute>} />

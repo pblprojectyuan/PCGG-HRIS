@@ -119,6 +119,10 @@ router.post('/', authenticate, async (req, res) => {
   if (!reason) {
     return res.status(400).json({ error: 'reason is required.' });
   }
+  // CTO Filing has been removed — overtime can only be compensated as 'Pay'.
+  if (compensation_type && compensation_type !== 'Pay') {
+    return res.status(400).json({ error: "compensation_type must be 'Pay'." });
+  }
 
   try {
     // Generate overtime_id: OT{empNum}{timestamp}
@@ -126,8 +130,7 @@ router.post('/', authenticate, async (req, res) => {
     const empNum = emp_id.split('-').pop();
     const overtime_id = `OT${empNum}${timestamp}`;
 
-    // Default compensation_type to 'Pay' if not provided
-    const resolvedCompensationType = compensation_type || 'Pay';
+    const resolvedCompensationType = 'Pay';
 
     const result = await pool.query(
       `INSERT INTO overtime_requests
@@ -272,8 +275,8 @@ router.put(
 // PUT /api/overtime/:id/actual-hours
 // Record actual hours after overtime completion.
 // Only allowed when status = 'Approved'.
-// If compensation_type = 'CTO': auto-create a CTO Earn request.
-// If compensation_type = 'Pay': explicitly set is_paid = false.
+// compensation_type is always 'Pay' (CTO Filing has been removed) — explicitly
+// set is_paid = false so it is picked up by /overtime/payroll-pending.
 // ---------------------------------------------------------------------------
 router.put('/:id/actual-hours', authenticate, async (req, res) => {
   const { actual_hours } = req.body;
@@ -309,34 +312,9 @@ router.put('/:id/actual-hours', authenticate, async (req, res) => {
 
     const updatedRecord = updateResult.rows[0];
 
-    if (overtimeRequest.compensation_type === 'CTO') {
-      // Generate a cto_id: CTO{empNum}{timestamp}
-      const timestamp = Date.now().toString().slice(-8);
-      const empNum = overtimeRequest.emp_id.split('-').pop();
-      const cto_id = `CTO${empNum}${timestamp}`;
-
-      // INSERT into cto_requests
-      await pool.query(
-        `INSERT INTO cto_requests
-           (cto_id, emp_id, overtime_reference, hours_earned, request_type,
-            request_date, reason, status, created_at)
-         VALUES ($1, $2, $3, $4, 'Earn', CURRENT_DATE, 'Auto-generated from overtime', 'Pending', NOW())`,
-        [
-          cto_id,
-          overtimeRequest.emp_id,
-          overtimeRequest.overtime_id,
-          actual_hours,
-        ]
-      );
-
-      // UPDATE converted_to_cto = true on the overtime record
-      await pool.query(
-        `UPDATE overtime_requests
-         SET converted_to_cto = true
-         WHERE id = $1`,
-        [req.params.id]
-      );
-    } else if (overtimeRequest.compensation_type === 'Pay') {
+    // Historical records may still carry compensation_type = 'CTO' from before
+    // CTO Filing was removed — only 'Pay' records get the is_paid flag touched.
+    if (overtimeRequest.compensation_type === 'Pay') {
       // Explicitly set is_paid = false (already default, but set it explicitly)
       await pool.query(
         `UPDATE overtime_requests

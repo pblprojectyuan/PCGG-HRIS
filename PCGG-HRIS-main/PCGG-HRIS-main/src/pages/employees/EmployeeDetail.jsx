@@ -19,7 +19,7 @@ function exportPDS(emp) {
 export default function EmployeeDetail() {
   const { id } = useParams()
   const location = useLocation()
-  const { getEmployee, updateEmployee, getAttendance, getLeaveRequests, getPayrollRecords } = useData()
+  const { getEmployee, updateEmployee, getAttendance, getPayrollRecords } = useData()
   const { isHR, user } = useAuth()
   const [editing, setEditing] = useState(false)
   const [showPasswordModal, setShowPasswordModal] = useState(false)
@@ -27,7 +27,6 @@ export default function EmployeeDetail() {
   const [emp, setEmp] = useState(null)
   const [form, setForm] = useState({})
   const [attendance, setAttendance] = useState([])
-  const [leaves, setLeaves] = useState([])
   const [payrolls, setPayrolls] = useState([])
   const [documents, setDocuments] = useState([])
   const [employmentHistory, setEmploymentHistory] = useState([])
@@ -49,10 +48,9 @@ export default function EmployeeDetail() {
     
     const load = async () => {
       try {
-        const [empData, att, lv, pay, docs, history, centers, depts, pos, grades] = await Promise.all([
+        const [empData, att, pay, docs, history, centers, depts, pos, grades] = await Promise.all([
           getEmployee(employeeId),
           getAttendance({emp_id: employeeId}),
-          getLeaveRequests({emp_id: employeeId}),
           getPayrollRecords({emp_id: employeeId}),
           apiGet(`/documents/employee/${employeeId}`).catch(() => []),
           apiGet(`/employment-history/${employeeId}`).catch(() => []),
@@ -64,7 +62,6 @@ export default function EmployeeDetail() {
         setEmp(empData)
         setForm(empData || {})
         setAttendance(att)
-        setLeaves(lv)
         setPayrolls(pay)
         setDocuments(docs)
         setEmploymentHistory(history || [])
@@ -408,37 +405,21 @@ export default function EmployeeDetail() {
               )}
             </div>
           </div>
-          <div className="grid-2">
-            <div className="card">
-              <div className="card-header"><h3>Attendance</h3>
-                <Link to={`/attendance/dtr/${employeeId}/${attendance.length > 0 ? attendance[0].date.substring(0, 7) : new Date().toISOString().substring(0, 7)}`} className="btn btn-secondary btn-sm">View DTR</Link>
-              </div>
-              <div className="table-wrapper"><table>
-                <thead><tr><th>Date</th><th>In</th><th>Out</th><th>Status</th></tr></thead>
-                <tbody>
-                  {attendance.slice(0,6).map(a=>(
-                    <tr key={a.log_id}><td>{a.date}</td><td>{a.time_in||'—'}</td><td>{a.time_out||'—'}</td>
-                      <td><span className={`badge badge-${a.status==='Present'?'success':a.status==='Late'?'warning':'danger'}`}>{a.status}</span></td>
-                    </tr>
-                  ))}
-                  {attendance.length===0&&<tr><td colSpan="4" style={{textAlign:'center',color:'var(--text-muted)',padding:20}}>No records.</td></tr>}
-                </tbody>
-              </table></div>
+          <div className="card">
+            <div className="card-header"><h3>Attendance</h3>
+              <Link to={`/attendance/dtr/${employeeId}/${attendance.length > 0 ? attendance[0].date.substring(0, 7) : new Date().toISOString().substring(0, 7)}`} className="btn btn-secondary btn-sm">View DTR</Link>
             </div>
-            <div className="card">
-              <div className="card-header"><h3>Leave History</h3></div>
-              <div className="table-wrapper"><table>
-                <thead><tr><th>Type</th><th>Period</th><th>Days</th><th>Status</th></tr></thead>
-                <tbody>
-                  {leaves.map(l=>(
-                    <tr key={l.leave_id}><td>{l.leave_type}</td><td>{l.start_date}</td><td>{l.days}</td>
-                      <td><span className={`badge badge-${l.status==='Approved'?'success':l.status==='Pending'?'warning':'danger'}`}>{l.status}</span></td>
-                    </tr>
-                  ))}
-                  {leaves.length===0&&<tr><td colSpan="4" style={{textAlign:'center',color:'var(--text-muted)',padding:20}}>No leave records.</td></tr>}
-                </tbody>
-              </table></div>
-            </div>
+            <div className="table-wrapper"><table>
+              <thead><tr><th>Date</th><th>In</th><th>Out</th><th>Status</th></tr></thead>
+              <tbody>
+                {attendance.slice(0,6).map(a=>(
+                  <tr key={a.log_id}><td>{a.date}</td><td>{a.time_in||'—'}</td><td>{a.time_out||'—'}</td>
+                    <td><span className={`badge badge-${a.status==='Present'?'success':a.status==='Late'?'warning':'danger'}`}>{a.status}</span></td>
+                  </tr>
+                ))}
+                {attendance.length===0&&<tr><td colSpan="4" style={{textAlign:'center',color:'var(--text-muted)',padding:20}}>No records.</td></tr>}
+              </tbody>
+            </table></div>
           </div>
           {payrolls.length>0&&(
             <div className="card mt-16">

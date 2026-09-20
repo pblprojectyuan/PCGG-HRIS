@@ -223,7 +223,7 @@ function PayrollDetailsModal({ payroll, empName, onClose, formatDeductionName, g
 }
 
 export default function PayrollGeneration() {
-  const { getEmployees, getAttendance, getLeaveRequests, getPayrollRecords, addAuditLog } = useData()
+  const { getEmployees, getAttendance, getPayrollRecords, addAuditLog } = useData()
   const { user, isPayroll } = useAuth()
   const navigate = useNavigate()
   
@@ -277,7 +277,11 @@ export default function PayrollGeneration() {
       const [emps, allAttendance, allLeaves, empDeductions, empEarnings, earningTypes, taxDist, allAssignments, allHolidays, allOvertime] = await Promise.all([
         getEmployees(),
         getAttendance(),
-        getLeaveRequests(),
+        // Leave filing/approval now happens in HRDD's separate system; this
+        // reads the mirror HRIS keeps in sync via /api/integrations/hrdd so
+        // LWOP is still calculated correctly. Falls back to no LWOP records
+        // (i.e. absences always deducted in full) if the sync has no data yet.
+        apiGet('/integrations/hrdd/leave-records').catch(() => []),
         apiGet('/deductions/employee/all').catch(() => []),
         apiGet('/earnings/employee/all').catch(() => []),
         apiGet('/earnings/types?is_active=true').catch(() => []),

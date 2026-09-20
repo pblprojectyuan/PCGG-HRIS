@@ -34,39 +34,49 @@ INSERT INTO employment_types (code, name, description, sort_order) VALUES
   ('SPECIAL_LEGAL_COUNSEL', 'Special Legal Counsel',  'Engaged as special legal counsel (subject to confirmation).',                                       70)
 ON CONFLICT (code) DO NOTHING;
 
--- Employment Type is dependent on the plantilla position.
-ALTER TABLE positions
-  ADD COLUMN IF NOT EXISTS employment_type_id INTEGER REFERENCES employment_types(id);
+-- Employment Type is dependent on the plantilla position. All of the
+-- positions-dependent statements live inside this DO block so databases
+-- that have not yet created `positions` still get the lookup table + seed.
+DO $$
+BEGIN
+  IF to_regclass('public.positions') IS NULL THEN
+    RAISE NOTICE 'positions table not present; skipping position linkage';
+    RETURN;
+  END IF;
 
--- Backfill: give each position the employment type most commonly held by
--- the employees currently occupying it, so existing data is preserved.
-UPDATE positions p
-SET employment_type_id = et.id
-FROM (
-  SELECT DISTINCT ON (e.position_id)
-         e.position_id, e.employee_type, COUNT(*) AS n
-  FROM employees e
-  WHERE e.position_id IS NOT NULL AND e.employee_type IS NOT NULL
-  GROUP BY e.position_id, e.employee_type
-  ORDER BY e.position_id, n DESC
-) src
-JOIN employment_types et ON et.name = src.employee_type
-WHERE p.id = src.position_id
-  AND p.employment_type_id IS NULL;
+  ALTER TABLE positions
+    ADD COLUMN IF NOT EXISTS employment_type_id INTEGER REFERENCES employment_types(id);
 
--- Any remaining position (vacant / no history) defaults to Permanent.
-UPDATE positions
-SET employment_type_id = (SELECT id FROM employment_types WHERE code = 'PERMANENT')
-WHERE employment_type_id IS NULL;
+  -- Backfill: give each position the employment type most commonly held by
+  -- the employees currently occupying it, so existing data is preserved.
+  UPDATE positions p
+  SET employment_type_id = et.id
+  FROM (
+    SELECT DISTINCT ON (e.position_id)
+           e.position_id, e.employee_type, COUNT(*) AS n
+    FROM employees e
+    WHERE e.position_id IS NOT NULL AND e.employee_type IS NOT NULL
+    GROUP BY e.position_id, e.employee_type
+    ORDER BY e.position_id, n DESC
+  ) src
+  JOIN employment_types et ON et.name = src.employee_type
+  WHERE p.id = src.position_id
+    AND p.employment_type_id IS NULL;
 
-CREATE INDEX IF NOT EXISTS idx_positions_employment_type ON positions (employment_type_id);
+  -- Any remaining position (vacant / no history) defaults to Permanent.
+  UPDATE positions
+  SET employment_type_id = (SELECT id FROM employment_types WHERE code = 'PERMANENT')
+  WHERE employment_type_id IS NULL;
 
--- Re-sync every employee's denormalised employee_type from their position
--- so the two never disagree after this migration.
-UPDATE employees e
-SET employee_type = et.name,
-    updated_at    = NOW()
-FROM positions p
-JOIN employment_types et ON et.id = p.employment_type_id
-WHERE e.position_id = p.id
-  AND (e.employee_type IS DISTINCT FROM et.name);
+  CREATE INDEX IF NOT EXISTS idx_positions_employment_type ON positions (employment_type_id);
+
+  -- Re-sync every employee's denormalised employee_type from their position
+  -- so the two never disagree after this migration.
+  UPDATE employees e
+  SET employee_type = et.name,
+      updated_at    = NOW()
+  FROM positions p
+  JOIN employment_types et ON et.id = p.employment_type_id
+  WHERE e.position_id = p.id
+    AND (e.employee_type IS DISTINCT FROM et.name);
+END $$;

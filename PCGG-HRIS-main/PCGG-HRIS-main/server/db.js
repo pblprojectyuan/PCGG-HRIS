@@ -45,6 +45,7 @@ const pool = new Pool({
 const STARTUP_MIGRATIONS = [
   'add-employment-types.sql',
   'add-license-lookups.sql',
+  'add-hrdd-leave-sync.sql',
 ];
 
 async function runStartupMigrations() {

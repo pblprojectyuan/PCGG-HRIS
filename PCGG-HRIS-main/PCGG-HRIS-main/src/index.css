@@ -1610,6 +1610,75 @@ textarea {
   background: var(--surface2);
 }
 
+/* ===== Time Picker ===== */
+/* A custom dropdown is used instead of <select> so the option list always
+   opens below the field (browsers flip a native select's popup upward when
+   it does not fit) and is not clipped by the modal's overflow. */
+.tp-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-family: inherit;
+  line-height: 1.5;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tp-trigger:focus-visible,
+.tp-trigger.is-open {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(11, 46, 89, 0.1);
+}
+
+.tp-trigger.is-empty {
+  color: var(--text-muted);
+}
+
+.tp-trigger svg {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.tp-menu {
+  position: fixed;
+  z-index: 1100;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+
+.tp-option {
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 14px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.tp-option:hover {
+  background: var(--surface2);
+}
+
+.tp-option[aria-selected='true'] {
+  background: var(--primary);
+  color: #fff;
+}
+
 /* ===== Design Showcase overrides ===== */
 .ds-showcase thead tr {
   background: #162d47;

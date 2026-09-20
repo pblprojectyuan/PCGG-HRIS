@@ -85,8 +85,6 @@ const navConfig = [
       { to: '/account/security', label: 'Account Security', icon: 'shield', roles: 'all' },
       { to: '/attendance', label: 'Attendance', icon: 'fingerprint', roles: 'all' },
       { to: '/attendance/wfh-clock', label: 'WFH Time Clock', icon: 'clock', roles: 'all' },
-      { to: '/leave', label: 'Leave Management', icon: 'umbrella', roles: 'all' },
-      { to: '/cto', label: 'CTO Filing', icon: 'calendarCheck', roles: 'all' },
       { to: '/pass-slips', label: 'O.B. Slips', icon: 'ticket', roles: 'all' },
       { to: '/overtime', label: 'Overtime Filing', icon: 'clockPlus', roles: 'all' },
       { to: '/shift-changes', label: 'Shift Changes', icon: 'repeat', roles: 'all' },

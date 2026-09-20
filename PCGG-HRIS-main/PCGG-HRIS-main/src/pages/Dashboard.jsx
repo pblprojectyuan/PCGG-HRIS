@@ -171,21 +171,18 @@ function MetricCard({ icon, value, label, subtitle, trend, status }) {
 }
 
 function EmployeeDashboard({ user }) {
-  const { getAttendance, getLeaveRequests, getPayrollRecords } = useData()
+  const { getAttendance, getPayrollRecords } = useData()
   const [attendance, setAttendance] = useState([])
-  const [leaves, setLeaves] = useState([])
   const [payrolls, setPayrolls] = useState([])
 
   useEffect(() => {
     const load = async () => {
       try {
-        const [att, lv, pay] = await Promise.all([
+        const [att, pay] = await Promise.all([
           getAttendance({ emp_id: user.emp_id, month: currentAttendanceMonth() }),
-          getLeaveRequests({ emp_id: user.emp_id }),
           getPayrollRecords({ emp_id: user.emp_id })
         ])
         setAttendance(att)
-        setLeaves(lv)
         setPayrolls(pay)
       } catch (err) { console.error('Dashboard load error:', err) }
     }
@@ -194,7 +191,6 @@ function EmployeeDashboard({ user }) {
 
   const presentDays = attendance.filter(a => a.status === 'Present' || a.status === 'Late').length
   const lateDays = attendance.filter(a => a.status === 'Late').length
-  const pendingLeaves = leaves.filter(l => l.status === 'Pending').length
 
   return (
     <>
@@ -257,50 +253,6 @@ function EmployeeDashboard({ user }) {
           boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-            <h3 style={{ fontSize: 16, fontWeight: 600 }}>Recent Leave Requests</h3>
-            <Link to="/leave" style={{ 
-              color: '#fbbf24', 
-              fontSize: 13, 
-              textDecoration: 'none',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4
-            }}>
-              View All <span style={{ fontSize: 16 }}>→</span>
-            </Link>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {leaves.slice(0, 4).length === 0 ? (
-              <p style={{ opacity: 0.6, fontSize: 14 }}>No leave requests.</p>
-            ) : leaves.slice(0, 4).map(l => (
-              <div key={l.leave_id} style={{
-                background: 'rgba(255,255,255,0.06)',
-                borderRadius: 12,
-                padding: 14,
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                border: '1px solid rgba(255,255,255,0.08)'
-              }}>
-                <div>
-                  <p style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>{l.leave_type}</p>
-                  <p style={{ opacity: 0.6, fontSize: 12 }}>{l.start_date} → {l.end_date}</p>
-                </div>
-                <StatusBadge status={l.status} />
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div style={{
-          background: '#0F2F4F',
-          borderRadius: 24,
-          padding: 28,
-          color: 'white',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
             <h3 style={{ fontSize: 16, fontWeight: 600 }}>Recent Payslips</h3>
             <Link to="/payroll" style={{ 
               color: '#fbbf24', 
@@ -342,19 +294,17 @@ function EmployeeDashboard({ user }) {
 }
 
 function HRDashboard({ user }) {
-  const { getEmployees, getLeaveRequests, getPayrollRecords } = useData()
+  const { getEmployees, getPayrollRecords } = useData()
   const [employees, setEmployees] = useState([])
-  const [leaves, setLeaves] = useState([])
   const [payrolls, setPayrolls] = useState([])
 
   useEffect(() => {
     const load = async () => {
       try {
-        const [emp, lv, pay] = await Promise.all([
-          getEmployees(), getLeaveRequests(), getPayrollRecords()
+        const [emp, pay] = await Promise.all([
+          getEmployees(), getPayrollRecords()
         ])
         setEmployees(emp)
-        setLeaves(lv)
         setPayrolls(pay)
       } catch (err) { console.error('HR Dashboard load error:', err) }
     }
@@ -362,7 +312,6 @@ function HRDashboard({ user }) {
   }, [])
 
   const active = employees.filter(e => e.status === 'Active')
-  const pending = leaves.filter(l => l.status === 'Pending')
   const draft = payrolls.filter(p => p.status === 'Draft')
 
   // Gender Distribution
@@ -441,13 +390,6 @@ function HRDashboard({ user }) {
           label="Active Employees"
           subtitle={`${((active.length / employees.length) * 100).toFixed(1)}% of total`}
           status="success"
-        />
-        <MetricCard 
-          icon={<ClipboardIcon />} 
-          value={pending.length} 
-          label="Pending Leave Requests"
-          subtitle={pending.length > 0 ? "Needs action today" : "All clear"}
-          status={pending.length > 0 ? "warning" : "success"}
         />
         <MetricCard 
           icon={<ClipboardIcon />} 
@@ -1284,73 +1226,22 @@ function HRDashboard({ user }) {
         </div>
       </div>
 
-      <div style={{ marginBottom: 24 }}>
-        <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 16, color: '#0F2F4F' }}>
-          PENDING APPROVALS
-        </h2>
-      </div>
-
-      <div style={{
-        background: '#0F2F4F',
-        borderRadius: 24,
-        padding: 28,
-        color: 'white',
-        boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-          <h3 style={{ fontSize: 16, fontWeight: 600 }}>Leave Requests Awaiting Action</h3>
-          <Link to="/leave" style={{ 
-            color: '#fbbf24', 
-            fontSize: 13, 
-            textDecoration: 'none',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4
-          }}>
-            View All <span style={{ fontSize: 16 }}>→</span>
-          </Link>
-        </div>
-        {pending.length === 0 ? (
-          <p style={{ opacity: 0.6, fontSize: 14 }}>No pending requests.</p>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {pending.slice(0, 5).map(l => (
-              <div key={l.leave_id} style={{
-                background: 'rgba(255,255,255,0.06)',
-                borderRadius: 12,
-                padding: 14,
-                border: '1px solid rgba(255,255,255,0.08)'
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                  <p style={{ fontWeight: 600, fontSize: 13 }}>{l.emp_id} — {l.leave_type}</p>
-                  <span style={{ fontSize: 11, opacity: 0.6 }}>Filed {formatDate(l.date_filed)}</span>
-                </div>
-                <p style={{ opacity: 0.7, fontSize: 12 }}>{formatDate(l.start_date)} → {formatDate(l.end_date)} · {l.days} day(s)</p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
     </>
   )
 }
 
 function SupervisorDashboard({ user }) {
-  const { getEmployees, getLeaveRequests, getAttendance } = useData()
-  const [teamLeaves, setTeamLeaves] = useState([])
+  const { getEmployees, getAttendance } = useData()
   const [teamAttendance, setTeamAttendance] = useState([])
   const [employees, setEmployees] = useState([])
 
   useEffect(() => {
     const load = async () => {
       try {
-        const [lv, att, emp] = await Promise.all([
-          getLeaveRequests({ status: 'Pending' }),
+        const [att, emp] = await Promise.all([
           getAttendance({ month: currentAttendanceMonth() }),
           getEmployees()
         ])
-        setTeamLeaves(lv)
         setTeamAttendance(att)
         setEmployees(emp)
       } catch (err) { console.error('Supervisor Dashboard load error:', err) }
@@ -1396,13 +1287,6 @@ function SupervisorDashboard({ user }) {
           status="success"
         />
         <MetricCard 
-          icon={<ClipboardIcon />} 
-          value={teamLeaves.length} 
-          label="Pending Leave Requests"
-          subtitle={teamLeaves.length > 0 ? "Awaiting your approval" : "All clear"}
-          status={teamLeaves.length > 0 ? "warning" : "success"}
-        />
-        <MetricCard 
           icon={<CheckIcon />} 
           value={presentToday} 
           label="Team Present (Nov)"
@@ -1411,57 +1295,6 @@ function SupervisorDashboard({ user }) {
         />
       </div>
 
-      <div style={{ marginBottom: 24 }}>
-        <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 16, color: '#0F2F4F' }}>
-          LEAVE REQUESTS TO APPROVE
-        </h2>
-      </div>
-
-      <div style={{
-        background: '#0F2F4F',
-        borderRadius: 24,
-        padding: 28,
-        color: 'white',
-        boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-          <h3 style={{ fontSize: 16, fontWeight: 600 }}>Pending Approvals</h3>
-          <Link to="/leave" style={{ 
-            color: '#fbbf24', 
-            fontSize: 13, 
-            textDecoration: 'none',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4
-          }}>
-            Manage All <span style={{ fontSize: 16 }}>→</span>
-          </Link>
-        </div>
-        {teamLeaves.length === 0 ? (
-          <p style={{ opacity: 0.6, fontSize: 14 }}>No pending requests.</p>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {teamLeaves.map(l => (
-              <div key={l.leave_id} style={{
-                background: 'rgba(255,255,255,0.06)',
-                borderRadius: 12,
-                padding: 14,
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                border: '1px solid rgba(255,255,255,0.08)'
-              }}>
-                <div>
-                  <p style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>{l.emp_id} — {l.leave_type}</p>
-                  <p style={{ opacity: 0.6, fontSize: 12 }}>{formatDate(l.start_date)} to {formatDate(l.end_date)} · {l.days} day(s)</p>
-                </div>
-                <StatusBadge status={l.status} />
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
     </>
   )
 }
