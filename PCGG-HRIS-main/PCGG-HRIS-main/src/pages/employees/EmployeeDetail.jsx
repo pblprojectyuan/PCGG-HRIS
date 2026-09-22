@@ -7,6 +7,7 @@ import { apiGet, apiPost, apiDelete, API_BASE, getToken } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import PDSForm, { EMPTY_PDS, AddressBlock } from './PDSForm'
+import { sanitizePDSForm } from '../../utils/pdsValidation'
 
 function exportPDS(emp) {
   const html = generatePDSForm(emp)
@@ -162,6 +163,20 @@ export default function EmployeeDetail() {
   const canEditPds = false
 
   const handleSave = async () => {
+    // Rule 1 — Automatic data cleaning: invalid PDS values (bad formats,
+    // dates predating the employee's birthdate, out-of-range hours, etc.)
+    // are cleared from the form rather than silently submitted or left
+    // blocking the save indefinitely. If anything was cleared, apply the
+    // cleaned values, tell the user what changed, and let them review
+    // before clicking Save again — this avoids surprising a saved record.
+    if (form.pds) {
+      const { pds: cleaned, changes } = sanitizePDSForm(form.pds)
+      if (changes.length > 0) {
+        setForm(f => ({ ...f, pds: cleaned }))
+        showError(changes.join('\n'), 'Some PDS values were invalid and have been cleared')
+        return
+      }
+    }
     try {
       await updateEmployee(employeeId, form)
       setEditing(false)
@@ -576,7 +591,7 @@ export default function EmployeeDetail() {
               <div className="form-group"><label>1. Surname</label>{canEditPds?<input value={form.last_name} onChange={e=>set('last_name',e.target.value)}/>:<p>{emp.last_name}</p>}</div>
               <div className="form-group"><label>2. First Name</label>{canEditPds?<input value={form.first_name} onChange={e=>set('first_name',e.target.value)}/>:<p>{emp.first_name}</p>}</div>
               <div className="form-group"><label>Middle Name</label>{canEditPds?<input value={pds.middle_name} onChange={e=>setPDS('middle_name',e.target.value)}/>:<p>{pds.middle_name||'—'}</p>}</div>
-              <div className="form-group"><label>Name Extension (JR., SR.)</label>{canEditPds?<input value={pds.name_extension} onChange={e=>setPDS('name_extension',e.target.value)} placeholder="JR., SR., III, etc."/>:<p>{pds.name_extension||'—'}</p>}</div>
+              <div className="form-group"><label>Name Extension</label>{canEditPds?<input value={pds.name_extension} onChange={e=>setPDS('name_extension',e.target.value)} placeholder="JR., SR., III, etc."/>:<p>{pds.name_extension==='Other'?(pds.name_extension_other||'Other'):(pds.name_extension||'N/A')}</p>}</div>
               <div className="form-group"><label>3. Date of Birth (dd/mm/yyyy)</label>{canEditPds?<input type="date" value={pds.date_of_birth} onChange={e=>setPDS('date_of_birth',e.target.value)}/>:<p>{pds.date_of_birth||'—'}</p>}</div>
               <div className="form-group"><label>4. Place of Birth</label>{canEditPds?<input value={pds.place_of_birth} onChange={e=>setPDS('place_of_birth',e.target.value)}/>:<p>{pds.place_of_birth||'—'}</p>}</div>
               <div className="form-group"><label>5. Sex at Birth</label>
@@ -590,7 +605,7 @@ export default function EmployeeDetail() {
               {(canEditPds?pds.civil_status==='Other/s':pds.civil_status==='Other/s')&&(
                 <div className="form-group"><label>Please Specify</label>{canEditPds?<input value={pds.civil_status_other} onChange={e=>setPDS('civil_status_other',e.target.value)}/>:<p>{pds.civil_status_other||'—'}</p>}</div>
               )}
-              <div className="form-group"><label>7. Height (m)</label>{canEditPds?<input type="number" step="0.01" value={pds.height_m} onChange={e=>setPDS('height_m',e.target.value)}/>:<p>{pds.height_m||'—'}</p>}</div>
+              <div className="form-group"><label>7. Height (cm)</label>{canEditPds?<input type="number" min="50" max="250" value={pds.height_cm} onChange={e=>setPDS('height_cm',e.target.value)}/>:<p>{pds.height_cm||'—'}</p>}</div>
               <div className="form-group"><label>8. Weight (kg)</label>{canEditPds?<input type="number" value={pds.weight_kg} onChange={e=>setPDS('weight_kg',e.target.value)}/>:<p>{pds.weight_kg||'—'}</p>}</div>
               <div className="form-group"><label>9. Blood Type</label>{canEditPds?<select value={pds.blood_type} onChange={e=>setPDS('blood_type',e.target.value)}>
                 <option value="">Select...</option>{['A+','A-','B+','B-','AB+','AB-','O+','O-'].map(x=><option key={x}>{x}</option>)}
@@ -601,23 +616,27 @@ export default function EmployeeDetail() {
               <div className="form-group"><label>11. PAG-IBIG ID No.</label>{canEditPds?<input value={pds.pagibig_id} onChange={e=>setPDS('pagibig_id',e.target.value)}/>:<p>{pds.pagibig_id||'—'}</p>}</div>
               <div className="form-group"><label>12. PhilHealth No.</label>{canEditPds?<input value={pds.philhealth_no} onChange={e=>setPDS('philhealth_no',e.target.value)}/>:<p>{pds.philhealth_no||'—'}</p>}</div>
               <div className="form-group"><label>13. PhilSys Number (PSN)</label>{canEditPds?<input value={pds.philsys_no} onChange={e=>setPDS('philsys_no',e.target.value)}/>:<p>{pds.philsys_no||'—'}</p>}</div>
+              <div className="form-group"><label>SSS No.</label>{canEditPds?<input value={pds.sss_no} onChange={e=>setPDS('sss_no',e.target.value)}/>:<p>{pds.sss_no||'—'}</p>}</div>
+              <div className="form-group"><label>GSIS BP No.</label>{canEditPds?<input value={pds.gsis_no} onChange={e=>setPDS('gsis_no',e.target.value)}/>:<p>{pds.gsis_no||'—'}</p>}</div>
               <div className="form-group"><label>14. TIN No.</label>{canEditPds?<input value={pds.tin_no} onChange={e=>setPDS('tin_no',e.target.value)}/>:<p>{pds.tin_no||'—'}</p>}</div>
               <div className="form-group"><label>15. Agency Employee No.</label>{canEditPds?<input value={pds.agency_employee_no} onChange={e=>setPDS('agency_employee_no',e.target.value)}/>:<p>{pds.agency_employee_no||'—'}</p>}</div>
 
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>16. Citizenship</p></div>
               <div className="form-group"><label>Type</label>
                 {canEditPds?<select value={pds.citizenship} onChange={e=>setPDS('citizenship',e.target.value)}>
-                  <option>Filipino</option><option>Dual Citizenship</option>
+                  <option>Filipino</option><option>Dual Citizenship</option><option>Other</option>
                 </select>:<p>{pds.citizenship||'—'}</p>}
               </div>
-              {pds.citizenship==='Dual Citizenship'&&(<>
+              {pds.citizenship==='Dual Citizenship'&&(
                 <div className="form-group"><label>By</label>
                   {canEditPds?<select value={pds.dual_citizenship_type} onChange={e=>setPDS('dual_citizenship_type',e.target.value)}>
                     <option value="">Select...</option><option>by birth</option><option>by naturalization</option>
                   </select>:<p>{pds.dual_citizenship_type||'—'}</p>}
                 </div>
+              )}
+              {(pds.citizenship==='Dual Citizenship'||pds.citizenship==='Other')&&(
                 <div className="form-group"><label>Country</label>{canEditPds?<input value={pds.dual_citizenship_country} onChange={e=>setPDS('dual_citizenship_country',e.target.value)}/>:<p>{pds.dual_citizenship_country||'—'}</p>}</div>
-              </>)}
+              )}
 
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>Contact</p></div>
               <div className="form-group"><label>19. Telephone No.</label>{canEditPds?<input value={pds.telephone_no} onChange={e=>setPDS('telephone_no',e.target.value)}/>:<p>{pds.telephone_no||'—'}</p>}</div>
@@ -639,7 +658,7 @@ export default function EmployeeDetail() {
           <div className="card-body">
             <p style={{fontWeight:600,marginBottom:8}}>22. Spouse</p>
             <div className="form-grid">
-              {[['surname','Surname'],['first_name','First Name'],['name_extension','Extension'],['middle_name','Middle Name'],
+              {[['surname','Surname'],['first_name','First Name'],['middle_name','Middle Name'],
                 ['occupation','Occupation'],['employer','Employer/Business Name'],['business_address','Business Address'],['telephone_no','Telephone No.']
               ].map(([k,lbl])=>(
                 <div className="form-group" key={k}>
@@ -647,6 +666,10 @@ export default function EmployeeDetail() {
                   {canEditPds?<input value={pds.spouse?.[k]||''} onChange={e=>setSpouse(k,e.target.value)}/>:<p>{pds.spouse?.[k]||'—'}</p>}
                 </div>
               ))}
+              <div className="form-group">
+                <label>Extension</label>
+                <p>{pds.spouse?.name_extension==='Other'?(pds.spouse?.name_extension_other||'Other'):(pds.spouse?.name_extension||'N/A')}</p>
+              </div>
             </div>
             <hr style={{margin:'16px 0',borderColor:'var(--border)'}}/>
             <p style={{fontWeight:600,marginBottom:8}}>23. Children</p>
@@ -666,12 +689,16 @@ export default function EmployeeDetail() {
             <hr style={{margin:'16px 0',borderColor:'var(--border)'}}/>
             <p style={{fontWeight:600,marginBottom:8}}>24. Father's Details</p>
             <div className="form-grid">
-              {[['surname','Surname'],['first_name','First Name'],['name_extension','Extension'],['middle_name','Middle Name']].map(([k,lbl])=>(
+              {[['surname','Surname'],['first_name','First Name'],['middle_name','Middle Name']].map(([k,lbl])=>(
                 <div className="form-group" key={k}>
                   <label>{lbl}</label>
                   {canEditPds?<input value={pds.father?.[k]||''} onChange={e=>setParent('father',k,e.target.value)}/>:<p>{pds.father?.[k]||'—'}</p>}
                 </div>
               ))}
+              <div className="form-group">
+                <label>Extension</label>
+                <p>{pds.father?.name_extension==='Other'?(pds.father?.name_extension_other||'Other'):(pds.father?.name_extension||'N/A')}</p>
+              </div>
             </div>
             <hr style={{margin:'16px 0',borderColor:'var(--border)'}}/>
             <p style={{fontWeight:600,marginBottom:8}}>25. Mother's Maiden Name</p>
@@ -682,6 +709,10 @@ export default function EmployeeDetail() {
                   {canEditPds?<input value={pds.mother?.[k]||''} onChange={e=>setParent('mother',k,e.target.value)}/>:<p>{pds.mother?.[k]||'—'}</p>}
                 </div>
               ))}
+              <div className="form-group">
+                <label>Extension</label>
+                <p>{pds.mother?.name_extension==='Other'?(pds.mother?.name_extension_other||'Other'):(pds.mother?.name_extension||'N/A')}</p>
+              </div>
             </div>
           </div>
         </div>
@@ -874,7 +905,7 @@ export default function EmployeeDetail() {
 
       {/* ===== TAB: PDS (CS FORM 212) ===== */}
       {activeTab==='pds' && (
-        <PDSForm emp={emp} form={form} setForm={setForm} editing={editing} />
+        <PDSForm emp={emp} form={form} setForm={setForm} editing={editing} isHR={isHR()} />
       )}
 
       {/* ── Password Modal ── */}

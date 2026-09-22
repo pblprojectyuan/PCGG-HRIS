@@ -613,6 +613,20 @@ body {
   overflow-x: auto;
 }
 
+/* Fixed/static number input — no stepper arrows, no resize, fixed size.
+   Used for PDS "No. of Hours" fields so the value can't be nudged by the
+   spinner or accidentally resized (see PDSForm.jsx RepeatingTable). */
+.field-fixed-number {
+  width: 90px;
+  resize: none;
+  -moz-appearance: textfield;
+}
+.field-fixed-number::-webkit-outer-spin-button,
+.field-fixed-number::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;

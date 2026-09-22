@@ -215,8 +215,8 @@ export function generatePDSForm(employee) {
         <div class="field-value">${pds.civil_status || ''}</div>
       </td>
       <td style="width: 10%;">
-        <span class="field-label">7. HEIGHT (m)</span>
-        <div class="field-value">${pds.height_m || ''}</div>
+        <span class="field-label">7. HEIGHT (cm)</span>
+        <div class="field-value">${pds.height_cm || ''}</div>
       </td>
       <td style="width: 10%;">
         <span class="field-label">8. WEIGHT (kg)</span>
@@ -248,8 +248,8 @@ export function generatePDSForm(employee) {
         <div class="field-value">${pds.philhealth_no || ''}</div>
       </td>
       <td style="width: 16.66%;">
-        <span class="field-label">13. SSS NO.</span>
-        <div class="field-value">${pds.sss_no || ''}</div>
+        <span class="field-label">13. SSS NO. / GSIS BP NO.</span>
+        <div class="field-value">${pds.sss_no || pds.gsis_no || ''}</div>
       </td>
       <td style="width: 16.66%;">
         <span class="field-label">14. TIN NO.</span>

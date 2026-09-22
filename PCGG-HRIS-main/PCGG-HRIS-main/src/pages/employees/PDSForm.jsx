@@ -4,22 +4,33 @@
  * Renders the complete PDS — sections I through VIII plus items 34-42 —
  * against the employee's `pds` JSONB column. The same markup serves both
  * read and edit modes so HR sees one consistent form.
+ *
+ * Field mutability (PDS source-of-truth): items 1-5 (surname, first/middle
+ * name, name extension, date of birth, place of birth, sex) are the
+ * official CS Form No. 212 identity record. The API rejects changes to
+ * these from anyone editing their own profile (see
+ * server/middleware/access.js `PRIVILEGED_PDS_FIELDS`) — only HR can
+ * correct them. `isHR` here mirrors that at the UI layer so the fields
+ * render read-only for a non-HR editor even while the rest of the form is
+ * editable.
  */
+import { NAME_EXTENSIONS, NAME_EXTENSION_LABELS, CITIZENSHIP_TYPES, fieldError, maxPossibleHours } from '../../utils/pdsValidation'
+import { useModal } from '../../components/AppModals'
 
 export const EMPTY_PDS = {
   // I. Personal Information
-  middle_name:'',name_extension:'',date_of_birth:'',place_of_birth:'',sex:'',
-  civil_status:'',civil_status_other:'',height_m:'',weight_kg:'',blood_type:'',
-  umid_id:'',pagibig_id:'',philhealth_no:'',philsys_no:'',tin_no:'',agency_employee_no:'',
+  middle_name:'',name_extension:'',name_extension_other:'',date_of_birth:'',place_of_birth:'',sex:'',
+  civil_status:'',civil_status_other:'',height_cm:'',weight_kg:'',blood_type:'',
+  umid_id:'',pagibig_id:'',philhealth_no:'',philsys_no:'',sss_no:'',gsis_no:'',tin_no:'',agency_employee_no:'',
   citizenship:'Filipino',dual_citizenship_type:'',dual_citizenship_country:'',
   residential_address:{house_no:'',street:'',subdivision:'',barangay:'',city_municipality:'',province:'',zip_code:''},
   permanent_address:{house_no:'',street:'',subdivision:'',barangay:'',city_municipality:'',province:'',zip_code:''},
   telephone_no:'',mobile_no:'',
   // II. Family Background
-  spouse:{surname:'',first_name:'',name_extension:'',middle_name:'',occupation:'',employer:'',business_address:'',telephone_no:''},
+  spouse:{surname:'',first_name:'',name_extension:'',name_extension_other:'',middle_name:'',occupation:'',employer:'',business_address:'',telephone_no:''},
   children:[],
-  father:{surname:'',first_name:'',name_extension:'',middle_name:''},
-  mother:{surname:'',first_name:'',middle_name:''},
+  father:{surname:'',first_name:'',name_extension:'',name_extension_other:'',middle_name:''},
+  mother:{surname:'',first_name:'',name_extension:'',name_extension_other:'',middle_name:''},
   // III. Educational Background
   education:[
     {level:'Elementary',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
@@ -117,10 +128,37 @@ export function AddressBlock({ label, addr, editing, onChange }) {
 }
 
 /**
+ * Name Extension dropdown + conditional "Other" text field, shared by the
+ * Spouse, Father, and Mother family-background entries (Item 22, 24, 25).
+ */
+function NameExtensionField({ person, editing, onChange, label = 'Extension' }) {
+  return (
+    <>
+      <div className="form-group">
+        <label>{label}</label>
+        {editing
+          ? <select value={person?.name_extension || ''} onChange={e => onChange('name_extension', e.target.value)}>
+              {NAME_EXTENSIONS.map(x => <option key={x} value={x}>{NAME_EXTENSION_LABELS[x] || x}</option>)}
+            </select>
+          : <p>{person?.name_extension === 'Other' ? (person?.name_extension_other || 'Other') : (person?.name_extension || 'N/A')}</p>}
+      </div>
+      {person?.name_extension === 'Other' && (
+        <div className="form-group">
+          <label>Please Specify Extension</label>
+          {editing
+            ? <input value={person?.name_extension_other || ''} onChange={e => onChange('name_extension_other', e.target.value)} />
+            : <p>{person?.name_extension_other || '—'}</p>}
+        </div>
+      )}
+    </>
+  )
+}
+
+/**
  * Table-driven editor for the repeating PDS sections (eligibility, work
  * experience, L&D, voluntary work, references).
  */
-function RepeatingTable({ rows, columns, editing, emptyText, onAdd, onChange, onRemove }) {
+function RepeatingTable({ rows, columns, editing, emptyText, onAdd, onChange, onRemove, onInvalid }) {
   const list = rows || []
   return (
     <>
@@ -151,13 +189,33 @@ function RepeatingTable({ rows, columns, editing, emptyText, onAdd, onChange, on
                             {c.options.map(o => <option key={o} value={o}>{o}</option>)}
                           </select>
                         ) : (
-                          <input
-                            style={{ width:'100%' }}
-                            type={c.type || 'text'}
-                            value={row[c.key] || ''}
-                            placeholder={c.placeholder || ''}
-                            onChange={e => onChange(i, c.key, e.target.value)}
-                          />
+                          <>
+                            <input
+                              // No. of Hours (and other number fields) get a fixed,
+                              // non-resizable box with no stepper arrows — see
+                              // .field-fixed-number in index.css — instead of 100%
+                              // width so it can't be resized/nudged by scrolling.
+                              className={c.type === 'number' ? 'field-fixed-number' : undefined}
+                              style={c.type === 'number' ? undefined : { width:'100%' }}
+                              type={c.type || 'text'}
+                              value={row[c.key] || ''}
+                              placeholder={c.placeholder || ''}
+                              onChange={e => onChange(i, c.key, e.target.value)}
+                              // Prevent the mouse scroll wheel from silently changing
+                              // a focused number input's value (a common browser quirk).
+                              onWheel={c.type === 'number' ? (e => e.currentTarget.blur()) : undefined}
+                              onBlur={c.validateOnBlur ? (e => {
+                                const msg = c.validateOnBlur(row)
+                                if (msg) {
+                                  onChange(i, c.key, '')
+                                  onInvalid?.(msg)
+                                }
+                              }) : undefined}
+                            />
+                            {c.hint && c.hint(row) && (
+                              <small style={{ display:'block', color:'var(--text-muted)', fontSize:11 }}>{c.hint(row)}</small>
+                            )}
+                          </>
                         )
                       ) : (
                         <span style={{ fontSize:13 }}>{row[c.key] || '—'}</span>
@@ -208,8 +266,14 @@ function StringList({ items, editing, placeholder, emptyText, onAdd, onChange, o
   )
 }
 
-export default function PDSForm({ emp, form, setForm, editing }) {
+export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
   const pds = form.pds || EMPTY_PDS
+  // Items 1-5 are the official PDS identity record — lockable to HR only
+  // (see the field-mutability note above the EMPTY_PDS export).
+  const identityEditable = editing && isHR
+  // Popup used for immediate field-level rejection (e.g. "invalid hours")
+  // instead of only surfacing it at Save time.
+  const { modal, showAlert } = useModal()
 
   // ── Setters ───────────────────────────────────────────────────────────────
   const base = f => f.pds || EMPTY_PDS
@@ -273,23 +337,60 @@ export default function PDSForm({ emp, form, setForm, editing }) {
     </div>
   )
 
+  // Validated field — same as `field`, but shows an inline format error
+  // for the PH government ID / phone / height regexes (Rules 2.2, 2.3, 2.5).
+  const validatedField = (label, key, extra = {}) => {
+    const err = fieldError(key, pds[key])
+    return (
+      <div className="form-group">
+        <label>{label}</label>
+        {editing
+          ? <>
+              <input value={pds[key] || ''} onChange={e => setPDS(key, e.target.value)} {...extra} />
+              {err && <small style={{ color:'var(--danger, #dc3545)' }}>{err}</small>}
+            </>
+          : <p>{pds[key] || '—'}</p>}
+      </div>
+    )
+  }
+
   return (
     <>
+      {modal}
       {/* ===== I. PERSONAL INFORMATION ===== */}
       <SectionCard title="I. Personal Information" subtitle="CS Form 212 §I">
         <div className="form-grid">
-          <div className="form-group"><label>1. Surname</label>
-            {editing ? <input value={form.last_name || ''} onChange={e => setForm(f => ({ ...f, last_name:e.target.value }))} /> : <p>{emp.last_name}</p>}
+          <div className="form-group"><label>1. Surname{!isHR && editing && <span style={{ fontWeight:400, color:'var(--text-muted)' }}> (HR only)</span>}</label>
+            {identityEditable ? <input value={form.last_name || ''} onChange={e => setForm(f => ({ ...f, last_name:e.target.value }))} /> : <p>{emp.last_name}</p>}
           </div>
-          <div className="form-group"><label>2. First Name</label>
-            {editing ? <input value={form.first_name || ''} onChange={e => setForm(f => ({ ...f, first_name:e.target.value }))} /> : <p>{emp.first_name}</p>}
+          <div className="form-group"><label>2. First Name{!isHR && editing && <span style={{ fontWeight:400, color:'var(--text-muted)' }}> (HR only)</span>}</label>
+            {identityEditable ? <input value={form.first_name || ''} onChange={e => setForm(f => ({ ...f, first_name:e.target.value }))} /> : <p>{emp.first_name}</p>}
           </div>
-          {field('Middle Name', 'middle_name')}
-          {field('Name Extension (JR., SR.)', 'name_extension', 'text', { placeholder:'JR., SR., III, etc.' })}
-          {field('3. Date of Birth', 'date_of_birth', 'date')}
-          {field('4. Place of Birth', 'place_of_birth')}
-          <div className="form-group"><label>5. Sex at Birth</label>
-            {editing
+          <div className="form-group"><label>Middle Name{!isHR && editing && <span style={{ fontWeight:400, color:'var(--text-muted)' }}> (HR only)</span>}</label>
+            {identityEditable ? <input value={pds.middle_name || ''} onChange={e => setPDS('middle_name', e.target.value)} /> : <p>{pds.middle_name || '—'}</p>}
+          </div>
+          <div className="form-group"><label>Name Extension{!isHR && editing && <span style={{ fontWeight:400, color:'var(--text-muted)' }}> (HR only)</span>}</label>
+            {identityEditable
+              ? <select value={pds.name_extension || ''} onChange={e => setPDS('name_extension', e.target.value)}>
+                  {NAME_EXTENSIONS.map(x => <option key={x} value={x}>{NAME_EXTENSION_LABELS[x] || x}</option>)}
+                </select>
+              : <p>{pds.name_extension === 'Other' ? (pds.name_extension_other || 'Other') : (pds.name_extension || 'N/A')}</p>}
+          </div>
+          {pds.name_extension === 'Other' && (
+            <div className="form-group"><label>Please Specify Extension</label>
+              {identityEditable
+                ? <input value={pds.name_extension_other || ''} onChange={e => setPDS('name_extension_other', e.target.value)} />
+                : <p>{pds.name_extension_other || '—'}</p>}
+            </div>
+          )}
+          <div className="form-group"><label>3. Date of Birth{!isHR && editing && <span style={{ fontWeight:400, color:'var(--text-muted)' }}> (HR only)</span>}</label>
+            {identityEditable ? <input type="date" value={pds.date_of_birth || ''} onChange={e => setPDS('date_of_birth', e.target.value)} /> : <p>{pds.date_of_birth || '—'}</p>}
+          </div>
+          <div className="form-group"><label>4. Place of Birth{!isHR && editing && <span style={{ fontWeight:400, color:'var(--text-muted)' }}> (HR only)</span>}</label>
+            {identityEditable ? <input value={pds.place_of_birth || ''} onChange={e => setPDS('place_of_birth', e.target.value)} /> : <p>{pds.place_of_birth || '—'}</p>}
+          </div>
+          <div className="form-group"><label>5. Sex at Birth{!isHR && editing && <span style={{ fontWeight:400, color:'var(--text-muted)' }}> (HR only)</span>}</label>
+            {identityEditable
               ? <select value={pds.sex || ''} onChange={e => setPDS('sex', e.target.value)}><option value="">Select...</option><option>Male</option><option>Female</option></select>
               : <p>{pds.sex || '—'}</p>}
           </div>
@@ -301,7 +402,7 @@ export default function PDSForm({ emp, form, setForm, editing }) {
               : <p>{pds.civil_status || '—'}{pds.civil_status === 'Other/s' && pds.civil_status_other ? ' – ' + pds.civil_status_other : ''}</p>}
           </div>
           {pds.civil_status === 'Other/s' && field('Please Specify', 'civil_status_other')}
-          {field('7. Height (m)', 'height_m', 'number', { step:'0.01' })}
+          {validatedField('7. Height (cm)', 'height_cm', { type:'number', min:50, max:250 })}
           {field('8. Weight (kg)', 'weight_kg', 'number')}
           <div className="form-group"><label>9. Blood Type</label>
             {editing
@@ -312,20 +413,24 @@ export default function PDSForm({ emp, form, setForm, editing }) {
           </div>
 
           <SectionHeading>Government IDs</SectionHeading>
-          {field('10. UMID ID No.', 'umid_id')}
-          {field('11. PAG-IBIG ID No.', 'pagibig_id')}
-          {field('12. PhilHealth No.', 'philhealth_no')}
+          {validatedField('10. UMID ID No.', 'umid_id', { placeholder:'0000-0000000-0' })}
+          {validatedField('11. PAG-IBIG (MID) No.', 'pagibig_id', { placeholder:'1234-5678-9012' })}
+          {validatedField('12. PhilHealth No.', 'philhealth_no', { placeholder:'12-345678901-2' })}
           {field('13. PhilSys Card Number (PCN)', 'philsys_no')}
-          {field('14. TIN No.', 'tin_no')}
-          {field('15. Agency Employee No.', 'agency_employee_no')}
+          {validatedField('SSS No.', 'sss_no', { placeholder:'12-3456789-0' })}
+          {validatedField('GSIS BP No.', 'gsis_no', { placeholder:'10 digits' })}
+          {validatedField('14. TIN No.', 'tin_no', { placeholder:'123-456-789' })}
+          {validatedField('15. Agency Employee No.', 'agency_employee_no')}
 
           <SectionHeading>16. Citizenship</SectionHeading>
           <div className="form-group"><label>Type</label>
             {editing
-              ? <select value={pds.citizenship || ''} onChange={e => setPDS('citizenship', e.target.value)}><option>Filipino</option><option>Dual Citizenship</option></select>
+              ? <select value={pds.citizenship || ''} onChange={e => setPDS('citizenship', e.target.value)}>
+                  {CITIZENSHIP_TYPES.map(x => <option key={x} value={x}>{x}</option>)}
+                </select>
               : <p>{pds.citizenship || '—'}</p>}
           </div>
-          {pds.citizenship === 'Dual Citizenship' && (<>
+          {pds.citizenship === 'Dual Citizenship' && (
             <div className="form-group"><label>By</label>
               {editing
                 ? <select value={pds.dual_citizenship_type || ''} onChange={e => setPDS('dual_citizenship_type', e.target.value)}>
@@ -333,12 +438,12 @@ export default function PDSForm({ emp, form, setForm, editing }) {
                   </select>
                 : <p>{pds.dual_citizenship_type || '—'}</p>}
             </div>
-            {field('Country', 'dual_citizenship_country')}
-          </>)}
+          )}
+          {(pds.citizenship === 'Dual Citizenship' || pds.citizenship === 'Other') && field('Country', 'dual_citizenship_country')}
 
           <SectionHeading>Contact</SectionHeading>
-          {field('19. Telephone No.', 'telephone_no')}
-          {field('20. Mobile No.', 'mobile_no')}
+          {field('19. Telephone No.', 'telephone_no', 'text', { placeholder:'Landline number' })}
+          {validatedField('20. Mobile No.', 'mobile_no', { placeholder:'09171234567' })}
           <div className="form-group"><label>21. E-mail Address</label><p>{emp.email || '—'}</p></div>
 
           <SectionHeading>17. Residential Address</SectionHeading>
@@ -352,7 +457,7 @@ export default function PDSForm({ emp, form, setForm, editing }) {
       <SectionCard title="II. Family Background" subtitle="CS Form 212 §II">
         <p style={{ fontWeight:600, marginBottom:8 }}>22. Spouse</p>
         <div className="form-grid">
-          {[['surname','Surname'],['first_name','First Name'],['name_extension','Extension'],['middle_name','Middle Name'],
+          {[['surname','Surname'],['first_name','First Name'],['middle_name','Middle Name'],
             ['occupation','Occupation'],['employer','Employer/Business Name'],['business_address','Business Address'],['telephone_no','Telephone No.']
           ].map(([k,lbl]) => (
             <div className="form-group" key={k}>
@@ -360,33 +465,46 @@ export default function PDSForm({ emp, form, setForm, editing }) {
               {editing ? <input value={pds.spouse?.[k] || ''} onChange={e => setNested('spouse', k, e.target.value)} /> : <p>{pds.spouse?.[k] || '—'}</p>}
             </div>
           ))}
+          <NameExtensionField person={pds.spouse} editing={editing} onChange={(k,v) => setNested('spouse', k, v)} />
         </div>
 
         <hr style={{ margin:'16px 0', borderColor:'var(--border)' }} />
         <p style={{ fontWeight:600, marginBottom:8 }}>23. Children</p>
         {editing && <button type="button" className="btn btn-secondary btn-sm" style={{ marginBottom:10 }} onClick={addChild}>+ Add Child</button>}
         {(pds.children || []).length === 0 && !editing && <p style={{ color:'var(--text-muted)', fontSize:13 }}>No children recorded.</p>}
-        {(pds.children || []).map((c,i) => (
-          <div key={i} style={{ display:'grid', gridTemplateColumns:'1fr 180px auto', gap:10, marginBottom:8, alignItems:'center' }}>
-            {editing ? <>
-              <input placeholder="Full Name" value={c.name || ''} onChange={e => setChild(i,'name',e.target.value)} />
-              <input type="date" value={c.date_of_birth || ''} onChange={e => setChild(i,'date_of_birth',e.target.value)} />
-              <button type="button" className="btn btn-danger btn-sm" onClick={() => removeChild(i)}>✕</button>
-            </> : <>
-              <span>{c.name}</span><span style={{ fontSize:12, color:'var(--text-muted)' }}>{c.date_of_birth}</span><span />
-            </>}
-          </div>
-        ))}
+        {(pds.children || []).map((c,i) => {
+          // Rule 2.6 — a child's date of birth must be after the employee's.
+          const childDobInvalid = pds.date_of_birth && c.date_of_birth && c.date_of_birth <= pds.date_of_birth
+          return (
+            <div key={i}>
+              <div style={{ display:'grid', gridTemplateColumns:'1fr 180px auto', gap:10, marginBottom:childDobInvalid ? 2 : 8, alignItems:'center' }}>
+                {editing ? <>
+                  <input placeholder="Full Name" value={c.name || ''} onChange={e => setChild(i,'name',e.target.value)} />
+                  <input type="date" value={c.date_of_birth || ''} onChange={e => setChild(i,'date_of_birth',e.target.value)} />
+                  <button type="button" className="btn btn-danger btn-sm" onClick={() => removeChild(i)}>✕</button>
+                </> : <>
+                  <span>{c.name}</span><span style={{ fontSize:12, color:'var(--text-muted)' }}>{c.date_of_birth}</span><span />
+                </>}
+              </div>
+              {childDobInvalid && (
+                <small style={{ color:'var(--danger, #dc3545)', display:'block', marginBottom:8 }}>
+                  Child's date of birth must be after the employee's date of birth ({pds.date_of_birth}).
+                </small>
+              )}
+            </div>
+          )
+        })}
 
         <hr style={{ margin:'16px 0', borderColor:'var(--border)' }} />
         <p style={{ fontWeight:600, marginBottom:8 }}>24. Father's Details</p>
         <div className="form-grid">
-          {[['surname','Surname'],['first_name','First Name'],['name_extension','Extension'],['middle_name','Middle Name']].map(([k,lbl]) => (
+          {[['surname','Surname'],['first_name','First Name'],['middle_name','Middle Name']].map(([k,lbl]) => (
             <div className="form-group" key={k}>
               <label>{lbl}</label>
               {editing ? <input value={pds.father?.[k] || ''} onChange={e => setNested('father', k, e.target.value)} /> : <p>{pds.father?.[k] || '—'}</p>}
             </div>
           ))}
+          <NameExtensionField person={pds.father} editing={editing} onChange={(k,v) => setNested('father', k, v)} />
         </div>
 
         <hr style={{ margin:'16px 0', borderColor:'var(--border)' }} />
@@ -398,11 +516,20 @@ export default function PDSForm({ emp, form, setForm, editing }) {
               {editing ? <input value={pds.mother?.[k] || ''} onChange={e => setNested('mother', k, e.target.value)} /> : <p>{pds.mother?.[k] || '—'}</p>}
             </div>
           ))}
+          <NameExtensionField person={pds.mother} editing={editing} onChange={(k,v) => setNested('mother', k, v)} />
         </div>
       </SectionCard>
 
       {/* ===== III. EDUCATIONAL BACKGROUND ===== */}
-      <SectionCard title="III. Educational Background" subtitle="CS Form 212 §III — item 26">
+      <SectionCard
+        title="III. Educational Background"
+        subtitle="CS Form 212 §III — item 26"
+      >
+        <p style={{ fontSize:12, color:'var(--text-muted)', margin:'-4px 0 12px' }}>
+          "Vocational/Trade Course" also covers Senior High School (K-12 Grades 11-12) for graduates under the
+          current curriculum. Under the pre-K-12 curriculum, students went directly from 4th Year High School to
+          College/Tertiary — leave this row blank in that case.
+        </p>
         <div className="table-wrapper">
           <table>
             <thead><tr>
@@ -410,25 +537,51 @@ export default function PDSForm({ emp, form, setForm, editing }) {
               <th>From</th><th>To</th><th style={{ minWidth:100 }}>Units Earned</th><th>Yr Grad.</th><th style={{ minWidth:160 }}>Scholarship/Honors</th>
             </tr></thead>
             <tbody>
-              {(pds.education || EMPTY_PDS.education).map((row,i) => (
-                <tr key={i}>
-                  <td><strong>{row.level}</strong></td>
-                  {editing ? <>
-                    <td><input style={{ width:'100%' }} value={row.school || ''} onChange={e => setEdu(i,'school',e.target.value)} /></td>
-                    <td><input style={{ width:'100%' }} value={row.course || ''} onChange={e => setEdu(i,'course',e.target.value)} /></td>
-                    <td><input style={{ width:60 }} value={row.from_year || ''} onChange={e => setEdu(i,'from_year',e.target.value)} /></td>
-                    <td><input style={{ width:60 }} value={row.to_year || ''} onChange={e => setEdu(i,'to_year',e.target.value)} /></td>
-                    <td><input style={{ width:80 }} value={row.units_earned || ''} onChange={e => setEdu(i,'units_earned',e.target.value)} /></td>
-                    <td><input style={{ width:60 }} value={row.year_graduated || ''} onChange={e => setEdu(i,'year_graduated',e.target.value)} /></td>
-                    <td><input style={{ width:'100%' }} value={row.scholarship || ''} onChange={e => setEdu(i,'scholarship',e.target.value)} /></td>
-                  </> : <>
-                    <td>{row.school || '—'}</td><td>{row.course || '—'}</td>
-                    <td>{row.from_year || '—'}</td><td>{row.to_year || '—'}</td>
-                    <td>{row.units_earned || '—'}</td><td>{row.year_graduated || '—'}</td>
-                    <td>{row.scholarship || '—'}</td>
-                  </>}
-                </tr>
-              ))}
+              {(pds.education || EMPTY_PDS.education).map((row,i) => {
+                // Rules 2.7 / 2.8 — From/To range and graduation-vs-DOB chronology.
+                const from = /^\d{4}$/.test(row.from_year || '') ? parseInt(row.from_year, 10) : null
+                const to = /^\d{4}$/.test(row.to_year || '') ? parseInt(row.to_year, 10) : null
+                const grad = /^\d{4}$/.test(row.year_graduated || '') ? parseInt(row.year_graduated, 10) : null
+                const dobYear = pds.date_of_birth ? new Date(pds.date_of_birth).getFullYear() : null
+                const rangeInvalid = from && to && to < from
+                const gradInvalid = dobYear && grad && grad < dobYear
+                const unitsError = fieldError('units_earned', row.units_earned)
+                return (
+                  <tr key={i}>
+                    <td><strong>{row.level}</strong></td>
+                    {editing ? <>
+                      <td><input style={{ width:'100%' }} value={row.school || ''} onChange={e => setEdu(i,'school',e.target.value)} /></td>
+                      <td><input style={{ width:'100%' }} value={row.course || ''} onChange={e => setEdu(i,'course',e.target.value)} /></td>
+                      <td><input style={{ width:60, borderColor: rangeInvalid ? 'var(--danger, #dc3545)' : undefined }} value={row.from_year || ''} onChange={e => setEdu(i,'from_year',e.target.value)} /></td>
+                      <td><input style={{ width:60, borderColor: rangeInvalid ? 'var(--danger, #dc3545)' : undefined }} value={row.to_year || ''} onChange={e => setEdu(i,'to_year',e.target.value)} /></td>
+                      <td>
+                        <input style={{ width:80, borderColor: unitsError ? 'var(--danger, #dc3545)' : undefined }} value={row.units_earned || ''} onChange={e => setEdu(i,'units_earned',e.target.value)} />
+                        {unitsError && <small style={{ display:'block', color:'var(--danger, #dc3545)', fontSize:11 }}>{unitsError}</small>}
+                      </td>
+                      <td><input style={{ width:60, borderColor: gradInvalid ? 'var(--danger, #dc3545)' : undefined }} value={row.year_graduated || ''} onChange={e => setEdu(i,'year_graduated',e.target.value)} /></td>
+                      <td><input style={{ width:'100%' }} value={row.scholarship || ''} onChange={e => setEdu(i,'scholarship',e.target.value)} /></td>
+                    </> : <>
+                      <td>{row.school || '—'}</td><td>{row.course || '—'}</td>
+                      <td>{row.from_year || '—'}</td><td>{row.to_year || '—'}</td>
+                      <td>{row.units_earned || '—'}</td><td>{row.year_graduated || '—'}</td>
+                      <td>{row.scholarship || '—'}</td>
+                    </>}
+                  </tr>
+                )
+              })}
+              {(pds.education || EMPTY_PDS.education).some(row => {
+                const from = /^\d{4}$/.test(row.from_year || '') ? parseInt(row.from_year, 10) : null
+                const to = /^\d{4}$/.test(row.to_year || '') ? parseInt(row.to_year, 10) : null
+                const grad = /^\d{4}$/.test(row.year_graduated || '') ? parseInt(row.year_graduated, 10) : null
+                const dobYear = pds.date_of_birth ? new Date(pds.date_of_birth).getFullYear() : null
+                return (from && to && to < from) || (dobYear && grad && grad < dobYear)
+              }) && (
+                <tr><td colSpan={8}>
+                  <small style={{ color:'var(--danger, #dc3545)' }}>
+                    Check the highlighted year fields — "To" cannot precede "From", and the graduation year cannot precede the employee's birth year.
+                  </small>
+                </td></tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -485,11 +638,19 @@ export default function PDSForm({ emp, form, setForm, editing }) {
           onAdd={() => addRow('learning_development')}
           onChange={(i,k,v) => setRow('learning_development',i,k,v)}
           onRemove={i => removeRow('learning_development',i)}
+          onInvalid={showAlert}
           columns={[
             { key:'title',        label:'Title of L&D Intervention / Training Program', width:260 },
             { key:'from_date',    label:'From', type:'date', width:140 },
             { key:'to_date',      label:'To', type:'date', width:140 },
-            { key:'num_hours',    label:'No. of Hours', type:'number', width:100 },
+            { key:'num_hours',    label:'No. of Hours', type:'number', width:100,
+              hint: row => { const m = maxPossibleHours(row.from_date, row.to_date); return m ? `Max ${m} hrs for these dates` : '' },
+              validateOnBlur: row => {
+                if (!row.num_hours) return null
+                const hours = Number(row.num_hours)
+                const max = maxPossibleHours(row.from_date, row.to_date)
+                return (isNaN(hours) || hours <= 0 || (max !== null && hours > max)) ? 'invalid hours' : null
+              } },
             { key:'ld_type',      label:'Type of L&D', type:'select', options:['','Managerial','Supervisory','Technical','Foundation','Others'], width:130 },
             { key:'conducted_by', label:'Conducted / Sponsored By', width:200 },
           ]}
@@ -505,11 +666,19 @@ export default function PDSForm({ emp, form, setForm, editing }) {
           onAdd={() => addRow('voluntary_work')}
           onChange={(i,k,v) => setRow('voluntary_work',i,k,v)}
           onRemove={i => removeRow('voluntary_work',i)}
+          onInvalid={showAlert}
           columns={[
             { key:'organization',    label:'Name & Address of Organization', width:280 },
             { key:'from_date',       label:'From', type:'date', width:140 },
             { key:'to_date',         label:'To', type:'date', width:140 },
-            { key:'num_hours',       label:'No. of Hours', type:'number', width:100 },
+            { key:'num_hours',       label:'No. of Hours', type:'number', width:100,
+              hint: row => { const m = maxPossibleHours(row.from_date, row.to_date); return m ? `Max ${m} hrs for these dates` : '' },
+              validateOnBlur: row => {
+                if (!row.num_hours) return null
+                const hours = Number(row.num_hours)
+                const max = maxPossibleHours(row.from_date, row.to_date)
+                return (isNaN(hours) || hours <= 0 || (max !== null && hours > max)) ? 'invalid hours' : null
+              } },
             { key:'position_nature', label:'Position / Nature of Work', width:200 },
           ]}
         />

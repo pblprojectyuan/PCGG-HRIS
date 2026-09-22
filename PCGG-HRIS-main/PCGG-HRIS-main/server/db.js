@@ -46,6 +46,9 @@ const STARTUP_MIGRATIONS = [
   'add-employment-types.sql',
   'add-license-lookups.sql',
   'add-hrdd-leave-sync.sql',
+  'add-pds-strict-validation.sql',
+  'add-pds-hotfix-father-ext-and-hours.sql',
+  'add-pds-hotfix-relaxed-ids-and-ranges.sql',
 ];
 
 async function runStartupMigrations() {

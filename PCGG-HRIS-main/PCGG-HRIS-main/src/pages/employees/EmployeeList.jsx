@@ -6,10 +6,11 @@ import { apiGet, apiPost } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import Pagination from '../../components/Pagination'
 import { useModal } from '../../components/AppModals'
+import { NAME_EXTENSIONS, NAME_EXTENSION_LABELS } from '../../utils/pdsValidation'
 
 function Modal({ onClose, onSave, departments, positions, salaryGrades, existingEmails }) {
   const [form, setForm] = useState({
-    emp_id: '', first_name: '', last_name: '', middle_name: '', name_extension: '',
+    emp_id: '', first_name: '', last_name: '', middle_name: '', name_extension: '', name_extension_other: '',
     email: '', password: 'pcgg1234', role: 'Regular Employee', department: '',
     position: '', position_id: '', step: 1, status: 'Active', date_hired: '',
     leave_balances: { vacation_leave: 15, sick_leave: 15 }, biometric_id: '',
@@ -72,7 +73,13 @@ function Modal({ onClose, onSave, departments, positions, salaryGrades, existing
       return
     }
     
-    onSave(form)
+    // The employees table has no top-level middle_name/name_extension
+    // columns — they belong in the PDS (CS Form No. 212) JSON blob.
+    const { middle_name, name_extension, name_extension_other, ...rest } = form
+    onSave({
+      ...rest,
+      pds: { ...(form.pds || {}), middle_name, name_extension, name_extension_other },
+    })
   }
 
   return (
@@ -108,9 +115,17 @@ function Modal({ onClose, onSave, departments, positions, salaryGrades, existing
                 <input value={form.middle_name} onChange={e => set('middle_name', e.target.value)} />
               </div>
               <div className="form-group">
-                <label>Name Extension (JR., SR.)</label>
-                <input value={form.name_extension} onChange={e => set('name_extension', e.target.value)} placeholder="JR., SR., III…" />
+                <label>Name Extension</label>
+                <select value={form.name_extension} onChange={e => set('name_extension', e.target.value)}>
+                  {NAME_EXTENSIONS.map(x => <option key={x} value={x}>{NAME_EXTENSION_LABELS[x] || x}</option>)}
+                </select>
               </div>
+              {form.name_extension === 'Other' && (
+                <div className="form-group">
+                  <label>Please Specify Extension</label>
+                  <input value={form.name_extension_other} onChange={e => set('name_extension_other', e.target.value)} />
+                </div>
+              )}
               <div className="form-group full-width">
                 <label>Email</label>
                 <input 

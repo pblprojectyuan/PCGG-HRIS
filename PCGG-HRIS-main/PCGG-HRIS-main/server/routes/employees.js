@@ -19,8 +19,10 @@ const {
   canAccessEmployee,
   isSelf,
   stripPrivilegedEmployeeFields,
+  stripPrivilegedPDSFields,
 } = require('../middleware/access');
 const { validateEmployee } = require('../middleware/validate');
+const { sanitizePDS } = require('../utils/pdsValidation');
 
 // GET /api/employees
 router.get('/', authenticate, async (req, res) => {
@@ -368,7 +370,11 @@ router.post('/', authenticate, requireRole(...HR_ROLES), validateEmployee, async
       console.error('Employee verification email error:', mailErr.message);
     }
 
-    res.status(201).json({ message: 'Employee created successfully.', emp_id });
+    res.status(201).json({
+      message: 'Employee created successfully.',
+      emp_id,
+      ...(req.pdsChanges?.length ? { pds_warnings: req.pdsChanges } : {}),
+    });
   } catch (err) {
     await pool.query('ROLLBACK');
     console.error('POST /employees error:', err);
@@ -386,6 +392,20 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
       return res.status(403).json({ error: 'Access denied.' });
     }
     Object.assign(req.body, stripPrivilegedEmployeeFields(req.body));
+
+    // PDS Item 1 — a self-service edit may update contact info, education,
+    // work experience, etc., but not the official identity fields (name,
+    // DOB, place of birth, sex). Revert those to whatever is on file, then
+    // re-sanitize cross-field chronology against the restored date_of_birth
+    // (reverting date_of_birth can itself invalidate dates the user just
+    // entered elsewhere in the form, e.g. a child's date of birth).
+    if (req.body.pds !== undefined && req.body.pds !== null) {
+      const current = await pool.query('SELECT pds FROM employees WHERE emp_id = $1', [targetId]);
+      const restored = stripPrivilegedPDSFields(req.body.pds, current.rows[0]?.pds);
+      const { pds: sanitized, changes } = sanitizePDS(restored);
+      req.body.pds = sanitized;
+      req.pdsChanges = [...(req.pdsChanges || []), ...changes];
+    }
   }
 
   const { biometric_id, first_name, last_name, email, department, position, status, date_hired, salary, role, leave_balances, pds, position_id, step } = req.body;
@@ -767,7 +787,10 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
     }
     // ── End Employment History Logging ──────────────────────────────────────
 
-    res.json({ message: 'Employee updated successfully.' });
+    res.json({
+      message: 'Employee updated successfully.',
+      ...(req.pdsChanges?.length ? { pds_warnings: req.pdsChanges } : {}),
+    });
   } catch (err) {
     await pool.query('ROLLBACK');
     console.error('PUT /employees/:id error:', err);

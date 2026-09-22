@@ -79,6 +79,24 @@ const PRIVILEGED_EMPLOYEE_FIELDS = new Set([
   'position',
   'date_hired',
   'salary_grade_id',
+  // PDS Item 1 — Name fields are the official CS Form No. 212 record.
+  // Only HR may correct them; a self-service edit is stripped back to the
+  // value already on file (see stripPrivilegedEmployeeFields below).
+  'first_name',
+  'last_name',
+]);
+
+// PDS (CS Form No. 212) identity fields that must likewise stay in sync with
+// the official record and can only be corrected by HR — not by the employee
+// editing their own profile. Everything else inside `pds` (contact info,
+// education, work experience, etc.) remains freely editable by the employee.
+const PRIVILEGED_PDS_FIELDS = new Set([
+  'middle_name',
+  'name_extension',
+  'name_extension_other',
+  'date_of_birth',
+  'place_of_birth',
+  'sex',
 ]);
 
 function stripPrivilegedEmployeeFields(body) {
@@ -87,6 +105,20 @@ function stripPrivilegedEmployeeFields(body) {
     delete copy[key];
   }
   return copy;
+}
+
+/**
+ * Reverts locked PDS identity fields (see PRIVILEGED_PDS_FIELDS) back to
+ * their current DB values when a non-HR user edits their own profile, so a
+ * self-service PUT can't silently rewrite the official record.
+ */
+function stripPrivilegedPDSFields(incomingPds, currentPds) {
+  if (!incomingPds || typeof incomingPds !== 'object') return incomingPds;
+  const merged = { ...incomingPds };
+  for (const key of PRIVILEGED_PDS_FIELDS) {
+    merged[key] = currentPds?.[key] ?? null;
+  }
+  return merged;
 }
 
 module.exports = {
@@ -104,5 +136,7 @@ module.exports = {
   requireAnyRole,
   canAccessEmployee,
   stripPrivilegedEmployeeFields,
+  stripPrivilegedPDSFields,
   PRIVILEGED_EMPLOYEE_FIELDS,
+  PRIVILEGED_PDS_FIELDS,
 };
