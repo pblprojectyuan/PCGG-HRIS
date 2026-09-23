@@ -613,11 +613,10 @@ body {
   overflow-x: auto;
 }
 
-/* Fixed/static number input — no stepper arrows, no resize, fixed size.
-   Used for PDS "No. of Hours" fields so the value can't be nudged by the
-   spinner or accidentally resized (see PDSForm.jsx RepeatingTable). */
+/* Fixed/static number input — no stepper arrows, no resize. Same 100%
+   cell width as the other PDS table inputs so it stays proportional
+   (see PDSForm.jsx RepeatingTable). */
 .field-fixed-number {
-  width: 90px;
   resize: none;
   -moz-appearance: textfield;
 }
@@ -625,6 +624,13 @@ body {
 .field-fixed-number::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
+}
+
+/* PDS repeating tables (RepeatingTable) — top-align cells so inputs stay
+   level with each other even when one cell grows to show an inline error
+   message (e.g. "invalid hours"). */
+.repeating-table td {
+  vertical-align: top;
 }
 
 table {

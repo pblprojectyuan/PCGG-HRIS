@@ -49,6 +49,8 @@ const STARTUP_MIGRATIONS = [
   'add-pds-strict-validation.sql',
   'add-pds-hotfix-father-ext-and-hours.sql',
   'add-pds-hotfix-relaxed-ids-and-ranges.sql',
+  'add-sub-units-rename.sql',  // must run BEFORE add-org-structure.sql
+  'add-org-structure.sql',
 ];
 
 async function runStartupMigrations() {

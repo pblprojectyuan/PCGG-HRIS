@@ -202,6 +202,47 @@ router.get('/next-id', authenticate, requireRole(...HR_ROLES), async (req, res) 
   }
 });
 
+// GET /api/employees/pds-suggestions
+// Returns the distinct values already in use across all employees for the
+// free-text PDS §VIII lists (skills, non-academic distinctions, memberships).
+// The form uses these for autocomplete and to reuse the canonical stored
+// value ("Java Walkers") instead of creating near-duplicates
+// ("java walkers"). Values are deduplicated case-insensitively, keeping the
+// first-seen casing as canonical.
+// NOTE: must be registered BEFORE '/:id' so Express doesn't treat
+// 'pds-suggestions' as an employee id.
+router.get('/pds-suggestions', authenticate, async (req, res) => {
+  try {
+    const { rows } = await pool.query(`
+      SELECT 'skills' AS field, v.value AS value
+        FROM employees e, jsonb_array_elements_text(e.pds->'skills') v
+        WHERE jsonb_typeof(e.pds->'skills') = 'array'
+      UNION ALL
+      SELECT 'non_academic_distinctions', v.value
+        FROM employees e, jsonb_array_elements_text(e.pds->'non_academic_distinctions') v
+        WHERE jsonb_typeof(e.pds->'non_academic_distinctions') = 'array'
+      UNION ALL
+      SELECT 'memberships', v.value
+        FROM employees e, jsonb_array_elements_text(e.pds->'memberships') v
+        WHERE jsonb_typeof(e.pds->'memberships') = 'array'
+    `);
+    const suggestions = { skills: [], non_academic_distinctions: [], memberships: [] };
+    const seen = { skills: new Set(), non_academic_distinctions: new Set(), memberships: new Set() };
+    for (const { field, value } of rows) {
+      const trimmed = String(value || '').trim();
+      const key = trimmed.toLowerCase();
+      if (!trimmed || seen[field].has(key)) continue;
+      seen[field].add(key);
+      suggestions[field].push(trimmed);
+    }
+    Object.values(suggestions).forEach(list => list.sort((a, b) => a.localeCompare(b)));
+    res.json(suggestions);
+  } catch (err) {
+    console.error('GET /employees/pds-suggestions error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/employees/:id
 router.get('/:id', authenticate, async (req, res) => {
   try {
@@ -378,6 +419,66 @@ router.post('/', authenticate, requireRole(...HR_ROLES), validateEmployee, async
   } catch (err) {
     await pool.query('ROLLBACK');
     console.error('POST /employees error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/employees/deploy — change an employee's ACTUAL deployment
+// location (department / division / optional sub unit) WITHOUT touching
+// their official plantilla assignment (plantilla_id, official_* columns).
+// `is_detached_deployment` is a generated column so it updates itself.
+router.post('/deploy', authenticate, requireRole(...HR_ROLES), async (req, res) => {
+  try {
+    const { emp_id, deployed_sub_unit_id } = req.body;
+    let { deployed_department_id, deployed_division_id } = req.body;
+    if (!emp_id) return res.status(400).json({ error: 'emp_id is required.' });
+    if (!deployed_division_id && !deployed_department_id) {
+      return res.status(400).json({ error: 'A deployed division or department is required.' });
+    }
+
+    // Resolve/validate the division -> department relationship
+    if (deployed_division_id) {
+      const { rows: dv } = await pool.query(
+        'SELECT id, department_id FROM divisions WHERE id = $1', [deployed_division_id]);
+      if (!dv.length) return res.status(400).json({ error: 'Deployed division does not exist.' });
+      if (deployed_department_id && Number(deployed_department_id) !== dv[0].department_id) {
+        return res.status(400).json({ error: 'Deployed division does not belong to the given department.' });
+      }
+      deployed_department_id = dv[0].department_id;
+    }
+
+    // Validate the sub unit belongs to the chosen division (or, for
+    // department-level sub units like Docket Section, the department)
+    if (deployed_sub_unit_id) {
+      const { rows: sc } = await pool.query(
+        'SELECT id, department_id, division_id FROM sub_units WHERE id = $1', [deployed_sub_unit_id]);
+      if (!sc.length) return res.status(400).json({ error: 'Deployed sub unit does not exist.' });
+      const s = sc[0];
+      const parentOk = s.division_id
+        ? Number(deployed_division_id) === s.division_id
+        : Number(deployed_department_id) === s.department_id;
+      if (!parentOk) {
+        return res.status(400).json({ error: 'Sub unit does not belong to the chosen division/department.' });
+      }
+      if (s.division_id) deployed_division_id = s.division_id;
+      deployed_department_id = s.department_id;
+    }
+
+    const { rows } = await pool.query(`
+      UPDATE employees SET
+        deployed_department_id = $2,
+        deployed_division_id   = $3,
+        deployed_sub_unit_id   = $4,
+        updated_at             = NOW()
+      WHERE emp_id = $1
+      RETURNING emp_id, first_name, last_name, deployed_department_id,
+                deployed_division_id, deployed_sub_unit_id, is_detached_deployment
+    `, [emp_id, deployed_department_id, deployed_division_id, deployed_sub_unit_id || null]);
+
+    if (!rows.length) return res.status(404).json({ error: 'Employee not found.' });
+    res.json({ message: 'Deployment updated.', employee: rows[0] });
+  } catch (err) {
+    console.error('POST /employees/deploy error:', err);
     res.status(500).json({ error: err.message });
   }
 });

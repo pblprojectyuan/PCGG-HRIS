@@ -14,8 +14,9 @@
  * render read-only for a non-HR editor even while the rest of the form is
  * editable.
  */
+import { useState, useEffect, useId } from 'react'
 import { NAME_EXTENSIONS, NAME_EXTENSION_LABELS, CITIZENSHIP_TYPES, fieldError, maxPossibleHours } from '../../utils/pdsValidation'
-import { useModal } from '../../components/AppModals'
+import { apiGet } from '../../utils/api'
 
 export const EMPTY_PDS = {
   // I. Personal Information
@@ -158,8 +159,22 @@ function NameExtensionField({ person, editing, onChange, label = 'Extension' }) 
  * Table-driven editor for the repeating PDS sections (eligibility, work
  * experience, L&D, voluntary work, references).
  */
-function RepeatingTable({ rows, columns, editing, emptyText, onAdd, onChange, onRemove, onInvalid }) {
+function RepeatingTable({ rows, columns, editing, emptyText, onAdd, onChange, onRemove }) {
   const list = rows || []
+  // Per-cell inline error text ("invalid hours") shown under the input in
+  // red, keyed as `${rowIndex}:${columnKey}`. Set on blur when a column's
+  // validateOnBlur check fails; cleared as soon as the user re-types.
+  const [invalidCells, setInvalidCells] = useState({})
+  const handleChange = (i, key, value) => {
+    setInvalidCells(s => {
+      const cellKey = `${i}:${key}`
+      if (!(cellKey in s)) return s
+      const next = { ...s }
+      delete next[cellKey]
+      return next
+    })
+    onChange(i, key, value)
+  }
   return (
     <>
       {editing && (
@@ -171,7 +186,7 @@ function RepeatingTable({ rows, columns, editing, emptyText, onAdd, onChange, on
         <p style={{ color:'var(--text-muted)', fontSize:13, margin:0 }}>{emptyText}</p>
       ) : (
         <div className="table-wrapper">
-          <table>
+          <table className="repeating-table">
             <thead>
               <tr>
                 {columns.map(c => <th key={c.key} style={{ minWidth:c.width || 120 }}>{c.label}</th>)}
@@ -191,29 +206,33 @@ function RepeatingTable({ rows, columns, editing, emptyText, onAdd, onChange, on
                         ) : (
                           <>
                             <input
-                              // No. of Hours (and other number fields) get a fixed,
-                              // non-resizable box with no stepper arrows — see
-                              // .field-fixed-number in index.css — instead of 100%
-                              // width so it can't be resized/nudged by scrolling.
+                              // Number fields (No. of Hours) use .field-fixed-number:
+                              // no stepper arrows and non-resizable, but sized to
+                              // the same 100% cell width as the other inputs.
                               className={c.type === 'number' ? 'field-fixed-number' : undefined}
-                              style={c.type === 'number' ? undefined : { width:'100%' }}
+                              style={{ width:'100%' }}
                               type={c.type || 'text'}
                               value={row[c.key] || ''}
                               placeholder={c.placeholder || ''}
-                              onChange={e => onChange(i, c.key, e.target.value)}
+                              onChange={e => handleChange(i, c.key, e.target.value)}
+                              // Date pickers: prevent selecting dates outside the
+                              // allowed range natively (min = employee DOB, max =
+                              // today where applicable) in addition to blur checks.
+                              min={c.min || undefined}
+                              max={c.max || undefined}
                               // Prevent the mouse scroll wheel from silently changing
                               // a focused number input's value (a common browser quirk).
                               onWheel={c.type === 'number' ? (e => e.currentTarget.blur()) : undefined}
-                              onBlur={c.validateOnBlur ? (e => {
+                              onBlur={c.validateOnBlur ? (() => {
                                 const msg = c.validateOnBlur(row)
                                 if (msg) {
-                                  onChange(i, c.key, '')
-                                  onInvalid?.(msg)
+                                  handleChange(i, c.key, '')
+                                  setInvalidCells(s => ({ ...s, [`${i}:${c.key}`]: msg }))
                                 }
                               }) : undefined}
                             />
-                            {c.hint && c.hint(row) && (
-                              <small style={{ display:'block', color:'var(--text-muted)', fontSize:11 }}>{c.hint(row)}</small>
+                            {invalidCells[`${i}:${c.key}`] && (
+                              <small style={{ display:'block', color:'var(--danger, #dc3545)', fontSize:11 }}>{invalidCells[`${i}:${c.key}`]}</small>
                             )}
                           </>
                         )
@@ -237,15 +256,30 @@ function RepeatingTable({ rows, columns, editing, emptyText, onAdd, onChange, on
   )
 }
 
-/** Simple editor for the free-form string lists in section VIII. */
-function StringList({ items, editing, placeholder, emptyText, onAdd, onChange, onRemove }) {
+/** Simple editor for the free-form string lists in section VIII.
+ *  `suggestions` = distinct values already stored in the database for this
+ *  field. Shown via datalist autocomplete; on blur the typed value is
+ *  canonicalized to the existing DB value (case-insensitive match) so the
+ *  stored attribute is reused instead of creating a near-duplicate. */
+function StringList({ items, editing, placeholder, emptyText, onAdd, onChange, onRemove, suggestions }) {
   const list = items || []
+  const listId = useId()
+  const canonicalize = (i, raw) => {
+    const trimmed = raw.trim()
+    const match = (suggestions || []).find(s => s.toLowerCase() === trimmed.toLowerCase())
+    onChange(i, match || trimmed)
+  }
   return (
     <>
       {editing && (
         <button type="button" className="btn btn-secondary btn-sm" style={{ marginBottom:10 }} onClick={onAdd}>
           + Add
         </button>
+      )}
+      {editing && (
+        <datalist id={listId}>
+          {(suggestions || []).map((s, j) => <option key={j} value={s} />)}
+        </datalist>
       )}
       {list.length === 0 && !editing && (
         <p style={{ color:'var(--text-muted)', fontSize:13, margin:0 }}>{emptyText}</p>
@@ -254,7 +288,9 @@ function StringList({ items, editing, placeholder, emptyText, onAdd, onChange, o
         <div key={i} style={{ display:'flex', gap:8, marginBottom:6, alignItems:'center' }}>
           {editing ? (
             <>
-              <input style={{ flex:1 }} value={value} placeholder={placeholder} onChange={e => onChange(i, e.target.value)} />
+              <input style={{ flex:1 }} value={value} placeholder={placeholder} list={listId}
+                     onChange={e => onChange(i, e.target.value)}
+                     onBlur={e => canonicalize(i, e.target.value)} />
               <button type="button" className="btn btn-danger btn-sm" onClick={() => onRemove(i)}>✕</button>
             </>
           ) : (
@@ -271,9 +307,6 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
   // Items 1-5 are the official PDS identity record — lockable to HR only
   // (see the field-mutability note above the EMPTY_PDS export).
   const identityEditable = editing && isHR
-  // Popup used for immediate field-level rejection (e.g. "invalid hours")
-  // instead of only surfacing it at Save time.
-  const { modal, showAlert } = useModal()
 
   // ── Setters ───────────────────────────────────────────────────────────────
   const base = f => f.pds || EMPTY_PDS
@@ -314,6 +347,46 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
     ...f,
     pds:{ ...base(f), questions:{ ...(f.pds?.questions || {}), [key]:{ ...(f.pds?.questions?.[key] || {}), [field]:v } } }
   }))
+
+  // Per-child inline error flags for date-of-birth blur validation.
+  const [childDobErrors, setChildDobErrors] = useState({})
+
+  // Distinct §VIII values already stored in the database (skills,
+  // distinctions, memberships). Feeds datalist autocomplete so typing an
+  // existing entry reuses its canonical value instead of creating a
+  // duplicate ("Java Walkers" vs "java walkers").
+  const [pdsSuggestions, setPdsSuggestions] = useState({})
+  useEffect(() => {
+    apiGet('/employees/pds-suggestions')
+      .then(data => setPdsSuggestions(data || {}))
+      .catch(() => {})
+  }, [])
+
+  // ── Date blur validators (RepeatingTable `validateOnBlur` hooks) ─────
+  // Every date field must be on/after the employee's date of birth, and a
+  // "To" date cannot be before its "From" or exceed the present day.
+  const dobTime = pds.date_of_birth ? new Date(pds.date_of_birth).getTime() : null
+  const todayStr = new Date().toISOString().slice(0, 10)
+  const isBeforeDob = v => {
+    if (!v || dobTime === null) return false
+    const t = new Date(v).getTime()
+    return !isNaN(t) && t < dobTime
+  }
+  const validateFromDate = row => isBeforeDob(row.from_date) ? 'invalid date' : null
+  const validateToDate = row => {
+    if (!row.to_date) return null
+    if (isBeforeDob(row.to_date)) return 'invalid date'
+    if (row.to_date > todayStr) return 'invalid date'
+    if (row.from_date && row.to_date < row.from_date) return 'invalid date'
+    return null
+  }
+  const validateExamDate = row => isBeforeDob(row.exam_date) ? 'invalid date' : null
+  const validateLicenseValidity = row => {
+    if (!row.license_validity) return null
+    if (isBeforeDob(row.license_validity)) return 'invalid date'
+    if (row.exam_date && row.license_validity < row.exam_date) return 'invalid date'
+    return null
+  }
 
   // Children use a different shape to the generic string/row helpers
   const addChild    = () => setForm(f => ({ ...f, pds:{ ...base(f), children:[...(f.pds?.children || []), { name:'', date_of_birth:'' }] } }))
@@ -356,7 +429,6 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
 
   return (
     <>
-      {modal}
       {/* ===== I. PERSONAL INFORMATION ===== */}
       <SectionCard title="I. Personal Information" subtitle="CS Form 212 §I">
         <div className="form-grid">
@@ -474,13 +546,25 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
         {(pds.children || []).length === 0 && !editing && <p style={{ color:'var(--text-muted)', fontSize:13 }}>No children recorded.</p>}
         {(pds.children || []).map((c,i) => {
           // Rule 2.6 — a child's date of birth must be after the employee's.
-          const childDobInvalid = pds.date_of_birth && c.date_of_birth && c.date_of_birth <= pds.date_of_birth
+          const childDobInvalid = childDobErrors[i]
           return (
             <div key={i}>
-              <div style={{ display:'grid', gridTemplateColumns:'1fr 180px auto', gap:10, marginBottom:childDobInvalid ? 2 : 8, alignItems:'center' }}>
+              <div style={{ display:'grid', gridTemplateColumns:'1fr 180px auto', gap:10, marginBottom:childDobInvalid ? 2 : 8, alignItems:'start' }}>
                 {editing ? <>
                   <input placeholder="Full Name" value={c.name || ''} onChange={e => setChild(i,'name',e.target.value)} />
-                  <input type="date" value={c.date_of_birth || ''} onChange={e => setChild(i,'date_of_birth',e.target.value)} />
+                  <input type="date" value={c.date_of_birth || ''}
+                    min={pds.date_of_birth || undefined}
+                    max={todayStr}
+                    onChange={e => {
+                      setChild(i,'date_of_birth',e.target.value)
+                      setChildDobErrors(s => { const n = { ...s }; delete n[i]; return n })
+                    }}
+                    onBlur={() => {
+                      if (pds.date_of_birth && c.date_of_birth && c.date_of_birth <= pds.date_of_birth) {
+                        setChild(i, 'date_of_birth', '')
+                        setChildDobErrors(s => ({ ...s, [i]: true }))
+                      }
+                    }} />
                   <button type="button" className="btn btn-danger btn-sm" onClick={() => removeChild(i)}>✕</button>
                 </> : <>
                   <span>{c.name}</span><span style={{ fontSize:12, color:'var(--text-muted)' }}>{c.date_of_birth}</span><span />
@@ -531,7 +615,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
           College/Tertiary — leave this row blank in that case.
         </p>
         <div className="table-wrapper">
-          <table>
+          <table className="repeating-table">
             <thead><tr>
               <th style={{ minWidth:130 }}>Level</th><th style={{ minWidth:180 }}>Name of School</th><th style={{ minWidth:200 }}>Basic Education/Degree/Course</th>
               <th>From</th><th>To</th><th style={{ minWidth:100 }}>Units Earned</th><th>Yr Grad.</th><th style={{ minWidth:160 }}>Scholarship/Honors</th>
@@ -552,13 +636,13 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
                     {editing ? <>
                       <td><input style={{ width:'100%' }} value={row.school || ''} onChange={e => setEdu(i,'school',e.target.value)} /></td>
                       <td><input style={{ width:'100%' }} value={row.course || ''} onChange={e => setEdu(i,'course',e.target.value)} /></td>
-                      <td><input style={{ width:60, borderColor: rangeInvalid ? 'var(--danger, #dc3545)' : undefined }} value={row.from_year || ''} onChange={e => setEdu(i,'from_year',e.target.value)} /></td>
-                      <td><input style={{ width:60, borderColor: rangeInvalid ? 'var(--danger, #dc3545)' : undefined }} value={row.to_year || ''} onChange={e => setEdu(i,'to_year',e.target.value)} /></td>
+                      <td><input style={{ width:76, textAlign:'center', borderColor: rangeInvalid ? 'var(--danger, #dc3545)' : undefined }} value={row.from_year || ''} inputMode="numeric" maxLength={4} onChange={e => setEdu(i,'from_year',e.target.value.replace(/\D/g,''))} /></td>
+                      <td><input style={{ width:76, textAlign:'center', borderColor: rangeInvalid ? 'var(--danger, #dc3545)' : undefined }} value={row.to_year || ''} inputMode="numeric" maxLength={4} onChange={e => setEdu(i,'to_year',e.target.value.replace(/\D/g,''))} /></td>
                       <td>
-                        <input style={{ width:80, borderColor: unitsError ? 'var(--danger, #dc3545)' : undefined }} value={row.units_earned || ''} onChange={e => setEdu(i,'units_earned',e.target.value)} />
+                        <input style={{ width:80, borderColor: unitsError ? 'var(--danger, #dc3545)' : undefined }} value={row.units_earned || ''} inputMode="decimal" onChange={e => setEdu(i,'units_earned',e.target.value.replace(/[^\d.]/g,''))} />
                         {unitsError && <small style={{ display:'block', color:'var(--danger, #dc3545)', fontSize:11 }}>{unitsError}</small>}
                       </td>
-                      <td><input style={{ width:60, borderColor: gradInvalid ? 'var(--danger, #dc3545)' : undefined }} value={row.year_graduated || ''} onChange={e => setEdu(i,'year_graduated',e.target.value)} /></td>
+                      <td><input style={{ width:76, textAlign:'center', borderColor: gradInvalid ? 'var(--danger, #dc3545)' : undefined }} value={row.year_graduated || ''} inputMode="numeric" maxLength={4} onChange={e => setEdu(i,'year_graduated',e.target.value.replace(/\D/g,''))} /></td>
                       <td><input style={{ width:'100%' }} value={row.scholarship || ''} onChange={e => setEdu(i,'scholarship',e.target.value)} /></td>
                     </> : <>
                       <td>{row.school || '—'}</td><td>{row.course || '—'}</td>
@@ -599,10 +683,10 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
           columns={[
             { key:'eligibility_name', label:'Career Service / RA 1080 (Board/Bar) / CES / CSEE / Barangay Eligibility / Driver\u2019s License', width:240 },
             { key:'rating',           label:'Rating', width:80 },
-            { key:'exam_date',        label:'Date of Examination / Conferment', type:'date', width:150 },
+            { key:'exam_date',        label:'Date of Examination / Conferment', type:'date', width:150, min:pds.date_of_birth || undefined, validateOnBlur: validateExamDate },
             { key:'exam_place',       label:'Place of Examination / Conferment', width:180 },
             { key:'license_number',   label:'License Number', width:130 },
-            { key:'license_validity', label:'Date of Validity', type:'date', width:140 },
+            { key:'license_validity', label:'Date of Validity', type:'date', width:140, min:pds.date_of_birth || undefined, validateOnBlur: validateLicenseValidity },
           ]}
         />
       </SectionCard>
@@ -617,8 +701,8 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
           onChange={(i,k,v) => setRow('work_experience',i,k,v)}
           onRemove={i => removeRow('work_experience',i)}
           columns={[
-            { key:'from_date',             label:'From', type:'date', width:140 },
-            { key:'to_date',               label:'To', type:'date', width:140 },
+            { key:'from_date',             label:'From', type:'date', width:140, min:pds.date_of_birth || undefined, max:todayStr, validateOnBlur: validateFromDate },
+            { key:'to_date',               label:'To', type:'date', width:140, min:pds.date_of_birth || undefined, max:todayStr, validateOnBlur: validateToDate },
             { key:'position_title',        label:'Position Title', width:200 },
             { key:'department_agency',     label:'Department / Agency / Office / Company', width:230 },
             { key:'monthly_salary',        label:'Monthly Salary', type:'number', width:120 },
@@ -638,13 +722,11 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
           onAdd={() => addRow('learning_development')}
           onChange={(i,k,v) => setRow('learning_development',i,k,v)}
           onRemove={i => removeRow('learning_development',i)}
-          onInvalid={showAlert}
           columns={[
             { key:'title',        label:'Title of L&D Intervention / Training Program', width:260 },
-            { key:'from_date',    label:'From', type:'date', width:140 },
-            { key:'to_date',      label:'To', type:'date', width:140 },
+            { key:'from_date',    label:'From', type:'date', width:140, min:pds.date_of_birth || undefined, max:todayStr, validateOnBlur: validateFromDate },
+            { key:'to_date',      label:'To', type:'date', width:140, min:pds.date_of_birth || undefined, max:todayStr, validateOnBlur: validateToDate },
             { key:'num_hours',    label:'No. of Hours', type:'number', width:100,
-              hint: row => { const m = maxPossibleHours(row.from_date, row.to_date); return m ? `Max ${m} hrs for these dates` : '' },
               validateOnBlur: row => {
                 if (!row.num_hours) return null
                 const hours = Number(row.num_hours)
@@ -666,13 +748,11 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
           onAdd={() => addRow('voluntary_work')}
           onChange={(i,k,v) => setRow('voluntary_work',i,k,v)}
           onRemove={i => removeRow('voluntary_work',i)}
-          onInvalid={showAlert}
           columns={[
             { key:'organization',    label:'Name & Address of Organization', width:280 },
-            { key:'from_date',       label:'From', type:'date', width:140 },
-            { key:'to_date',         label:'To', type:'date', width:140 },
+            { key:'from_date',       label:'From', type:'date', width:140, min:pds.date_of_birth || undefined, max:todayStr, validateOnBlur: validateFromDate },
+            { key:'to_date',         label:'To', type:'date', width:140, min:pds.date_of_birth || undefined, max:todayStr, validateOnBlur: validateToDate },
             { key:'num_hours',       label:'No. of Hours', type:'number', width:100,
-              hint: row => { const m = maxPossibleHours(row.from_date, row.to_date); return m ? `Max ${m} hrs for these dates` : '' },
               validateOnBlur: row => {
                 if (!row.num_hours) return null
                 const hours = Number(row.num_hours)
@@ -691,6 +771,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
           items={pds.skills} editing={editing}
           placeholder="e.g., Public speaking, Photography"
           emptyText="No skills or hobbies recorded."
+          suggestions={pdsSuggestions.skills}
           onAdd={() => addItem('skills')}
           onChange={(i,v) => setItem('skills',i,v)}
           onRemove={i => removeItem('skills',i)}
@@ -702,6 +783,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
           items={pds.non_academic_distinctions} editing={editing}
           placeholder="e.g., Outstanding Employee 2024"
           emptyText="No distinctions recorded."
+          suggestions={pdsSuggestions.non_academic_distinctions}
           onAdd={() => addItem('non_academic_distinctions')}
           onChange={(i,v) => setItem('non_academic_distinctions',i,v)}
           onRemove={i => removeItem('non_academic_distinctions',i)}
@@ -713,6 +795,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
           items={pds.memberships} editing={editing}
           placeholder="e.g., Integrated Bar of the Philippines"
           emptyText="No memberships recorded."
+          suggestions={pdsSuggestions.memberships}
           onAdd={() => addItem('memberships')}
           onChange={(i,v) => setItem('memberships',i,v)}
           onRemove={i => removeItem('memberships',i)}

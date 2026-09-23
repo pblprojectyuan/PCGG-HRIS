@@ -222,10 +222,15 @@ export function sanitizePDSForm(pdsInput) {
     return row
   }
 
-  /** Sanitizes a from/to date pair: both must be >= DOB, and to >= from. */
+  /** Sanitizes a from/to date pair: both must be >= DOB, to >= from, and to <= today. */
+  const todayStr = new Date().toISOString().slice(0, 10)
   const sanitizeDateRange = (rowIn, fromKey, toKey, label) => {
     let row = sanitizeDateField({ ...rowIn }, fromKey, `${label} start date`)
     row = sanitizeDateField(row, toKey, `${label} end date`)
+    if (!isBlank(row[toKey]) && row[toKey] > todayStr) {
+      changes.push(`${label}: end date ("${row[toKey]}") cannot be in the future. Field cleared.`)
+      row[toKey] = ''
+    }
     if (!isBlank(row[fromKey]) && !isBlank(row[toKey])) {
       const from = parseDate(row[fromKey])
       const to = parseDate(row[toKey])

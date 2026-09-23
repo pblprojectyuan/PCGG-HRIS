@@ -126,6 +126,7 @@ const biometricImportRoutes = require('./routes/biometric-import');
 const employmentTypesRoutes = require('./routes/employment-types');
 const integrationsHrddRoutes = require('./routes/integrations-hrdd');
 const { licenseTypesRouter, issuingAuthoritiesRouter } = require('./routes/license-lookups');
+const { divisionsRouter, plantillaRouter, subUnitsRouter } = require('./routes/organization');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/employees', employeeRoutes);
@@ -162,6 +163,9 @@ app.use('/api/integrations/hrdd', integrationsHrddRoutes);
 app.use('/api/employment-types', employmentTypesRoutes);
 app.use('/api/license-types', licenseTypesRouter);
 app.use('/api/issuing-authorities', issuingAuthoritiesRouter);
+app.use('/api/divisions', divisionsRouter);
+app.use('/api/sub-units', subUnitsRouter);
+app.use('/api/plantilla', plantillaRouter);
 
 // ---- Health Check (before SPA fallback so it is always reachable) ----
 app.get('/api/health', (req, res) => {

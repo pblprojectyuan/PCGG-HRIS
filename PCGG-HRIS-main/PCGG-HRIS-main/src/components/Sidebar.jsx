@@ -135,7 +135,14 @@ const navConfig = [
     label: 'System',
     links: [
       { to: '/cost-centers', label: 'Cost Centers', icon: 'target', roles: ['Super Administrator', 'HR Administrator'] },
-      { to: '/departments', label: 'Departments', icon: 'building', roles: ['Super Administrator', 'HR Administrator'] },
+      {
+        to: '/departments', label: 'Departments', icon: 'building',
+        roles: ['Super Administrator', 'HR Administrator'],
+        children: [
+          { to: '/plantilla', label: 'Plantilla', icon: 'briefcase', roles: ['Super Administrator', 'HR Administrator'] },
+          { to: '/org-structure', label: 'Divisions', icon: 'layers', roles: ['Super Administrator', 'HR Administrator'] },
+        ]
+      },
       { to: '/salary-grades', label: 'Salary Grades', icon: 'layers', roles: ['Super Administrator', 'HR Administrator'] },
       { to: '/positions', label: 'Positions', icon: 'briefcase', roles: ['Super Administrator', 'HR Administrator'] },
       { to: '/promotion-tracks', label: 'Promotion Tracks', icon: 'trendingUp', roles: ['Super Administrator', 'HR Administrator'] },
