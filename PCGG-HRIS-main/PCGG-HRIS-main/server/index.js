@@ -66,6 +66,12 @@ const allowedOrigins = (process.env.CORS_ORIGINS || process.env.APP_URL || '')
   .map((s) => s.trim())
   .filter(Boolean);
 
+// Entries may contain a `*` wildcard (e.g. https://pcgg-hris-*.vercel.app) to
+// cover Vercel team/git/preview domain aliases without listing each one.
+const allowedOriginPatterns = allowedOrigins.map(
+  (o) => new RegExp('^' + o.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$')
+);
+
 app.use(cors({
   origin: function(origin, callback) {
     // Allow requests with no origin (mobile apps, curl, Postman, same-origin SPA)
@@ -73,7 +79,7 @@ app.use(cors({
     // Allow any origin on the local network (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
     // and localhost for development
     const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/.test(origin);
-    if (isLocal || allowedOrigins.includes(origin)) return callback(null, true);
+    if (isLocal || allowedOriginPatterns.some((p) => p.test(origin))) return callback(null, true);
     callback(new Error('Not allowed by CORS'));
   },
   credentials: true
