@@ -31,11 +31,14 @@ export default function EmployeeDetail() {
   const [payrolls, setPayrolls] = useState([])
   const [documents, setDocuments] = useState([])
   const [employmentHistory, setEmploymentHistory] = useState([])
-  const [costCenters, setCostCenters] = useState([])
   const [departments, setDepartments] = useState([])
   const [positions, setPositions] = useState([])
+  const [divisions, setDivisions] = useState([])
+  const [subUnits, setSubUnits] = useState([])
+  const [plantillaItems, setPlantillaItems] = useState([])
   const [salaryGrades, setSalaryGrades] = useState([])
   const [selectedPosition, setSelectedPosition] = useState(null)
+  const [selectedPlantilla, setSelectedPlantilla] = useState(null)
   const [stepWarning, setStepWarning] = useState('')
   const [loading, setLoading] = useState(true)
   const { modal, showAlert, showSuccess, showError, showConfirm } = useModal()
@@ -49,16 +52,18 @@ export default function EmployeeDetail() {
     
     const load = async () => {
       try {
-        const [empData, att, pay, docs, history, centers, depts, pos, grades] = await Promise.all([
+        const [empData, att, pay, docs, history, depts, pos, grades, divs, subs, plantilla] = await Promise.all([
           getEmployee(employeeId),
           getAttendance({emp_id: employeeId}),
           getPayrollRecords({emp_id: employeeId}),
           apiGet(`/documents/employee/${employeeId}`).catch(() => []),
           apiGet(`/employment-history/${employeeId}`).catch(() => []),
-          apiGet('/cost-centers').catch(() => []),
           apiGet('/departments').catch(() => []),
           apiGet('/positions').catch(() => []),
-          apiGet('/salary-grades').catch(() => [])
+          apiGet('/salary-grades').catch(() => []),
+          apiGet('/divisions').catch(() => []),
+          apiGet('/sub-units').catch(() => []),
+          apiGet('/plantilla').catch(() => [])
         ])
         setEmp(empData)
         setForm(empData || {})
@@ -66,15 +71,21 @@ export default function EmployeeDetail() {
         setPayrolls(pay)
         setDocuments(docs)
         setEmploymentHistory(history || [])
-        setCostCenters(centers)
         setDepartments(depts)
         setPositions(pos)
+        setDivisions(divs)
+        setSubUnits(subs)
+        setPlantillaItems(plantilla)
         setSalaryGrades(grades)
-        
+
         // Set selected position if employee has one
         if (empData?.position_id) {
           const position = pos.find(p => p.id === empData.position_id)
           setSelectedPosition(position)
+        }
+        // Currently-held plantilla item, if any
+        if (empData?.plantilla_id) {
+          setSelectedPlantilla(plantilla.find(p => p.id === empData.plantilla_id) || null)
         }
       } catch (err) { console.error('Load employee error:', err) }
       setLoading(false)
@@ -92,65 +103,92 @@ export default function EmployeeDetail() {
   const setChild = (i,k,v) => setForm(f=>{const ch=[...(f.pds?.children||[])];ch[i]={...ch[i],[k]:v};return{...f,pds:{...(f.pds||EMPTY_PDS),children:ch}}})
   const removeChild = (i) => setForm(f=>{const ch=[...(f.pds?.children||[])];ch.splice(i,1);return{...f,pds:{...(f.pds||EMPTY_PDS),children:ch}}})
 
-  // Handle position selection
-  const handlePositionChange = (positionId) => {
-    const position = positions.find(p => p.id === parseInt(positionId))
-    setSelectedPosition(position)
-    setStepWarning('')
-
-    if (position) {
-      const maxStep = position.grade === 33 ? 2 : 8
-      const currentStep = form.step || 1
-      let newStep = currentStep
-
-      // If current step is invalid for new grade, reset to 1 and warn
-      if (currentStep > maxStep) {
-        newStep = 1
-        setStepWarning(`Step was reset to 1 because SG ${position.grade} only allows steps 1-${maxStep}.`)
-      }
-
-      setForm(f => ({
-        ...f,
-        position_id: position.id,
-        salary_grade_id: position.salary_grade_id,
-        step: newStep
-      }))
-    } else {
-      setForm(f => ({
-        ...f,
-        position_id: null,
-        salary_grade_id: null,
-        step: 1
-      }))
-      setSelectedPosition(null)
-    }
-  }
-
   // Handle step change with validation
   const handleStepChange = (newStep) => {
     setStepWarning('')
     const stepNum = parseInt(newStep)
-    if (!selectedPosition) {
+    if (!selectedPosition && !selectedPlantilla) {
       showAlert('Please select a position first.', 'No Position Selected')
       return
     }
-    const maxStep = selectedPosition.grade === 33 ? 2 : 8
+    const grade = selectedPlantilla?.salary_grade ?? selectedPosition?.grade
+    const maxStep = grade === 33 ? 2 : 8
     if (stepNum < 1 || stepNum > maxStep) {
-      showAlert(`Invalid step. For SG ${selectedPosition.grade}, valid steps are 1–${maxStep}.`, 'Invalid Step')
+      showAlert(`Invalid step. For SG ${grade}, valid steps are 1–${maxStep}.`, 'Invalid Step')
       return
     }
     setForm(f => ({ ...f, step: stepNum }))
   }
 
+  // ── Org-structure cascade handlers ─────────────────────────────
+  // Department -> Division -> Sub Unit write to the deployed_* columns
+  // (the employee's actual work location). Selecting a department
+  // filters the division list; selecting a division filters sub units.
+  const handleDeployedDeptChange = (deptId) => {
+    const dept = departments.find(d => d.id === parseInt(deptId))
+    setForm(f => {
+      const seat = plantillaItems.find(p => p.id === f.plantilla_id)
+      const seatOk = seat && String(seat.plantilla_department_id) === String(deptId)
+      if (seat && !seatOk) setSelectedPlantilla(null)
+      return {
+        ...f,
+        deployed_department_id: deptId ? parseInt(deptId) : null,
+        deployed_division_id: null,
+        deployed_sub_unit_id: null,
+        plantilla_id: seat && !seatOk ? null : f.plantilla_id,
+        // keep the legacy varchar in sync for old views
+        department: dept ? dept.name : '',
+      }
+    })
+  }
+  const handleDeployedDivChange = (divId) => {
+    const div = divisions.find(dv => dv.id === parseInt(divId))
+    setForm(f => {
+      const seat = plantillaItems.find(p => p.id === f.plantilla_id)
+      const seatOk = seat && String(seat.plantilla_division_id) === String(divId)
+      if (seat && !seatOk) setSelectedPlantilla(null)
+      return {
+        ...f,
+        deployed_division_id: divId ? parseInt(divId) : null,
+        deployed_sub_unit_id: null,
+        plantilla_id: seat && !seatOk ? null : f.plantilla_id,
+        deployed_department_id: div ? div.department_id : f.deployed_department_id,
+        department: div ? (departments.find(d => d.id === div.department_id)?.name || f.department) : f.department,
+      }
+    })
+  }
+
+  // Position dropdown -> plantilla_positions. Seating the employee on an
+  // item marks it FILLED and copies its official dept/division; the SG
+  // drives the same step rules as the legacy position picker.
+  const handlePlantillaChange = (plantillaId) => {
+    const item = plantillaItems.find(p => p.id === parseInt(plantillaId))
+    setSelectedPlantilla(item || null)
+    setStepWarning('')
+    if (item) {
+      const maxStep = item.salary_grade === 33 ? 2 : 8
+      const currentStep = form.step || 1
+      let newStep = currentStep
+      if (currentStep > maxStep) {
+        newStep = 1
+        setStepWarning(`Step was reset to 1 because SG ${item.salary_grade} only allows steps 1-${maxStep}.`)
+      }
+      setForm(f => ({ ...f, plantilla_id: item.id, step: newStep, position: item.position_title }))
+    } else {
+      setForm(f => ({ ...f, plantilla_id: null, step: 1 }))
+    }
+  }
+
   // Calculate current salary from grade + step
   const getCurrentSalary = () => {
-    if (!form.salary_grade_id || !form.step) return 0
-    
-    const salaryGrade = salaryGrades.find(sg => 
-      sg.id === form.salary_grade_id || 
-      (sg.grade === selectedPosition?.grade && sg.step === form.step)
+    if ((!form.salary_grade_id && !selectedPlantilla) || !form.step) return 0
+
+    const salaryGrade = salaryGrades.find(sg =>
+      sg.id === form.salary_grade_id ||
+      (sg.grade === selectedPosition?.grade && sg.step === form.step) ||
+      (sg.grade === selectedPlantilla?.salary_grade && sg.step === form.step)
     )
-    
+
     return salaryGrade ? parseFloat(salaryGrade.monthly_salary) : 0
   }
 
@@ -194,7 +232,7 @@ export default function EmployeeDetail() {
   }
 
   const handleIncrementStep = () => {
-    if (!emp.position_id || !emp.salary_grade_id) {
+    if ((!emp.position_id && !emp.plantilla_id) || !emp.salary_grade_id) {
       showAlert('Employee does not have a position or salary grade assigned.', 'Cannot Increment')
       return
     }
@@ -254,7 +292,7 @@ export default function EmployeeDetail() {
         </div>
         <div style={{display:'flex',gap:10}}>
           <button className="btn btn-secondary" onClick={()=>exportPDS(form)}>Export PDS</button>
-          {isHR() && !editing && !isMyProfile && emp?.position_id && emp?.salary_grade_id && (
+          {isHR() && !editing && !isMyProfile && (emp?.position_id || emp?.plantilla_id) && emp?.salary_grade_id && (
             <button 
               className="btn btn-secondary"
               onClick={handleIncrementStep}
@@ -312,25 +350,77 @@ export default function EmployeeDetail() {
                   <div className="form-group"><label>Last Name</label><input value={form.last_name} onChange={e=>set('last_name',e.target.value)}/></div>
                   <div className="form-group"><label>Email</label><input value={form.email} onChange={e=>set('email',e.target.value)}/></div>
                   <div className="form-group"><label>Department</label>
-                    <select value={form.department} onChange={e=>set('department',e.target.value)}>
+                    <select value={form.deployed_department_id || ''} onChange={e=>handleDeployedDeptChange(e.target.value)}>
                       <option value="">Select Department</option>
-                      {departments.filter(d=>d.is_active).map(d=><option key={d.id} value={d.name}>{d.name}</option>)}
+                      {departments.filter(d=>d.is_active).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
                     </select>
                   </div>
-                  <div className="form-group"><label>Position</label>
-                    <select value={form.position_id||''} onChange={e=>handlePositionChange(e.target.value)}>
-                      <option value="">Select Position</option>
-                      {positions.filter(p=>p.is_active).map(p=><option key={p.id} value={p.id}>{p.title} (SG {p.grade})</option>)}
+                  <div className="form-group"><label>Division / Office</label>
+                    <select value={form.deployed_division_id || ''} onChange={e=>handleDeployedDivChange(e.target.value)}
+                            disabled={!form.deployed_department_id}>
+                      <option value="">{form.deployed_department_id ? '— None / department level —' : 'Select a department first'}</option>
+                      {divisions.filter(dv => String(dv.department_id) === String(form.deployed_department_id))
+                        .map(dv=><option key={dv.id} value={dv.id}>{dv.name}</option>)}
                     </select>
                   </div>
-                  <div className="form-group"><label>Step (1-{selectedPosition?.grade === 33 ? 2 : 8})</label>
-                    <input 
-                      type="number" 
-                      min="1" 
-                      max={selectedPosition?.grade === 33 ? 2 : 8}
-                      value={form.step||1} 
+                  <div className="form-group"><label>Sub Unit (optional)</label>
+                    <select value={form.deployed_sub_unit_id || ''} onChange={e=>set('deployed_sub_unit_id', e.target.value ? parseInt(e.target.value) : null)}
+                            disabled={!form.deployed_department_id}>
+                      <option value="">— None —</option>
+                      {subUnits
+                        .filter(s => form.deployed_division_id
+                          ? String(s.division_id) === String(form.deployed_division_id)
+                          : (s.division_id === null && String(s.department_id) === String(form.deployed_department_id)))
+                        .map(s=><option key={s.id} value={s.id}>{s.description || s.name}</option>)}
+                    </select>
+                  </div>
+                  <div className="form-group"><label>Position Title</label>
+                    <input
+                      list="position-title-suggestions"
+                      value={form.position || ''}
+                      onChange={e=>set('position', e.target.value)}
+                      placeholder="e.g., Attorney IV, Administrative Assistant I"
+                      disabled={!!form.plantilla_id}
+                      style={form.plantilla_id ? { background:'var(--bg-secondary,#f5f6fa)', color:'var(--text-muted)' } : undefined}
+                    />
+                    {form.plantilla_id
+                      ? <small style={{fontSize:11,color:'var(--text-muted)'}}>Locked — set by the selected plantilla item.</small>
+                      : <datalist id="position-title-suggestions">
+                          {[...new Set([
+                            ...plantillaItems.map(p => p.position_title),
+                            ...positions.map(p => p.title),
+                          ].filter(Boolean))].sort().map(t => <option key={t} value={t}/>)}
+                        </datalist>}
+                  </div>
+                  <div className="form-group"><label>Plantilla Item (optional)</label>
+                    <select value={form.plantilla_id || ''} onChange={e=>handlePlantillaChange(e.target.value)}
+                            disabled={!form.deployed_department_id}>
+                      <option value="">
+                        {!form.deployed_department_id
+                          ? '— Select a department first —'
+                          : '— Not seated on a plantilla item —'}
+                      </option>
+                      {plantillaItems
+                        .filter(p => p.occupancy_status === 'VACANT' || p.id === form.plantilla_id)
+                        .filter(p => form.deployed_division_id
+                          ? String(p.plantilla_division_id) === String(form.deployed_division_id)
+                          : String(p.plantilla_department_id) === String(form.deployed_department_id))
+                        .map(p=><option key={p.id} value={p.id}>{p.position_title} — {p.item_number} (SG {p.salary_grade})</option>)}
+                    </select>
+                    {form.plantilla_id && selectedPlantilla && (
+                      <small style={{fontSize:11,color:'var(--text-muted)'}}>
+                        Official office: {[selectedPlantilla.department_name, selectedPlantilla.division_name].filter(Boolean).join(' › ')}
+                      </small>
+                    )}
+                  </div>
+                  <div className="form-group"><label>Step (1-{selectedPlantilla?.salary_grade === 33 || selectedPosition?.grade === 33 ? 2 : 8})</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max={(selectedPlantilla?.salary_grade || selectedPosition?.grade) === 33 ? 2 : 8}
+                      value={form.step||1}
                       onChange={e=>handleStepChange(e.target.value)}
-                      disabled={!selectedPosition}
+                      disabled={!selectedPosition && !selectedPlantilla}
                     />
                   </div>
                   {stepWarning && (
@@ -356,7 +446,7 @@ export default function EmployeeDetail() {
                     />
                   </div>
                   {/* Only show Legacy Salary if employee doesn't have a salary grade */}
-                  {!form.position_id && !form.salary_grade_id && (
+                  {!form.position_id && !form.salary_grade_id && !form.plantilla_id && (
                     <div className="form-group"><label>Legacy Salary (₱)</label>
                       <input 
                         type="text" 
@@ -366,12 +456,6 @@ export default function EmployeeDetail() {
                       />
                     </div>
                   )}
-                  <div className="form-group"><label>Cost Center (Optional)</label>
-                    <select value={form.cost_center_id||''} onChange={e=>set('cost_center_id',e.target.value||null)}>
-                      <option value="">No Cost Center</option>
-                      {costCenters.filter(cc=>cc.is_active).map(cc=><option key={cc.id} value={cc.id}>{cc.name} ({cc.code})</option>)}
-                    </select>
-                  </div>
                   <div className="form-group"><label>Status</label>
                     <select value={form.status} onChange={e=>set('status',e.target.value)}>
                       <option>Active</option><option>Inactive</option>
@@ -380,12 +464,12 @@ export default function EmployeeDetail() {
                   <div className="form-group"><label>Employment Type</label>
                     <input
                       type="text"
-                      value={selectedPosition?.employment_type || form.employee_type || '—'}
+                      value={selectedPlantilla?.appointment_status || selectedPosition?.employment_type || form.employee_type || '—'}
                       disabled
                       style={{backgroundColor:'#f5f5f5',cursor:'not-allowed'}}
                     />
                     <small style={{fontSize:11,color:'var(--text-muted)'}}>
-                      Inherited from the selected plantilla position. Change it under System › Positions.
+                      Inherited from the seated plantilla item's appointment status.
                     </small>
                   </div>
                   <div className="form-group"><label>Date Hired</label><input type="date" value={form.date_hired} onChange={e=>set('date_hired',e.target.value)}/></div>
@@ -395,12 +479,17 @@ export default function EmployeeDetail() {
                   <div className="info-item"><label>Employee ID</label><p>{emp.emp_id}</p></div>
                   <div className="info-item"><label>Biometric ID</label><p>{emp.biometric_id}</p></div>
                   <div className="info-item"><label>Email</label><p>{emp.email}</p></div>
-                  <div className="info-item"><label>Department</label><p>{emp.department}</p></div>
-                  <div className="info-item"><label>Position</label><p>{selectedPosition?.title || emp.position || '—'}</p></div>
-                  <div className="info-item"><label>Salary Grade & Step</label><p>{selectedPosition ? `SG ${selectedPosition.grade} - Step ${emp.step || 1}` : '—'}</p></div>
+                  <div className="info-item"><label>Department</label><p>{departments.find(d => d.id === emp.deployed_department_id)?.name || emp.department}</p></div>
+                  <div className="info-item"><label>Division / Office</label><p>{divisions.find(dv => dv.id === emp.deployed_division_id)?.name || '—'}</p></div>
+                  <div className="info-item"><label>Sub Unit</label><p>{(() => { const s = subUnits.find(u => u.id === emp.deployed_sub_unit_id); return s ? (s.description || s.name) : '—' })()}</p></div>
+                  <div className="info-item"><label>Position</label><p>{emp.position || selectedPlantilla?.position_title || selectedPosition?.title || '—'}</p></div>
+                  {selectedPlantilla && (
+                    <div className="info-item"><label>Plantilla Item</label><p>{selectedPlantilla.position_title} ({selectedPlantilla.item_number})</p></div>
+                  )}
+                  <div className="info-item"><label>Salary Grade & Step</label><p>{selectedPlantilla ? `SG ${selectedPlantilla.salary_grade} - Step ${emp.step || 1}` : (selectedPosition ? `SG ${selectedPosition.grade} - Step ${emp.step || 1}` : '—')}</p></div>
                   <div className="info-item"><label>Current Salary</label><p>₱{getCurrentSalary().toLocaleString()}</p></div>
                   {/* Only show Legacy Salary if employee doesn't have a salary grade */}
-                  {!emp.position_id && !emp.salary_grade_id && emp.salary && (
+                  {!emp.position_id && !emp.salary_grade_id && !emp.plantilla_id && emp.salary && (
                     <div className="info-item"><label>Legacy Salary</label><p>₱{(emp.salary||0).toLocaleString()}</p></div>
                   )}
                   <div className="info-item"><label>Role</label><p>{emp.role}</p></div>
@@ -411,7 +500,6 @@ export default function EmployeeDetail() {
                       </span>
                     </p>
                   </div>
-                  <div className="info-item"><label>Cost Center</label><p>{emp.cost_center_id ? costCenters.find(cc=>cc.id===emp.cost_center_id)?.name || emp.cost_center_id : '—'}</p></div>
                   <div className="info-item"><label>Date Hired</label><p>{emp.date_hired||'—'}</p></div>
                   <div className="info-item"><label>Status</label><p>{emp.status}</p></div>
                   <div className="info-item"><label>Vacation Leave</label><p>{emp.leave_balances?.vacation_leave??0} days</p></div>

@@ -25,6 +25,54 @@ const HR_ROLES = ['Super Administrator', 'HR Administrator'];
 const divisionsRouter = express.Router();
 const plantillaRouter = express.Router();
 const subUnitsRouter = express.Router();
+const organizationRouter = express.Router();
+
+async function validatePlantilla(item, db = pool) {
+  const fail = message => { throw Object.assign(new Error(message), { status: 400 }); };
+  if (!item.item_number?.trim() || !item.position_title?.trim()) fail('Item number and position title are required.');
+  if (!Number.isInteger(Number(item.salary_grade)) || Number(item.salary_grade) < 1 || Number(item.salary_grade) > 33) fail('Salary grade must be an integer between 1 and 33.');
+  if (!['PERMANENT', 'CO-TERMINUS', 'CONTRACTUAL', 'CASUAL'].includes(item.appointment_status)) fail('Invalid appointment status.');
+  for (const key of ['plantilla_department_id', 'plantilla_division_id', 'plantilla_sub_unit_id']) {
+    if (item[key] != null && (!Number.isSafeInteger(Number(item[key])) || Number(item[key]) <= 0)) fail('Invalid organization id.');
+  }
+  const dept = await db.query('SELECT id FROM departments WHERE id=$1 AND is_active', [item.plantilla_department_id]);
+  if (!dept.rows.length) fail('Select an active department.');
+  if (item.plantilla_division_id != null) {
+    const div = await db.query('SELECT id FROM divisions WHERE id=$1 AND department_id=$2 AND is_active', [item.plantilla_division_id, item.plantilla_department_id]);
+    if (!div.rows.length) fail('Division does not belong to the selected department.');
+  }
+  if (item.plantilla_sub_unit_id != null) {
+    const sub = await db.query('SELECT id FROM sub_units WHERE id=$1 AND department_id=$2 AND division_id IS NOT DISTINCT FROM $3::integer AND is_active', [item.plantilla_sub_unit_id, item.plantilla_department_id, item.plantilla_division_id ?? null]);
+    if (!sub.rows.length) fail('Sub unit does not belong to the selected office.');
+  }
+}
+
+organizationRouter.get('/tree', authenticate, async (req, res) => {
+  try {
+    const { rows } = await pool.query(`
+      SELECT d.id, d.name, d.code, d.is_active,
+        (SELECT count(*)::int FROM divisions dv WHERE dv.department_id=d.id AND dv.is_active) AS division_count,
+        (SELECT count(*)::int FROM sub_units s WHERE s.department_id=d.id AND s.is_active) AS sub_unit_count,
+        (SELECT count(*)::int FROM employees e WHERE e.deployed_department_id=d.id) AS deployed_count,
+        COALESCE((SELECT jsonb_agg(jsonb_build_object(
+          'id', dv.id, 'name', dv.name, 'code', dv.code, 'department_id', d.id,
+          'official_count', (SELECT count(*) FROM employees e JOIN plantilla_positions p ON p.id=e.plantilla_id WHERE p.plantilla_division_id=dv.id),
+          'deployed_count', (SELECT count(*) FROM employees e WHERE e.deployed_division_id=dv.id),
+          'sub_units', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'description', s.description,
+            'display_name', s.name || ' - ' || s.description, 'department_id', s.department_id, 'division_id', s.division_id,
+            'deployed_count', (SELECT count(*) FROM employees e WHERE e.deployed_sub_unit_id=s.id)) ORDER BY s.id)
+            FROM sub_units s WHERE s.division_id=dv.id AND s.is_active), '[]'::jsonb)
+        ) ORDER BY dv.id) FROM divisions dv WHERE dv.department_id=d.id AND dv.is_active), '[]'::jsonb) AS divisions,
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'description', s.description,
+          'display_name', s.name || ' - ' || s.description, 'department_id', s.department_id, 'division_id', s.division_id,
+          'deployed_count', (SELECT count(*) FROM employees e WHERE e.deployed_sub_unit_id=s.id)) ORDER BY s.id)
+          FROM sub_units s WHERE s.department_id=d.id AND s.division_id IS NULL AND s.is_active), '[]'::jsonb) AS sub_units
+      FROM departments d ORDER BY d.name`);
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: 'Unable to load organization tree.' });
+  }
+});
 
 // Shared select shape for a roster row: who, what position (from their
 // plantilla item, falling back to the legacy `position` text column),
@@ -40,6 +88,8 @@ const ROSTER_SELECT = `
          pp.salary_grade,
          od.name                                    AS official_division,
          odp.name                                   AS official_department,
+         osu.description                            AS official_sub_unit_desc,
+         osu.name                                   AS official_sub_unit,
          dd.name                                    AS deployed_division,
          ddp.name                                   AS deployed_department,
          su.name                                    AS deployed_sub_unit,
@@ -47,11 +97,12 @@ const ROSTER_SELECT = `
          e.is_detached_deployment
   FROM employees e
   LEFT JOIN plantilla_positions pp ON pp.id = e.plantilla_id
-  LEFT JOIN divisions  od  ON od.id  = e.official_division_id
-  LEFT JOIN departments odp ON odp.id = e.official_department_id
+  LEFT JOIN divisions  od  ON od.id  = pp.plantilla_division_id
+  LEFT JOIN departments odp ON odp.id = pp.plantilla_department_id
   LEFT JOIN divisions  dd  ON dd.id  = e.deployed_division_id
   LEFT JOIN departments ddp ON ddp.id = e.deployed_department_id
   LEFT JOIN sub_units  su  ON su.id  = e.deployed_sub_unit_id
+  LEFT JOIN sub_units  osu ON osu.id = pp.plantilla_sub_unit_id
 `;
 
 // GET /api/divisions — full hierarchy: departments -> divisions -> sub units
@@ -63,13 +114,13 @@ divisionsRouter.get('/', authenticate, async (req, res) => {
              COALESCE(
                (SELECT jsonb_agg(jsonb_build_object(
                           'id', s.id, 'name', s.name,
-                          'description', s.description, 'code', s.code)
+                          'description', s.description, 'display_name', s.name || ' - ' || s.description, 'code', s.code)
                         ORDER BY s.name)
                 FROM sub_units s WHERE s.division_id = dv.id AND s.is_active),
                '[]'::jsonb
              ) AS sub_units,
              (SELECT COUNT(*) FROM employees e WHERE e.deployed_division_id = dv.id)::int  AS deployed_count,
-             (SELECT COUNT(*) FROM employees e WHERE e.official_division_id  = dv.id)::int  AS official_count
+             (SELECT COUNT(*) FROM employees e JOIN plantilla_positions pp ON pp.id = e.plantilla_id WHERE pp.plantilla_division_id = dv.id)::int AS official_count
       FROM divisions dv
       JOIN departments d ON d.id = dv.department_id
       WHERE dv.is_active
@@ -103,6 +154,46 @@ divisionsRouter.post('/', authenticate, requireRole(...HR_ROLES), async (req, re
   }
 });
 
+// DELETE /api/divisions/:id — remove a division/office (HR only).
+// Blocked while it still owns sub units, plantilla items, or has
+// employees officially/actually assigned to it — returns a specific
+// message per blocker instead of letting the RESTRICT FK error surface.
+divisionsRouter.delete('/:id', authenticate, requireRole(...HR_ROLES), async (req, res) => {
+  try {
+    const divId = parseInt(req.params.id, 10);
+    if (isNaN(divId)) return res.status(400).json({ error: 'Invalid division id.' });
+
+    const { rows: divRows } = await pool.query('SELECT id, name FROM divisions WHERE id = $1', [divId]);
+    if (!divRows.length) return res.status(404).json({ error: 'Division not found.' });
+
+    const [subs, items, officials, deployed] = await Promise.all([
+      pool.query('SELECT COUNT(*)::int n FROM sub_units WHERE division_id = $1', [divId]),
+      pool.query('SELECT COUNT(*)::int n FROM plantilla_positions WHERE plantilla_division_id = $1', [divId]),
+      pool.query('SELECT COUNT(*)::int n FROM employees WHERE official_division_id = $1', [divId]),
+      pool.query('SELECT COUNT(*)::int n FROM employees WHERE deployed_division_id = $1', [divId]),
+    ]);
+    if (subs.rows[0].n > 0) {
+      return res.status(409).json({ error: `Cannot delete: ${subs.rows[0].n} sub unit(s) still belong to this division. Delete or reassign them first.` });
+    }
+    if (items.rows[0].n > 0) {
+      return res.status(409).json({ error: `Cannot delete: ${items.rows[0].n} plantilla item(s) are still assigned to this division. Reassign or delete them first.` });
+    }
+    if (officials.rows[0].n > 0 || deployed.rows[0].n > 0) {
+      const n = Math.max(officials.rows[0].n, deployed.rows[0].n);
+      return res.status(409).json({ error: `Cannot delete: ${n} employee(s) are officially assigned or deployed to this division. Reassign them first.` });
+    }
+
+    await pool.query('DELETE FROM divisions WHERE id = $1', [divId]);
+    res.json({ message: `Division "${divRows[0].name}" deleted.` });
+  } catch (err) {
+    console.error('DELETE /divisions/:id error:', err);
+    if (err.code === '23503') {
+      return res.status(409).json({ error: 'Cannot delete: this division still has related records elsewhere in the system.' });
+    }
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/divisions/:id/employees?type=official|deployed[&sub_unit_id=]
 // type=official — employees whose plantilla item officially belongs to
 //   this division (employee.official_division_id or the plantilla item's
@@ -117,9 +208,7 @@ divisionsRouter.get('/:id/employees', authenticate, async (req, res) => {
 
     let where, params;
     if (type === 'official') {
-      where = `(e.official_division_id = $1
-                OR EXISTS (SELECT 1 FROM plantilla_positions p
-                           WHERE p.id = e.plantilla_id AND p.plantilla_division_id = $1))`;
+      where = 'pp.plantilla_division_id = $1';
       params = [divisionId];
     } else if (req.query.sub_unit_id) {
       const subUnitId = parseInt(req.query.sub_unit_id, 10);
@@ -128,8 +217,7 @@ divisionsRouter.get('/:id/employees', authenticate, async (req, res) => {
       params = [divisionId, subUnitId];
     } else {
       // Direct deployment to the division OR to one of its sub units
-      where = `(e.deployed_division_id = $1
-                OR e.deployed_sub_unit_id IN (SELECT id FROM sub_units WHERE division_id = $1))`;
+      where = 'e.deployed_division_id = $1';
       params = [divisionId];
     }
 
@@ -146,7 +234,7 @@ divisionsRouter.get('/:id/employees', authenticate, async (req, res) => {
 subUnitsRouter.get('/', authenticate, async (req, res) => {
   try {
     const { rows } = await pool.query(`
-      SELECT s.id, s.name, s.description, s.code, s.division_id, s.department_id,
+      SELECT s.id, s.name, s.description, s.name || ' - ' || s.description AS display_name, s.code, s.division_id, s.department_id,
              dv.name AS division_name, d.name AS department_name,
              (SELECT COUNT(*) FROM employees e WHERE e.deployed_sub_unit_id = s.id)::int AS deployed_count
       FROM sub_units s
@@ -191,6 +279,8 @@ plantillaRouter.get('/', authenticate, async (req, res) => {
       SELECT pp.id, pp.item_number, pp.item_code, pp.position_title,
              pp.salary_grade, pp.appointment_status, pp.occupancy_status,
              pp.plantilla_department_id, pp.plantilla_division_id,
+             pp.plantilla_sub_unit_id,
+             osu.description AS sub_unit_desc, osu.name AS sub_unit_name,
              d.name  AS department_name,
              dv.name AS division_name,
              e.emp_id AS occupant_emp_id,
@@ -204,6 +294,7 @@ plantillaRouter.get('/', authenticate, async (req, res) => {
       FROM plantilla_positions pp
       JOIN departments d  ON d.id  = pp.plantilla_department_id
       LEFT JOIN divisions dv  ON dv.id  = pp.plantilla_division_id
+      LEFT JOIN sub_units osu ON osu.id = pp.plantilla_sub_unit_id
       LEFT JOIN employees e   ON e.plantilla_id = pp.id
       LEFT JOIN departments ddp ON ddp.id = e.deployed_department_id
       LEFT JOIN divisions   ddv ON ddv.id = e.deployed_division_id
@@ -222,11 +313,13 @@ plantillaRouter.get('/', authenticate, async (req, res) => {
 plantillaRouter.post('/', authenticate, requireRole(...HR_ROLES), async (req, res) => {
   try {
     const { item_number, item_code, position_title, salary_grade,
-            appointment_status, plantilla_department_id, plantilla_division_id } = req.body;
+            appointment_status, plantilla_department_id, plantilla_division_id,
+            plantilla_sub_unit_id } = req.body;
     if (!item_number || !position_title) {
       return res.status(400).json({ error: 'item_number and position_title are required.' });
     }
-    const sg = parseInt(salary_grade, 10);
+    await validatePlantilla({ ...req.body, appointment_status: appointment_status || 'PERMANENT' });
+    const sg = Number(salary_grade);
     if (isNaN(sg) || sg < 1 || sg > 33) {
       return res.status(400).json({ error: 'salary_grade must be between 1 and 33.' });
     }
@@ -236,51 +329,65 @@ plantillaRouter.post('/', authenticate, requireRole(...HR_ROLES), async (req, re
     const { rows } = await pool.query(`
       INSERT INTO plantilla_positions
         (item_number, item_code, position_title, salary_grade, appointment_status,
-         plantilla_department_id, plantilla_division_id)
-      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *
+         plantilla_department_id, plantilla_division_id, plantilla_sub_unit_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *
     `, [item_number, item_code || null, position_title, sg,
         appointment_status || 'PERMANENT', plantilla_department_id,
-        plantilla_division_id || null]);
+        plantilla_division_id || null, plantilla_sub_unit_id || null]);
     res.status(201).json(rows[0]);
   } catch (err) {
     if (err.code === '23505') {
       return res.status(409).json({ error: 'A plantilla item with that item number already exists.' });
     }
     console.error('POST /plantilla error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(err.status || (['23503', '23514', '22P02'].includes(err.code) ? 400 : 500)).json({ error: err.message });
   }
 });
 
 // PUT /api/plantilla/:id — update a plantilla item (HR only)
 plantillaRouter.put('/:id', authenticate, requireRole(...HR_ROLES), async (req, res) => {
+  if (req.body.occupancy_status !== undefined) return res.status(400).json({ error: 'Occupancy is derived from employee assignments. Use assign or vacate.' });
+  const client = await pool.connect();
   try {
-    const { item_number, item_code, position_title, salary_grade,
-            appointment_status, plantilla_department_id, plantilla_division_id,
-            occupancy_status, is_active } = req.body;
-    const { rows } = await pool.query(`
-      UPDATE plantilla_positions SET
-        item_number             = COALESCE($1, item_number),
-        item_code               = COALESCE($2, item_code),
-        position_title          = COALESCE($3, position_title),
-        salary_grade            = COALESCE($4, salary_grade),
-        appointment_status      = COALESCE($5, appointment_status),
-        plantilla_department_id = COALESCE($6, plantilla_department_id),
-        plantilla_division_id   = $7,
-        occupancy_status        = COALESCE($8, occupancy_status),
-        is_active               = COALESCE($9, is_active),
-        updated_at              = NOW()
-      WHERE id = $10 RETURNING *
-    `, [item_number, item_code, position_title, salary_grade,
-        appointment_status, plantilla_department_id,
-        plantilla_division_id === undefined ? null : plantilla_division_id,
-        occupancy_status, is_active, req.params.id]);
-    if (!rows.length) return res.status(404).json({ error: 'Plantilla item not found.' });
+    await client.query('BEGIN');
+    const current = await client.query('SELECT * FROM plantilla_positions WHERE id=$1 FOR UPDATE', [req.params.id]);
+    if (!current.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Plantilla item not found.' });
+    }
+    const fields = ['item_number', 'item_code', 'position_title', 'salary_grade', 'appointment_status', 'plantilla_department_id', 'plantilla_division_id', 'plantilla_sub_unit_id', 'is_active'];
+    const item = { ...current.rows[0] };
+    for (const field of fields) if (req.body[field] !== undefined) item[field] = req.body[field];
+    await validatePlantilla(item, client);
+    const { rows } = await client.query(`UPDATE plantilla_positions SET ${fields.map((f, i) => `${f}=$${i + 1}`).join(', ')}, updated_at=NOW() WHERE id=$10 RETURNING *`, [...fields.map(f => item[f]), req.params.id]);
+    await client.query('COMMIT');
     res.json(rows[0]);
   } catch (err) {
-    if (err.code === '23505') {
-      return res.status(409).json({ error: 'A plantilla item with that item number already exists.' });
+    await client.query('ROLLBACK');
+    res.status(err.status || (err.code === '23505' ? 409 : ['23503', '23514', '22P02'].includes(err.code) ? 400 : 500)).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+// DELETE /api/plantilla/:id — remove a plantilla item (HR only).
+// FILLED items must be vacated first so no employee is left pointing
+// at a deleted row.
+plantillaRouter.delete('/:id', authenticate, requireRole(...HR_ROLES), async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT id, item_number, occupancy_status FROM plantilla_positions WHERE id = $1',
+      [req.params.id]);
+    const item = rows[0];
+    if (!item) return res.status(404).json({ error: 'Plantilla item not found.' });
+    if (item.occupancy_status === 'FILLED') {
+      return res.status(409).json({
+        error: `Plantilla item ${item.item_number} is FILLED. Vacate it before deleting.` });
     }
-    console.error('PUT /plantilla/:id error:', err);
+    await pool.query('DELETE FROM plantilla_positions WHERE id = $1', [req.params.id]);
+    res.json({ message: `Plantilla item ${item.item_number} deleted.` });
+  } catch (err) {
+    console.error('DELETE /plantilla/:id error:', err);
     res.status(500).json({ error: err.message });
   }
 });
@@ -300,9 +407,9 @@ plantillaRouter.post('/:id/assign', authenticate, requireRole(...HR_ROLES), asyn
     const { rows: items } = await client.query(
       'SELECT * FROM plantilla_positions WHERE id = $1 FOR UPDATE', [req.params.id]);
     const item = items[0];
-    if (!item) {
+    if (!item || !item.is_active) {
       await client.query('ROLLBACK');
-      return res.status(404).json({ error: 'Plantilla item not found.' });
+      return res.status(404).json({ error: 'Active plantilla item not found.' });
     }
     if (item.occupancy_status === 'FILLED') {
       await client.query('ROLLBACK');
@@ -310,10 +417,14 @@ plantillaRouter.post('/:id/assign', authenticate, requireRole(...HR_ROLES), asyn
     }
 
     const { rows: emps } = await client.query(
-      'SELECT emp_id, plantilla_id FROM employees WHERE emp_id = $1 FOR UPDATE', [emp_id]);
+      'SELECT emp_id, plantilla_id, status FROM employees WHERE emp_id = $1 FOR UPDATE', [emp_id]);
     if (!emps.length) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Employee not found.' });
+    }
+    if (String(emps[0].status).toUpperCase() === 'INACTIVE') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Reactivate the employee before assigning a plantilla item.' });
     }
     if (emps[0].plantilla_id) {
       await client.query('ROLLBACK');
@@ -327,7 +438,7 @@ plantillaRouter.post('/:id/assign', authenticate, requireRole(...HR_ROLES), asyn
         official_division_id   = $3,
         -- Default deployment to the official office when none is set yet
         deployed_department_id = COALESCE(deployed_department_id, $2),
-        deployed_division_id   = COALESCE(deployed_division_id,   $3),
+        deployed_division_id   = CASE WHEN deployed_department_id IS NULL THEN $3 ELSE deployed_division_id END,
         updated_at             = NOW()
       WHERE emp_id = $4
     `, [item.id, item.plantilla_department_id, item.plantilla_division_id, emp_id]);
@@ -352,7 +463,7 @@ plantillaRouter.post('/:id/vacate', authenticate, requireRole(...HR_ROLES), asyn
   try {
     await client.query('BEGIN');
     const { rows } = await client.query(
-      'UPDATE employees SET plantilla_id = NULL, updated_at = NOW() WHERE plantilla_id = $1 RETURNING emp_id',
+      'UPDATE employees SET plantilla_id = NULL, official_department_id = NULL, official_division_id = NULL, updated_at = NOW() WHERE plantilla_id = $1 RETURNING emp_id',
       [req.params.id]);
     await client.query(
       `UPDATE plantilla_positions SET occupancy_status = 'VACANT', updated_at = NOW() WHERE id = $1`,
@@ -368,4 +479,4 @@ plantillaRouter.post('/:id/vacate', authenticate, requireRole(...HR_ROLES), asyn
   }
 });
 
-module.exports = { divisionsRouter, plantillaRouter, subUnitsRouter };
+module.exports = { divisionsRouter, plantillaRouter, subUnitsRouter, organizationRouter };

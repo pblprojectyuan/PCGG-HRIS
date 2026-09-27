@@ -79,6 +79,14 @@ const PRIVILEGED_EMPLOYEE_FIELDS = new Set([
   'position',
   'date_hired',
   'salary_grade_id',
+  // Org-structure assignment fields — HR only; employees cannot redeploy
+  // themselves or change their plantilla seat via self-service edits.
+  'plantilla_id',
+  'official_department_id',
+  'official_division_id',
+  'deployed_department_id',
+  'deployed_division_id',
+  'deployed_sub_unit_id',
   // PDS Item 1 — Name fields are the official CS Form No. 212 record.
   // Only HR may correct them; a self-service edit is stripped back to the
   // value already on file (see stripPrivilegedEmployeeFields below).

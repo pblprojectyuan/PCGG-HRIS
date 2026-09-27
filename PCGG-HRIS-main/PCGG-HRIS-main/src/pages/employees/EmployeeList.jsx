@@ -8,15 +8,22 @@ import Pagination from '../../components/Pagination'
 import { useModal } from '../../components/AppModals'
 import { NAME_EXTENSIONS, NAME_EXTENSION_LABELS } from '../../utils/pdsValidation'
 
-function Modal({ onClose, onSave, departments, positions, salaryGrades, existingEmails }) {
+const normType = s => (s || '').replace(/[\s-]/g, '').toUpperCase()
+
+function Modal({ onClose, onSave, departments, positions, existingEmails }) {
   const [form, setForm] = useState({
     emp_id: '', first_name: '', last_name: '', middle_name: '', name_extension: '', name_extension_other: '',
-    email: '', password: 'pcgg1234', role: 'Regular Employee', department: '',
-    position: '', position_id: '', step: 1, status: 'Active', date_hired: '',
+    email: '', password: 'pcgg1234', role: 'Regular Employee',
+    deployed_department_id: '', deployed_division_id: '', deployed_sub_unit_id: '', plantilla_id: '',
+    position: '', employee_type: '', step: 1, status: 'Active', date_hired: '',
     leave_balances: { vacation_leave: 15, sick_leave: 15 }, biometric_id: '',
     pds: null,
   })
-  const [customPosition, setCustomPosition] = useState(false)
+  const [divisions, setDivisions] = useState([])
+  const [subUnits, setSubUnits] = useState([])
+  const [plantillaItems, setPlantillaItems] = useState([])
+  const [employmentTypes, setEmploymentTypes] = useState([])
+  const [saving, setSaving] = useState(false)
   const [emailError, setEmailError] = useState('')
   const { modal, showAlert } = useModal()
 
@@ -24,9 +31,50 @@ function Modal({ onClose, onSave, departments, positions, salaryGrades, existing
     apiGet('/employees/next-id')
       .then(({ emp_id, biometric_id }) => setForm(f => ({ ...f, emp_id, biometric_id })))
       .catch(() => {})
+    Promise.all([
+      apiGet('/divisions').catch(() => []),
+      apiGet('/sub-units').catch(() => []),
+      apiGet('/plantilla').catch(() => []),
+      apiGet('/employment-types?is_active=true').catch(() => []),
+    ]).then(([dv, su, pl, et]) => { setDivisions(dv); setSubUnits(su); setPlantillaItems(pl); setEmploymentTypes(et) })
   }, [])
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+
+  const seat = plantillaItems.find(p => String(p.id) === String(form.plantilla_id))
+  const maxStep = seat?.salary_grade === 33 ? 2 : 8
+  const deptDivisions = divisions.filter(dv => String(dv.department_id) === String(form.deployed_department_id))
+  const availableSubUnits = subUnits.filter(s => form.deployed_division_id
+    ? String(s.division_id) === String(form.deployed_division_id)
+    : (s.division_id == null && String(s.department_id) === String(form.deployed_department_id)))
+  const availableItems = plantillaItems
+    .filter(p => p.occupancy_status === 'VACANT' && p.is_active !== false)
+    .filter(p => form.deployed_division_id
+      ? String(p.plantilla_division_id) === String(form.deployed_division_id)
+      : String(p.plantilla_department_id) === String(form.deployed_department_id))
+
+  const handleDeptChange = (deptId) => setForm(f => ({
+    ...f, deployed_department_id: deptId, deployed_division_id: '', deployed_sub_unit_id: '',
+    plantilla_id: '', ...(f.plantilla_id ? { position: '', employee_type: '' } : {}),
+  }))
+  const handleDivChange = (divId) => setForm(f => {
+    const keep = seat && String(seat.plantilla_division_id) === String(divId)
+    return {
+      ...f, deployed_division_id: divId, deployed_sub_unit_id: '',
+      ...(keep || !f.plantilla_id ? {} : { plantilla_id: '', position: '', employee_type: '' }),
+    }
+  })
+  const handlePlantillaChange = (id) => {
+    const item = plantillaItems.find(p => String(p.id) === String(id))
+    if (!item) { setForm(f => ({ ...f, plantilla_id: '', position: '', employee_type: '', step: 1 })); return }
+    const type = employmentTypes.find(t => normType(t.name) === normType(item.appointment_status))
+    setForm(f => ({
+      ...f, plantilla_id: item.id, position: item.position_title,
+      employee_type: type?.name || f.employee_type,
+      step: f.step > (item.salary_grade === 33 ? 2 : 8) ? 1 : f.step,
+      deployed_sub_unit_id: f.deployed_sub_unit_id || item.plantilla_sub_unit_id || '',
+    }))
+  }
 
   const handleEmailChange = (email) => {
     set('email', email)
@@ -38,22 +86,7 @@ function Modal({ onClose, onSave, departments, positions, salaryGrades, existing
     }
   }
 
-  const handlePositionChange = (positionId) => {
-    if (positionId === 'custom') {
-      setCustomPosition(true)
-      set('position_id', '')
-      set('position', '')
-    } else {
-      setCustomPosition(false)
-      const selectedPos = positions.find(p => p.id === parseInt(positionId))
-      if (selectedPos) {
-        set('position_id', selectedPos.id)
-        set('position', selectedPos.title)
-      }
-    }
-  }
-
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     
     // Validate email
@@ -61,25 +94,33 @@ function Modal({ onClose, onSave, departments, positions, salaryGrades, existing
       showAlert('Please use a different email address. This email is already registered.', 'Duplicate Email')
       return
     }
-    
-    // Validate position and salary grade
-    if (!form.position_id && !customPosition) {
-      showAlert('Please select a position or choose "Other" to enter a custom position.', 'Position Required')
+    if (!form.position.trim()) {
+      showAlert('Pick a plantilla item or enter a position title.', 'Position Required')
       return
     }
-    
-    if (!customPosition && !form.step) {
-      showAlert('Please select a step for the salary grade.', 'Step Required')
+    if (!form.plantilla_id && !form.employee_type) {
+      showAlert('Select the employment type for an employee without a plantilla item.', 'Employment Type Required')
       return
     }
     
     // The employees table has no top-level middle_name/name_extension
     // columns — they belong in the PDS (CS Form No. 212) JSON blob.
     const { middle_name, name_extension, name_extension_other, ...rest } = form
-    onSave({
-      ...rest,
-      pds: { ...(form.pds || {}), middle_name, name_extension, name_extension_other },
-    })
+    const toId = v => (v === '' || v == null ? null : parseInt(v, 10))
+    setSaving(true)
+    try {
+      await onSave({
+        ...rest,
+        deployed_department_id: toId(form.deployed_department_id),
+        deployed_division_id: toId(form.deployed_division_id),
+        deployed_sub_unit_id: toId(form.deployed_sub_unit_id),
+        plantilla_id: toId(form.plantilla_id),
+        pds: { ...(form.pds || {}), middle_name, name_extension, name_extension_other },
+      })
+    } catch (err) {
+      showAlert(err.message || 'Failed to save employee.', 'Error')
+    }
+    setSaving(false)
   }
 
   return (
@@ -139,62 +180,90 @@ function Modal({ onClose, onSave, departments, positions, salaryGrades, existing
               </div>
               <div className="form-group">
                 <label>Department</label>
-                <select value={form.department} onChange={e => set('department', e.target.value)} required>
-                  <option value="">Select...</option>
-                  {departments.filter(d=>d.is_active).map(d => <option key={d.id} value={d.name}>{d.name}</option>)}
+                <select value={form.deployed_department_id} onChange={e => handleDeptChange(e.target.value)} required>
+                  <option value="">Select Department...</option>
+                  {departments.filter(d => d.is_active).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </select>
               </div>
               <div className="form-group">
-                <label>Position</label>
-                {!customPosition ? (
-                  <select onChange={e => handlePositionChange(e.target.value)} required>
-                    <option value="">Select Position...</option>
-                    {positions.filter(p => p.is_active).map(p => (
-                      <option key={p.id} value={p.id}>{p.title}</option>
-                    ))}
-                    <option value="custom">Other (Enter Custom Position)</option>
-                  </select>
-                ) : (
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <input 
-                      value={form.position} 
-                      onChange={e => set('position', e.target.value)} 
-                      placeholder="Enter position title"
-                      required 
-                      style={{ flex: 1 }}
-                    />
-                    <button 
-                      type="button" 
-                      className="btn btn-secondary btn-sm" 
-                      onClick={() => { setCustomPosition(false); set('position', ''); }}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                )}
+                <label>Division / Office</label>
+                <select value={form.deployed_division_id} onChange={e => handleDivChange(e.target.value)} disabled={!form.deployed_department_id}>
+                  <option value="">{form.deployed_department_id ? '— None / department level —' : 'Select a department first'}</option>
+                  {deptDivisions.map(dv => <option key={dv.id} value={dv.id}>{dv.name}</option>)}
+                </select>
               </div>
+              <div className="form-group">
+                <label>Sub Unit (Optional)</label>
+                <select value={form.deployed_sub_unit_id} onChange={e => set('deployed_sub_unit_id', e.target.value)}
+                        disabled={!form.deployed_department_id || availableSubUnits.length === 0}>
+                  <option value="">{availableSubUnits.length ? '— None —' : 'No sub units here'}</option>
+                  {availableSubUnits.map(s => <option key={s.id} value={s.id}>{s.description || s.name}</option>)}
+                </select>
+              </div>
+              <div className="form-group">
+                <label>Plantilla Item (Optional)</label>
+                <select value={form.plantilla_id} onChange={e => handlePlantillaChange(e.target.value)} disabled={!form.deployed_department_id}>
+                  <option value="">
+                    {!form.deployed_department_id ? '— Select a department first —'
+                      : availableItems.length ? '— Not seated on a plantilla item —' : '— No vacant items here —'}
+                  </option>
+                  {availableItems.map(p => (
+                    <option key={p.id} value={p.id}>{p.position_title} — {p.item_number} (SG {p.salary_grade})</option>
+                  ))}
+                </select>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                  {seat ? `${seat.appointment_status} · Official office: ${[seat.department_name, seat.division_name].filter(Boolean).join(' › ')}`
+                    : 'Leave blank for COS / JO / non-plantilla staff'}
+                </div>
+              </div>
+              <div className="form-group">
+                <label>Position Title</label>
+                <input
+                  list="add-emp-position-titles"
+                  value={form.position}
+                  onChange={e => set('position', e.target.value)}
+                  placeholder="e.g., Administrative Assistant I"
+                  disabled={!!seat}
+                  required
+                  style={seat ? { background: 'var(--surface-muted, #f3f4f6)', color: 'var(--text-muted)' } : undefined}
+                />
+                {seat
+                  ? <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>Locked — set by the plantilla item</div>
+                  : <datalist id="add-emp-position-titles">
+                      {[...new Set([...plantillaItems.map(p => p.position_title), ...positions.map(p => p.title)].filter(Boolean))]
+                        .sort().map(t => <option key={t} value={t} />)}
+                    </datalist>}
+              </div>
+              <div className="form-group">
+                <label>Employment Type</label>
+                <select value={form.employee_type} onChange={e => set('employee_type', e.target.value)} disabled={!!seat} required={!seat}>
+                  <option value="">Select Type...</option>
+                  {employmentTypes.map(t => <option key={t.id} value={t.name}>{t.name}</option>)}
+                </select>
+                {seat && <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>From the item's appointment status</div>}
+              </div>
+              {seat && (
+                <div className="form-group">
+                  <label>Step (SG {seat.salary_grade})</label>
+                  <select value={form.step} onChange={e => set('step', parseInt(e.target.value))} required>
+                    {Array.from({ length: maxStep }, (_, i) => i + 1).map(s => <option key={s} value={s}>Step {s}</option>)}
+                  </select>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                    Salary is computed from the item's salary grade and step
+                  </div>
+                </div>
+              )}
               <div className="form-group">
                 <label>Role</label>
                 <select value={form.role} onChange={e => set('role', e.target.value)}>
                   {['Super Administrator','HR Administrator','Payroll Officer','Department Supervisor','Regular Employee','Finance / Auditor'].map(r => <option key={r}>{r}</option>)}
                 </select>
               </div>
-              {!customPosition && form.position_id && (
-                <div className="form-group">
-                  <label>Step</label>
-                  <select value={form.step} onChange={e => set('step', parseInt(e.target.value))} required>
-                    {[1,2,3,4,5,6,7,8].map(s => <option key={s} value={s}>Step {s}</option>)}
-                  </select>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                    Salary will be calculated based on position's salary grade and step
-                  </div>
-                </div>
-              )}
             </div>
           </div>
           <div className="modal-footer">
             <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={!!emailError || !form.emp_id}>Save Employee</button>
+            <button type="submit" className="btn btn-primary" disabled={!!emailError || !form.emp_id || saving}>{saving ? 'Saving...' : 'Save Employee'}</button>
           </div>
         </form>
       </div>
@@ -324,23 +393,20 @@ export default function EmployeeList() {
   const [employees, setEmployees] = useState([])
   const [departments, setDepartments] = useState([])
   const [positions, setPositions] = useState([])
-  const [salaryGrades, setSalaryGrades] = useState([])
   const [currentPage, setCurrentPage] = useState(1)
   const [itemsPerPage] = useState(10)
   const { modal, showConfirm } = useModal()
 
   const loadEmployees = async () => {
     try {
-      const [empData, deptData, posData, sgData] = await Promise.all([
+      const [empData, deptData, posData] = await Promise.all([
         getEmployees(),
         apiGet('/departments').catch(() => []),
-        apiGet('/positions').catch(() => []),
-        apiGet('/salary-grades').catch(() => [])
+        apiGet('/positions').catch(() => [])
       ])
       setEmployees(empData)
       setDepartments(deptData)
       setPositions(posData)
-      setSalaryGrades(sgData)
     } catch (err) { console.error('Load employees error:', err) }
   }
 
@@ -356,7 +422,7 @@ export default function EmployeeList() {
   const filtered = employees.filter(e => {
     const q = search.toLowerCase()
     const matchSearch = !q || e.first_name.toLowerCase().includes(q) || e.last_name.toLowerCase().includes(q) || e.emp_id.toLowerCase().includes(q) || e.email.toLowerCase().includes(q)
-    const matchDept = !deptFilter || e.department === deptFilter
+    const matchDept = !deptFilter || (e.deployed_department_name || e.department) === deptFilter
     const matchStatus = !statusFilter || e.status === statusFilter
     const matchPosition = !positionFilter || e.position_title === positionFilter
     const matchSalaryGrade = !salaryGradeFilter || e.grade === parseInt(salaryGradeFilter)
@@ -401,7 +467,7 @@ export default function EmployeeList() {
   const totalEmployees = employees.length
   const activeEmployees = employees.filter(e => e.status === 'Active').length
   const inactiveEmployees = employees.filter(e => e.status === 'Inactive').length
-  const totalDepartments = [...new Set(employees.map(e => e.department).filter(Boolean))].length
+  const totalDepartments = [...new Set(employees.map(e => e.deployed_department_name || e.department).filter(Boolean))].length
 
   return (
     <>
@@ -519,7 +585,7 @@ export default function EmployeeList() {
                     <div style={{ fontWeight: 500, lineHeight: 1.4 }}>{e.first_name} {e.last_name}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.4 }}>{e.email}</div>
                   </td>
-                  <td>{e.department}</td>
+                  <td>{e.deployed_department_name || e.department}</td>
                   <td>
                     <div style={{ fontWeight: 500, lineHeight: 1.4 }}>{e.position_title || e.position || '—'}</div>
                     {e.monthly_salary && (
@@ -568,7 +634,7 @@ export default function EmployeeList() {
         />
       </div>
 
-      {showModal && <Modal onClose={() => setShowModal(false)} onSave={handleAdd} departments={departments} positions={positions} salaryGrades={salaryGrades} existingEmails={employees.map(e => e.email.toLowerCase())} />}
+      {showModal && <Modal onClose={() => setShowModal(false)} onSave={handleAdd} departments={departments} positions={positions} existingEmails={employees.map(e => e.email.toLowerCase())} />}
     </>
   )
 }

@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS plantilla_positions (
   updated_at              TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE plantilla_positions ADD COLUMN IF NOT EXISTS plantilla_sub_unit_id INTEGER REFERENCES sub_units(id) ON DELETE RESTRICT;
+
 -- ---------- Employee deployment columns ----------
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS plantilla_id            INTEGER REFERENCES plantilla_positions(id) ON DELETE SET NULL;
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS official_department_id  INTEGER REFERENCES departments(id) ON DELETE SET NULL;

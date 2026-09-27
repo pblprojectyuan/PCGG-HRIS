@@ -459,7 +459,6 @@ function computeCasualPayroll(employee, attendanceRecords, leaveRecords, periodS
     deductions,
     gross_pay:   Math.round(grossPay  * 100) / 100,
     net_pay:     Math.round(netPay    * 100) / 100,
-    cost_center_id: employee.cost_center_id || null,
     computation_details: {
       employment_type:          'Casual',
       daily_rate:               Math.round(dailyRate * 100) / 100,
@@ -493,7 +492,7 @@ function computeCasualPayroll(employee, attendanceRecords, leaveRecords, periodS
  *   'Casual' → computeCasualPayroll() — daily rate, no contributions, no Regular Holiday pay
  *   All others → standard monthly-rate computation
  *
- * @param {Object} employee - Employee data including salary and cost_center_id
+ * @param {Object} employee - Employee data including salary
  * @param {Array} attendanceRecords - Attendance records for the payroll period
  * @param {Array} leaveRecords - Leave records for the payroll period
  * @param {string} periodStart - Start date of payroll period (YYYY-MM-DD)
@@ -803,7 +802,6 @@ export function computePayroll(employee, attendanceRecords, leaveRecords, period
     deductions,
     gross_pay: Math.round(grossPay * 100) / 100,
     net_pay: Math.round(netPay * 100) / 100,
-    cost_center_id: employee.cost_center_id || null,
     computation_details: {
       employment_type: employee.employee_type || 'Permanent',
       total_late_minutes: totalLateMinutes,
@@ -949,7 +947,6 @@ export function generateBatchPayroll(employees, allAttendance, allLeaves, period
     payrollRecords.push({
       payroll_id: payrollId,
       emp_id: employee.emp_id,
-      cost_center_id: payroll.cost_center_id,
       period_start: periodStart,
       period_end: periodEnd,
       basic_pay: payroll.basic_pay,

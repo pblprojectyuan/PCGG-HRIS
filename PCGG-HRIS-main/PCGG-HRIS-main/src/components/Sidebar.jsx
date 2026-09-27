@@ -134,7 +134,6 @@ const navConfig = [
   {
     label: 'System',
     links: [
-      { to: '/cost-centers', label: 'Cost Centers', icon: 'target', roles: ['Super Administrator', 'HR Administrator'] },
       {
         to: '/departments', label: 'Departments', icon: 'building',
         roles: ['Super Administrator', 'HR Administrator'],

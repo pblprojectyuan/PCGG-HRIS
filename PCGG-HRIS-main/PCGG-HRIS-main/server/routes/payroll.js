@@ -13,7 +13,7 @@
  * POST   /api/payroll/:id/unarchive        — Restore an archived record (Super Admin only)
  *
  * Batch helpers:
- * POST   /api/payroll/batch-by-cost-center
+
  * POST   /api/payroll/batch-by-type
  */
 const express = require('express');
@@ -289,45 +289,6 @@ router.post(
 );
 
 // ---------------------------------------------------------------------------
-// POST /api/payroll/batch-by-cost-center
-// ---------------------------------------------------------------------------
-router.post(
-  '/batch-by-cost-center',
-  authenticate,
-  requireRole(...PAYROLL_ROLES),
-  async (req, res) => {
-    const { cost_center_id, period_start, period_end } = req.body;
-    if (!cost_center_id || !period_start || !period_end) {
-      return res.status(400).json({ error: 'cost_center_id, period_start, and period_end are required.' });
-    }
-    try {
-      const empResult = await pool.query(
-        `SELECT e.emp_id, e.first_name, e.last_name, e.employee_type,
-                sg.monthly_salary as salary
-         FROM employees e
-         LEFT JOIN salary_grades sg ON e.salary_grade_id = sg.id AND sg.step = e.step
-         WHERE e.cost_center_id = $1 AND e.status = 'Active'
-         ORDER BY e.last_name, e.first_name`,
-        [cost_center_id]
-      );
-      if (empResult.rows.length === 0) {
-        return res.status(404).json({ error: 'No active employees found in this cost center.' });
-      }
-      const ccResult = await pool.query('SELECT code, name FROM cost_centers WHERE id = $1', [cost_center_id]);
-      const costCenter = ccResult.rows[0];
-      res.json({
-        success: true, cost_center: costCenter, employees: empResult.rows,
-        period: { start: period_start, end: period_end },
-        message: `Found ${empResult.rows.length} employees in ${costCenter.name}`
-      });
-    } catch (err) {
-      console.error('POST /payroll/batch-by-cost-center error:', err);
-      res.status(500).json({ error: err.message });
-    }
-  }
-);
-
-// ---------------------------------------------------------------------------
 // POST /api/payroll/batch-by-type
 // ---------------------------------------------------------------------------
 router.post(
@@ -342,10 +303,8 @@ router.post(
     try {
       const empResult = await pool.query(
         `SELECT e.emp_id, e.first_name, e.last_name, e.employee_type,
-                cc.code as cost_center_code, cc.name as cost_center_name,
                 sg.monthly_salary as salary
          FROM employees e
-         LEFT JOIN cost_centers cc ON e.cost_center_id = cc.id
          LEFT JOIN salary_grades sg ON e.salary_grade_id = sg.id AND sg.step = e.step
          WHERE e.employee_type = $1 AND e.status = 'Active'
          ORDER BY e.last_name, e.first_name`,

@@ -101,7 +101,7 @@ const trainingRoutes = require('./routes/training');
 const taxDistributionsRoutes = require('./routes/tax-distributions');
 const deductionsRoutes = require('./routes/deductions');
 const earningsRoutes = require('./routes/earnings');
-const costCentersRoutes = require('./routes/cost-centers');
+
 const documentsRoutes = require('./routes/documents');
 const departmentsRoutes = require('./routes/departments');
 const promotionsRoutes = require('./routes/promotions');
@@ -126,7 +126,7 @@ const biometricImportRoutes = require('./routes/biometric-import');
 const employmentTypesRoutes = require('./routes/employment-types');
 const integrationsHrddRoutes = require('./routes/integrations-hrdd');
 const { licenseTypesRouter, issuingAuthoritiesRouter } = require('./routes/license-lookups');
-const { divisionsRouter, plantillaRouter, subUnitsRouter } = require('./routes/organization');
+const { divisionsRouter, plantillaRouter, subUnitsRouter, organizationRouter } = require('./routes/organization');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/employees', employeeRoutes);
@@ -137,7 +137,7 @@ app.use('/api/training', trainingRoutes);
 app.use('/api/tax-distributions', taxDistributionsRoutes);
 app.use('/api/deductions', deductionsRoutes);
 app.use('/api/earnings', earningsRoutes);
-app.use('/api/cost-centers', costCentersRoutes);
+
 app.use('/api/documents', documentsRoutes);
 app.use('/api/departments', departmentsRoutes);
 app.use('/api/promotions', promotionsRoutes);
@@ -163,6 +163,7 @@ app.use('/api/integrations/hrdd', integrationsHrddRoutes);
 app.use('/api/employment-types', employmentTypesRoutes);
 app.use('/api/license-types', licenseTypesRouter);
 app.use('/api/issuing-authorities', issuingAuthoritiesRouter);
+app.use('/api/organization', organizationRouter);
 app.use('/api/divisions', divisionsRouter);
 app.use('/api/sub-units', subUnitsRouter);
 app.use('/api/plantilla', plantillaRouter);

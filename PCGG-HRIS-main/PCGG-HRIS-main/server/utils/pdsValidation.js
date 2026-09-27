@@ -102,7 +102,18 @@ function sanitizeNameExtension(obj, label, changes) {
  */
 function sanitizePDS(pdsInput) {
   const changes = [];
-  if (!pdsInput || typeof pdsInput !== 'object') return { pds: pdsInput, changes };
+  if (pdsInput == null) return { pds: pdsInput, changes };
+  const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (!isObject(pdsInput)) throw new Error('PDS must be an object.');
+  for (const key of ['children', 'education', 'eligibility', 'work_experience', 'learning_development', 'voluntary_work', 'references']) {
+    const value = pdsInput[key];
+    if (value != null && (!Array.isArray(value) || value.some(row => !isObject(row)))) {
+      throw new Error(`PDS ${key} must be an array of objects.`);
+    }
+  }
+  for (const key of ['spouse', 'father', 'mother', 'government_id', 'residential_address', 'permanent_address', 'questions']) {
+    if (pdsInput[key] != null && !isObject(pdsInput[key])) throw new Error(`PDS ${key} must be an object.`);
+  }
   const pds = { ...pdsInput };
 
   // ── Item 1 / Rule — Name Extension dropdown (Self, Father, Spouse, Mother) ─

@@ -51,12 +51,17 @@ const STARTUP_MIGRATIONS = [
   'add-pds-hotfix-relaxed-ids-and-ranges.sql',
   'add-sub-units-rename.sql',  // must run BEFORE add-org-structure.sql
   'add-org-structure.sql',
+  'merge-duplicate-departments.sql',  // must run AFTER add-org-structure.sql
+  'seed-plantilla-from-legacy.sql',   // seats employees holding legacy position_id
+  'seed-official-plantilla.sql',      // official 212-item PCGG plantilla from Employee-Plantilla.pdf
+  'drop-cost-centers.sql',            // retire legacy cost_centers — deployment fields cover it
 ];
 
 async function runStartupMigrations() {
   const fs = require('fs');
   const path = require('path');
   for (const file of STARTUP_MIGRATIONS) {
+    if (file.startsWith('seed-')) continue;
     try {
       const sql = fs.readFileSync(path.join(__dirname, 'migrations', file), 'utf-8');
       await pool.query(sql);

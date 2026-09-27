@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { apiGet, apiPost, apiPut } from '../../utils/api'
+import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
 import { useModal } from '../../components/AppModals'
 import EmployeeSelect from '../../components/EmployeeSelect'
 
@@ -15,7 +15,7 @@ function Field({ label, children }) {
 }
 
 // ── Add / Edit plantilla item ─────────────────────────────────────
-function PlantillaFormModal({ departments, divisions, item, onClose, onSaved }) {
+function PlantillaFormModal({ departments, divisions, subUnits, item, onClose, onSaved }) {
   const isEdit = !!item
   const [form, setForm] = useState({
     item_number: item?.item_number || '',
@@ -25,16 +25,26 @@ function PlantillaFormModal({ departments, divisions, item, onClose, onSaved }) 
     appointment_status: item?.appointment_status || 'PERMANENT',
     plantilla_department_id: item?.plantilla_department_id || '',
     plantilla_division_id: item?.plantilla_division_id || '',
+    plantilla_sub_unit_id: item?.plantilla_sub_unit_id || '',
   })
   const [saving, setSaving] = useState(false)
   const { modal, showError } = useModal()
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
   const divOptions = divisions.filter(dv => String(dv.department_id) === String(form.plantilla_department_id))
+  const subOptions = subUnits.filter(s =>
+    form.plantilla_division_id
+      ? String(s.division_id) === String(form.plantilla_division_id)
+      : s.division_id === null && String(s.department_id) === String(form.plantilla_department_id))
 
   const submit = async () => {
     setSaving(true)
     try {
-      const payload = { ...form, salary_grade: parseInt(form.salary_grade, 10) }
+      const payload = {
+        ...form,
+        salary_grade: parseInt(form.salary_grade, 10),
+        plantilla_division_id: form.plantilla_division_id || null,
+        plantilla_sub_unit_id: form.plantilla_sub_unit_id || null,
+      }
       if (isEdit) {
         await apiPut(`/plantilla/${item.id}`, payload)
       } else {
@@ -87,9 +97,17 @@ function PlantillaFormModal({ departments, divisions, item, onClose, onSaved }) 
           </select>
         </Field>
         <Field label="Official Plantilla Division / Office">
-          <select value={form.plantilla_division_id} onChange={e => set('plantilla_division_id', e.target.value)}>
+          <select value={form.plantilla_division_id}
+                  onChange={e => { set('plantilla_division_id', e.target.value); set('plantilla_sub_unit_id', '') }}>
             <option value="">— None / department level —</option>
             {divOptions.map(dv => <option key={dv.id} value={dv.id}>{dv.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Official Sub Unit (optional)">
+          <select value={form.plantilla_sub_unit_id} onChange={e => set('plantilla_sub_unit_id', e.target.value)}
+                  disabled={!subOptions.length}>
+            <option value="">{subOptions.length ? '— None —' : '— No sub units under this office —'}</option>
+            {subOptions.map(s => <option key={s.id} value={s.id}>{s.description || s.name}</option>)}
           </select>
         </Field>
         </div>
@@ -268,13 +286,28 @@ export default function PlantillaList() {
       }
     })
 
+  const handleDelete = item =>
+    showConfirm({
+      title: 'Delete Plantilla Item',
+      message: `Delete ${item.item_number} — ${item.position_title}? This cannot be undone.`,
+      confirmLabel: 'Delete',
+      onConfirm: async () => {
+        try {
+          await apiDelete(`/plantilla/${item.id}`)
+          load()
+        } catch (err) {
+          showError(err.message, 'Delete Failed')
+        }
+      }
+    })
+
   if (loading) return <div className="page-content"><p>Loading...</p></div>
 
   return (
     <>
       {modal}
       {formModal !== null && (
-        <PlantillaFormModal departments={departments} divisions={divisions}
+        <PlantillaFormModal departments={departments} divisions={divisions} subUnits={sections}
                             item={formModal.id ? formModal : null}
                             onClose={() => setFormModal(null)} onSaved={load} />
       )}
@@ -347,7 +380,8 @@ export default function PlantillaList() {
                   <td style={{ textAlign:'center' }}>{it.salary_grade}</td>
                   <td>{it.appointment_status}</td>
                   <td style={{ fontSize:13 }}>
-                    {[it.department_name, it.division_name].filter(Boolean).join(' › ')}
+                    {[it.department_name, it.division_name, it.sub_unit_desc || it.sub_unit_name]
+                      .filter(Boolean).join(' › ')}
                   </td>
                   <td style={{ textAlign:'center' }}>
                     <span className={`badge ${it.occupancy_status === 'FILLED' ? 'badge-success' : 'badge-warning'}`}>
@@ -371,6 +405,12 @@ export default function PlantillaList() {
                     <button className="btn btn-secondary btn-sm" onClick={() => setDetailsFor(it)}>View Details</button>
                     {' '}
                     <button className="btn btn-primary btn-sm" onClick={() => setAssignFor(it)}>Edit Deployment</button>
+                    {it.occupancy_status !== 'FILLED' && (
+                      <>
+                        {' '}
+                        <button className="btn btn-danger btn-sm" onClick={() => handleDelete(it)}>Delete</button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -392,6 +432,7 @@ function DetailsModal({ item, onClose, onEdit, onVacate }) {
     ['Appointment Status', item.appointment_status],
     ['Official Department', item.department_name],
     ['Official Division / Office', item.division_name || '—'],
+    ['Official Sub Unit', item.sub_unit_desc || item.sub_unit_name || '—'],
     ['Occupancy', item.occupancy_status],
     ['Assigned Employee', item.occupant_name ? `${item.occupant_name} (${item.occupant_emp_id})` : '—'],
     ['Actual Deployment',

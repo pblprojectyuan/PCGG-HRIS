@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
+import DivisionRosterModal from '../organization/DivisionRosterModal'
+import { DivisionTable, AddDivisionModal } from '../organization/OrgStructure'
 
 // ── Department roster modal: official plantilla vs actually deployed ──
 function DepartmentRosterModal({ department, onClose }) {
@@ -21,12 +23,15 @@ function DepartmentRosterModal({ department, onClose }) {
   const rows = roster[tab]
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" style={{ maxWidth:900, width:'95%' }} onClick={e => e.stopPropagation()}>
+      <div className="modal" style={{ maxWidth:1000, width:'95%' }} onClick={e => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>{department.name} — Employee Roster</h3>
+          <h3>{department.name}</h3>
           <button className="close-btn" onClick={onClose}>✕</button>
         </div>
         <div className="modal-body">
+          <p style={{ color:'var(--text-muted)', fontSize:13, margin:'0 0 12px' }}>
+            Employee Roster
+          </p>
           <div style={{ display:'flex', gap:8, marginBottom:12 }}>
             <button className={`btn btn-sm ${tab === 'official' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('official')}>
               Official Plantilla Roster ({roster.official.length})
@@ -38,9 +43,9 @@ function DepartmentRosterModal({ department, onClose }) {
           {loading ? (
             <p style={{ color:'var(--text-muted)', fontSize:13 }}>Loading roster...</p>
           ) : rows.length === 0 ? (
-            <p style={{ color:'var(--text-muted)', fontSize:13 }}>No employees in this list.</p>
+            <p style={{ color:'var(--text-muted)', fontSize:13, margin:'8px 0' }}>No employees in this list.</p>
           ) : (
-            <div className="table-wrapper" style={{ maxHeight:360, overflowY:'auto' }}>
+            <div className="table-wrapper" style={{ maxHeight:320, overflowY:'auto' }}>
               <table>
                 <thead>
                   <tr>
@@ -75,77 +80,15 @@ function DepartmentRosterModal({ department, onClose }) {
   )
 }
 
-// ── Quick-add a division under a specific department ─────────────
-function AddDivisionModal({ department, onClose, onSuccess }) {
-  const [formData, setFormData] = useState({ name: '', code: '' })
-  const [loading, setLoading] = useState(false)
-  const { modal, showError } = useModal()
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    setLoading(true)
-    try {
-      await apiPost('/divisions', { ...formData, department_id: department.id })
-      onSuccess()
-    } catch (err) {
-      showError(err.message, 'Error Creating Division')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      {modal}
-      <div className="modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>Add Division / Office</h3>
-          <button className="close-btn" onClick={onClose}>×</button>
-        </div>
-        <form onSubmit={handleSubmit}>
-          <div className="modal-body">
-            <div className="form-group">
-              <label>Parent Department</label>
-              <input value={department.name} disabled />
-            </div>
-            <div className="form-group">
-              <label>Division / Office Name *</label>
-              <input
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="e.g., Accounting Division"
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Code</label>
-              <input
-                value={formData.code}
-                onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
-                placeholder="e.g., FAD-ACCT"
-                maxLength={40}
-              />
-            </div>
-          </div>
-          <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={loading || !formData.name}>
-              {loading ? 'Saving...' : 'Create Division'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  )
-}
-
 export default function DepartmentManager() {
   const [departments, setDepartments] = useState([])
+  const [divisions, setDivisions] = useState([])
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editingDept, setEditingDept] = useState(null)
-  const [divisionFor, setDivisionFor] = useState(null)
   const [rosterFor, setRosterFor] = useState(null)
+  const [divisionRosterFor, setDivisionRosterFor] = useState(null)
+  const [divisionFor, setDivisionFor] = useState(null)
   const { modal, showError, showConfirm } = useModal()
 
   useEffect(() => {
@@ -154,8 +97,9 @@ export default function DepartmentManager() {
 
   const loadDepartments = async () => {
     try {
-      const data = await apiGet('/departments')
-      setDepartments(data)
+      const [depts, divs] = await Promise.all([apiGet('/departments'), apiGet('/divisions')])
+      setDepartments(depts)
+      setDivisions(divs)
     } catch (err) {
       console.error('Error loading departments:', err)
     } finally {
@@ -185,6 +129,13 @@ export default function DepartmentManager() {
     <>
       {modal}
       {rosterFor && <DepartmentRosterModal department={rosterFor} onClose={() => setRosterFor(null)} />}
+      {divisionRosterFor && (
+        <DivisionRosterModal
+          division={divisionRosterFor}
+          onClose={() => setDivisionRosterFor(null)}
+          onDeleted={loadDepartments}
+        />
+      )}
       {divisionFor && (
         <AddDivisionModal
           department={divisionFor}
@@ -197,75 +148,56 @@ export default function DepartmentManager() {
       <div className="page-header">
         <div className="page-header-left">
           <h2>Department Management</h2>
-          <p>Manage organizational departments and their divisions</p>
+          <p>Manage organizational departments and view their divisions</p>
         </div>
         <button className="btn btn-primary" onClick={() => { setEditingDept(null); setShowModal(true) }}>
           + Add Department
         </button>
       </div>
 
-      <div className="card">
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Department Name</th>
-                <th>Code</th>
-                <th style={{ textAlign: 'center' }}>Divisions</th>
-                <th style={{ textAlign: 'center' }}>Sub Units</th>
-                <th style={{ textAlign: 'center' }}>Deployed Employees</th>
-                <th style={{ textAlign: 'center' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {departments.map(dept => (
-                <tr key={dept.id}>
-                  <td style={{ fontWeight: 500 }}>{dept.name}</td>
-                  <td><code>{dept.code}</code></td>
-                  <td style={{ textAlign: 'center' }}>{dept.division_count || 0}</td>
-                  <td style={{ textAlign: 'center' }}>{dept.sub_unit_count || 0}</td>
-                  <td style={{ textAlign: 'center' }}>{dept.deployed_count || 0}</td>
-                  <td style={{ textAlign: 'center' }}>
-                    <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
-                      <button
-                        className="btn btn-primary btn-sm"
-                        onClick={() => setDivisionFor(dept)}
-                      >
-                        Add Division
-                      </button>
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setRosterFor(dept)}
-                      >
-                        View
-                      </button>
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => { setEditingDept(dept); setShowModal(true) }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        className="btn btn-danger btn-sm"
-                        onClick={() => handleDelete(dept.id)}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {departments.length === 0 && (
-                <tr>
-                  <td colSpan="6" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
-                    No departments found. Add your first department to get started.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+      {departments.map(dept => (
+        <div className="card" key={dept.id} style={{ marginBottom:16 }}>
+          <div className="card-header" style={{ gap:12, flexWrap:'wrap' }}>
+            <div>
+              <h3>
+                {dept.name}
+                {!dept.is_active && <span className="badge badge-default" style={{ marginLeft:8 }}>Inactive</span>}
+              </h3>
+              <p style={{ color:'var(--text-muted)', fontSize:13, margin:'2px 0 0' }}>
+                <code>{dept.code || '—'}</code>
+                {' · '}{dept.division_count || 0} divisions
+                {' · '}{dept.sub_unit_count || 0} sub units
+                {' · '}{dept.deployed_count || 0} deployed employees
+              </p>
+            </div>
+            <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+              <button className="btn btn-secondary btn-sm" onClick={() => setDivisionFor(dept)}>
+                + Add Division
+              </button>
+              <button className="btn btn-secondary btn-sm" onClick={() => setRosterFor(dept)}>
+                View Roster
+              </button>
+              <button className="btn btn-secondary btn-sm" onClick={() => { setEditingDept(dept); setShowModal(true) }}>
+                Edit
+              </button>
+              <button className="btn btn-danger btn-sm" onClick={() => handleDelete(dept.id)}>
+                Delete
+              </button>
+            </div>
+          </div>
+          <DivisionTable
+            divisions={divisions.filter(dv => dv.department_id === dept.id)}
+            onViewRoster={setDivisionRosterFor}
+          />
         </div>
-      </div>
+      ))}
+      {departments.length === 0 && (
+        <div className="card">
+          <p style={{ textAlign:'center', padding:40, color:'var(--text-muted)', margin:0 }}>
+            No departments found. Add your first department to get started.
+          </p>
+        </div>
+      )}
 
       {showModal && (
         <DepartmentModal
@@ -280,6 +212,7 @@ export default function DepartmentManager() {
     </>
   )
 }
+
 
 function DepartmentModal({ department, onClose, onSuccess }) {
   const [formData, setFormData] = useState({

@@ -24,7 +24,6 @@ import DeductionTypeManager from './pages/deductions/DeductionTypeManager'
 import EmployeeDeductions from './pages/deductions/EmployeeDeductions'
 import EarningTypeManager from './pages/earnings/EarningTypeManager'
 import EmployeeEarnings from './pages/earnings/EmployeeEarnings'
-import CostCenterManager from './pages/settings/CostCenterManager'
 import DepartmentManager from './pages/settings/DepartmentManager'
 import SalaryGradeManager from './pages/settings/SalaryGradeManager'
 import PositionsManager from './pages/settings/PositionsManager'
@@ -98,7 +97,6 @@ function AppRoutes() {
         <Route path="employee-deductions" element={<EmployeeDeductions />} />
         <Route path="earning-types" element={<EarningTypeManager />} />
         <Route path="employee-earnings" element={<EmployeeEarnings />} />
-        <Route path="cost-centers" element={<CostCenterManager />} />
         <Route path="departments" element={<DepartmentManager />} />
         <Route path="salary-grades" element={<HROnlyRoute><SalaryGradeManager /></HROnlyRoute>} />
         <Route path="positions" element={<HROnlyRoute><PositionsManager /></HROnlyRoute>} />

@@ -427,31 +427,7 @@ const seedPresentationData = async () => {
     console.log(`✓ Departments verified: ${deptCheck.rows[0].count} records.\n`);
 
     // ============================================================================
-    // STEP 7: CREATE COST CENTERS
-    // ============================================================================
-    console.log('Creating cost centers...');
-    
-    const costCenters = [
-      { code: 'CC-001', name: 'Personnel Services', department: 'Human Resources', budget_allocation: 50000000 },
-      { code: 'CC-002', name: 'Maintenance and Operations', department: 'Administration', budget_allocation: 15000000 },
-      { code: 'CC-003', name: 'Legal Services', department: 'Legal', budget_allocation: 8000000 },
-      { code: 'CC-004', name: 'IT Infrastructure', department: 'IT', budget_allocation: 12000000 },
-      { code: 'CC-005', name: 'Financial Management', department: 'Finance', budget_allocation: 5000000 }
-    ];
-    
-    for (const cc of costCenters) {
-      await pool.query(
-        `INSERT INTO cost_centers (code, name, department, budget_allocation, is_active)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (code) DO NOTHING`,
-        [cc.code, cc.name, cc.department, cc.budget_allocation, true]
-      );
-    }
-    
-    console.log(`✓ Created ${costCenters.length} cost centers.\n`);
-
-    // ============================================================================
-    // STEP 8: CREATE DEDUCTION TYPES
+    // STEP 7: CREATE DEDUCTION TYPES
     // ============================================================================
     console.log('Creating deduction types...');
     
@@ -719,7 +695,7 @@ const seedPresentationData = async () => {
     console.log(`  Leave Requests:           ${leaveRequests.length}`);
     console.log(`  Announcements:            ${announcements.length}`);
     console.log(`  Holidays:                 ${holidays.length}`);
-    console.log(`  Cost Centers:             ${costCenters.length}`);
+
     console.log(`  Deduction Types:          ${deductionTypes.length}`);
     console.log(`  Training Records:         ${trainings.length}`);
     console.log(`  Promotion Tracks:         ${promotionTracks.length}`);

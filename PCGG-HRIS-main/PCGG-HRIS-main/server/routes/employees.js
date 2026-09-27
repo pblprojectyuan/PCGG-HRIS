@@ -24,14 +24,72 @@ const {
 const { validateEmployee } = require('../middleware/validate');
 const { sanitizePDS } = require('../utils/pdsValidation');
 
+// Validates a deployment target (department / division / optional sub unit)
+// and derives any missing parent ids. Returns { department_id,
+// division_id, sub_unit_id } or throws an Error with a `.status`.
+async function resolveDeployment({ deployed_department_id, deployed_division_id, deployed_sub_unit_id }, db = pool) {
+  const toId = value => {
+    if (value === '' || value == null) return null;
+    const id = Number(value);
+    if (!Number.isSafeInteger(id) || id <= 0) throw Object.assign(new Error('Invalid organization id.'), { status: 400 });
+    return id;
+  };
+  let deptId = toId(deployed_department_id);
+  let divId = toId(deployed_division_id);
+  const subId = toId(deployed_sub_unit_id);
+  if (deptId) {
+    const { rows } = await db.query('SELECT id FROM departments WHERE id = $1 AND is_active', [deptId]);
+    if (!rows.length) throw Object.assign(new Error('Department does not exist or is inactive.'), { status: 400 });
+  }
+
+  if (divId) {
+    const { rows: dv } = await db.query(
+      'SELECT id, department_id FROM divisions WHERE id = $1 AND is_active', [divId]);
+    if (!dv.length) {
+      const e = new Error('Deployed division does not exist.'); e.status = 400; throw e;
+    }
+    if (deptId && Number(deptId) !== dv[0].department_id) {
+      const e = new Error('Deployed division does not belong to the given department.'); e.status = 400; throw e;
+    }
+    deptId = dv[0].department_id;
+  }
+
+  if (subId) {
+    const { rows: sc } = await db.query(
+      'SELECT id, department_id, division_id FROM sub_units WHERE id = $1 AND is_active', [subId]);
+    if (!sc.length) {
+      const e = new Error('Deployed sub unit does not exist.'); e.status = 400; throw e;
+    }
+    const s = sc[0];
+    const parentOk = s.division_id
+      ? Number(divId) === s.division_id
+      : !divId && Number(deptId) === s.department_id;
+    if (!parentOk) {
+      const e = new Error('Sub unit does not belong to the chosen division/department.'); e.status = 400; throw e;
+    }
+    if (s.division_id) divId = s.division_id;
+    deptId = s.department_id;
+  }
+
+  return { department_id: deptId, division_id: divId, sub_unit_id: subId };
+}
+
 // GET /api/employees
 router.get('/', authenticate, async (req, res) => {
   try {
     let query = `SELECT e.*, u.role, lb.vacation_leave, lb.sick_leave,
-              p.title as position_title, p.salary_grade_id as pos_salary_grade_id,
+              COALESCE((SELECT pp.position_title FROM plantilla_positions pp WHERE pp.id = e.plantilla_id), p.title, e.position) AS position_title, p.salary_grade_id as pos_salary_grade_id,
               sg_base.grade as base_grade,
-              sg_current.grade, sg_current.monthly_salary
+              sg_current.grade, sg_current.monthly_salary,
+              pp.item_number AS plantilla_item_number, pp.appointment_status AS plantilla_appointment_status,
+              odp.name AS official_department_name, odv.name AS official_division_name,
+              ddp.name AS deployed_department_name, ddv.name AS deployed_division_name
        FROM employees e
+       LEFT JOIN plantilla_positions pp ON pp.id = e.plantilla_id
+       LEFT JOIN departments odp ON odp.id = e.official_department_id
+       LEFT JOIN divisions odv ON odv.id = e.official_division_id
+       LEFT JOIN departments ddp ON ddp.id = e.deployed_department_id
+       LEFT JOIN divisions ddv ON ddv.id = e.deployed_division_id
        LEFT JOIN users u ON e.emp_id = u.emp_id
        LEFT JOIN leave_balances lb ON e.emp_id = lb.emp_id
        LEFT JOIN positions p ON e.position_id = p.id
@@ -72,7 +130,7 @@ router.get('/', authenticate, async (req, res) => {
       status: row.status,
       date_hired: row.date_hired,
       // Legacy salary field - only include if employee has no salary grade
-      salary: (row.position_id && row.salary_grade_id) ? null : parseFloat(row.salary || 0),
+      salary: ((row.position_id || row.plantilla_id) && row.salary_grade_id) ? null : parseFloat(row.salary || 0),
       leave_balances: {
         vacation_leave: parseFloat(row.vacation_leave || 0),
         sick_leave: parseFloat(row.sick_leave || 0)
@@ -86,7 +144,17 @@ router.get('/', authenticate, async (req, res) => {
       grade: row.grade || null,
       monthly_salary: row.monthly_salary ? parseFloat(row.monthly_salary) : null,
       employee_type: row.employee_type || 'Permanent',
-      cost_center_id: row.cost_center_id || null
+      plantilla_id: row.plantilla_id || null,
+      plantilla_item_number: row.plantilla_item_number || null,
+      plantilla_appointment_status: row.plantilla_appointment_status || null,
+      official_department_id: row.official_department_id || null,
+      official_department_name: row.official_department_name || null,
+      official_division_id: row.official_division_id || null,
+      official_division_name: row.official_division_name || null,
+      deployed_department_id: row.deployed_department_id || null,
+      deployed_department_name: row.deployed_department_name || null,
+      deployed_division_id: row.deployed_division_id || null,
+      deployed_division_name: row.deployed_division_name || null
     }));
 
     res.json(employees);
@@ -252,7 +320,7 @@ router.get('/:id', authenticate, async (req, res) => {
 
     const result = await pool.query(
       `SELECT e.*, u.role, lb.vacation_leave, lb.sick_leave,
-              p.title as position_title, p.salary_grade_id as pos_salary_grade_id,
+              COALESCE((SELECT pp.position_title FROM plantilla_positions pp WHERE pp.id = e.plantilla_id), p.title, e.position) AS position_title, p.salary_grade_id as pos_salary_grade_id,
               sg_base.grade as base_grade,
               sg_current.grade, sg_current.monthly_salary
        FROM employees e
@@ -282,7 +350,7 @@ router.get('/:id', authenticate, async (req, res) => {
       status: row.status,
       date_hired: row.date_hired,
       // Legacy salary field - only include if employee has no salary grade
-      salary: (row.position_id && row.salary_grade_id) ? null : parseFloat(row.salary || 0),
+      salary: ((row.position_id || row.plantilla_id) && row.salary_grade_id) ? null : parseFloat(row.salary || 0),
       leave_balances: {
         vacation_leave: parseFloat(row.vacation_leave || 0),
         sick_leave: parseFloat(row.sick_leave || 0)
@@ -296,7 +364,14 @@ router.get('/:id', authenticate, async (req, res) => {
       grade: row.grade || null,
       monthly_salary: row.monthly_salary ? parseFloat(row.monthly_salary) : null,
       employee_type: row.employee_type || 'Permanent',
-      cost_center_id: row.cost_center_id || null
+      // Org-structure assignment fields
+      plantilla_id: row.plantilla_id || null,
+      official_department_id: row.official_department_id || null,
+      official_division_id: row.official_division_id || null,
+      deployed_department_id: row.deployed_department_id || null,
+      deployed_division_id: row.deployed_division_id || null,
+      deployed_sub_unit_id: row.deployed_sub_unit_id || null,
+      is_detached_deployment: row.is_detached_deployment || false
     });
   } catch (err) {
     console.error('GET /employees/:id error:', err);
@@ -306,103 +381,142 @@ router.get('/:id', authenticate, async (req, res) => {
 
 // POST /api/employees
 router.post('/', authenticate, requireRole(...HR_ROLES), validateEmployee, async (req, res) => {
-  const { emp_id, biometric_id, first_name, last_name, email, department, position, status, date_hired, salary, role, password, leave_balances, pds, position_id, step } = req.body;
+  const { emp_id, biometric_id, first_name, last_name, email, department, position, status, date_hired, salary, role, password, leave_balances, pds, position_id, step,
+          plantilla_id, deployed_department_id, deployed_division_id, deployed_sub_unit_id, employee_type } = req.body;
 
+  const client = await pool.connect();
+  const fail = async (code, error) => {
+    await client.query('ROLLBACK');
+    return res.status(code).json({ error });
+  };
   try {
-    // Begin transaction (like MySQL START TRANSACTION)
-    await pool.query('BEGIN');
+    await client.query('BEGIN');
 
     // Check for duplicate email
-    const emailCheck = await pool.query(
+    const emailCheck = await client.query(
       'SELECT emp_id FROM employees WHERE LOWER(email) = LOWER($1)',
       [email]
     );
-    
     if (emailCheck.rows.length > 0) {
-      await pool.query('ROLLBACK');
-      return res.status(400).json({ error: 'Email already exists. Please use a different email address.' });
+      return await fail(400, 'Email already exists. Please use a different email address.');
     }
 
-    // Validate position_id exists if provided
-    if (position_id) {
-      const positionCheck = await pool.query(
-        `SELECT p.id, p.salary_grade_id, et.name AS employment_type
+    // ── Deployment: Department -> Division -> optional Sub Unit ──
+    let deployment = { department_id: null, division_id: null, sub_unit_id: null };
+    if (deployed_department_id || deployed_division_id || deployed_sub_unit_id) {
+      try {
+        deployment = await resolveDeployment({ deployed_department_id, deployed_division_id, deployed_sub_unit_id }, client);
+      } catch (e) {
+        return await fail(e.status || 500, e.message);
+      }
+    }
+
+    const stepNum = step == null ? 1 : Number(step);
+    if (!Number.isInteger(stepNum) || stepNum < 1 || stepNum > 8) return await fail(400, 'Step must be an integer between 1 and 8.');
+    let salary_grade_id = null;
+    let empType = employee_type || 'Permanent';
+    let positionTitle = position;
+    let legacyPositionId = null;
+    let seat = null;
+
+    if (plantilla_id) {
+      if (String(status).toUpperCase() === 'INACTIVE') return await fail(400, 'An inactive employee cannot occupy a plantilla item.');
+      // ── Plantilla seat: must be VACANT and inside the chosen office ──
+      const { rows } = await client.query(
+        'SELECT * FROM plantilla_positions WHERE id = $1 FOR UPDATE', [plantilla_id]);
+      seat = rows[0];
+      if (!seat || !seat.is_active) return await fail(400, 'Plantilla item does not exist.');
+      if (seat.occupancy_status === 'FILLED') return await fail(409, `Plantilla item ${seat.item_number} is already filled.`);
+      if (deployment.department_id && seat.plantilla_department_id !== deployment.department_id) {
+        return await fail(400, 'Plantilla item does not belong to the selected department.');
+      }
+      if (deployment.division_id && seat.plantilla_division_id !== deployment.division_id) {
+        return await fail(400, 'Plantilla item does not belong to the selected division.');
+      }
+      const maxStep = seat.salary_grade === 33 ? 2 : 8;
+      if (stepNum < 1 || stepNum > maxStep) {
+        return await fail(400, `Invalid step for Salary Grade ${seat.salary_grade}: must be 1-${maxStep} (provided: ${stepNum}).`);
+      }
+      const sg = await client.query(
+        'SELECT id FROM salary_grades WHERE grade = $1 AND step = $2', [seat.salary_grade, stepNum]);
+      if (!sg.rows.length) return await fail(400, 'Salary grade and step are not configured.');
+      salary_grade_id = sg.rows[0].id;
+      // The item owns the title; appointment status drives employment type
+      positionTitle = seat.position_title;
+      const et = await client.query(
+        `SELECT name FROM employment_types
+         WHERE UPPER(REPLACE(REPLACE(name, '-', ''), ' ', '')) = UPPER(REPLACE(REPLACE($1, '-', ''), ' ', ''))`,
+        [seat.appointment_status || '']);
+      empType = et.rows[0]?.name || empType;
+      // Default deployment to the item's official office if none chosen
+      if (!deployment.department_id) {
+        deployment = {
+          department_id: seat.plantilla_department_id,
+          division_id: seat.plantilla_division_id,
+          sub_unit_id: seat.plantilla_sub_unit_id || null,
+        };
+      }
+    } else if (position_id) {
+      // Legacy positions-table path (kept for older callers)
+      const { rows } = await client.query(
+        `SELECT p.id, p.salary_grade_id, sg.grade, et.name AS employment_type
          FROM positions p
+         LEFT JOIN salary_grades sg ON sg.id = p.salary_grade_id
          LEFT JOIN employment_types et ON p.employment_type_id = et.id
-         WHERE p.id = $1`,
-        [position_id]
-      );
-      
-      if (positionCheck.rows.length === 0) {
-        await pool.query('ROLLBACK');
-        return res.status(400).json({ error: 'Invalid position_id: Position does not exist.' });
+         WHERE p.id = $1`, [position_id]);
+      if (!rows.length) return await fail(400, 'Invalid position_id: Position does not exist.');
+      const maxStep = rows[0].grade === 33 ? 2 : 8;
+      if (stepNum < 1 || stepNum > maxStep) {
+        return await fail(400, `Invalid step: must be 1-${maxStep} (provided: ${stepNum}).`);
       }
+      legacyPositionId = rows[0].id;
+      salary_grade_id = rows[0].salary_grade_id;
+      empType = rows[0].employment_type || empType;
+    }
 
-      const positionData = positionCheck.rows[0];
-      const salary_grade_id = positionData.salary_grade_id;
-      // Employment type is inherited from the plantilla position.
-      const employee_type = positionData.employment_type || 'Permanent';
+    if (!positionTitle) return await fail(400, 'Position title is required.');
 
-      // Validate step is valid for the position's salary grade
-      if (step) {
-        const stepCheck = await pool.query(
-          'SELECT grade FROM salary_grades WHERE id = $1',
-          [salary_grade_id]
-        );
-        
-        if (stepCheck.rows.length > 0) {
-          const grade = stepCheck.rows[0].grade;
-          
-          // SG 33 only has steps 1-2, all others have steps 1-8
-          if (grade === 33 && step > 2) {
-            await pool.query('ROLLBACK');
-            return res.status(400).json({ error: `Invalid step for Salary Grade 33: Step must be 1 or 2 (provided: ${step}).` });
-          }
-          
-          if (step < 1 || step > 8) {
-            await pool.query('ROLLBACK');
-            return res.status(400).json({ error: `Invalid step: Step must be between 1 and 8 (provided: ${step}).` });
-          }
-        }
-      }
+    // Legacy `department` varchar mirrors the deployed department name
+    let deptName = department || null;
+    if (deployment.department_id) {
+      const { rows } = await client.query('SELECT name FROM departments WHERE id = $1', [deployment.department_id]);
+      deptName = rows[0]?.name || deptName;
+    }
 
-      // Insert employee with position_id, step, and salary_grade_id
-      await pool.query(
-        `INSERT INTO employees (emp_id, biometric_id, first_name, last_name, email, department, position, status, date_hired, salary, pds, position_id, step, salary_grade_id, employee_type)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
-        [emp_id, biometric_id, first_name, last_name, email, department, position, status || 'Active', date_hired, salary || 0, pds ? JSON.stringify(pds) : null, position_id, step || 1, salary_grade_id, employee_type]
-      );
-    } else {
-      // Insert employee without position (legacy mode)
-      await pool.query(
-        `INSERT INTO employees (emp_id, biometric_id, first_name, last_name, email, department, position, status, date_hired, salary, pds)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-        [emp_id, biometric_id, first_name, last_name, email, department, position, status || 'Active', date_hired, salary || 0, pds ? JSON.stringify(pds) : null]
-      );
+    await client.query(
+      `INSERT INTO employees (emp_id, biometric_id, first_name, last_name, email, department, position, status, date_hired, salary, pds,
+                              position_id, step, salary_grade_id, employee_type,
+                              plantilla_id, official_department_id, official_division_id,
+                              deployed_department_id, deployed_division_id, deployed_sub_unit_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+      [emp_id, biometric_id, first_name, last_name, email, deptName, positionTitle, status || 'Active', date_hired,
+       salary_grade_id ? 0 : (salary || 0), pds ? JSON.stringify(pds) : null,
+       legacyPositionId, stepNum, salary_grade_id, empType,
+       seat?.id || null, seat?.plantilla_department_id || null, seat?.plantilla_division_id || null,
+       deployment.department_id, deployment.division_id, deployment.sub_unit_id]
+    );
+
+    if (seat) {
+      await client.query(
+        `UPDATE plantilla_positions SET occupancy_status = 'FILLED', updated_at = NOW() WHERE id = $1`, [seat.id]);
     }
 
     // Create user credentials
     const passwordHash = await bcrypt.hash(password || 'pcgg1234', 10);
-    await pool.query(
-      'INSERT INTO users (emp_id, password_hash, role) VALUES ($1, $2, $3)',
+    await client.query(
+      'INSERT INTO users (emp_id, password_hash, role, email_verified) VALUES ($1, $2, $3, FALSE)',
       [emp_id, passwordHash, role || 'Regular Employee']
     );
 
     // Create leave balances - ensure they're set correctly
     const vlBalance = leave_balances?.vacation_leave !== undefined ? leave_balances.vacation_leave : 15;
     const slBalance = leave_balances?.sick_leave !== undefined ? leave_balances.sick_leave : 15;
-    
-    await pool.query(
+    await client.query(
       'INSERT INTO leave_balances (emp_id, vacation_leave, sick_leave) VALUES ($1, $2, $3)',
       [emp_id, vlBalance, slBalance]
     );
 
-    await pool.query(
-      'UPDATE users SET email_verified = FALSE WHERE emp_id = $1',
-      [emp_id]
-    );
-
-    await pool.query('COMMIT');
+    await client.query('COMMIT');
 
     try {
       const { issueEmailVerification } = require('../utils/auth-helpers');
@@ -417,9 +531,11 @@ router.post('/', authenticate, requireRole(...HR_ROLES), validateEmployee, async
       ...(req.pdsChanges?.length ? { pds_warnings: req.pdsChanges } : {}),
     });
   } catch (err) {
-    await pool.query('ROLLBACK');
+    await client.query('ROLLBACK');
     console.error('POST /employees error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(err.code === '23505' ? 409 : ['23503', '23514', '22P02'].includes(err.code) ? 400 : 500).json({ error: err.message });
+  } finally {
+    client.release();
   }
 });
 
@@ -429,46 +545,23 @@ router.post('/', authenticate, requireRole(...HR_ROLES), validateEmployee, async
 // `is_detached_deployment` is a generated column so it updates itself.
 router.post('/deploy', authenticate, requireRole(...HR_ROLES), async (req, res) => {
   try {
-    const { emp_id, deployed_sub_unit_id } = req.body;
-    let { deployed_department_id, deployed_division_id } = req.body;
+    const { emp_id } = req.body;
     if (!emp_id) return res.status(400).json({ error: 'emp_id is required.' });
-    if (!deployed_division_id && !deployed_department_id) {
+    if (!req.body.deployed_division_id && !req.body.deployed_department_id) {
       return res.status(400).json({ error: 'A deployed division or department is required.' });
     }
 
-    // Resolve/validate the division -> department relationship
-    if (deployed_division_id) {
-      const { rows: dv } = await pool.query(
-        'SELECT id, department_id FROM divisions WHERE id = $1', [deployed_division_id]);
-      if (!dv.length) return res.status(400).json({ error: 'Deployed division does not exist.' });
-      if (deployed_department_id && Number(deployed_department_id) !== dv[0].department_id) {
-        return res.status(400).json({ error: 'Deployed division does not belong to the given department.' });
-      }
-      deployed_department_id = dv[0].department_id;
-    }
-
-    // Validate the sub unit belongs to the chosen division (or, for
-    // department-level sub units like Docket Section, the department)
-    if (deployed_sub_unit_id) {
-      const { rows: sc } = await pool.query(
-        'SELECT id, department_id, division_id FROM sub_units WHERE id = $1', [deployed_sub_unit_id]);
-      if (!sc.length) return res.status(400).json({ error: 'Deployed sub unit does not exist.' });
-      const s = sc[0];
-      const parentOk = s.division_id
-        ? Number(deployed_division_id) === s.division_id
-        : Number(deployed_department_id) === s.department_id;
-      if (!parentOk) {
-        return res.status(400).json({ error: 'Sub unit does not belong to the chosen division/department.' });
-      }
-      if (s.division_id) deployed_division_id = s.division_id;
-      deployed_department_id = s.department_id;
-    }
+    const dep = await resolveDeployment(req.body);
+    const deployed_department_id = dep.department_id;
+    const deployed_division_id = dep.division_id;
+    const deployed_sub_unit_id = dep.sub_unit_id;
 
     const { rows } = await pool.query(`
       UPDATE employees SET
         deployed_department_id = $2,
         deployed_division_id   = $3,
         deployed_sub_unit_id   = $4,
+        department = (SELECT name FROM departments WHERE id = $2),
         updated_at             = NOW()
       WHERE emp_id = $1
       RETURNING emp_id, first_name, last_name, deployed_department_id,
@@ -479,7 +572,7 @@ router.post('/deploy', authenticate, requireRole(...HR_ROLES), async (req, res) 
     res.json({ message: 'Deployment updated.', employee: rows[0] });
   } catch (err) {
     console.error('POST /employees/deploy error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 
@@ -492,7 +585,8 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
     if (!isOwnProfile) {
       return res.status(403).json({ error: 'Access denied.' });
     }
-    Object.assign(req.body, stripPrivilegedEmployeeFields(req.body));
+    req.body = stripPrivilegedEmployeeFields(req.body);
+    if (req.body.pds === null) return res.status(403).json({ error: 'Only HR may clear the complete PDS record.' });
 
     // PDS Item 1 — a self-service edit may update contact info, education,
     // work experience, etc., but not the official identity fields (name,
@@ -509,25 +603,30 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
     }
   }
 
-  const { biometric_id, first_name, last_name, email, department, position, status, date_hired, salary, role, leave_balances, pds, position_id, step } = req.body;
+  const { biometric_id, first_name, last_name, email, department, position, status, date_hired, salary, role, leave_balances, pds, position_id, step,
+          plantilla_id, deployed_department_id, deployed_division_id, deployed_sub_unit_id } = req.body;
 
+  const client = await pool.connect();
   try {
+    const pool = client;
     await pool.query('BEGIN');
 
     // If position_id is being updated, validate it and get salary_grade_id
-    let salary_grade_id = null;
+    let salary_grade_id;
     let oldEmployeeData = null;
     let derivedEmployeeType = null;
 
     // Fetch current employee data for history logging whenever a tracked field changes
-    if (position_id !== undefined || step !== undefined || status !== undefined || department !== undefined) {
+    {
       const currentEmp = await pool.query(
-        'SELECT position_id, step, salary_grade_id, status, employee_type, department FROM employees WHERE emp_id = $1',
+        'SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id FROM employees WHERE emp_id = $1 FOR UPDATE',
         [req.params.id]
       );
-      if (currentEmp.rows.length > 0) {
-        oldEmployeeData = currentEmp.rows[0];
+      if (!currentEmp.rows.length) {
+        await pool.query('ROLLBACK');
+        return res.status(404).json({ error: 'Employee not found.' });
       }
+      oldEmployeeData = currentEmp.rows[0];
     }
 
     // Handle position_id changes
@@ -638,6 +737,92 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
       }
     }
 
+    // ── Plantilla item assignment ────────────────────────────────
+    // The employee form's Position field selects a plantilla_positions
+    // row. Seating an employee copies the item's official dept/division
+    // onto official_*, syncs the legacy `position` text + salary grade,
+    // clears the old-system position_id, and flips occupancy. Vacating
+    // (plantilla_id = null) reverses the occupancy flag.
+    let plantillaWrite;            // {plantilla_id, official_department_id, official_division_id}
+    let plantillaTitle;            // -> writes to legacy `position` column
+    if (plantilla_id !== undefined) {
+      const newItemId = plantilla_id === null || plantilla_id === '' ? null : parseInt(plantilla_id, 10);
+      const currentItemId = oldEmployeeData?.plantilla_id ?? null;
+
+      if (newItemId === currentItemId) {
+        // no-op — item already held by this employee
+      } else if (newItemId === null) {
+        if (currentItemId) {
+          await pool.query(
+            `UPDATE plantilla_positions SET occupancy_status='VACANT', updated_at=NOW() WHERE id=$1`,
+            [currentItemId]);
+        }
+        plantillaWrite = { plantilla_id: null, official_department_id: null, official_division_id: null };
+      } else {
+        const { rows: items } = await pool.query(
+          'SELECT * FROM plantilla_positions WHERE id = $1', [newItemId]);
+        const item = items[0];
+        if (!item || !item.is_active) {
+          await pool.query('ROLLBACK');
+          return res.status(400).json({ error: 'Plantilla item does not exist.' });
+        }
+        if (item.occupancy_status === 'FILLED') {
+          await pool.query('ROLLBACK');
+          return res.status(409).json({ error: `Plantilla item ${item.item_number} is already filled.` });
+        }
+        // Vacate the employee's previous seat if they held a different item
+        if (currentItemId) {
+          await pool.query(
+            `UPDATE plantilla_positions SET occupancy_status='VACANT', updated_at=NOW() WHERE id=$1`,
+            [currentItemId]);
+        }
+        await pool.query(
+          `UPDATE plantilla_positions SET occupancy_status='FILLED', updated_at=NOW() WHERE id=$1`,
+          [item.id]);
+        plantillaWrite = {
+          plantilla_id: item.id,
+          official_department_id: item.plantilla_department_id,
+          official_division_id: item.plantilla_division_id,
+        };
+        plantillaTitle = item.position_title;
+        // Derive salary_grade_id from the item's SG + current/new step
+        const stepToUse = step !== undefined ? step : (oldEmployeeData?.step || 1);
+        const sgRes = await pool.query(
+          'SELECT id FROM salary_grades WHERE grade = $1 AND step = $2',
+          [item.salary_grade, stepToUse]);
+        salary_grade_id = sgRes.rows[0]?.id || null;
+      }
+    }
+
+    // ── Actual deployment (department / division / sub unit) ─────
+    // Explicitly sent -> validate hierarchy and write all three columns.
+    // If a plantilla item was just seated and no deployment was provided,
+    // default the deployment to the item's official office.
+    let deploymentWrite;
+    if (deployed_department_id !== undefined || deployed_division_id !== undefined || deployed_sub_unit_id !== undefined) {
+      try {
+        deploymentWrite = await resolveDeployment({
+          deployed_department_id, deployed_division_id, deployed_sub_unit_id }, pool);
+      } catch (e) {
+        await pool.query('ROLLBACK');
+        return res.status(e.status || 500).json({ error: e.message });
+      }
+    } else if (plantillaWrite && plantillaWrite.plantilla_id) {
+      deploymentWrite = {
+        department_id: plantillaWrite.official_department_id,
+        division_id: plantillaWrite.official_division_id,
+        sub_unit_id: null,
+      };
+    }
+
+    // Keep the legacy `department` varchar in sync with the deployed
+    // department name (it still drives supervisor scoping & displays).
+    let departmentFromDeployment;
+    if (deploymentWrite?.department_id && department === undefined) {
+      const { rows: drow } = await pool.query('SELECT name FROM departments WHERE id = $1', [deploymentWrite.department_id]);
+      departmentFromDeployment = drow[0]?.name;
+    }
+
     // Build dynamic update query
     const updates = [];
     const values = [req.params.id];
@@ -663,14 +848,53 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
       values.push(email);
       paramCount++;
     }
-    if (department !== undefined) {
+    if (department !== undefined || departmentFromDeployment !== undefined) {
       updates.push(`department = $${paramCount}`);
-      values.push(department);
+      values.push(department !== undefined ? department : departmentFromDeployment);
       paramCount++;
     }
-    if (position !== undefined) {
+    // A seated plantilla item owns the position title — the form locks
+    // the field to the item's official title, so enforce it server-side
+    // too regardless of what the client sends.
+    let positionToWrite =
+      position !== undefined && position !== '' ? position : plantillaTitle;
+    const seatId = plantillaWrite !== undefined
+      ? plantillaWrite.plantilla_id
+      : (oldEmployeeData?.plantilla_id ?? null);
+    if (seatId) {
+      positionToWrite = plantillaTitle
+        ?? (await pool.query(
+             'SELECT position_title FROM plantilla_positions WHERE id = $1',
+             [seatId])).rows[0]?.position_title
+        ?? positionToWrite;
+    }
+    if (positionToWrite !== undefined) {
       updates.push(`position = $${paramCount}`);
-      values.push(position);
+      values.push(positionToWrite);
+      paramCount++;
+    }
+    if (plantillaWrite !== undefined) {
+      updates.push(`plantilla_id = $${paramCount}`);
+      values.push(plantillaWrite.plantilla_id);
+      paramCount++;
+      updates.push(`official_department_id = $${paramCount}`);
+      values.push(plantillaWrite.official_department_id);
+      paramCount++;
+      updates.push(`official_division_id = $${paramCount}`);
+      values.push(plantillaWrite.official_division_id);
+      paramCount++;
+      // A plantilla seat supersedes the legacy positions-table link
+      updates.push('position_id = NULL');
+    }
+    if (deploymentWrite !== undefined) {
+      updates.push(`deployed_department_id = $${paramCount}`);
+      values.push(deploymentWrite.department_id);
+      paramCount++;
+      updates.push(`deployed_division_id = $${paramCount}`);
+      values.push(deploymentWrite.division_id);
+      paramCount++;
+      updates.push(`deployed_sub_unit_id = $${paramCount}`);
+      values.push(deploymentWrite.sub_unit_id);
       paramCount++;
     }
     if (status !== undefined) {
@@ -693,7 +917,7 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
       values.push(pds ? JSON.stringify(pds) : null);
       paramCount++;
     }
-    if (position_id !== undefined) {
+    if (position_id !== undefined && plantillaWrite === undefined) {
       updates.push(`position_id = $${paramCount}`);
       values.push(position_id);
       paramCount++;
@@ -893,26 +1117,32 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
       ...(req.pdsChanges?.length ? { pds_warnings: req.pdsChanges } : {}),
     });
   } catch (err) {
-    await pool.query('ROLLBACK');
+    await client.query('ROLLBACK');
     console.error('PUT /employees/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(err.code === '23505' ? 409 : ['23503', '23514', '22P02'].includes(err.code) ? 400 : 500).json({ error: err.message });
+  } finally {
+    client.release();
   }
 });
 
 // DELETE /api/employees/:id (Toggle status — Inactive ↔ Active)
 router.delete('/:id', authenticate, requireRole(...HR_ROLES), async (req, res) => {
+  const client = await pool.connect();
   try {
+    const pool = client;
+    await pool.query('BEGIN');
     // Get current status
     const current = await pool.query(
-      'SELECT status FROM employees WHERE emp_id = $1',
+      'SELECT status FROM employees WHERE emp_id = $1 FOR UPDATE',
       [req.params.id]
     );
     
     if (current.rows.length === 0) {
+      await pool.query('ROLLBACK');
       return res.status(404).json({ error: 'Employee not found.' });
     }
     
-    const newStatus = current.rows[0].status === 'Active' ? 'Inactive' : 'Active';
+    const newStatus = String(current.rows[0].status).toUpperCase() === 'ACTIVE' ? 'Inactive' : 'Active';
     const isActive = newStatus === 'Active';
     
     await pool.query(
@@ -923,10 +1153,14 @@ router.delete('/:id', authenticate, requireRole(...HR_ROLES), async (req, res) =
       'UPDATE users SET is_active = $2 WHERE emp_id = $1',
       [req.params.id, isActive]
     );
+    await pool.query('COMMIT');
     res.json({ message: `Employee ${newStatus === 'Active' ? 'reactivated' : 'deactivated'}.` });
   } catch (err) {
+    await client.query('ROLLBACK');
     console.error('DELETE /employees/:id error:', err);
     res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
   }
 });
 

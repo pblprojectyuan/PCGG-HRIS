@@ -334,10 +334,10 @@ function HRDashboard({ user }) {
     return acc
   }, {})
 
-  // Cost Center Distribution
-  const byCostCenter = active.reduce((acc, e) => {
-    const cc = e.cost_center_name || 'Unassigned'
-    acc[cc] = (acc[cc] || 0) + 1
+  // Plantilla Distribution — by the seat's official department
+  const byPlantilla = active.reduce((acc, e) => {
+    const key = e.plantilla_id ? (e.official_department_name || 'Unassigned Office') : 'No Plantilla Item'
+    acc[key] = (acc[key] || 0) + 1
     return acc
   }, {})
 
@@ -627,8 +627,8 @@ function HRDashboard({ user }) {
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
             <div>
-              <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Cost Center Distribution</h3>
-              <p style={{ fontSize: 12, opacity: 0.6 }}>Employees by cost center</p>
+              <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Plantilla Distribution</h3>
+              <p style={{ fontSize: 12, opacity: 0.6 }}>Employees by plantilla office</p>
             </div>
             <div style={{
               width: 40,
@@ -646,13 +646,13 @@ function HRDashboard({ user }) {
           <div style={{ height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Bar
               data={{
-                labels: Object.keys(byCostCenter).slice(0, 6),
+                labels: Object.keys(byPlantilla).slice(0, 7),
                 datasets: [{
                   label: 'Employees',
-                  data: Object.values(byCostCenter).slice(0, 6),
-                  backgroundColor: [CHART_COLORS.green, CHART_COLORS.blue, CHART_COLORS.yellow, CHART_COLORS.purple, CHART_COLORS.red, CHART_COLORS.orange],
+                  data: Object.values(byPlantilla).slice(0, 7),
+                  backgroundColor: [CHART_COLORS.green, CHART_COLORS.blue, CHART_COLORS.yellow, CHART_COLORS.purple, CHART_COLORS.red, CHART_COLORS.orange, CHART_COLORS.blue],
                   borderRadius: 8,
-                  barThickness: 40
+                  barThickness: 20
                 }]
               }}
               options={{
@@ -673,7 +673,7 @@ function HRDashboard({ user }) {
                 scales: {
                   x: {
                     grid: { color: 'rgba(255,255,255,0.1)' },
-                    ticks: { color: '#fff', font: { size: 11 } },
+                    ticks: { color: '#fff', font: { size: 11 }, precision: 0 },
                     beginAtZero: true
                   },
                   y: {
