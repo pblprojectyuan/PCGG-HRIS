@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import Pagination from '../../components/Pagination'
+import TimePicker from '../../components/TimePicker'
 
 function getStatusBadgeClass(status) {
   switch (status) {
@@ -19,10 +20,17 @@ function formatDate(dateStr) {
   return dateStr.split('T')[0]
 }
 
+// Local (not UTC) "YYYY-MM-DD" so the comparison matches what the user sees.
+function toDateInputValue(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 function formatTime(timeStr) {
   if (!timeStr) return '—'
-  // Handle both "HH:MM:SS" and "HH:MM" formats
-  return timeStr.substring(0, 5)
+  // Handle both "HH:MM:SS" and "HH:MM" formats — display as 12-hour time
+  const [h, m] = timeStr.substring(0, 5).split(':').map(Number)
+  if (Number.isNaN(h) || Number.isNaN(m)) return timeStr.substring(0, 5)
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`
 }
 
 export default function PassSlipManager() {
@@ -72,24 +80,24 @@ export default function PassSlipManager() {
 
       <div className="page-header">
         <div className="page-header-left">
-          <h2>Pass Slips</h2>
-          <p>File and track pass slips for official or personal business during work hours</p>
+          <h2>O.B. Slips</h2>
+          <p>File and track O.B. slips for official or personal business during work hours</p>
         </div>
         <button
           className="btn btn-primary"
           onClick={() => setShowModal(true)}
         >
-          + File Pass Slip
+          + File O.B. Slip
         </button>
       </div>
 
-      {/* Pass Slip History Table */}
+      {/* O.B. Slip History Table */}
       <div className="card">
         <div className="table-wrapper">
           <table>
             <thead>
               <tr>
-                <th>Pass Slip ID</th>
+                <th>O.B. Slip ID</th>
                 {(isHR() || isSupervisor()) && <th>Employee</th>}
                 <th>Date</th>
                 <th>Time Out</th>
@@ -163,7 +171,7 @@ export default function PassSlipManager() {
                     colSpan={canApprove ? ((isHR() || isSupervisor()) ? 10 : 9) : ((isHR() || isSupervisor()) ? 9 : 8)}
                     style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}
                   >
-                    No pass slips found.
+                    No O.B. slips found.
                   </td>
                 </tr>
               )}
@@ -215,15 +223,40 @@ function PassSlipModal({ empId, onClose, onSuccess }) {
   const [loading, setLoading] = useState(false)
   const { modal, showError } = useModal()
 
+  const today = toDateInputValue(new Date())
+
+  const validate = () => {
+    // The time pickers are custom controls, so the browser's "required"
+    // check does not cover them — an incomplete time reads as empty here.
+    if (!formData.time_out) {
+      return 'Time Out is required — pick the hour, minute and AM/PM.'
+    }
+    if (!formData.time_in) {
+      return 'Time In is required — pick the hour, minute and AM/PM.'
+    }
+    if (formData.date < today) {
+      return 'Date cannot be in the past — file O.B. slips for today or a future date.'
+    }
+    if (formData.time_in <= formData.time_out) {
+      return 'Time In must be later than Time Out.'
+    }
+    return null
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
+    const error = validate()
+    if (error) {
+      showError(error)
+      return
+    }
     setLoading(true)
     try {
       const payload = {
         emp_id: empId,
         date: formData.date,
         time_out: formData.time_out,
-        time_in: formData.time_in || null,
+        time_in: formData.time_in,
         destination: formData.destination || null,
         purpose: formData.purpose,
       }
@@ -241,7 +274,7 @@ function PassSlipModal({ empId, onClose, onSuccess }) {
       {modal}
       <div className="modal" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>File Pass Slip</h3>
+          <h3>File O.B. Slip</h3>
           <button className="close-btn" onClick={onClose}>×</button>
         </div>
         <form onSubmit={handleSubmit}>
@@ -252,6 +285,7 @@ function PassSlipModal({ empId, onClose, onSuccess }) {
               <input
                 type="date"
                 value={formData.date}
+                min={today}
                 onChange={e => setFormData({ ...formData, date: e.target.value })}
                 required
               />
@@ -259,24 +293,18 @@ function PassSlipModal({ empId, onClose, onSuccess }) {
 
             <div className="form-group">
               <label>Time Out *</label>
-              <input
-                type="time"
+              <TimePicker
                 value={formData.time_out}
-                onChange={e => setFormData({ ...formData, time_out: e.target.value })}
-                required
+                onChange={v => setFormData({ ...formData, time_out: v })}
               />
             </div>
 
             <div className="form-group">
-              <label>Time In</label>
-              <input
-                type="time"
+              <label>Time In *</label>
+              <TimePicker
                 value={formData.time_in}
-                onChange={e => setFormData({ ...formData, time_in: e.target.value })}
+                onChange={v => setFormData({ ...formData, time_in: v })}
               />
-              <small style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                Optional — fill in when you return
-              </small>
             </div>
 
             <div className="form-group">
@@ -306,7 +334,7 @@ function PassSlipModal({ empId, onClose, onSuccess }) {
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={loading}>
-              {loading ? 'Submitting...' : 'Submit Pass Slip'}
+              {loading ? 'Submitting...' : 'Submit O.B. Slip'}
             </button>
           </div>
         </form>
@@ -343,7 +371,7 @@ function ApproveModal({ slip, action, onClose, onSuccess }) {
       {modal}
       <div className="modal" style={{ maxWidth: 460 }} onClick={e => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>{isApprove ? 'Approve' : 'Reject'} Pass Slip</h3>
+          <h3>{isApprove ? 'Approve' : 'Reject'} O.B. Slip</h3>
           <button className="close-btn" onClick={onClose}>×</button>
         </div>
         <form onSubmit={handleSubmit}>
@@ -355,7 +383,7 @@ function ApproveModal({ slip, action, onClose, onSuccess }) {
               marginBottom: 16,
               fontSize: 13
             }}>
-              <div><strong>Pass Slip ID:</strong> {slip.pass_slip_id}</div>
+              <div><strong>O.B. Slip ID:</strong> {slip.pass_slip_id}</div>
               <div><strong>Date:</strong> {formatDate(slip.date)}</div>
               <div><strong>Time Out:</strong> {formatTime(slip.time_out)}</div>
               {slip.destination && <div><strong>Destination:</strong> {slip.destination}</div>}

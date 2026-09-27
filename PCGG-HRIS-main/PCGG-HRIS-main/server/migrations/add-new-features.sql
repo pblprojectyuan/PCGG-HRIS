@@ -96,34 +96,18 @@ CREATE INDEX IF NOT EXISTS idx_emp_deductions_emp ON employee_deductions(emp_id)
 CREATE INDEX IF NOT EXISTS idx_emp_deductions_status ON employee_deductions(status);
 
 -- ============================================
--- 3. PAYROLL GROUPING (COST CENTERS)
+-- 3. PAYROLL SCHEDULES
 -- ============================================
 
-CREATE TABLE IF NOT EXISTS cost_centers (
-    id SERIAL PRIMARY KEY,
-    code VARCHAR(20) UNIQUE NOT NULL,
-    name VARCHAR(100) NOT NULL,
-    description TEXT,
-    department VARCHAR(100),
-    budget_allocation NUMERIC(15,2),
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_cost_centers_code ON cost_centers(code);
-
--- Add cost_center_id and employee_type to employees table
-ALTER TABLE employees ADD COLUMN IF NOT EXISTS cost_center_id INTEGER REFERENCES cost_centers(id);
+-- Add employee_type to employees table
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS employee_type VARCHAR(20) DEFAULT 'Permanent';
 
-CREATE INDEX IF NOT EXISTS idx_employees_cost_center ON employees(cost_center_id);
 CREATE INDEX IF NOT EXISTS idx_employees_type ON employees(employee_type);
 
 CREATE TABLE IF NOT EXISTS payroll_schedules (
     id SERIAL PRIMARY KEY,
     schedule_name VARCHAR(100) NOT NULL,
     employee_type VARCHAR(20) NOT NULL,
-    cost_center_id INTEGER REFERENCES cost_centers(id),
     period_start DATE NOT NULL,
     period_end DATE NOT NULL,
     payment_date DATE NOT NULL,
@@ -172,19 +156,6 @@ CREATE INDEX IF NOT EXISTS idx_doc_access_log_doc ON document_access_log(documen
 CREATE INDEX IF NOT EXISTS idx_doc_access_log_user ON document_access_log(accessed_by);
 
 -- ============================================
--- SEED DATA: Cost Centers
--- ============================================
-
-INSERT INTO cost_centers (code, name, department, is_active) VALUES
-('CC-EXEC', 'Executive Office', 'Executive', TRUE),
-('CC-LEGAL', 'Legal Department', 'Legal', TRUE),
-('CC-HR', 'Human Resources', 'Administration', TRUE),
-('CC-FIN', 'Finance Department', 'Finance', TRUE),
-('CC-IT', 'Information Technology', 'Administration', TRUE),
-('CC-ADMIN', 'General Administration', 'Administration', TRUE)
-ON CONFLICT (code) DO NOTHING;
-
--- ============================================
 -- VERIFICATION QUERIES
 -- ============================================
 
@@ -197,8 +168,6 @@ UNION ALL
 SELECT 'deduction_types', COUNT(*) FROM deduction_types
 UNION ALL
 SELECT 'employee_deductions', COUNT(*) FROM employee_deductions
-UNION ALL
-SELECT 'cost_centers', COUNT(*) FROM cost_centers
 UNION ALL
 SELECT 'payroll_schedules', COUNT(*) FROM payroll_schedules
 UNION ALL

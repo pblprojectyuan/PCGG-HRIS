@@ -1,0 +1,180 @@
+import { useState, useEffect } from 'react'
+import { apiGet, apiPost } from '../../utils/api'
+import { useModal } from '../../components/AppModals'
+import DivisionRosterModal from './DivisionRosterModal'
+
+// ── Quick-add a division under a specific department ─────────────
+export function AddDivisionModal({ department, onClose, onSuccess }) {
+  const [formData, setFormData] = useState({ name: '', code: '' })
+  const [loading, setLoading] = useState(false)
+  const { modal, showError } = useModal()
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    setLoading(true)
+    try {
+      await apiPost('/divisions', { ...formData, department_id: department.id })
+      onSuccess()
+    } catch (err) {
+      showError(err.message, 'Error Creating Division')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      {modal}
+      <div className="modal" onClick={e => e.stopPropagation()}>
+        <div className="modal-header">
+          <h3>Add Division / Office</h3>
+          <button className="close-btn" onClick={onClose}>×</button>
+        </div>
+        <form onSubmit={handleSubmit}>
+          <div className="modal-body">
+            <div className="form-group">
+              <label>Parent Department</label>
+              <input value={department.name} disabled />
+            </div>
+            <div className="form-group">
+              <label>Division / Office Name *</label>
+              <input
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="e.g., Accounting Division"
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label>Code</label>
+              <input
+                value={formData.code}
+                onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
+                placeholder="e.g., FAD-ACCT"
+                maxLength={40}
+              />
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
+            <button type="submit" className="btn btn-primary" disabled={loading || !formData.name}>
+              {loading ? 'Saving...' : 'Create Division'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+export default function OrgStructure() {
+  const [departments, setDepartments] = useState([])
+  const [divisions, setDivisions] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [rosterFor, setRosterFor] = useState(null)
+  const [divisionFor, setDivisionFor] = useState(null)
+  const { modal, showError } = useModal()
+
+  const load = () =>
+    Promise.all([apiGet('/departments'), apiGet('/divisions')])
+      .then(([depts, divs]) => { setDepartments(depts); setDivisions(divs) })
+      .catch(err => showError(err.message, 'Error Loading Organization'))
+      .finally(() => setLoading(false))
+
+  useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (loading) return <div className="page-content"><p>Loading...</p></div>
+
+  return (
+    <>
+      {modal}
+      {rosterFor && (
+        <DivisionRosterModal
+          division={rosterFor}
+          onClose={() => setRosterFor(null)}
+          onDeleted={load}
+        />
+      )}
+      {divisionFor && (
+        <AddDivisionModal
+          department={divisionFor}
+          onClose={() => setDivisionFor(null)}
+          onSuccess={() => { load(); setDivisionFor(null) }}
+        />
+      )}
+
+      <div className="page-header">
+        <div className="page-header-left">
+          <h2>Organizational Structure</h2>
+          <p>Departments, divisions/offices, and deployment sub units</p>
+        </div>
+      </div>
+
+      {departments.filter(d => d.is_active).map(dept => {
+        const divs = divisions.filter(dv => dv.department_id === dept.id)
+        return (
+          <div className="card" key={dept.id} style={{ marginBottom:16 }}>
+            <div className="card-header">
+              <h3>{dept.name}</h3>
+              <button className="btn btn-secondary btn-sm" onClick={() => setDivisionFor(dept)}>
+                + Add Division
+              </button>
+            </div>
+            <DivisionTable divisions={divs} onViewRoster={setRosterFor} />
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
+// View-only division table; shared with Department Management.
+export function DivisionTable({ divisions, onViewRoster }) {
+  return (
+    <div className="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>Division / Office</th>
+            <th>Code</th>
+            <th>Sub Units</th>
+            <th style={{ textAlign:'center' }}>Official</th>
+            <th style={{ textAlign:'center' }}>Deployed</th>
+            <th style={{ textAlign:'center' }}>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {divisions.map(dv => (
+            <tr key={dv.id}>
+              <td style={{ fontWeight:500 }}>{dv.name}</td>
+              <td><code>{dv.code || '—'}</code></td>
+              <td style={{ fontSize:13 }}>
+                {dv.sub_units?.length
+                  ? dv.sub_units.map(s => (
+                      <div key={s.id} style={{ marginBottom:4 }}>
+                        {s.description || s.name}
+                      </div>
+                    ))
+                  : '—'}
+              </td>
+              <td style={{ textAlign:'center' }}>{dv.official_count}</td>
+              <td style={{ textAlign:'center' }}>{dv.deployed_count}</td>
+              <td style={{ textAlign:'center' }}>
+                <button className="btn btn-secondary btn-sm" onClick={() => onViewRoster(dv)}>
+                  View Division Roster
+                </button>
+              </td>
+            </tr>
+          ))}
+          {divisions.length === 0 && (
+            <tr>
+              <td colSpan="6" style={{ textAlign:'center', padding:24, color:'var(--text-muted)' }}>
+                No divisions under this department.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  )
+}

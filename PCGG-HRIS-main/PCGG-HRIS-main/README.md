@@ -393,7 +393,6 @@ All API endpoints are prefixed with `/api`. The server serves the built React SP
 | `dtr-corrections.js` | `/api/dtr-corrections` | DTR correction requests |
 | `departments.js` | `/api/departments` | Department list |
 | `positions.js` | `/api/positions` | Position/job title management |
-| `cost-centers.js` | `/api/cost-centers` | Cost center management |
 | `holidays.js` | `/api/holidays` | Official holiday calendar |
 | `announcements.js` | `/api/announcements` | Bulletin board |
 | `reports.js` | `/api/reports` | Report generation endpoints |

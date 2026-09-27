@@ -1,25 +1,24 @@
-# Render Blueprint for PCGG HRIS
-# ---------------------------------
-# One web service (Express API + built React SPA on the same origin)
-# plus one managed PostgreSQL database, provisioned automatically.
+# Render Blueprint for PCGG HRIS — BACKEND API ONLY
+# -------------------------------------------------
+# The React frontend is deployed separately on Vercel and calls this API
+# via VITE_API_BASE. The database is Neon (external) — set DATABASE_URL
+# and CORS_ORIGINS in the Render dashboard after the first deploy.
 #
 # Deploy: push this repo to GitHub, then in Render click
 #   "New +" -> "Blueprint" -> pick this repo. Render reads this file.
 #
-# See RENDER_DEPLOY_GUIDE.md for the full step-by-step.
+# Note: since the frontend is on Vercel, this service's build skips the
+# Vite build and installs only the server.
 
 services:
   - type: web
-    name: pcgg-hris
+    name: pcgg-hris-api
     runtime: node
     plan: free            # change to "starter" to keep it always-on + add a disk (see below)
     region: singapore     # closest region; change if you prefer
-    branch: main          # the branch Render auto-deploys from
-    # NODE_ENV=production (set below) causes plain "npm install" to skip devDependencies,
-    # which means vite never gets installed and the build fails with exit 127.
-    # --include=dev forces npm to install devDeps regardless of NODE_ENV so vite is available.
-    # The server-side install doesn't need devDeps, so it stays as-is.
-    buildCommand: npm install --include=dev && npm run build && npm install --prefix server
+    branch: backup-3.2    # the branch Render auto-deploys from
+    # Server-only install — the frontend lives on Vercel.
+    buildCommand: npm install --prefix server
     startCommand: node server/index.js
     healthCheckPath: /api/health
     autoDeploy: true
@@ -28,21 +27,24 @@ services:
         value: production
       - key: NODE_VERSION
         value: "20"
-      # Connection string is injected from the database defined below.
+      # Neon pooled connection string — set in the dashboard (sync: false
+      # keeps it out of the repo). Looks like:
+      #   postgresql://user:pass@ep-xxx-pooler.ap-southeast-1.aws.neon.tech/pcgg_hris?sslmode=require
       - key: DATABASE_URL
-        fromDatabase:
-          name: pcgg-hris-db
-          property: connectionString
+        sync: false
       - key: DATABASE_SSL
         value: "true"
+      # Vercel frontend origin (comma-separated if you add a custom domain):
+      #   https://pcgg-hris.vercel.app
+      - key: CORS_ORIGINS
+        sync: false
       # Auto-generated strong secret for signing JWTs (never commit a real one).
       - key: JWT_SECRET
         generateValue: true
       - key: FORCE_HTTPS
         value: "true"
-      # Set this to your live URL after the first deploy, e.g.
-      #   https://pcgg-hris.onrender.com
-      # Used for CORS allow-list and email links.
+      # Frontend URL — used for email links and as the CORS fallback.
+      # Set to the Vercel domain, e.g. https://pcgg-hris.vercel.app
       - key: APP_URL
         sync: false
       - key: MFA_ISSUER
@@ -61,8 +63,5 @@ services:
     #   mountPath: /opt/render/project/src/server/uploads
     #   sizeGB: 1
 
-databases:
-  - name: pcgg-hris-db
-    plan: free            # free Postgres expires after ~30 days; upgrade to keep it
-    region: singapore
-    postgresMajorVersion: "17"
+# NOTE: no database is provisioned here — Postgres lives on Neon.
+# Set DATABASE_URL (pooled connection string) in the Render dashboard.

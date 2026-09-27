@@ -40,30 +40,6 @@ export function DataProvider({ children }) {
     return await apiGet(`/attendance${query ? `?${query}` : ''}`)
   }
 
-  // ---- Leave Requests ----
-  const getLeaveRequests = async (filters = {}) => {
-    const params = new URLSearchParams()
-    if (filters.emp_id) params.set('emp_id', filters.emp_id)
-    if (filters.status) params.set('status', filters.status)
-    const query = params.toString()
-    return await apiGet(`/leaves${query ? `?${query}` : ''}`)
-  }
-
-  const addLeaveRequest = async (req) => {
-    await apiPost('/leaves', req)
-    refresh()
-  }
-
-  const updateLeaveRequest = async (id, data) => {
-    await apiPut(`/leaves/${id}`, data)
-    refresh()
-  }
-
-  const approveLeave = async (leaveId, approverId, approved, hr_action) => {
-    await apiPut(`/leaves/${leaveId}/approve`, { approved, approverId, hr_action })
-    refresh()
-  }
-
   // ---- Payroll ----
   const getPayrollRecords = async (filters = {}) => {
     const params = new URLSearchParams()
@@ -121,7 +97,6 @@ export function DataProvider({ children }) {
       tick,
       getEmployees, getEmployee, addEmployee, updateEmployee, deleteEmployee,
       getAttendance,
-      getLeaveRequests, addLeaveRequest, updateLeaveRequest, approveLeave,
       getPayrollRecords, updatePayroll,
       getAuditLogs, addAuditLog,
       getTrainingRecords, addTrainingRecord, updateTrainingRecord,

@@ -95,14 +95,13 @@ app.use((req, res, next) => {
 const authRoutes = require('./routes/auth');
 const employeeRoutes = require('./routes/employees');
 const attendanceRoutes = require('./routes/attendance');
-const leaveRoutes = require('./routes/leaves');
 const payrollRoutes = require('./routes/payroll');
 const auditRoutes = require('./routes/audit');
 const trainingRoutes = require('./routes/training');
 const taxDistributionsRoutes = require('./routes/tax-distributions');
 const deductionsRoutes = require('./routes/deductions');
 const earningsRoutes = require('./routes/earnings');
-const costCentersRoutes = require('./routes/cost-centers');
+
 const documentsRoutes = require('./routes/documents');
 const departmentsRoutes = require('./routes/departments');
 const promotionsRoutes = require('./routes/promotions');
@@ -117,7 +116,6 @@ const salnRoutes = require('./routes/saln');
 const holidaysRoutes = require('./routes/holidays');
 const shiftsRoutes = require('./routes/shifts');
 const payrollAdjustmentsRoutes = require('./routes/payroll-adjustments');
-const ctoRoutes = require('./routes/cto');
 const passSlipsRoutes = require('./routes/pass-slips');
 const overtimeRoutes = require('./routes/overtime');
 const shiftChangesRoutes = require('./routes/shift-changes');
@@ -125,18 +123,21 @@ const dtrCorrectionsRoutes = require('./routes/dtr-corrections');
 const announcementsRoutes = require('./routes/announcements');
 const employmentHistoryRoutes = require('./routes/employment-history');
 const biometricImportRoutes = require('./routes/biometric-import');
+const employmentTypesRoutes = require('./routes/employment-types');
+const integrationsHrddRoutes = require('./routes/integrations-hrdd');
+const { licenseTypesRouter, issuingAuthoritiesRouter } = require('./routes/license-lookups');
+const { divisionsRouter, plantillaRouter, subUnitsRouter, organizationRouter } = require('./routes/organization');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/employees', employeeRoutes);
 app.use('/api/attendance', attendanceRoutes);
-app.use('/api/leaves', leaveRoutes);
 app.use('/api/payroll', payrollRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/training', trainingRoutes);
 app.use('/api/tax-distributions', taxDistributionsRoutes);
 app.use('/api/deductions', deductionsRoutes);
 app.use('/api/earnings', earningsRoutes);
-app.use('/api/cost-centers', costCentersRoutes);
+
 app.use('/api/documents', documentsRoutes);
 app.use('/api/departments', departmentsRoutes);
 app.use('/api/promotions', promotionsRoutes);
@@ -151,7 +152,6 @@ app.use('/api/saln', salnRoutes);
 app.use('/api/holidays', holidaysRoutes);
 app.use('/api/shifts', shiftsRoutes);
 app.use('/api/payroll-adjustments', payrollAdjustmentsRoutes);
-app.use('/api/cto', ctoRoutes);
 app.use('/api/pass-slips', passSlipsRoutes);
 app.use('/api/overtime', overtimeRoutes);
 app.use('/api/shift-changes', shiftChangesRoutes);
@@ -159,6 +159,14 @@ app.use('/api/dtr-corrections', dtrCorrectionsRoutes);
 app.use('/api/announcements', announcementsRoutes);
 app.use('/api/employment-history', employmentHistoryRoutes);
 app.use('/api/biometric-import', biometricImportRoutes);
+app.use('/api/integrations/hrdd', integrationsHrddRoutes);
+app.use('/api/employment-types', employmentTypesRoutes);
+app.use('/api/license-types', licenseTypesRouter);
+app.use('/api/issuing-authorities', issuingAuthoritiesRouter);
+app.use('/api/organization', organizationRouter);
+app.use('/api/divisions', divisionsRouter);
+app.use('/api/sub-units', subUnitsRouter);
+app.use('/api/plantilla', plantillaRouter);
 
 // ---- Health Check (before SPA fallback so it is always reachable) ----
 app.get('/api/health', (req, res) => {

@@ -5,6 +5,7 @@
  * Rejects requests with inputs that exceed safe length limits
  * or contain obviously invalid values.
  */
+const { sanitizePDS, checkEmail } = require('../utils/pdsValidation');
 
 /**
  * Validate and sanitize a string field.
@@ -66,12 +67,24 @@ function validateEmployee(req, res, next) {
       validateString(req.body.first_name, 'First name', { required: true, maxLength: 100 });
     if (req.body.last_name !== undefined)
       validateString(req.body.last_name,  'Last name',  { required: true, maxLength: 100 });
-    if (req.body.email !== undefined)
+    if (req.body.email !== undefined) {
       validateString(req.body.email,      'Email',      { required: true, maxLength: 200 });
+      checkEmail(req.body.email);
+    }
     if (req.body.department !== undefined)
       validateString(req.body.department, 'Department', { maxLength: 200 });
     if (req.body.position !== undefined)
       validateString(req.body.position,   'Position',   { maxLength: 200 });
+    // PDS (CS Form No. 212) — Items 1-42. Sanitizes formats/ranges/regex and
+    // cross-field chronology (see server/utils/pdsValidation.js): invalid
+    // values are cleared rather than rejecting the whole request, and any
+    // fields that were cleared are surfaced back in the response so the
+    // caller can inform the user (see routes/employees.js).
+    if (req.body.pds !== undefined && req.body.pds !== null) {
+      const { pds, changes } = sanitizePDS(req.body.pds);
+      req.body.pds = pds;
+      req.pdsChanges = changes;
+    }
     next();
   } catch (err) {
     res.status(400).json({ error: err.message });

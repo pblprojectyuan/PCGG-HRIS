@@ -9,10 +9,12 @@ export default function EarningTypeManager() {
   const [showModal, setShowModal] = useState(false)
   const [editingType, setEditingType] = useState(null)
   const [filter, setFilter] = useState('ALL')
+  const [employmentTypes, setEmploymentTypes] = useState([])
   const { modal, showError } = useModal()
 
   useEffect(() => {
     loadEarningTypes()
+    loadEmploymentTypes()
   }, [])
 
   const loadEarningTypes = async () => {
@@ -23,6 +25,15 @@ export default function EarningTypeManager() {
       console.error('Error loading earning types:', err)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const loadEmploymentTypes = async () => {
+    try {
+      const data = await apiGet('/employment-types?is_active=true')
+      setEmploymentTypes(data)
+    } catch (err) {
+      console.error('Error loading employment types:', err)
     }
   }
 
@@ -72,7 +83,7 @@ export default function EarningTypeManager() {
         <div className="card-body">
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <label style={{ fontWeight: 500 }}>Filter by Employee Type:</label>
-            {['ALL', 'Permanent', 'Job Order', 'Contractual', 'Casual'].map(type => (
+            {['ALL', ...employmentTypes.map(t => t.name)].map(type => (
               <button
                 key={type}
                 onClick={() => setFilter(type)}
@@ -166,6 +177,7 @@ export default function EarningTypeManager() {
       {showModal && (
         <EarningTypeModal
           earningType={editingType}
+          employmentTypes={employmentTypes}
           onClose={() => {
             setShowModal(false)
             setEditingType(null)
@@ -181,7 +193,7 @@ export default function EarningTypeManager() {
   )
 }
 
-function EarningTypeModal({ earningType, onClose, onSave }) {
+function EarningTypeModal({ earningType, employmentTypes, onClose, onSave }) {
   const isEdit = !!earningType
   const [formData, setFormData] = useState({
     earning_code: earningType?.earning_code || '',
@@ -313,7 +325,7 @@ function EarningTypeModal({ earningType, onClose, onSave }) {
               <div className="form-group">
                 <label>Applies To</label>
                 <select value={formData.applies_to} onChange={(e) => setFormData({ ...formData, applies_to: e.target.value })}>
-                  {['ALL', 'Permanent', 'Job Order', 'Contractual', 'Casual'].map(t => (
+                  {['ALL', ...employmentTypes.map(t => t.name)].map(t => (
                     <option key={t} value={t}>{t}</option>
                   ))}
                 </select>

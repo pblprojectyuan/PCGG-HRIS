@@ -244,6 +244,8 @@ export default function LicenseManager() {
 
 function LicenseModal({ license, onClose, onSuccess }) {
   const [employees, setEmployees] = useState([])
+  const [licenseTypes, setLicenseTypes] = useState([])
+  const [authorities, setAuthorities] = useState([])
   const [formData, setFormData] = useState({
     emp_id:            license?.emp_id            || '',
     license_type:      license?.license_type      || '',
@@ -258,9 +260,15 @@ function LicenseModal({ license, onClose, onSuccess }) {
   const { modal, showError } = useModal()
 
   useEffect(() => {
-    apiGet('/employees')
-      .then(data => setEmployees(data || []))
-      .catch(err => console.error('Error loading employees:', err))
+    Promise.all([
+      apiGet('/employees').catch(() => []),
+      apiGet('/license-types?is_active=true').catch(() => []),
+      apiGet('/issuing-authorities?is_active=true').catch(() => [])
+    ]).then(([emps, types, auths]) => {
+      setEmployees(emps || [])
+      setLicenseTypes(types || [])
+      setAuthorities(auths || [])
+    })
   }, [])
 
   const handleSubmit = async (e) => {
@@ -314,12 +322,20 @@ function LicenseModal({ license, onClose, onSuccess }) {
 
             <div className="form-group">
               <label>License Type *</label>
-              <input
+              <select
                 value={formData.license_type}
                 onChange={e => setFormData({ ...formData, license_type: e.target.value })}
-                placeholder="e.g., Professional Engineer, CPA, Driver's License"
                 required
-              />
+              >
+                <option value="">— Select License Type —</option>
+                {licenseTypes.map(t => (
+                  <option key={t.id} value={t.name}>{t.name}</option>
+                ))}
+                {/* Keep the saved value selectable even if it was since deactivated */}
+                {formData.license_type && !licenseTypes.some(t => t.name === formData.license_type) && (
+                  <option value={formData.license_type}>{formData.license_type} (inactive)</option>
+                )}
+              </select>
             </div>
 
             <div className="form-group">
@@ -333,11 +349,20 @@ function LicenseModal({ license, onClose, onSuccess }) {
 
             <div className="form-group">
               <label>Issuing Authority</label>
-              <input
+              <select
                 value={formData.issuing_authority}
                 onChange={e => setFormData({ ...formData, issuing_authority: e.target.value })}
-                placeholder="e.g., Professional Regulation Commission"
-              />
+              >
+                <option value="">— Select Issuing Authority —</option>
+                {authorities.map(a => (
+                  <option key={a.id} value={a.name}>
+                    {a.abbreviation ? `${a.name} (${a.abbreviation})` : a.name}
+                  </option>
+                ))}
+                {formData.issuing_authority && !authorities.some(a => a.name === formData.issuing_authority) && (
+                  <option value={formData.issuing_authority}>{formData.issuing_authority} (inactive)</option>
+                )}
+              </select>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

@@ -117,196 +117,6 @@ const PRINT_STYLES = `
 `
 
 /**
- * Generate CS Form No. 6 (Application for Leave)
- * Properly formatted for printing on Short Bond Paper
- */
-export function generateLeaveForm(leave, employeeName) {
-  const hr = leave.hr_action || {}
-  const det = leave.leave_details || {}
-  
-  let detailText = ''
-  if (det.vacation_where) {
-    detailText = `${det.vacation_where}${det.vacation_where_text ? ' – ' + det.vacation_where_text : ''}`
-  } else if (det.sick_type) {
-    detailText = `${det.sick_type}: ${det.sick_illness || ''}`
-  } else if (det.women_illness) {
-    detailText = det.women_illness
-  } else if (det.study_type) {
-    detailText = det.study_type
-  } else if (det.other_purpose) {
-    detailText = det.other_purpose
-  }
-
-  return `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <title>CS Form No. 6 – Application for Leave</title>
-  <style>${PRINT_STYLES}</style>
-</head>
-<body>
-  <div class="form-header">
-    <div style="display: flex; align-items: center; justify-content: center; margin-bottom: 8pt;">
-      <img src="/pcgg-logo.png" alt="PCGG Logo" style="height: 60px; margin-right: 12pt;" />
-      <div style="text-align: center;">
-        <div style="font-size: 11pt; margin-bottom: 2pt;">Republic of the Philippines</div>
-        <div style="font-size: 12pt; font-weight: bold; margin-bottom: 2pt;">PRESIDENTIAL COMMISSION ON GOOD GOVERNMENT</div>
-      </div>
-    </div>
-    <div class="form-title">APPLICATION FOR LEAVE</div>
-    <div class="form-subtitle">Civil Service Form No. 6 (Revised 2020)</div>
-  </div>
-
-  <table style="margin-bottom: 8pt;">
-    <tr>
-      <td colspan="2">
-        <span class="field-label">1. OFFICE/DEPARTMENT</span>
-        <span class="field-value" style="min-width: 200pt;">${leave.office_department || ''}</span>
-      </td>
-      <td>
-        <span class="field-label">2. NAME (Last)</span>
-        <span class="field-value">${employeeName.split(',')[0] || ''}</span>
-      </td>
-    </tr>
-    <tr>
-      <td>
-        <span class="field-label">3. DATE OF FILING</span>
-        <span class="field-value">${leave.date_filed || ''}</span>
-      </td>
-      <td>
-        <span class="field-label">4. POSITION</span>
-        <span class="field-value">${leave.position_at_filing || ''}</span>
-      </td>
-      <td>
-        <span class="field-label">5. SALARY</span>
-        <span class="field-value">₱${(leave.salary_at_filing || 0).toLocaleString()}</span>
-      </td>
-    </tr>
-  </table>
-
-  <div class="section-title">6. DETAILS OF APPLICATION</div>
-  
-  <table>
-    <tr>
-      <th style="width: 40%;">6.A TYPE OF LEAVE TO BE AVAILED OF</th>
-      <th>6.B DETAILS OF LEAVE</th>
-    </tr>
-    <tr>
-      <td style="padding: 8pt;">
-        <div style="font-weight: bold; font-size: 10pt;">${leave.leave_type || ''}</div>
-      </td>
-      <td style="padding: 8pt;">
-        ${detailText || '—'}
-      </td>
-    </tr>
-  </table>
-
-  <table style="margin-top: 4pt;">
-    <tr>
-      <td style="width: 50%;">
-        <span class="field-label">6.C NUMBER OF WORKING DAYS APPLIED FOR</span>
-        <div style="font-weight: bold; font-size: 11pt; margin-top: 4pt;">${leave.days || 0} day(s)</div>
-        <div style="font-size: 9pt; margin-top: 2pt;">${leave.start_date} to ${leave.end_date}</div>
-      </td>
-      <td>
-        <span class="field-label">6.D COMMUTATION</span>
-        <div style="margin-top: 4pt;">
-          <span class="checkbox ${leave.commutation === 'Not Requested' ? 'checked' : ''}"></span> Not Requested
-          <span style="margin-left: 12pt;" class="checkbox ${leave.commutation === 'Requested' ? 'checked' : ''}"></span> Requested
-        </div>
-      </td>
-    </tr>
-  </table>
-
-  <div class="section-title">7. DETAILS OF ACTION ON APPLICATION</div>
-  
-  <table>
-    <tr>
-      <th style="width: 40%;">7.A CERTIFICATION OF LEAVE CREDITS<br><span style="font-weight: normal; font-size: 8pt;">As of ${hr.as_of_date || '___________'}</span></th>
-      <th style="text-align: center;">Vacation Leave</th>
-      <th style="text-align: center;">Sick Leave</th>
-    </tr>
-    <tr>
-      <td>Total Earned</td>
-      <td style="text-align: center;">${hr.vl_earned ?? ''}</td>
-      <td style="text-align: center;">${hr.sl_earned ?? ''}</td>
-    </tr>
-    <tr>
-      <td>Less this application</td>
-      <td style="text-align: center;">${hr.vl_less ?? ''}</td>
-      <td style="text-align: center;">${hr.sl_less ?? ''}</td>
-    </tr>
-    <tr style="background: #f5f5f5;">
-      <td><strong>Balance</strong></td>
-      <td style="text-align: center;"><strong>${hr.vl_balance ?? ''}</strong></td>
-      <td style="text-align: center;"><strong>${hr.sl_balance ?? ''}</strong></td>
-    </tr>
-  </table>
-
-  <table style="margin-top: 4pt;">
-    <tr>
-      <th colspan="2">7.B RECOMMENDATION</th>
-    </tr>
-    <tr>
-      <td style="width: 50%;">
-        <div style="margin: 4pt 0;">
-          <span class="checkbox ${hr.recommendation === 'For approval' ? 'checked' : ''}"></span> For approval
-        </div>
-        <div style="margin: 4pt 0;">
-          <span class="checkbox ${hr.recommendation === 'For disapproval' ? 'checked' : ''}"></span> For disapproval due to:
-        </div>
-      </td>
-      <td style="padding: 8pt;">
-        ${hr.disapproval_reason || ''}
-      </td>
-    </tr>
-  </table>
-
-  <table style="margin-top: 4pt;">
-    <tr>
-      <th colspan="4">7.C APPROVED FOR</th>
-    </tr>
-    <tr>
-      <td style="text-align: center;">
-        <div class="field-value" style="min-width: 30pt;">${hr.approved_days_with_pay || 0}</div>
-        <div style="font-size: 8pt; margin-top: 2pt;">days with pay</div>
-      </td>
-      <td style="text-align: center;">
-        <div class="field-value" style="min-width: 30pt;">${hr.approved_days_without_pay || 0}</div>
-        <div style="font-size: 8pt; margin-top: 2pt;">days without pay</div>
-      </td>
-      <td style="text-align: center;">
-        <div class="field-value" style="min-width: 30pt;">${hr.approved_days_others || 0}</div>
-        <div style="font-size: 8pt; margin-top: 2pt;">others (specify)</div>
-      </td>
-      <td style="padding: 4pt;">
-        ${hr.approved_days_others_specify || ''}
-      </td>
-    </tr>
-  </table>
-
-  <div style="margin-top: 24pt; display: grid; grid-template-columns: 1fr 1fr; gap: 20pt;">
-    <div>
-      <div class="signature-line">
-        <div style="font-size: 10pt; font-weight: bold;">(Signature of Applicant)</div>
-      </div>
-    </div>
-    <div>
-      <div class="signature-line">
-        <div style="font-size: 10pt; font-weight: bold;">(Signature of Authorized Official)</div>
-      </div>
-    </div>
-  </div>
-
-  <div style="margin-top: 16pt; font-size: 8pt; text-align: center; color: #666;">
-    CS Form No. 6 (Revised 2020) | Presidential Commission on Good Government
-  </div>
-</body>
-</html>`
-}
-
-
-/**
  * Generate CS Form No. 212 (Personal Data Sheet)
  * Optimized for 1-2 pages on Short Bond Paper
  */
@@ -405,8 +215,8 @@ export function generatePDSForm(employee) {
         <div class="field-value">${pds.civil_status || ''}</div>
       </td>
       <td style="width: 10%;">
-        <span class="field-label">7. HEIGHT (m)</span>
-        <div class="field-value">${pds.height_m || ''}</div>
+        <span class="field-label">7. HEIGHT (cm)</span>
+        <div class="field-value">${pds.height_cm || ''}</div>
       </td>
       <td style="width: 10%;">
         <span class="field-label">8. WEIGHT (kg)</span>
@@ -438,8 +248,8 @@ export function generatePDSForm(employee) {
         <div class="field-value">${pds.philhealth_no || ''}</div>
       </td>
       <td style="width: 16.66%;">
-        <span class="field-label">13. SSS NO.</span>
-        <div class="field-value">${pds.sss_no || ''}</div>
+        <span class="field-label">13. SSS NO. / GSIS BP NO.</span>
+        <div class="field-value">${pds.sss_no || pds.gsis_no || ''}</div>
       </td>
       <td style="width: 16.66%;">
         <span class="field-label">14. TIN NO.</span>

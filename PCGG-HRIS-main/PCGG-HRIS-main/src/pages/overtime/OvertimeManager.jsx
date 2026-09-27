@@ -16,6 +16,8 @@ function getStatusBadgeClass(status) {
 
 function getCompensationBadgeClass(type) {
   switch (type) {
+    // 'CTO' retained for badge coloring on historical records from before
+    // CTO Filing was removed — new requests are always 'Pay'.
     case 'CTO': return 'badge badge-info'
     case 'Pay': return 'badge badge-default'
     default:    return 'badge badge-default'
@@ -247,7 +249,6 @@ function OvertimeRequestModal({ empId, onClose, onSuccess }) {
     planned_hours: '',
     reason: '',
     work_description: '',
-    compensation_type: 'Pay',
   })
   const [loading, setLoading] = useState(false)
   const { modal, showError } = useModal()
@@ -262,7 +263,8 @@ function OvertimeRequestModal({ empId, onClose, onSuccess }) {
         planned_hours: parseFloat(formData.planned_hours),
         reason: formData.reason,
         work_description: formData.work_description || null,
-        compensation_type: formData.compensation_type,
+        // CTO Filing has been removed — overtime is always paid out in cash.
+        compensation_type: 'Pay',
       }
       await apiPost('/overtime', payload)
       onSuccess()
@@ -305,18 +307,6 @@ function OvertimeRequestModal({ empId, onClose, onSuccess }) {
                 placeholder="0.00"
                 required
               />
-            </div>
-
-            <div className="form-group">
-              <label>Compensation Type *</label>
-              <select
-                value={formData.compensation_type}
-                onChange={e => setFormData({ ...formData, compensation_type: e.target.value })}
-                required
-              >
-                <option value="Pay">Pay</option>
-                <option value="CTO">CTO</option>
-              </select>
             </div>
 
             <div className="form-group">

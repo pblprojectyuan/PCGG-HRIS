@@ -223,7 +223,7 @@ function PayrollDetailsModal({ payroll, empName, onClose, formatDeductionName, g
 }
 
 export default function PayrollGeneration() {
-  const { getEmployees, getAttendance, getLeaveRequests, getPayrollRecords, addAuditLog } = useData()
+  const { getEmployees, getAttendance, getPayrollRecords, addAuditLog } = useData()
   const { user, isPayroll } = useAuth()
   const navigate = useNavigate()
   
@@ -234,20 +234,24 @@ export default function PayrollGeneration() {
   const [success, setSuccess] = useState('')
   const [error, setError] = useState('')
   const [employees, setEmployees] = useState([])
-  const [costCenters, setCostCenters] = useState([])
-  const [filters, setFilters] = useState({ cost_center: '', employee_type: '' })
+  const [employmentTypes, setEmploymentTypes] = useState([])
+  const [filters, setFilters] = useState({ plantilla_office: '', employee_type: '' })
   const [detailsModal, setDetailsModal] = useState(null)
   const [replaceConfirm, setReplaceConfirm] = useState(null) // { count, onConfirm }
+  const plantillaOffices = [...new Map(
+    employees.filter(e => e.plantilla_id && e.official_department_id)
+      .map(e => [String(e.official_department_id), e.official_department_name || `Department ${e.official_department_id}`])
+  ).entries()].sort((a, b) => a[1].localeCompare(b[1]))
 
   useEffect(() => {
     const load = async () => {
       try {
-        const [emps, centers] = await Promise.all([
+        const [emps, types] = await Promise.all([
           getEmployees(),
-          apiGet('/cost-centers').catch(() => [])
+          apiGet('/employment-types?is_active=true').catch(() => [])
         ])
         setEmployees(emps)
-        setCostCenters(centers)
+        setEmploymentTypes(types)
       } catch {}
     }
     load()
@@ -274,7 +278,11 @@ export default function PayrollGeneration() {
       const [emps, allAttendance, allLeaves, empDeductions, empEarnings, earningTypes, taxDist, allAssignments, allHolidays, allOvertime] = await Promise.all([
         getEmployees(),
         getAttendance(),
-        getLeaveRequests(),
+        // Leave filing/approval now happens in HRDD's separate system; this
+        // reads the mirror HRIS keeps in sync via /api/integrations/hrdd so
+        // LWOP is still calculated correctly. Falls back to no LWOP records
+        // (i.e. absences always deducted in full) if the sync has no data yet.
+        apiGet('/integrations/hrdd/leave-records').catch(() => []),
         apiGet('/deductions/employee/all').catch(() => []),
         apiGet('/earnings/employee/all').catch(() => []),
         apiGet('/earnings/types?is_active=true').catch(() => []),
@@ -321,8 +329,10 @@ export default function PayrollGeneration() {
 
       // Apply filters
       let filteredEmps = emps
-      if (filters.cost_center) {
-        filteredEmps = filteredEmps.filter(e => e.cost_center_id === filters.cost_center)
+      if (filters.plantilla_office === 'none') {
+        filteredEmps = filteredEmps.filter(e => !e.plantilla_id)
+      } else if (filters.plantilla_office) {
+        filteredEmps = filteredEmps.filter(e => e.plantilla_id && String(e.official_department_id) === filters.plantilla_office)
       }
       if (filters.employee_type) {
         filteredEmps = filteredEmps.filter(e => e.employee_type === filters.employee_type)
@@ -493,22 +503,22 @@ export default function PayrollGeneration() {
               <input type="date" value={periodEnd} onChange={e => setPeriodEnd(e.target.value)} min={periodStart} required />
             </div>
             <div className="form-group">
-              <label>Cost Center (Optional)</label>
-              <select value={filters.cost_center} onChange={e => setFilters({ ...filters, cost_center: e.target.value })}>
-                <option value="">All Cost Centers</option>
-                {costCenters.map(cc => (
-                  <option key={cc.id} value={cc.id}>{cc.name} ({cc.code})</option>
+              <label>Plantilla Office (Optional)</label>
+              <select value={filters.plantilla_office} onChange={e => setFilters({ ...filters, plantilla_office: e.target.value })}>
+                <option value="">All Plantilla Offices</option>
+                {plantillaOffices.map(([id, name]) => (
+                  <option key={id} value={id}>{name}</option>
                 ))}
+                <option value="none">No Plantilla Item</option>
               </select>
             </div>
             <div className="form-group">
               <label>Employee Type (Optional)</label>
               <select value={filters.employee_type} onChange={e => setFilters({ ...filters, employee_type: e.target.value })}>
                 <option value="">All Types</option>
-                <option value="Permanent">Permanent</option>
-                <option value="Job Order">Job Order</option>
-                <option value="Contractual">Contractual</option>
-                <option value="Casual">Casual</option>
+                {employmentTypes.map(t => (
+                  <option key={t.id} value={t.name}>{t.name}</option>
+                ))}
               </select>
             </div>
           </div>

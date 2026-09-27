@@ -6,51 +6,8 @@ import { generatePDSForm } from '../../utils/printTemplates'
 import { apiGet, apiPost, apiDelete, API_BASE, getToken } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
-
-const EMPTY_PDS = {
-  middle_name:'',name_extension:'',date_of_birth:'',place_of_birth:'',sex:'',
-  civil_status:'',civil_status_other:'',height_m:'',weight_kg:'',blood_type:'',
-  umid_id:'',pagibig_id:'',philhealth_no:'',philsys_no:'',tin_no:'',agency_employee_no:'',
-  citizenship:'Filipino',dual_citizenship_type:'',dual_citizenship_country:'',
-  residential_address:{house_no:'',street:'',subdivision:'',barangay:'',city_municipality:'',province:'',zip_code:''},
-  permanent_address:{house_no:'',street:'',subdivision:'',barangay:'',city_municipality:'',province:'',zip_code:''},
-  telephone_no:'',mobile_no:'',
-  spouse:{surname:'',first_name:'',name_extension:'',middle_name:'',occupation:'',employer:'',business_address:'',telephone_no:''},
-  children:[],
-  father:{surname:'',first_name:'',name_extension:'',middle_name:''},
-  mother:{surname:'',first_name:'',middle_name:''},
-  education:[
-    {level:'Elementary',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
-    {level:'Secondary',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
-    {level:'Vocational/Trade Course',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
-    {level:'College',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
-    {level:'Graduate Studies',school:'',course:'',from_year:'',to_year:'',units_earned:'',year_graduated:'',scholarship:''},
-  ]
-}
-
-function AddressBlock({ label, addr, editing, onChange }) {
-  const fields = [['house_no','House/Block/Lot No.'],['street','Street'],['subdivision','Subdivision/Village'],
-    ['barangay','Barangay'],['city_municipality','City/Municipality'],['province','Province'],['zip_code','ZIP Code']]
-  if (!editing) return (
-    <div className="info-item" style={{gridColumn:'span 2'}}>
-      <label>{label}</label>
-      <p>{addr ? `${addr.house_no} ${addr.street}, ${addr.subdivision}, ${addr.barangay}, ${addr.city_municipality}, ${addr.province} ${addr.zip_code}` : '—'}</p>
-    </div>
-  )
-  return (
-    <div style={{gridColumn:'span 2'}}>
-      <label style={{fontWeight:600,display:'block',marginBottom:8}}>{label}</label>
-      <div className="form-grid" style={{gridTemplateColumns:'repeat(3,1fr)'}}>
-        {fields.map(([k,lbl])=>(
-          <div className="form-group" key={k}>
-            <label>{lbl}</label>
-            <input value={addr?.[k]||''} onChange={e=>onChange(k,e.target.value)}/>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
+import PDSForm, { EMPTY_PDS, AddressBlock } from './PDSForm'
+import { sanitizePDSForm } from '../../utils/pdsValidation'
 
 function exportPDS(emp) {
   const html = generatePDSForm(emp)
@@ -63,7 +20,7 @@ function exportPDS(emp) {
 export default function EmployeeDetail() {
   const { id } = useParams()
   const location = useLocation()
-  const { getEmployee, updateEmployee, getAttendance, getLeaveRequests, getPayrollRecords } = useData()
+  const { getEmployee, updateEmployee, getAttendance, getPayrollRecords } = useData()
   const { isHR, user } = useAuth()
   const [editing, setEditing] = useState(false)
   const [showPasswordModal, setShowPasswordModal] = useState(false)
@@ -71,15 +28,17 @@ export default function EmployeeDetail() {
   const [emp, setEmp] = useState(null)
   const [form, setForm] = useState({})
   const [attendance, setAttendance] = useState([])
-  const [leaves, setLeaves] = useState([])
   const [payrolls, setPayrolls] = useState([])
   const [documents, setDocuments] = useState([])
   const [employmentHistory, setEmploymentHistory] = useState([])
-  const [costCenters, setCostCenters] = useState([])
   const [departments, setDepartments] = useState([])
   const [positions, setPositions] = useState([])
+  const [divisions, setDivisions] = useState([])
+  const [subUnits, setSubUnits] = useState([])
+  const [plantillaItems, setPlantillaItems] = useState([])
   const [salaryGrades, setSalaryGrades] = useState([])
   const [selectedPosition, setSelectedPosition] = useState(null)
+  const [selectedPlantilla, setSelectedPlantilla] = useState(null)
   const [stepWarning, setStepWarning] = useState('')
   const [loading, setLoading] = useState(true)
   const { modal, showAlert, showSuccess, showError, showConfirm } = useModal()
@@ -93,34 +52,40 @@ export default function EmployeeDetail() {
     
     const load = async () => {
       try {
-        const [empData, att, lv, pay, docs, history, centers, depts, pos, grades] = await Promise.all([
+        const [empData, att, pay, docs, history, depts, pos, grades, divs, subs, plantilla] = await Promise.all([
           getEmployee(employeeId),
           getAttendance({emp_id: employeeId}),
-          getLeaveRequests({emp_id: employeeId}),
           getPayrollRecords({emp_id: employeeId}),
           apiGet(`/documents/employee/${employeeId}`).catch(() => []),
           apiGet(`/employment-history/${employeeId}`).catch(() => []),
-          apiGet('/cost-centers').catch(() => []),
           apiGet('/departments').catch(() => []),
           apiGet('/positions').catch(() => []),
-          apiGet('/salary-grades').catch(() => [])
+          apiGet('/salary-grades').catch(() => []),
+          apiGet('/divisions').catch(() => []),
+          apiGet('/sub-units').catch(() => []),
+          apiGet('/plantilla').catch(() => [])
         ])
         setEmp(empData)
         setForm(empData || {})
         setAttendance(att)
-        setLeaves(lv)
         setPayrolls(pay)
         setDocuments(docs)
         setEmploymentHistory(history || [])
-        setCostCenters(centers)
         setDepartments(depts)
         setPositions(pos)
+        setDivisions(divs)
+        setSubUnits(subs)
+        setPlantillaItems(plantilla)
         setSalaryGrades(grades)
-        
+
         // Set selected position if employee has one
         if (empData?.position_id) {
           const position = pos.find(p => p.id === empData.position_id)
           setSelectedPosition(position)
+        }
+        // Currently-held plantilla item, if any
+        if (empData?.plantilla_id) {
+          setSelectedPlantilla(plantilla.find(p => p.id === empData.plantilla_id) || null)
         }
       } catch (err) { console.error('Load employee error:', err) }
       setLoading(false)
@@ -138,65 +103,92 @@ export default function EmployeeDetail() {
   const setChild = (i,k,v) => setForm(f=>{const ch=[...(f.pds?.children||[])];ch[i]={...ch[i],[k]:v};return{...f,pds:{...(f.pds||EMPTY_PDS),children:ch}}})
   const removeChild = (i) => setForm(f=>{const ch=[...(f.pds?.children||[])];ch.splice(i,1);return{...f,pds:{...(f.pds||EMPTY_PDS),children:ch}}})
 
-  // Handle position selection
-  const handlePositionChange = (positionId) => {
-    const position = positions.find(p => p.id === parseInt(positionId))
-    setSelectedPosition(position)
-    setStepWarning('')
-
-    if (position) {
-      const maxStep = position.grade === 33 ? 2 : 8
-      const currentStep = form.step || 1
-      let newStep = currentStep
-
-      // If current step is invalid for new grade, reset to 1 and warn
-      if (currentStep > maxStep) {
-        newStep = 1
-        setStepWarning(`Step was reset to 1 because SG ${position.grade} only allows steps 1-${maxStep}.`)
-      }
-
-      setForm(f => ({
-        ...f,
-        position_id: position.id,
-        salary_grade_id: position.salary_grade_id,
-        step: newStep
-      }))
-    } else {
-      setForm(f => ({
-        ...f,
-        position_id: null,
-        salary_grade_id: null,
-        step: 1
-      }))
-      setSelectedPosition(null)
-    }
-  }
-
   // Handle step change with validation
   const handleStepChange = (newStep) => {
     setStepWarning('')
     const stepNum = parseInt(newStep)
-    if (!selectedPosition) {
+    if (!selectedPosition && !selectedPlantilla) {
       showAlert('Please select a position first.', 'No Position Selected')
       return
     }
-    const maxStep = selectedPosition.grade === 33 ? 2 : 8
+    const grade = selectedPlantilla?.salary_grade ?? selectedPosition?.grade
+    const maxStep = grade === 33 ? 2 : 8
     if (stepNum < 1 || stepNum > maxStep) {
-      showAlert(`Invalid step. For SG ${selectedPosition.grade}, valid steps are 1–${maxStep}.`, 'Invalid Step')
+      showAlert(`Invalid step. For SG ${grade}, valid steps are 1–${maxStep}.`, 'Invalid Step')
       return
     }
     setForm(f => ({ ...f, step: stepNum }))
   }
 
+  // ── Org-structure cascade handlers ─────────────────────────────
+  // Department -> Division -> Sub Unit write to the deployed_* columns
+  // (the employee's actual work location). Selecting a department
+  // filters the division list; selecting a division filters sub units.
+  const handleDeployedDeptChange = (deptId) => {
+    const dept = departments.find(d => d.id === parseInt(deptId))
+    setForm(f => {
+      const seat = plantillaItems.find(p => p.id === f.plantilla_id)
+      const seatOk = seat && String(seat.plantilla_department_id) === String(deptId)
+      if (seat && !seatOk) setSelectedPlantilla(null)
+      return {
+        ...f,
+        deployed_department_id: deptId ? parseInt(deptId) : null,
+        deployed_division_id: null,
+        deployed_sub_unit_id: null,
+        plantilla_id: seat && !seatOk ? null : f.plantilla_id,
+        // keep the legacy varchar in sync for old views
+        department: dept ? dept.name : '',
+      }
+    })
+  }
+  const handleDeployedDivChange = (divId) => {
+    const div = divisions.find(dv => dv.id === parseInt(divId))
+    setForm(f => {
+      const seat = plantillaItems.find(p => p.id === f.plantilla_id)
+      const seatOk = seat && String(seat.plantilla_division_id) === String(divId)
+      if (seat && !seatOk) setSelectedPlantilla(null)
+      return {
+        ...f,
+        deployed_division_id: divId ? parseInt(divId) : null,
+        deployed_sub_unit_id: null,
+        plantilla_id: seat && !seatOk ? null : f.plantilla_id,
+        deployed_department_id: div ? div.department_id : f.deployed_department_id,
+        department: div ? (departments.find(d => d.id === div.department_id)?.name || f.department) : f.department,
+      }
+    })
+  }
+
+  // Position dropdown -> plantilla_positions. Seating the employee on an
+  // item marks it FILLED and copies its official dept/division; the SG
+  // drives the same step rules as the legacy position picker.
+  const handlePlantillaChange = (plantillaId) => {
+    const item = plantillaItems.find(p => p.id === parseInt(plantillaId))
+    setSelectedPlantilla(item || null)
+    setStepWarning('')
+    if (item) {
+      const maxStep = item.salary_grade === 33 ? 2 : 8
+      const currentStep = form.step || 1
+      let newStep = currentStep
+      if (currentStep > maxStep) {
+        newStep = 1
+        setStepWarning(`Step was reset to 1 because SG ${item.salary_grade} only allows steps 1-${maxStep}.`)
+      }
+      setForm(f => ({ ...f, plantilla_id: item.id, step: newStep, position: item.position_title }))
+    } else {
+      setForm(f => ({ ...f, plantilla_id: null, step: 1 }))
+    }
+  }
+
   // Calculate current salary from grade + step
   const getCurrentSalary = () => {
-    if (!form.salary_grade_id || !form.step) return 0
-    
-    const salaryGrade = salaryGrades.find(sg => 
-      sg.id === form.salary_grade_id || 
-      (sg.grade === selectedPosition?.grade && sg.step === form.step)
+    if ((!form.salary_grade_id && !selectedPlantilla) || !form.step) return 0
+
+    const salaryGrade = salaryGrades.find(sg =>
+      sg.id === form.salary_grade_id ||
+      (sg.grade === selectedPosition?.grade && sg.step === form.step) ||
+      (sg.grade === selectedPlantilla?.salary_grade && sg.step === form.step)
     )
-    
+
     return salaryGrade ? parseFloat(salaryGrade.monthly_salary) : 0
   }
 
@@ -204,21 +196,43 @@ export default function EmployeeDetail() {
   if (!emp) return <div className="page-content"><p>Employee not found.</p><Link to="/employees">← Back</Link></div>
 
   const pds = form.pds || EMPTY_PDS
+  // Sections I-III are edited in the PDS (CS Form 212) tab — the classic
+  // tabs below are read-only reference views of the same data.
+  const canEditPds = false
 
   const handleSave = async () => {
-    await updateEmployee(employeeId, form)
-    setEditing(false)
-    const [updated, history] = await Promise.all([
-      getEmployee(employeeId),
-      apiGet(`/employment-history/${employeeId}`).catch(() => [])
-    ])
-    setEmp(updated)
-    setForm(updated)
-    setEmploymentHistory(history || [])
+    // Rule 1 — Automatic data cleaning: invalid PDS values (bad formats,
+    // dates predating the employee's birthdate, out-of-range hours, etc.)
+    // are cleared from the form rather than silently submitted or left
+    // blocking the save indefinitely. If anything was cleared, apply the
+    // cleaned values, tell the user what changed, and let them review
+    // before clicking Save again — this avoids surprising a saved record.
+    if (form.pds) {
+      const { pds: cleaned, changes } = sanitizePDSForm(form.pds)
+      if (changes.length > 0) {
+        setForm(f => ({ ...f, pds: cleaned }))
+        showError(changes.join('\n'), 'Some PDS values were invalid and have been cleared')
+        return
+      }
+    }
+    try {
+      await updateEmployee(employeeId, form)
+      setEditing(false)
+      const [updated, history] = await Promise.all([
+        getEmployee(employeeId),
+        apiGet(`/employment-history/${employeeId}`).catch(() => [])
+      ])
+      setEmp(updated)
+      setForm(updated)
+      setEmploymentHistory(history || [])
+      showSuccess('Employee record saved successfully.', 'Saved')
+    } catch (err) {
+      showError(err.message || 'Failed to save changes.', 'Save Failed')
+    }
   }
 
   const handleIncrementStep = () => {
-    if (!emp.position_id || !emp.salary_grade_id) {
+    if ((!emp.position_id && !emp.plantilla_id) || !emp.salary_grade_id) {
       showAlert('Employee does not have a position or salary grade assigned.', 'Cannot Increment')
       return
     }
@@ -252,12 +266,13 @@ export default function EmployeeDetail() {
   }
 
   const tabs = [
-    {id:'201',label:'201 File'},
+    {id:'201',label:'Basic Information'},
     {id:'documents',label:`Documents (${documents.length})`},
     {id:'personal',label:'I. Personal Info'},
     {id:'family',label:'II. Family'},
     {id:'education',label:'III. Education'},
     {id:'service-record',label:'Service Record'},
+    {id:'pds',label:'PDS (CS Form 212)'},
   ]
 
   return (
@@ -277,7 +292,7 @@ export default function EmployeeDetail() {
         </div>
         <div style={{display:'flex',gap:10}}>
           <button className="btn btn-secondary" onClick={()=>exportPDS(form)}>Export PDS</button>
-          {isHR() && !editing && !isMyProfile && emp?.position_id && emp?.salary_grade_id && (
+          {isHR() && !editing && !isMyProfile && (emp?.position_id || emp?.plantilla_id) && emp?.salary_grade_id && (
             <button 
               className="btn btn-secondary"
               onClick={handleIncrementStep}
@@ -325,7 +340,7 @@ export default function EmployeeDetail() {
         <>
           <div className="card" style={{marginBottom:20}}>
             <div className="card-header">
-              <h3>Employee 201 File</h3>
+              <h3>Basic Information</h3>
               <span className={`badge badge-${emp.status==='Active'?'success':'default'}`}>{emp.status}</span>
             </div>
             <div className="card-body">
@@ -335,25 +350,77 @@ export default function EmployeeDetail() {
                   <div className="form-group"><label>Last Name</label><input value={form.last_name} onChange={e=>set('last_name',e.target.value)}/></div>
                   <div className="form-group"><label>Email</label><input value={form.email} onChange={e=>set('email',e.target.value)}/></div>
                   <div className="form-group"><label>Department</label>
-                    <select value={form.department} onChange={e=>set('department',e.target.value)}>
+                    <select value={form.deployed_department_id || ''} onChange={e=>handleDeployedDeptChange(e.target.value)}>
                       <option value="">Select Department</option>
-                      {departments.filter(d=>d.is_active).map(d=><option key={d.id} value={d.name}>{d.name}</option>)}
+                      {departments.filter(d=>d.is_active).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
                     </select>
                   </div>
-                  <div className="form-group"><label>Position</label>
-                    <select value={form.position_id||''} onChange={e=>handlePositionChange(e.target.value)}>
-                      <option value="">Select Position</option>
-                      {positions.filter(p=>p.is_active).map(p=><option key={p.id} value={p.id}>{p.title} (SG {p.grade})</option>)}
+                  <div className="form-group"><label>Division / Office</label>
+                    <select value={form.deployed_division_id || ''} onChange={e=>handleDeployedDivChange(e.target.value)}
+                            disabled={!form.deployed_department_id}>
+                      <option value="">{form.deployed_department_id ? '— None / department level —' : 'Select a department first'}</option>
+                      {divisions.filter(dv => String(dv.department_id) === String(form.deployed_department_id))
+                        .map(dv=><option key={dv.id} value={dv.id}>{dv.name}</option>)}
                     </select>
                   </div>
-                  <div className="form-group"><label>Step (1-{selectedPosition?.grade === 33 ? 2 : 8})</label>
-                    <input 
-                      type="number" 
-                      min="1" 
-                      max={selectedPosition?.grade === 33 ? 2 : 8}
-                      value={form.step||1} 
+                  <div className="form-group"><label>Sub Unit (optional)</label>
+                    <select value={form.deployed_sub_unit_id || ''} onChange={e=>set('deployed_sub_unit_id', e.target.value ? parseInt(e.target.value) : null)}
+                            disabled={!form.deployed_department_id}>
+                      <option value="">— None —</option>
+                      {subUnits
+                        .filter(s => form.deployed_division_id
+                          ? String(s.division_id) === String(form.deployed_division_id)
+                          : (s.division_id === null && String(s.department_id) === String(form.deployed_department_id)))
+                        .map(s=><option key={s.id} value={s.id}>{s.description || s.name}</option>)}
+                    </select>
+                  </div>
+                  <div className="form-group"><label>Position Title</label>
+                    <input
+                      list="position-title-suggestions"
+                      value={form.position || ''}
+                      onChange={e=>set('position', e.target.value)}
+                      placeholder="e.g., Attorney IV, Administrative Assistant I"
+                      disabled={!!form.plantilla_id}
+                      style={form.plantilla_id ? { background:'var(--bg-secondary,#f5f6fa)', color:'var(--text-muted)' } : undefined}
+                    />
+                    {form.plantilla_id
+                      ? <small style={{fontSize:11,color:'var(--text-muted)'}}>Locked — set by the selected plantilla item.</small>
+                      : <datalist id="position-title-suggestions">
+                          {[...new Set([
+                            ...plantillaItems.map(p => p.position_title),
+                            ...positions.map(p => p.title),
+                          ].filter(Boolean))].sort().map(t => <option key={t} value={t}/>)}
+                        </datalist>}
+                  </div>
+                  <div className="form-group"><label>Plantilla Item (optional)</label>
+                    <select value={form.plantilla_id || ''} onChange={e=>handlePlantillaChange(e.target.value)}
+                            disabled={!form.deployed_department_id}>
+                      <option value="">
+                        {!form.deployed_department_id
+                          ? '— Select a department first —'
+                          : '— Not seated on a plantilla item —'}
+                      </option>
+                      {plantillaItems
+                        .filter(p => p.occupancy_status === 'VACANT' || p.id === form.plantilla_id)
+                        .filter(p => form.deployed_division_id
+                          ? String(p.plantilla_division_id) === String(form.deployed_division_id)
+                          : String(p.plantilla_department_id) === String(form.deployed_department_id))
+                        .map(p=><option key={p.id} value={p.id}>{p.position_title} — {p.item_number} (SG {p.salary_grade})</option>)}
+                    </select>
+                    {form.plantilla_id && selectedPlantilla && (
+                      <small style={{fontSize:11,color:'var(--text-muted)'}}>
+                        Official office: {[selectedPlantilla.department_name, selectedPlantilla.division_name].filter(Boolean).join(' › ')}
+                      </small>
+                    )}
+                  </div>
+                  <div className="form-group"><label>Step (1-{selectedPlantilla?.salary_grade === 33 || selectedPosition?.grade === 33 ? 2 : 8})</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max={(selectedPlantilla?.salary_grade || selectedPosition?.grade) === 33 ? 2 : 8}
+                      value={form.step||1}
                       onChange={e=>handleStepChange(e.target.value)}
-                      disabled={!selectedPosition}
+                      disabled={!selectedPosition && !selectedPlantilla}
                     />
                   </div>
                   {stepWarning && (
@@ -379,7 +446,7 @@ export default function EmployeeDetail() {
                     />
                   </div>
                   {/* Only show Legacy Salary if employee doesn't have a salary grade */}
-                  {!form.position_id && !form.salary_grade_id && (
+                  {!form.position_id && !form.salary_grade_id && !form.plantilla_id && (
                     <div className="form-group"><label>Legacy Salary (₱)</label>
                       <input 
                         type="text" 
@@ -389,24 +456,21 @@ export default function EmployeeDetail() {
                       />
                     </div>
                   )}
-                  <div className="form-group"><label>Cost Center (Optional)</label>
-                    <select value={form.cost_center_id||''} onChange={e=>set('cost_center_id',e.target.value||null)}>
-                      <option value="">No Cost Center</option>
-                      {costCenters.filter(cc=>cc.is_active).map(cc=><option key={cc.id} value={cc.id}>{cc.name} ({cc.code})</option>)}
-                    </select>
-                  </div>
                   <div className="form-group"><label>Status</label>
                     <select value={form.status} onChange={e=>set('status',e.target.value)}>
                       <option>Active</option><option>Inactive</option>
                     </select>
                   </div>
                   <div className="form-group"><label>Employment Type</label>
-                    <select value={form.employee_type||'Permanent'} onChange={e=>set('employee_type',e.target.value)}>
-                      <option value="Permanent">Permanent</option>
-                      <option value="Casual">Casual</option>
-                      <option value="Contractual">Contractual</option>
-                      <option value="Job Order">Job Order</option>
-                    </select>
+                    <input
+                      type="text"
+                      value={selectedPlantilla?.appointment_status || selectedPosition?.employment_type || form.employee_type || '—'}
+                      disabled
+                      style={{backgroundColor:'#f5f5f5',cursor:'not-allowed'}}
+                    />
+                    <small style={{fontSize:11,color:'var(--text-muted)'}}>
+                      Inherited from the seated plantilla item's appointment status.
+                    </small>
                   </div>
                   <div className="form-group"><label>Date Hired</label><input type="date" value={form.date_hired} onChange={e=>set('date_hired',e.target.value)}/></div>
                 </div>
@@ -415,27 +479,27 @@ export default function EmployeeDetail() {
                   <div className="info-item"><label>Employee ID</label><p>{emp.emp_id}</p></div>
                   <div className="info-item"><label>Biometric ID</label><p>{emp.biometric_id}</p></div>
                   <div className="info-item"><label>Email</label><p>{emp.email}</p></div>
-                  <div className="info-item"><label>Department</label><p>{emp.department}</p></div>
-                  <div className="info-item"><label>Position</label><p>{selectedPosition?.title || emp.position || '—'}</p></div>
-                  <div className="info-item"><label>Salary Grade & Step</label><p>{selectedPosition ? `SG ${selectedPosition.grade} - Step ${emp.step || 1}` : '—'}</p></div>
+                  <div className="info-item"><label>Department</label><p>{departments.find(d => d.id === emp.deployed_department_id)?.name || emp.department}</p></div>
+                  <div className="info-item"><label>Division / Office</label><p>{divisions.find(dv => dv.id === emp.deployed_division_id)?.name || '—'}</p></div>
+                  <div className="info-item"><label>Sub Unit</label><p>{(() => { const s = subUnits.find(u => u.id === emp.deployed_sub_unit_id); return s ? (s.description || s.name) : '—' })()}</p></div>
+                  <div className="info-item"><label>Position</label><p>{emp.position || selectedPlantilla?.position_title || selectedPosition?.title || '—'}</p></div>
+                  {selectedPlantilla && (
+                    <div className="info-item"><label>Plantilla Item</label><p>{selectedPlantilla.position_title} ({selectedPlantilla.item_number})</p></div>
+                  )}
+                  <div className="info-item"><label>Salary Grade & Step</label><p>{selectedPlantilla ? `SG ${selectedPlantilla.salary_grade} - Step ${emp.step || 1}` : (selectedPosition ? `SG ${selectedPosition.grade} - Step ${emp.step || 1}` : '—')}</p></div>
                   <div className="info-item"><label>Current Salary</label><p>₱{getCurrentSalary().toLocaleString()}</p></div>
                   {/* Only show Legacy Salary if employee doesn't have a salary grade */}
-                  {!emp.position_id && !emp.salary_grade_id && emp.salary && (
+                  {!emp.position_id && !emp.salary_grade_id && !emp.plantilla_id && emp.salary && (
                     <div className="info-item"><label>Legacy Salary</label><p>₱{(emp.salary||0).toLocaleString()}</p></div>
                   )}
                   <div className="info-item"><label>Role</label><p>{emp.role}</p></div>
                   <div className="info-item"><label>Employment Type</label>
                     <p>
-                      <span style={{
-                        fontSize: 12, fontWeight: 600, padding: '2px 8px', borderRadius: 4,
-                        background: emp.employee_type === 'Casual' ? '#fef3c7' : emp.employee_type === 'Contractual' ? '#f0fdf4' : '#dbeafe',
-                        color:      emp.employee_type === 'Casual' ? '#92400e' : emp.employee_type === 'Contractual' ? '#166534' : '#1d4ed8'
-                      }}>
-                        {emp.employee_type || 'Permanent'}
+                      <span className="badge badge-info">
+                        {emp.employee_type || '—'}
                       </span>
                     </p>
                   </div>
-                  <div className="info-item"><label>Cost Center</label><p>{emp.cost_center_id ? costCenters.find(cc=>cc.id===emp.cost_center_id)?.name || emp.cost_center_id : '—'}</p></div>
                   <div className="info-item"><label>Date Hired</label><p>{emp.date_hired||'—'}</p></div>
                   <div className="info-item"><label>Status</label><p>{emp.status}</p></div>
                   <div className="info-item"><label>Vacation Leave</label><p>{emp.leave_balances?.vacation_leave??0} days</p></div>
@@ -444,37 +508,21 @@ export default function EmployeeDetail() {
               )}
             </div>
           </div>
-          <div className="grid-2">
-            <div className="card">
-              <div className="card-header"><h3>Attendance</h3>
-                <Link to={`/attendance/dtr/${employeeId}/${attendance.length > 0 ? attendance[0].date.substring(0, 7) : new Date().toISOString().substring(0, 7)}`} className="btn btn-secondary btn-sm">View DTR</Link>
-              </div>
-              <div className="table-wrapper"><table>
-                <thead><tr><th>Date</th><th>In</th><th>Out</th><th>Status</th></tr></thead>
-                <tbody>
-                  {attendance.slice(0,6).map(a=>(
-                    <tr key={a.log_id}><td>{a.date}</td><td>{a.time_in||'—'}</td><td>{a.time_out||'—'}</td>
-                      <td><span className={`badge badge-${a.status==='Present'?'success':a.status==='Late'?'warning':'danger'}`}>{a.status}</span></td>
-                    </tr>
-                  ))}
-                  {attendance.length===0&&<tr><td colSpan="4" style={{textAlign:'center',color:'var(--text-muted)',padding:20}}>No records.</td></tr>}
-                </tbody>
-              </table></div>
+          <div className="card">
+            <div className="card-header"><h3>Attendance</h3>
+              <Link to={`/attendance/dtr/${employeeId}/${attendance.length > 0 ? attendance[0].date.substring(0, 7) : new Date().toISOString().substring(0, 7)}`} className="btn btn-secondary btn-sm">View DTR</Link>
             </div>
-            <div className="card">
-              <div className="card-header"><h3>Leave History</h3></div>
-              <div className="table-wrapper"><table>
-                <thead><tr><th>Type</th><th>Period</th><th>Days</th><th>Status</th></tr></thead>
-                <tbody>
-                  {leaves.map(l=>(
-                    <tr key={l.leave_id}><td>{l.leave_type}</td><td>{l.start_date}</td><td>{l.days}</td>
-                      <td><span className={`badge badge-${l.status==='Approved'?'success':l.status==='Pending'?'warning':'danger'}`}>{l.status}</span></td>
-                    </tr>
-                  ))}
-                  {leaves.length===0&&<tr><td colSpan="4" style={{textAlign:'center',color:'var(--text-muted)',padding:20}}>No leave records.</td></tr>}
-                </tbody>
-              </table></div>
-            </div>
+            <div className="table-wrapper"><table>
+              <thead><tr><th>Date</th><th>In</th><th>Out</th><th>Status</th></tr></thead>
+              <tbody>
+                {attendance.slice(0,6).map(a=>(
+                  <tr key={a.log_id}><td>{a.date}</td><td>{a.time_in||'—'}</td><td>{a.time_out||'—'}</td>
+                    <td><span className={`badge badge-${a.status==='Present'?'success':a.status==='Late'?'warning':'danger'}`}>{a.status}</span></td>
+                  </tr>
+                ))}
+                {attendance.length===0&&<tr><td colSpan="4" style={{textAlign:'center',color:'var(--text-muted)',padding:20}}>No records.</td></tr>}
+              </tbody>
+            </table></div>
           </div>
           {payrolls.length>0&&(
             <div className="card mt-16">
@@ -628,60 +676,64 @@ export default function EmployeeDetail() {
           <div className="card-header"><h3>I. Personal Information <span style={{fontSize:11,color:'var(--text-muted)'}}>CS Form 212 §I</span></h3></div>
           <div className="card-body">
             <div className="form-grid">
-              <div className="form-group"><label>1. Surname</label>{editing?<input value={form.last_name} onChange={e=>set('last_name',e.target.value)}/>:<p>{emp.last_name}</p>}</div>
-              <div className="form-group"><label>2. First Name</label>{editing?<input value={form.first_name} onChange={e=>set('first_name',e.target.value)}/>:<p>{emp.first_name}</p>}</div>
-              <div className="form-group"><label>Middle Name</label>{editing?<input value={pds.middle_name} onChange={e=>setPDS('middle_name',e.target.value)}/>:<p>{pds.middle_name||'—'}</p>}</div>
-              <div className="form-group"><label>Name Extension (JR., SR.)</label>{editing?<input value={pds.name_extension} onChange={e=>setPDS('name_extension',e.target.value)} placeholder="JR., SR., III, etc."/>:<p>{pds.name_extension||'—'}</p>}</div>
-              <div className="form-group"><label>3. Date of Birth (dd/mm/yyyy)</label>{editing?<input type="date" value={pds.date_of_birth} onChange={e=>setPDS('date_of_birth',e.target.value)}/>:<p>{pds.date_of_birth||'—'}</p>}</div>
-              <div className="form-group"><label>4. Place of Birth</label>{editing?<input value={pds.place_of_birth} onChange={e=>setPDS('place_of_birth',e.target.value)}/>:<p>{pds.place_of_birth||'—'}</p>}</div>
+              <div className="form-group"><label>1. Surname</label>{canEditPds?<input value={form.last_name} onChange={e=>set('last_name',e.target.value)}/>:<p>{emp.last_name}</p>}</div>
+              <div className="form-group"><label>2. First Name</label>{canEditPds?<input value={form.first_name} onChange={e=>set('first_name',e.target.value)}/>:<p>{emp.first_name}</p>}</div>
+              <div className="form-group"><label>Middle Name</label>{canEditPds?<input value={pds.middle_name} onChange={e=>setPDS('middle_name',e.target.value)}/>:<p>{pds.middle_name||'—'}</p>}</div>
+              <div className="form-group"><label>Name Extension</label>{canEditPds?<input value={pds.name_extension} onChange={e=>setPDS('name_extension',e.target.value)} placeholder="JR., SR., III, etc."/>:<p>{pds.name_extension==='Other'?(pds.name_extension_other||'Other'):(pds.name_extension||'N/A')}</p>}</div>
+              <div className="form-group"><label>3. Date of Birth (dd/mm/yyyy)</label>{canEditPds?<input type="date" value={pds.date_of_birth} onChange={e=>setPDS('date_of_birth',e.target.value)}/>:<p>{pds.date_of_birth||'—'}</p>}</div>
+              <div className="form-group"><label>4. Place of Birth</label>{canEditPds?<input value={pds.place_of_birth} onChange={e=>setPDS('place_of_birth',e.target.value)}/>:<p>{pds.place_of_birth||'—'}</p>}</div>
               <div className="form-group"><label>5. Sex at Birth</label>
-                {editing?<select value={pds.sex} onChange={e=>setPDS('sex',e.target.value)}><option value="">Select...</option><option>Male</option><option>Female</option></select>:<p>{pds.sex||'—'}</p>}
+                {canEditPds?<select value={pds.sex} onChange={e=>setPDS('sex',e.target.value)}><option value="">Select...</option><option>Male</option><option>Female</option></select>:<p>{pds.sex||'—'}</p>}
               </div>
               <div className="form-group"><label>6. Civil Status</label>
-                {editing?<select value={pds.civil_status} onChange={e=>setPDS('civil_status',e.target.value)}>
+                {canEditPds?<select value={pds.civil_status} onChange={e=>setPDS('civil_status',e.target.value)}>
                   <option value="">Select...</option><option>Single</option><option>Married</option><option>Widowed</option><option>Separated</option><option>Other/s</option>
                 </select>:<p>{pds.civil_status||'—'}{pds.civil_status==='Other/s'&&pds.civil_status_other?' – '+pds.civil_status_other:''}</p>}
               </div>
-              {(editing?pds.civil_status==='Other/s':pds.civil_status==='Other/s')&&(
-                <div className="form-group"><label>Please Specify</label>{editing?<input value={pds.civil_status_other} onChange={e=>setPDS('civil_status_other',e.target.value)}/>:<p>{pds.civil_status_other||'—'}</p>}</div>
+              {(canEditPds?pds.civil_status==='Other/s':pds.civil_status==='Other/s')&&(
+                <div className="form-group"><label>Please Specify</label>{canEditPds?<input value={pds.civil_status_other} onChange={e=>setPDS('civil_status_other',e.target.value)}/>:<p>{pds.civil_status_other||'—'}</p>}</div>
               )}
-              <div className="form-group"><label>7. Height (m)</label>{editing?<input type="number" step="0.01" value={pds.height_m} onChange={e=>setPDS('height_m',e.target.value)}/>:<p>{pds.height_m||'—'}</p>}</div>
-              <div className="form-group"><label>8. Weight (kg)</label>{editing?<input type="number" value={pds.weight_kg} onChange={e=>setPDS('weight_kg',e.target.value)}/>:<p>{pds.weight_kg||'—'}</p>}</div>
-              <div className="form-group"><label>9. Blood Type</label>{editing?<select value={pds.blood_type} onChange={e=>setPDS('blood_type',e.target.value)}>
+              <div className="form-group"><label>7. Height (cm)</label>{canEditPds?<input type="number" min="50" max="250" value={pds.height_cm} onChange={e=>setPDS('height_cm',e.target.value)}/>:<p>{pds.height_cm||'—'}</p>}</div>
+              <div className="form-group"><label>8. Weight (kg)</label>{canEditPds?<input type="number" value={pds.weight_kg} onChange={e=>setPDS('weight_kg',e.target.value)}/>:<p>{pds.weight_kg||'—'}</p>}</div>
+              <div className="form-group"><label>9. Blood Type</label>{canEditPds?<select value={pds.blood_type} onChange={e=>setPDS('blood_type',e.target.value)}>
                 <option value="">Select...</option>{['A+','A-','B+','B-','AB+','AB-','O+','O-'].map(x=><option key={x}>{x}</option>)}
               </select>:<p>{pds.blood_type||'—'}</p>}</div>
 
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>Government IDs</p></div>
-              <div className="form-group"><label>10. UMID ID No.</label>{editing?<input value={pds.umid_id} onChange={e=>setPDS('umid_id',e.target.value)}/>:<p>{pds.umid_id||'—'}</p>}</div>
-              <div className="form-group"><label>11. PAG-IBIG ID No.</label>{editing?<input value={pds.pagibig_id} onChange={e=>setPDS('pagibig_id',e.target.value)}/>:<p>{pds.pagibig_id||'—'}</p>}</div>
-              <div className="form-group"><label>12. PhilHealth No.</label>{editing?<input value={pds.philhealth_no} onChange={e=>setPDS('philhealth_no',e.target.value)}/>:<p>{pds.philhealth_no||'—'}</p>}</div>
-              <div className="form-group"><label>13. PhilSys Number (PSN)</label>{editing?<input value={pds.philsys_no} onChange={e=>setPDS('philsys_no',e.target.value)}/>:<p>{pds.philsys_no||'—'}</p>}</div>
-              <div className="form-group"><label>14. TIN No.</label>{editing?<input value={pds.tin_no} onChange={e=>setPDS('tin_no',e.target.value)}/>:<p>{pds.tin_no||'—'}</p>}</div>
-              <div className="form-group"><label>15. Agency Employee No.</label>{editing?<input value={pds.agency_employee_no} onChange={e=>setPDS('agency_employee_no',e.target.value)}/>:<p>{pds.agency_employee_no||'—'}</p>}</div>
+              <div className="form-group"><label>10. UMID ID No.</label>{canEditPds?<input value={pds.umid_id} onChange={e=>setPDS('umid_id',e.target.value)}/>:<p>{pds.umid_id||'—'}</p>}</div>
+              <div className="form-group"><label>11. PAG-IBIG ID No.</label>{canEditPds?<input value={pds.pagibig_id} onChange={e=>setPDS('pagibig_id',e.target.value)}/>:<p>{pds.pagibig_id||'—'}</p>}</div>
+              <div className="form-group"><label>12. PhilHealth No.</label>{canEditPds?<input value={pds.philhealth_no} onChange={e=>setPDS('philhealth_no',e.target.value)}/>:<p>{pds.philhealth_no||'—'}</p>}</div>
+              <div className="form-group"><label>13. PhilSys Number (PSN)</label>{canEditPds?<input value={pds.philsys_no} onChange={e=>setPDS('philsys_no',e.target.value)}/>:<p>{pds.philsys_no||'—'}</p>}</div>
+              <div className="form-group"><label>SSS No.</label>{canEditPds?<input value={pds.sss_no} onChange={e=>setPDS('sss_no',e.target.value)}/>:<p>{pds.sss_no||'—'}</p>}</div>
+              <div className="form-group"><label>GSIS BP No.</label>{canEditPds?<input value={pds.gsis_no} onChange={e=>setPDS('gsis_no',e.target.value)}/>:<p>{pds.gsis_no||'—'}</p>}</div>
+              <div className="form-group"><label>14. TIN No.</label>{canEditPds?<input value={pds.tin_no} onChange={e=>setPDS('tin_no',e.target.value)}/>:<p>{pds.tin_no||'—'}</p>}</div>
+              <div className="form-group"><label>15. Agency Employee No.</label>{canEditPds?<input value={pds.agency_employee_no} onChange={e=>setPDS('agency_employee_no',e.target.value)}/>:<p>{pds.agency_employee_no||'—'}</p>}</div>
 
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>16. Citizenship</p></div>
               <div className="form-group"><label>Type</label>
-                {editing?<select value={pds.citizenship} onChange={e=>setPDS('citizenship',e.target.value)}>
-                  <option>Filipino</option><option>Dual Citizenship</option>
+                {canEditPds?<select value={pds.citizenship} onChange={e=>setPDS('citizenship',e.target.value)}>
+                  <option>Filipino</option><option>Dual Citizenship</option><option>Other</option>
                 </select>:<p>{pds.citizenship||'—'}</p>}
               </div>
-              {pds.citizenship==='Dual Citizenship'&&(<>
+              {pds.citizenship==='Dual Citizenship'&&(
                 <div className="form-group"><label>By</label>
-                  {editing?<select value={pds.dual_citizenship_type} onChange={e=>setPDS('dual_citizenship_type',e.target.value)}>
+                  {canEditPds?<select value={pds.dual_citizenship_type} onChange={e=>setPDS('dual_citizenship_type',e.target.value)}>
                     <option value="">Select...</option><option>by birth</option><option>by naturalization</option>
                   </select>:<p>{pds.dual_citizenship_type||'—'}</p>}
                 </div>
-                <div className="form-group"><label>Country</label>{editing?<input value={pds.dual_citizenship_country} onChange={e=>setPDS('dual_citizenship_country',e.target.value)}/>:<p>{pds.dual_citizenship_country||'—'}</p>}</div>
-              </>)}
+              )}
+              {(pds.citizenship==='Dual Citizenship'||pds.citizenship==='Other')&&(
+                <div className="form-group"><label>Country</label>{canEditPds?<input value={pds.dual_citizenship_country} onChange={e=>setPDS('dual_citizenship_country',e.target.value)}/>:<p>{pds.dual_citizenship_country||'—'}</p>}</div>
+              )}
 
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>Contact</p></div>
-              <div className="form-group"><label>19. Telephone No.</label>{editing?<input value={pds.telephone_no} onChange={e=>setPDS('telephone_no',e.target.value)}/>:<p>{pds.telephone_no||'—'}</p>}</div>
-              <div className="form-group"><label>20. Mobile No.</label>{editing?<input value={pds.mobile_no} onChange={e=>setPDS('mobile_no',e.target.value)}/>:<p>{pds.mobile_no||'—'}</p>}</div>
+              <div className="form-group"><label>19. Telephone No.</label>{canEditPds?<input value={pds.telephone_no} onChange={e=>setPDS('telephone_no',e.target.value)}/>:<p>{pds.telephone_no||'—'}</p>}</div>
+              <div className="form-group"><label>20. Mobile No.</label>{canEditPds?<input value={pds.mobile_no} onChange={e=>setPDS('mobile_no',e.target.value)}/>:<p>{pds.mobile_no||'—'}</p>}</div>
 
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>17. Residential Address</p></div>
-              <AddressBlock label="17. Residential Address" addr={pds.residential_address} editing={editing} onChange={(k,v)=>setAddr('residential_address',k,v)}/>
+              <AddressBlock label="17. Residential Address" addr={pds.residential_address} canEditPds={canEditPds} onChange={(k,v)=>setAddr('residential_address',k,v)}/>
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>18. Permanent Address</p></div>
-              <AddressBlock label="18. Permanent Address" addr={pds.permanent_address} editing={editing} onChange={(k,v)=>setAddr('permanent_address',k,v)}/>
+              <AddressBlock label="18. Permanent Address" addr={pds.permanent_address} canEditPds={canEditPds} onChange={(k,v)=>setAddr('permanent_address',k,v)}/>
             </div>
           </div>
         </div>
@@ -694,22 +746,26 @@ export default function EmployeeDetail() {
           <div className="card-body">
             <p style={{fontWeight:600,marginBottom:8}}>22. Spouse</p>
             <div className="form-grid">
-              {[['surname','Surname'],['first_name','First Name'],['name_extension','Extension'],['middle_name','Middle Name'],
+              {[['surname','Surname'],['first_name','First Name'],['middle_name','Middle Name'],
                 ['occupation','Occupation'],['employer','Employer/Business Name'],['business_address','Business Address'],['telephone_no','Telephone No.']
               ].map(([k,lbl])=>(
                 <div className="form-group" key={k}>
                   <label>{lbl}</label>
-                  {editing?<input value={pds.spouse?.[k]||''} onChange={e=>setSpouse(k,e.target.value)}/>:<p>{pds.spouse?.[k]||'—'}</p>}
+                  {canEditPds?<input value={pds.spouse?.[k]||''} onChange={e=>setSpouse(k,e.target.value)}/>:<p>{pds.spouse?.[k]||'—'}</p>}
                 </div>
               ))}
+              <div className="form-group">
+                <label>Extension</label>
+                <p>{pds.spouse?.name_extension==='Other'?(pds.spouse?.name_extension_other||'Other'):(pds.spouse?.name_extension||'N/A')}</p>
+              </div>
             </div>
             <hr style={{margin:'16px 0',borderColor:'var(--border)'}}/>
             <p style={{fontWeight:600,marginBottom:8}}>23. Children</p>
-            {editing&&<button className="btn btn-secondary btn-sm" style={{marginBottom:10}} onClick={addChild}>+ Add Child</button>}
-            {(pds.children||[]).length===0&&!editing&&<p style={{color:'var(--text-muted)',fontSize:13}}>No children recorded.</p>}
+            {canEditPds&&<button className="btn btn-secondary btn-sm" style={{marginBottom:10}} onClick={addChild}>+ Add Child</button>}
+            {(pds.children||[]).length===0&&!canEditPds&&<p style={{color:'var(--text-muted)',fontSize:13}}>No children recorded.</p>}
             {(pds.children||[]).map((c,i)=>(
               <div key={i} style={{display:'grid',gridTemplateColumns:'1fr 180px auto',gap:10,marginBottom:8,alignItems:'center'}}>
-                {editing?<>
+                {canEditPds?<>
                   <input placeholder="Full Name" value={c.name} onChange={e=>setChild(i,'name',e.target.value)}/>
                   <input type="date" value={c.date_of_birth} onChange={e=>setChild(i,'date_of_birth',e.target.value)}/>
                   <button className="btn btn-danger btn-sm" onClick={()=>removeChild(i)}>✕</button>
@@ -721,12 +777,16 @@ export default function EmployeeDetail() {
             <hr style={{margin:'16px 0',borderColor:'var(--border)'}}/>
             <p style={{fontWeight:600,marginBottom:8}}>24. Father's Details</p>
             <div className="form-grid">
-              {[['surname','Surname'],['first_name','First Name'],['name_extension','Extension'],['middle_name','Middle Name']].map(([k,lbl])=>(
+              {[['surname','Surname'],['first_name','First Name'],['middle_name','Middle Name']].map(([k,lbl])=>(
                 <div className="form-group" key={k}>
                   <label>{lbl}</label>
-                  {editing?<input value={pds.father?.[k]||''} onChange={e=>setParent('father',k,e.target.value)}/>:<p>{pds.father?.[k]||'—'}</p>}
+                  {canEditPds?<input value={pds.father?.[k]||''} onChange={e=>setParent('father',k,e.target.value)}/>:<p>{pds.father?.[k]||'—'}</p>}
                 </div>
               ))}
+              <div className="form-group">
+                <label>Extension</label>
+                <p>{pds.father?.name_extension==='Other'?(pds.father?.name_extension_other||'Other'):(pds.father?.name_extension||'N/A')}</p>
+              </div>
             </div>
             <hr style={{margin:'16px 0',borderColor:'var(--border)'}}/>
             <p style={{fontWeight:600,marginBottom:8}}>25. Mother's Maiden Name</p>
@@ -734,9 +794,13 @@ export default function EmployeeDetail() {
               {[['surname','Surname'],['first_name','First Name'],['middle_name','Middle Name']].map(([k,lbl])=>(
                 <div className="form-group" key={k}>
                   <label>{lbl}</label>
-                  {editing?<input value={pds.mother?.[k]||''} onChange={e=>setParent('mother',k,e.target.value)}/>:<p>{pds.mother?.[k]||'—'}</p>}
+                  {canEditPds?<input value={pds.mother?.[k]||''} onChange={e=>setParent('mother',k,e.target.value)}/>:<p>{pds.mother?.[k]||'—'}</p>}
                 </div>
               ))}
+              <div className="form-group">
+                <label>Extension</label>
+                <p>{pds.mother?.name_extension==='Other'?(pds.mother?.name_extension_other||'Other'):(pds.mother?.name_extension||'N/A')}</p>
+              </div>
             </div>
           </div>
         </div>
@@ -757,7 +821,7 @@ export default function EmployeeDetail() {
                   {(pds.education||EMPTY_PDS.education).map((row,i)=>(
                     <tr key={i}>
                       <td><strong>{row.level}</strong></td>
-                      {editing?<>
+                      {canEditPds?<>
                         <td><input style={{width:'100%'}} value={row.school} onChange={e=>setEdu(i,'school',e.target.value)}/></td>
                         <td><input style={{width:'100%'}} value={row.course} onChange={e=>setEdu(i,'course',e.target.value)}/></td>
                         <td><input style={{width:60}} value={row.from_year} onChange={e=>setEdu(i,'from_year',e.target.value)}/></td>
@@ -925,6 +989,11 @@ export default function EmployeeDetail() {
             )}
           </div>
         </div>
+      )}
+
+      {/* ===== TAB: PDS (CS FORM 212) ===== */}
+      {activeTab==='pds' && (
+        <PDSForm emp={emp} form={form} setForm={setForm} editing={editing} isHR={isHR()} />
       )}
 
       {/* ── Password Modal ── */}
