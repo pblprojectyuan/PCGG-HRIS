@@ -81,7 +81,7 @@ router.get('/', authenticate, requireRole(...HR_ROLES), async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /payroll-adjustments error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -157,7 +157,7 @@ router.post('/', authenticate, requireRole(...HR_ROLES), async (req, res) => {
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('POST /payroll-adjustments error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   } finally {
     client.release();
   }
@@ -243,7 +243,7 @@ router.put('/:id', authenticate, requireRole(...HR_ROLES), async (req, res) => {
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('PUT /payroll-adjustments/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   } finally {
     client.release();
   }
@@ -300,7 +300,7 @@ router.delete('/:id', authenticate, requireRole(...HR_ROLES), async (req, res) =
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('DELETE /payroll-adjustments/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   } finally {
     client.release();
   }

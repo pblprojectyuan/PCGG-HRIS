@@ -310,7 +310,7 @@ router.post(
 
     } catch (err) {
       console.error('Biometric import error:', err);
-      res.status(500).json({ error: 'Failed to process file: ' + err.message });
+      res.status(500).json({ error: 'Failed to process the uploaded file.' });
     }
   }
 );

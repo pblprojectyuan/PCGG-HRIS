@@ -100,7 +100,7 @@ router.get('/', authenticate, async (req, res) => {
     res.json(rows);
   } catch (err) {
     console.error('GET /licenses error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -134,7 +134,7 @@ router.get('/:id', authenticate, async (req, res) => {
     res.json({ ...row, expiry_status: null, days_until_expiry: null });
   } catch (err) {
     console.error('GET /licenses/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -222,7 +222,7 @@ router.post(
       res.status(201).json(license);
     } catch (err) {
       console.error('POST /licenses error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -320,7 +320,7 @@ router.put(
       res.json(updatedLicense);
     } catch (err) {
       console.error('PUT /licenses/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -371,7 +371,7 @@ router.delete(
       res.json({ message: 'License deleted successfully.' });
     } catch (err) {
       console.error('DELETE /licenses/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );

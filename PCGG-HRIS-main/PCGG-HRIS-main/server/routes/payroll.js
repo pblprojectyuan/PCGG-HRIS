@@ -99,7 +99,7 @@ router.get('/', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /payroll error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -139,7 +139,7 @@ router.get(
       res.json(result.rows);
     } catch (err) {
       console.error('GET /payroll/archived error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -169,14 +169,14 @@ router.get('/:id', authenticate, async (req, res) => {
     res.json(record);
   } catch (err) {
     console.error('GET /payroll/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
 // ---------------------------------------------------------------------------
-// POST /api/payroll — create / upsert
+// POST /api/payroll — create / upsert (Payroll roles only)
 // ---------------------------------------------------------------------------
-router.post('/', authenticate, async (req, res) => {
+router.post('/', authenticate, requireRole(...PAYROLL_ROLES), async (req, res) => {
   const {
     payroll_id, emp_id, period_start, period_end,
     basic_pay, allowances, holiday_pay, deductions,
@@ -220,7 +220,7 @@ router.post('/', authenticate, async (req, res) => {
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error('POST /payroll error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -281,7 +281,7 @@ router.post(
     } catch (err) {
       await client.query('ROLLBACK');
       console.error('POST /payroll/archive-period error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     } finally {
       client.release();
     }
@@ -320,15 +320,15 @@ router.post(
       });
     } catch (err) {
       console.error('POST /payroll/batch-by-type error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
 
 // ---------------------------------------------------------------------------
-// PUT /api/payroll/:id — update
+// PUT /api/payroll/:id — update (Payroll roles only)
 // ---------------------------------------------------------------------------
-router.put('/:id', authenticate, async (req, res) => {
+router.put('/:id', authenticate, requireRole(...PAYROLL_ROLES), async (req, res) => {
   const data = req.body;
   try {
     const oldResult = await pool.query(
@@ -372,7 +372,7 @@ router.put('/:id', authenticate, async (req, res) => {
     res.json(updated);
   } catch (err) {
     console.error('PUT /payroll/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -434,7 +434,7 @@ router.delete(
     } catch (err) {
       await client.query('ROLLBACK');
       console.error('DELETE /payroll/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     } finally {
       client.release();
     }
@@ -502,7 +502,7 @@ router.post(
     } catch (err) {
       await client.query('ROLLBACK');
       console.error('POST /payroll/:id/archive error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     } finally {
       client.release();
     }
@@ -563,7 +563,7 @@ router.post(
     } catch (err) {
       await client.query('ROLLBACK');
       console.error('POST /payroll/:id/unarchive error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     } finally {
       client.release();
     }

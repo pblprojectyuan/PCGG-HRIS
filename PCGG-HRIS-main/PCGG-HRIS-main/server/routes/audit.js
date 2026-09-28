@@ -19,7 +19,7 @@ router.get('/', authenticate, requireRole(...HR_ROLES), async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /audit error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -54,7 +54,7 @@ router.post('/', authenticate, requireRole(...PAYROLL_ROLES), async (req, res) =
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error('POST /audit error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

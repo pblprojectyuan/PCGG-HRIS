@@ -45,7 +45,7 @@ router.get('/promotion-tracks', authenticate, requireRole('Super Administrator',
     res.json(result.rows);
   } catch (err) {
     console.error('GET /promotion-tracks error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -87,7 +87,7 @@ router.get('/promotion-tracks/:id', authenticate, async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error('GET /promotion-tracks/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -198,7 +198,7 @@ router.post('/promotion-tracks', authenticate, requireRole('Super Administrator'
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error('POST /promotion-tracks error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -314,7 +314,7 @@ router.put('/promotion-tracks/:id', authenticate, requireRole('Super Administrat
     res.json(result.rows[0]);
   } catch (err) {
     console.error('PUT /promotion-tracks/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -354,7 +354,7 @@ router.delete('/promotion-tracks/:id', authenticate, requireRole('Super Administ
     res.json({ message: 'Promotion track deleted successfully.' });
   } catch (err) {
     console.error('DELETE /promotion-tracks/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -385,7 +385,7 @@ router.get('/promotion-tracks/from-position/:positionId', authenticate, async (r
     res.json(result.rows);
   } catch (err) {
     console.error('GET /promotion-tracks/from-position/:positionId error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

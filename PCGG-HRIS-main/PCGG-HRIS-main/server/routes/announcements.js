@@ -23,6 +23,24 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
+// Strips path separators/traversal from a client-supplied filename so it can
+// never escape the uploads directory.
+function safeFilename(originalname) {
+  return path
+    .basename(String(originalname || ''))
+    .replace(/[^A-Za-z0-9._ -]/g, '_')
+    .replace(/^\.+/, '_')
+    .slice(-150) || 'file';
+}
+
+// Resolves a stored attachment filename inside uploadsDir, or null if it
+// would escape the directory.
+function resolveUpload(fileName) {
+  if (!fileName) return null;
+  const resolved = path.resolve(uploadsDir, fileName);
+  return resolved.startsWith(path.resolve(uploadsDir) + path.sep) ? resolved : null;
+}
+
 // Configure multer for file uploads
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -30,7 +48,7 @@ const storage = multer.diskStorage({
   },
   filename: (req, file, cb) => {
     const uniqueSuffix = Date.now() + '-' + Math.random().toString(36).substring(2, 8);
-    cb(null, uniqueSuffix + '-' + file.originalname);
+    cb(null, uniqueSuffix + '-' + safeFilename(file.originalname));
   }
 });
 
@@ -109,7 +127,7 @@ router.get('/', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /announcements error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -127,7 +145,7 @@ router.post('/:id/mark-read', authenticate, async (req, res) => {
     res.json({ message: 'Marked as read.' });
   } catch (err) {
     console.error('POST /announcements/:id/mark-read error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -188,7 +206,7 @@ router.post(
       res.status(201).json(result.rows[0]);
     } catch (err) {
       console.error('POST /announcements error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -241,7 +259,7 @@ router.put(
       res.json(result.rows[0]);
     } catch (err) {
       console.error('PUT /announcements/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -265,7 +283,7 @@ router.delete(
       res.json({ message: 'Announcement deleted.' });
     } catch (err) {
       console.error('DELETE /announcements/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -337,7 +355,7 @@ router.post(
         fs.unlinkSync(req.file.path);
       }
       console.error('POST /announcements/:id/upload error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -371,8 +389,8 @@ router.delete(
 
       // Delete file from disk
       const attachment = attachments[idx];
-      const filePath = path.join(uploadsDir, attachment.filename);
-      if (fs.existsSync(filePath)) {
+      const filePath = resolveUpload(attachment.filename);
+      if (filePath && fs.existsSync(filePath)) {
         fs.unlinkSync(filePath);
       }
 
@@ -388,7 +406,7 @@ router.delete(
       res.json({ message: 'Attachment deleted successfully.', attachments });
     } catch (err) {
       console.error('DELETE /announcements/:id/attachment/:idx error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -417,16 +435,16 @@ router.get('/:id/download/:idx', authenticate, async (req, res) => {
     }
 
     const attachment = attachments[idx];
-    const filePath = path.join(uploadsDir, attachment.filename);
+    const filePath = resolveUpload(attachment.filename);
 
-    if (!fs.existsSync(filePath)) {
+    if (!filePath || !fs.existsSync(filePath)) {
       return res.status(404).json({ error: 'File not found on server.' });
     }
 
     res.download(filePath, attachment.originalName);
   } catch (err) {
     console.error('GET /announcements/:id/download/:idx error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

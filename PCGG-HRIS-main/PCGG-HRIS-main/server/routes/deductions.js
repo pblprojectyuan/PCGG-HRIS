@@ -31,7 +31,7 @@ router.get('/types', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /deductions/types error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -50,7 +50,7 @@ router.get('/types/:id', authenticate, async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error('GET /deductions/types/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -105,7 +105,7 @@ router.post('/types', authenticate, requireRole('Super Administrator', 'HR Admin
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error('POST /deductions/types error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -181,7 +181,7 @@ router.put('/types/:id', authenticate, requireRole('Super Administrator', 'HR Ad
     res.json(result.rows[0]);
   } catch (err) {
     console.error('PUT /deductions/types/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -222,7 +222,7 @@ router.delete('/types/:id', authenticate, requireRole('Super Administrator', 'HR
     res.json({ message: 'Deduction type deactivated.', deduction_type: result.rows[0] });
   } catch (err) {
     console.error('DELETE /deductions/types/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -248,7 +248,7 @@ router.get('/employee/all', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /deductions/employee/all error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -267,7 +267,7 @@ router.get('/employee/:emp_id', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /deductions/employee/:emp_id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -317,7 +317,7 @@ router.post('/employee', authenticate, requireRole('Super Administrator', 'HR Ad
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error('POST /deductions/employee error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -376,7 +376,7 @@ router.put('/employee/:id', authenticate, requireRole('Super Administrator', 'HR
     res.json(result.rows[0]);
   } catch (err) {
     console.error('PUT /deductions/employee/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -417,7 +417,7 @@ router.delete('/employee/:id', authenticate, requireRole('Super Administrator', 
     res.json({ message: 'Employee deduction removed.', deduction: result.rows[0] });
   } catch (err) {
     console.error('DELETE /deductions/employee/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -467,7 +467,7 @@ router.post('/calculate', authenticate, async (req, res) => {
     });
   } catch (err) {
     console.error('POST /deductions/calculate error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

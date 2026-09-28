@@ -71,7 +71,7 @@ router.get('/', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /saln error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -121,7 +121,7 @@ router.get(
       res.json(result.rows);
     } catch (err) {
       console.error('GET /saln/compliance/:year error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -161,7 +161,7 @@ router.get('/:id', authenticate, async (req, res) => {
     res.json(record);
   } catch (err) {
     console.error('GET /saln/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -264,7 +264,7 @@ router.post('/', authenticate, async (req, res) => {
         .status(409)
         .json({ error: 'A SALN record for this employee and year already exists.' });
     }
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -389,7 +389,7 @@ router.put('/:id', authenticate, async (req, res) => {
     res.json(updatedRecord);
   } catch (err) {
     console.error('PUT /saln/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -439,7 +439,7 @@ router.delete(
       res.json({ message: 'SALN record deleted successfully.' });
     } catch (err) {
       console.error('DELETE /saln/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );

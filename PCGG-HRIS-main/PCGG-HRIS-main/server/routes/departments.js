@@ -22,7 +22,7 @@ router.get('/', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /departments error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -59,7 +59,7 @@ router.get('/:id/employees', authenticate, async (req, res) => {
     res.json({ type, department_id: deptId, employees: rows });
   } catch (err) {
     console.error('GET /departments/:id/employees error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -78,7 +78,7 @@ router.get('/:id', authenticate, async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error('GET /departments/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -118,7 +118,7 @@ router.post('/', authenticate, requireRole('Super Administrator', 'HR Administra
     res.status(201).json(department);
   } catch (err) {
     console.error('POST /departments error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -196,7 +196,7 @@ router.put('/:id', authenticate, requireRole('Super Administrator', 'HR Administ
     res.json(updatedDepartment);
   } catch (err) {
     console.error('PUT /departments/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -269,7 +269,7 @@ router.delete('/:id', authenticate, requireRole('Super Administrator', 'HR Admin
     if (err.code === '23503') {
       return res.status(409).json({ error: 'Cannot delete: this department still has related records elsewhere in the system.' });
     }
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

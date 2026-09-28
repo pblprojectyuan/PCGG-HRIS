@@ -29,42 +29,53 @@ if (process.env.FORCE_HTTPS === 'true') {
   app.use(helmet.hsts({ maxAge: 31536000, includeSubDomains: true }));
 }
 
+// ---- Middleware ----
+// Production origins (e.g. https://your-app.onrender.com). Comma-separated.
+// Falls back to APP_URL so a single deploy URL works out of the box.
+// NOTE: declared before the helmet config so the CSP can reuse it below.
+const allowedOrigins = (process.env.CORS_ORIGINS || process.env.APP_URL || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
 // ---- Security Headers (helmet) ----
 // Sets X-Frame-Options, X-Content-Type-Options, X-XSS-Protection, etc.
+// CSP is enabled with a policy tuned for the built React SPA: scripts/styles
+// come from self; 'unsafe-inline' styles are needed for inline style= attrs
+// used across the app; data: images are needed for the MFA QR code.
 app.use(helmet({
-  // Allow inline scripts/styles needed by the React SPA
-  contentSecurityPolicy: false,
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", 'data:', 'blob:'],
+      // API calls from the SPA; extra origins cover split frontend/API deploys
+      connectSrc: ["'self'", ...allowedOrigins],
+      fontSrc: ["'self'", 'data:'],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'self'"],
+    },
+  },
   // Allow the app to be embedded in iframes on the same origin (for printing)
   frameguard: { action: 'sameorigin' },
 }));
 
 // ---- Rate Limiters ----
-// B1: Login — max 10 attempts per 15 minutes per IP
-const loginLimiter = rateLimit({
+// Login/reset limiters are defined on the auth routes themselves
+// (server/routes/auth.js). This is a general API limiter that softens
+// abusive polling / scraping / small-scale DoS without affecting normal
+// SPA usage (~100 requests/minute per IP budget).
+const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 50,
+  max: 1500,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { success: false, error: 'Too many login attempts. Please wait 15 minutes before trying again.' },
-  skipSuccessfulRequests: true, // only count failed attempts
+  message: { error: 'Too many requests. Please slow down and try again later.' },
 });
-
-// B2: Password reset — max 5 requests per hour per IP
-const resetLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000, // 1 hour
-  max: 5,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many password reset requests. Please wait 1 hour before trying again.' },
-});
-
-// ---- Middleware ----
-// Production origins (e.g. https://your-app.onrender.com). Comma-separated.
-// Falls back to APP_URL so a single deploy URL works out of the box.
-const allowedOrigins = (process.env.CORS_ORIGINS || process.env.APP_URL || '')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
+app.use('/api', apiLimiter);
 
 // Entries may contain a `*` wildcard (e.g. https://pcgg-hris-*.vercel.app) to
 // cover Vercel team/git/preview domain aliases without listing each one.
@@ -85,10 +96,6 @@ app.use(cors({
   credentials: true
 }));
 app.use(express.json({ limit: '20mb' }));  // Parse JSON bodies (20MB to accommodate base64 med cert attachments)
-
-// Export limiters so auth routes can use them
-module.exports.loginLimiter = loginLimiter;
-module.exports.resetLimiter = resetLimiter;
 
 // ---- Request Logger (simple, like MySQL general log) ----
 app.use((req, res, next) => {

@@ -74,7 +74,7 @@ router.post('/leave-balance', verifyHrddApiKey, async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error('POST /integrations/hrdd/leave-balance error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -103,7 +103,7 @@ router.post('/cto-balance', verifyHrddApiKey, async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error('POST /integrations/hrdd/cto-balance error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -175,7 +175,7 @@ router.post('/leave-record', verifyHrddApiKey, async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error('POST /integrations/hrdd/leave-record error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -221,7 +221,7 @@ router.get(
       res.json(records);
     } catch (err) {
       console.error('GET /integrations/hrdd/leave-records error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );

@@ -119,7 +119,7 @@ router.get('/', authenticate, requireRole('Super Administrator', 'HR Administrat
     res.json(salaryGrades);
   } catch (err) {
     console.error('GET /salary-grades error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -144,7 +144,7 @@ router.get('/export', authenticate, requireRole('Super Administrator', 'HR Admin
     res.send(csv);
   } catch (err) {
     console.error('GET /salary-grades/export error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -161,7 +161,7 @@ router.get('/by-grade/:grade', authenticate, async (req, res) => {
     res.json(gradeRecords);
   } catch (err) {
     console.error('GET /salary-grades/by-grade/:grade error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -184,7 +184,7 @@ router.get('/positions/:gradeId', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /salary-grades/positions/:gradeId error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -201,7 +201,7 @@ router.get('/:id', authenticate, async (req, res) => {
     res.json(salaryGrade);
   } catch (err) {
     console.error('GET /salary-grades/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -264,7 +264,7 @@ router.put('/:id', authenticate, requireRole('Super Administrator', 'HR Administ
     res.json(result.rows[0]);
   } catch (err) {
     console.error('PUT /salary-grades/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -334,7 +334,7 @@ router.delete('/:id', authenticate, requireRole('Super Administrator', 'HR Admin
     res.json({ message: 'Salary grade deleted successfully.' });
   } catch (err) {
     console.error('DELETE /salary-grades/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -474,7 +474,7 @@ router.post('/import', authenticate, requireRole('Super Administrator', 'HR Admi
     }
   } catch (err) {
     console.error('POST /salary-grades/import error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

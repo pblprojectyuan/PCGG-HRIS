@@ -34,6 +34,16 @@ transporter.verify((err) => {
 const APP_URL  = process.env.APP_URL  || 'http://localhost:3000';
 const FROM     = `"PCGG HRIS" <${process.env.SMTP_USER}>`;
 
+// Escape user-supplied values before embedding them in HTML email bodies.
+function escHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /**
  * Send a password reset email.
  *
@@ -74,7 +84,7 @@ async function sendPasswordResetEmail(toEmail, firstName, resetToken) {
             <td style="padding:36px 40px;">
               <h2 style="color:#0F2F4F;font-size:18px;font-weight:700;margin:0 0 8px;">Password Reset Request</h2>
               <p style="color:#475569;font-size:14px;line-height:1.6;margin:0 0 24px;">
-                Hello <strong>${firstName}</strong>,<br><br>
+                Hello <strong>${escHtml(firstName)}</strong>,<br><br>
                 We received a request to reset your PCGG HRIS password. Click the button below to set a new password, or copy the token and use it on the HRIS system. This link is valid for <strong>1 hour</strong>.
               </p>
 
@@ -178,7 +188,7 @@ async function sendEmailVerificationEmail(toEmail, firstName, verifyToken) {
         <p style="color:#94A3B8;font-size:12px;margin:8px 0 0;">Verify your email address</p>
       </td></tr>
       <tr><td style="padding:32px 40px;">
-        <p style="color:#475569;font-size:14px;line-height:1.6;">Hello <strong>${firstName}</strong>,</p>
+        <p style="color:#475569;font-size:14px;line-height:1.6;">Hello <strong>${escHtml(firstName)}</strong>,</p>
         <p style="color:#475569;font-size:14px;line-height:1.6;">Please confirm your email to activate full access to the HRIS. This link expires in <strong>24 hours</strong>.</p>
         <p style="text-align:center;margin:24px 0;">
           <a href="${verifyLink}" style="display:inline-block;background:#D9B12E;color:#0A1F33;font-weight:700;text-decoration:none;padding:12px 32px;border-radius:8px;">Verify Email</a>

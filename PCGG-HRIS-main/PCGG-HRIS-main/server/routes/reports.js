@@ -78,7 +78,7 @@ router.get('/salary-distribution', authenticate, async (req, res) => {
     });
   } catch (err) {
     console.error('GET /reports/salary-distribution error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -124,7 +124,7 @@ router.get('/position-assignments', authenticate, async (req, res) => {
     })));
   } catch (err) {
     console.error('GET /reports/position-assignments error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -194,7 +194,7 @@ router.get('/payroll-cost', authenticate, async (req, res) => {
     });
   } catch (err) {
     console.error('GET /reports/payroll-cost error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -269,7 +269,7 @@ router.get('/step-increment-eligibility', authenticate, async (req, res) => {
     })));
   } catch (err) {
     console.error('GET /reports/step-increment-eligibility error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

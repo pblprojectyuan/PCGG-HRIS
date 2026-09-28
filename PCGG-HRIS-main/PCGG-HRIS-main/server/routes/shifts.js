@@ -34,7 +34,7 @@ router.get('/templates', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /shifts/templates error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -130,7 +130,7 @@ router.post(
         return res.status(409).json({ error: 'A shift template with this shift_code already exists.' });
       }
       console.error('POST /shifts/templates error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -253,7 +253,7 @@ router.put(
       res.json(updatedTemplate);
     } catch (err) {
       console.error('PUT /shifts/templates/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -331,7 +331,7 @@ router.delete(
       res.json({ message: 'Shift template deleted successfully.' });
     } catch (err) {
       console.error('DELETE /shifts/templates/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -402,7 +402,7 @@ router.get('/assignments', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /shifts/assignments error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -486,7 +486,7 @@ router.post(
       res.status(201).json(assignment);
     } catch (err) {
       console.error('POST /shifts/assignments error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -556,7 +556,7 @@ router.put(
       res.json(updatedAssignment);
     } catch (err) {
       console.error('PUT /shifts/assignments/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -607,7 +607,7 @@ router.delete(
       res.json({ message: 'Shift assignment deleted successfully.' });
     } catch (err) {
       console.error('DELETE /shifts/assignments/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -633,7 +633,7 @@ router.get('/unassigned', authenticate, requireRole('Super Administrator', 'HR A
     res.json(result.rows);
   } catch (err) {
     console.error('GET /shifts/unassigned error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -751,7 +751,7 @@ router.get('/calendar', authenticate, requireRole('Super Administrator', 'HR Adm
     res.json(result.rows);
   } catch (err) {
     console.error('GET /shifts/calendar error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -792,7 +792,7 @@ router.get('/current/:emp_id', authenticate, async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error('GET /shifts/current/:emp_id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

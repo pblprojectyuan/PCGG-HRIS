@@ -82,7 +82,7 @@ router.get('/', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /overtime error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -172,7 +172,7 @@ router.post('/', authenticate, async (req, res) => {
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error('POST /overtime error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -203,7 +203,7 @@ router.get(
       res.json(result.rows);
     } catch (err) {
       console.error('GET /overtime/payroll-pending error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -266,7 +266,7 @@ router.put(
       res.json(updateResult.rows[0]);
     } catch (err) {
       console.error('PUT /overtime/:id/approve error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -293,6 +293,16 @@ router.put('/:id/actual-hours', authenticate, async (req, res) => {
     }
 
     const overtimeRequest = fetchResult.rows[0];
+
+    // Access control: only the requester or an approver (HR / Supervisor) may
+    // record actual hours — an unrelated employee must not be able to inflate
+    // someone else's paid overtime.
+    const isOwner = overtimeRequest.emp_id === req.user.emp_id;
+    const isApprover = ['Super Administrator', 'HR Administrator', 'Department Supervisor']
+      .includes(req.user.role);
+    if (!isOwner && !isApprover) {
+      return res.status(403).json({ error: 'Access denied.' });
+    }
 
     // Validate status = 'Approved'
     if (overtimeRequest.status !== 'Approved') {
@@ -333,7 +343,7 @@ router.put('/:id/actual-hours', authenticate, async (req, res) => {
     res.json(finalResult.rows[0]);
   } catch (err) {
     console.error('PUT /overtime/:id/actual-hours error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
