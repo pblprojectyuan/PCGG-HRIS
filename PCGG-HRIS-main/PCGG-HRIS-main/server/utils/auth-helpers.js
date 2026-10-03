@@ -6,6 +6,13 @@ const pool = require('../db');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
+// middleware/auth.js also fails fast on a missing secret, but keep the guard
+// here as well since this module may be imported in isolation (tests, scripts).
+if (!JWT_SECRET) {
+  console.error('[Auth] FATAL: JWT_SECRET is not set. Add a long random secret to .env before starting the server.');
+  process.exit(1);
+}
+
 async function fetchUserProfile(empId) {
   const result = await pool.query(
     `SELECT u.emp_id, u.role, u.email_verified, u.mfa_enabled,
@@ -42,15 +49,15 @@ async function fetchUserProfile(empId) {
 }
 
 function signSessionToken(empId, role) {
-  return jwt.sign({ emp_id: empId, role }, JWT_SECRET, { expiresIn: '8h' });
+  return jwt.sign({ emp_id: empId, role }, JWT_SECRET, { algorithm: 'HS256', expiresIn: '8h' });
 }
 
 function signMfaChallengeToken(empId) {
-  return jwt.sign({ emp_id: empId, purpose: 'mfa_challenge' }, JWT_SECRET, { expiresIn: '5m' });
+  return jwt.sign({ emp_id: empId, purpose: 'mfa_challenge' }, JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
 }
 
 function signEmailVerificationToken(empId) {
-  return jwt.sign({ emp_id: empId, purpose: 'email_verify' }, JWT_SECRET, { expiresIn: '24h' });
+  return jwt.sign({ emp_id: empId, purpose: 'email_verify' }, JWT_SECRET, { algorithm: 'HS256', expiresIn: '24h' });
 }
 
 async function issueEmailVerification(empId, email, firstName) {

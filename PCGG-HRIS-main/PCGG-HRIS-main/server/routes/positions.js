@@ -58,7 +58,7 @@ router.get('/', authenticate, requireRole('Super Administrator', 'HR Administrat
     res.json(result.rows);
   } catch (err) {
     console.error('GET /positions error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -106,7 +106,7 @@ router.get('/hierarchy', authenticate, async (req, res) => {
     res.json(rootPositions);
   } catch (err) {
     console.error('GET /positions/hierarchy error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -136,7 +136,7 @@ router.get('/:id', authenticate, async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error('GET /positions/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -155,7 +155,7 @@ router.get('/:id/employees', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /positions/:id/employees error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -274,7 +274,7 @@ router.post('/', authenticate, requireRole('Super Administrator', 'HR Administra
       return res.status(400).json({ error: `A position with the title "${title.trim()}" already exists. Please use a unique position title.` });
     }
     
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -446,7 +446,7 @@ router.put('/:id', authenticate, requireRole('Super Administrator', 'HR Administ
       return res.status(400).json({ error: `A position with the title "${title ? title.trim() : 'this name'}" already exists. Please use a unique position title.` });
     }
     
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -517,7 +517,7 @@ router.delete('/:id', authenticate, requireRole('Super Administrator', 'HR Admin
     res.json({ message: 'Position deleted successfully.' });
   } catch (err) {
     console.error('DELETE /positions/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

@@ -1,5 +1,10 @@
 # Verification and database safety
 
+## Pre-production security checklist
+
+- `server/routes/employees.js` POST `/` falls back to the shared default password `pcgg1234` (also used throughout `server/seed-*.js`). Replace with generated random temporary passwords or forced first-login reset before full-scale deployment.
+
+
 - Backend syntax: `node --check server/routes/employees.js` and `node --check server/routes/organization.js`.
 - Frontend build: `npm run build` at the project root.
 - Backend diagnostics: from `server`, run `npm test -- --runInBand org-diagnostics.test.js`.

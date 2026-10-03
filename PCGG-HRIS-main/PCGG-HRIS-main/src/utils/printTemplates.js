@@ -3,6 +3,18 @@
  * Properly formatted for A4 / Short Bond Paper (8.5" x 11")
  */
 
+// Escape a value for safe interpolation into generated HTML. The print window
+// is same-origin, so unescaped employee/PDS data would be a stored-XSS vector
+// (a malicious PDS field could run script and read the session token).
+export function esc(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 // Common print styles for all CS Forms
 const PRINT_STYLES = `
   @page {
@@ -125,26 +137,26 @@ export function generatePDSForm(employee) {
   
   const formatAddress = (addr) => {
     if (!addr) return ''
-    return `${addr.house_no || ''} ${addr.street || ''}, ${addr.subdivision || ''}, ${addr.barangay || ''}, ${addr.city_municipality || ''}, ${addr.province || ''} ${addr.zip_code || ''}`.trim()
+    return esc(`${addr.house_no || ''} ${addr.street || ''}, ${addr.subdivision || ''}, ${addr.barangay || ''}, ${addr.city_municipality || ''}, ${addr.province || ''} ${addr.zip_code || ''}`.trim())
   }
 
   const educationRows = (pds.education || []).filter(edu => edu.school).map(edu => `
     <tr>
-      <td style="font-size: 7pt;">${edu.level}</td>
-      <td style="font-size: 7pt;">${edu.school || ''}</td>
-      <td style="font-size: 7pt;">${edu.course || ''}</td>
-      <td style="text-align: center; font-size: 7pt;">${edu.from_year || ''}</td>
-      <td style="text-align: center; font-size: 7pt;">${edu.to_year || ''}</td>
-      <td style="text-align: center; font-size: 7pt;">${edu.units_earned || ''}</td>
-      <td style="text-align: center; font-size: 7pt;">${edu.year_graduated || ''}</td>
-      <td style="font-size: 7pt;">${edu.scholarship || ''}</td>
+      <td style="font-size: 7pt;">${esc(edu.level)}</td>
+      <td style="font-size: 7pt;">${esc(edu.school)}</td>
+      <td style="font-size: 7pt;">${esc(edu.course)}</td>
+      <td style="text-align: center; font-size: 7pt;">${esc(edu.from_year)}</td>
+      <td style="text-align: center; font-size: 7pt;">${esc(edu.to_year)}</td>
+      <td style="text-align: center; font-size: 7pt;">${esc(edu.units_earned)}</td>
+      <td style="text-align: center; font-size: 7pt;">${esc(edu.year_graduated)}</td>
+      <td style="font-size: 7pt;">${esc(edu.scholarship)}</td>
     </tr>
   `).join('')
 
   const childrenRows = (pds.children || []).slice(0, 12).map(child => `
     <tr>
-      <td style="font-size: 7pt;">${child.name || ''}</td>
-      <td style="text-align: center; font-size: 7pt;">${child.date_of_birth || ''}</td>
+      <td style="font-size: 7pt;">${esc(child.name)}</td>
+      <td style="text-align: center; font-size: 7pt;">${esc(child.date_of_birth)}</td>
     </tr>
   `).join('')
 
@@ -179,23 +191,23 @@ export function generatePDSForm(employee) {
     <tr>
       <td style="width: 20%;">
         <span class="field-label">1. SURNAME</span>
-        <div class="field-value" style="width: 100%;">${employee.last_name || ''}</div>
+        <div class="field-value" style="width: 100%;">${esc(employee.last_name)}</div>
       </td>
       <td style="width: 20%;">
         <span class="field-label">2. FIRST NAME</span>
-        <div class="field-value" style="width: 100%;">${employee.first_name || ''}</div>
+        <div class="field-value" style="width: 100%;">${esc(employee.first_name)}</div>
       </td>
       <td style="width: 20%;">
         <span class="field-label">MIDDLE NAME</span>
-        <div class="field-value" style="width: 100%;">${pds.middle_name || ''}</div>
+        <div class="field-value" style="width: 100%;">${esc(pds.middle_name)}</div>
       </td>
       <td style="width: 20%;">
         <span class="field-label">NAME EXTENSION</span>
-        <div class="field-value" style="width: 100%;">${pds.name_extension || ''}</div>
+        <div class="field-value" style="width: 100%;">${esc(pds.name_extension)}</div>
       </td>
       <td style="width: 20%;">
         <span class="field-label">3. DATE OF BIRTH</span>
-        <div class="field-value" style="width: 100%;">${pds.date_of_birth || ''}</div>
+        <div class="field-value" style="width: 100%;">${esc(pds.date_of_birth)}</div>
       </td>
     </tr>
   </table>
@@ -204,31 +216,31 @@ export function generatePDSForm(employee) {
     <tr>
       <td style="width: 25%;">
         <span class="field-label">4. PLACE OF BIRTH</span>
-        <div class="field-value">${pds.place_of_birth || ''}</div>
+        <div class="field-value">${esc(pds.place_of_birth)}</div>
       </td>
       <td style="width: 15%;">
         <span class="field-label">5. SEX</span>
-        <div class="field-value">${pds.sex || ''}</div>
+        <div class="field-value">${esc(pds.sex)}</div>
       </td>
       <td style="width: 20%;">
         <span class="field-label">6. CIVIL STATUS</span>
-        <div class="field-value">${pds.civil_status || ''}</div>
+        <div class="field-value">${esc(pds.civil_status)}</div>
       </td>
       <td style="width: 10%;">
         <span class="field-label">7. HEIGHT (cm)</span>
-        <div class="field-value">${pds.height_cm || ''}</div>
+        <div class="field-value">${esc(pds.height_cm)}</div>
       </td>
       <td style="width: 10%;">
         <span class="field-label">8. WEIGHT (kg)</span>
-        <div class="field-value">${pds.weight_kg || ''}</div>
+        <div class="field-value">${esc(pds.weight_kg)}</div>
       </td>
       <td style="width: 10%;">
         <span class="field-label">9. BLOOD TYPE</span>
-        <div class="field-value">${pds.blood_type || ''}</div>
+        <div class="field-value">${esc(pds.blood_type)}</div>
       </td>
       <td style="width: 10%;">
         <span class="field-label">16. CITIZENSHIP</span>
-        <div class="field-value">${pds.citizenship || 'Filipino'}</div>
+        <div class="field-value">${esc(pds.citizenship || 'Filipino')}</div>
       </td>
     </tr>
   </table>
@@ -237,27 +249,27 @@ export function generatePDSForm(employee) {
     <tr>
       <td style="width: 16.66%;">
         <span class="field-label">10. UMID ID NO.</span>
-        <div class="field-value">${pds.umid_id || ''}</div>
+        <div class="field-value">${esc(pds.umid_id)}</div>
       </td>
       <td style="width: 16.66%;">
         <span class="field-label">11. PAG-IBIG ID NO.</span>
-        <div class="field-value">${pds.pagibig_id || ''}</div>
+        <div class="field-value">${esc(pds.pagibig_id)}</div>
       </td>
       <td style="width: 16.66%;">
         <span class="field-label">12. PHILHEALTH NO.</span>
-        <div class="field-value">${pds.philhealth_no || ''}</div>
+        <div class="field-value">${esc(pds.philhealth_no)}</div>
       </td>
       <td style="width: 16.66%;">
         <span class="field-label">13. SSS NO. / GSIS BP NO.</span>
-        <div class="field-value">${pds.sss_no || pds.gsis_no || ''}</div>
+        <div class="field-value">${esc(pds.sss_no || pds.gsis_no)}</div>
       </td>
       <td style="width: 16.66%;">
         <span class="field-label">14. TIN NO.</span>
-        <div class="field-value">${pds.tin_no || ''}</div>
+        <div class="field-value">${esc(pds.tin_no)}</div>
       </td>
       <td style="width: 16.66%;">
         <span class="field-label">15. AGENCY EMPLOYEE NO.</span>
-        <div class="field-value">${employee.emp_id || ''}</div>
+        <div class="field-value">${esc(employee.emp_id)}</div>
       </td>
     </tr>
   </table>
@@ -281,15 +293,15 @@ export function generatePDSForm(employee) {
     <tr>
       <td style="width: 25%;">
         <span class="field-label">19. TELEPHONE NO.</span>
-        <div class="field-value">${pds.telephone_no || ''}</div>
+        <div class="field-value">${esc(pds.telephone_no)}</div>
       </td>
       <td style="width: 25%;">
         <span class="field-label">20. MOBILE NO.</span>
-        <div class="field-value">${pds.mobile_no || ''}</div>
+        <div class="field-value">${esc(pds.mobile_no)}</div>
       </td>
       <td style="width: 50%;">
         <span class="field-label">21. E-MAIL ADDRESS</span>
-        <div class="field-value">${employee.email || ''}</div>
+        <div class="field-value">${esc(employee.email)}</div>
       </td>
     </tr>
   </table>
@@ -303,29 +315,29 @@ export function generatePDSForm(employee) {
     <tr>
       <td style="width: 20%;">
         <span class="field-label">SURNAME</span>
-        <div class="field-value">${pds.spouse?.surname || ''}</div>
+        <div class="field-value">${esc(pds.spouse?.surname)}</div>
       </td>
       <td style="width: 20%;">
         <span class="field-label">FIRST NAME</span>
-        <div class="field-value">${pds.spouse?.first_name || ''}</div>
+        <div class="field-value">${esc(pds.spouse?.first_name)}</div>
       </td>
       <td style="width: 20%;">
         <span class="field-label">MIDDLE NAME</span>
-        <div class="field-value">${pds.spouse?.middle_name || ''}</div>
+        <div class="field-value">${esc(pds.spouse?.middle_name)}</div>
       </td>
       <td style="width: 40%;">
         <span class="field-label">OCCUPATION</span>
-        <div class="field-value">${pds.spouse?.occupation || ''}</div>
+        <div class="field-value">${esc(pds.spouse?.occupation)}</div>
       </td>
     </tr>
     <tr>
       <td colspan="2">
         <span class="field-label">EMPLOYER/BUSINESS NAME</span>
-        <div class="field-value">${pds.spouse?.employer || ''}</div>
+        <div class="field-value">${esc(pds.spouse?.employer)}</div>
       </td>
       <td colspan="2">
         <span class="field-label">BUSINESS ADDRESS</span>
-        <div class="field-value">${pds.spouse?.business_address || ''}</div>
+        <div class="field-value">${esc(pds.spouse?.business_address)}</div>
       </td>
     </tr>
   </table>
@@ -349,19 +361,19 @@ export function generatePDSForm(employee) {
     <tr>
       <td style="width: 25%;">
         <span class="field-label">SURNAME</span>
-        <div class="field-value">${pds.father?.surname || ''}</div>
+        <div class="field-value">${esc(pds.father?.surname)}</div>
       </td>
       <td style="width: 25%;">
         <span class="field-label">FIRST NAME</span>
-        <div class="field-value">${pds.father?.first_name || ''}</div>
+        <div class="field-value">${esc(pds.father?.first_name)}</div>
       </td>
       <td style="width: 25%;">
         <span class="field-label">SURNAME</span>
-        <div class="field-value">${pds.mother?.surname || ''}</div>
+        <div class="field-value">${esc(pds.mother?.surname)}</div>
       </td>
       <td style="width: 25%;">
         <span class="field-label">FIRST NAME</span>
-        <div class="field-value">${pds.mother?.first_name || ''}</div>
+        <div class="field-value">${esc(pds.mother?.first_name)}</div>
       </td>
     </tr>
   </table>
@@ -385,7 +397,7 @@ export function generatePDSForm(employee) {
   <div style="margin-top: 15pt; display: grid; grid-template-columns: 1fr 1fr; gap: 15pt;">
     <div>
       <div class="signature-line">
-        <div style="font-size: 9pt; font-weight: bold;">${employee.first_name} ${employee.last_name}</div>
+        <div style="font-size: 9pt; font-weight: bold;">${esc(employee.first_name)} ${esc(employee.last_name)}</div>
         <div style="font-size: 7pt; margin-top: 1pt;">Signature</div>
       </div>
     </div>
@@ -434,7 +446,7 @@ export function generateFormalReport({ title, subtitle, data, columns, summary, 
       if (col.format) {
         value = col.format(value, row)
       }
-      return `<td>${value ?? '—'}</td>`
+      return `<td>${esc(value ?? '—')}</td>`
     }).join('')
     return `<tr><td style="text-align: center;">${index + 1}</td>${cells}</tr>`
   }).join('')
@@ -447,8 +459,8 @@ export function generateFormalReport({ title, subtitle, data, columns, summary, 
         <tbody>
           ${Object.entries(summary).map(([label, value]) => `
             <tr>
-              <td style="width: 70%; font-weight: bold; background: #f9f9f9;">${label}</td>
-              <td style="width: 30%; text-align: right; font-weight: bold;">${value}</td>
+              <td style="width: 70%; font-weight: bold; background: #f9f9f9;">${esc(label)}</td>
+              <td style="width: 30%; text-align: right; font-weight: bold;">${esc(value)}</td>
             </tr>
           `).join('')}
         </tbody>
@@ -461,7 +473,7 @@ export function generateFormalReport({ title, subtitle, data, columns, summary, 
     <html>
     <head>
       <meta charset="UTF-8">
-      <title>${title}</title>
+      <title>${esc(title)}</title>
       <style>
         @page {
           size: 8.5in 11in;
@@ -622,8 +634,8 @@ export function generateFormalReport({ title, subtitle, data, columns, summary, 
       <div class="report-header">
         <p class="agency-name">Presidential Commission on Good Government</p>
         <p class="agency-subtitle">Human Resources Information System</p>
-        <h1 class="report-title">${title}</h1>
-        ${subtitle ? `<p class="report-subtitle">${subtitle}</p>` : ''}
+        <h1 class="report-title">${esc(title)}</h1>
+        ${subtitle ? `<p class="report-subtitle">${esc(subtitle)}</p>` : ''}
       </div>
       
       <div class="report-meta">
@@ -634,7 +646,7 @@ export function generateFormalReport({ title, subtitle, data, columns, summary, 
         ${filters ? `
           <div class="meta-item">
             <span class="meta-label">Filters:</span>
-            <span>${filters}</span>
+            <span>${esc(filters)}</span>
           </div>
         ` : ''}
         <div class="meta-item">
@@ -648,7 +660,7 @@ export function generateFormalReport({ title, subtitle, data, columns, summary, 
         <thead>
           <tr>
             <th style="width: 40px; text-align: center;">#</th>
-            ${columns.map(col => `<th>${col.label}</th>`).join('')}
+            ${columns.map(col => `<th>${esc(col.label)}</th>`).join('')}
           </tr>
         </thead>
         <tbody>

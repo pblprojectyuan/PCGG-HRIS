@@ -34,9 +34,26 @@ const useSSL =
   process.env.DATABASE_SSL === 'true' ||
   /[?&]sslmode=require/i.test(connectionString || '');
 
+// Verify the server's TLS certificate by default — rejectUnauthorized:false
+// would leave the database connection open to man-in-the-middle interception.
+// If your provider needs a CA bundle, place it in DATABASE_SSL_CA (PEM).
+// Set DATABASE_SSL_INSECURE=true ONLY for providers/self-signed setups that
+// genuinely cannot present a verifiable chain.
+const sslConfig = useSSL
+  ? {
+      rejectUnauthorized: process.env.DATABASE_SSL_INSECURE !== 'true',
+      ...(process.env.DATABASE_SSL_CA ? { ca: process.env.DATABASE_SSL_CA } : {}),
+    }
+  : false;
+
+if (sslConfig && sslConfig.rejectUnauthorized === false) {
+  console.warn('[DB] WARNING: DATABASE_SSL_INSECURE=true — TLS certificate verification is DISABLED. ' +
+    'The database connection is vulnerable to MITM. Prefer DATABASE_SSL_CA instead.');
+}
+
 const pool = new Pool({
   connectionString,
-  ssl: useSSL ? { rejectUnauthorized: false } : false,
+  ssl: sslConfig,
 });
 
 // Idempotent migrations applied on every boot so feature tables always

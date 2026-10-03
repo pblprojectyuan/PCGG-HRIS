@@ -84,7 +84,7 @@ router.get('/', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /attendance error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -96,7 +96,7 @@ router.get('/wfh/today', authenticate, async (req, res) => {
     res.json(status);
   } catch (err) {
     console.error('GET /attendance/wfh/today error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -228,7 +228,7 @@ router.post('/', authenticate, requireRole(...HR_ROLES), async (req, res) => {
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error('POST /attendance error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -310,7 +310,7 @@ router.delete(
         console.error('Attendance bulk delete rollback error:', rollbackErr.message);
       }
       console.error('DELETE /attendance/bulk error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -349,7 +349,7 @@ router.delete(
         console.error('Attendance delete rollback error:', rollbackErr.message);
       }
       console.error('DELETE /attendance/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );

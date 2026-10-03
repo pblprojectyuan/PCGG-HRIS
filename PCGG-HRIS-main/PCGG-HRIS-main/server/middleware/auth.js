@@ -9,6 +9,14 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.e
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
+// Fail fast: signing/verifying with an undefined secret silently throws inside
+// request handlers and, worse, an empty/known secret would let anyone forge
+// tokens. Refuse to start rather than run unauthenticated-able.
+if (!JWT_SECRET) {
+  console.error('[Auth] FATAL: JWT_SECRET is not set. Add a long random secret to .env before starting the server.');
+  process.exit(1);
+}
+
 function authenticate(req, res, next) {
   const authHeader = req.headers.authorization;
 
@@ -19,7 +27,16 @@ function authenticate(req, res, next) {
   const token = authHeader.split(' ')[1];
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+
+    // Token-confusion guard: one-shot tokens (password reset, email verify,
+    // MFA challenge) are signed with the same secret but are NOT session
+    // credentials. Reject them here so a leaked reset/verify link can't be
+    // replayed as a Bearer token against self-service endpoints.
+    if (decoded.purpose || !decoded.emp_id || !decoded.role) {
+      return res.status(401).json({ error: 'Invalid or expired token.' });
+    }
+
     req.user = decoded; // { emp_id, role, iat, exp }
     next();
   } catch (err) {

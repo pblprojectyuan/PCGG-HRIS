@@ -66,7 +66,7 @@ router.get('/', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /employment-types error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -80,7 +80,7 @@ router.get('/:id', authenticate, async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error('GET /employment-types/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -118,7 +118,7 @@ router.post('/', authenticate, requireRole(...MANAGE_ROLES), async (req, res) =>
     if (err.code === '23505') {
       return res.status(400).json({ error: `An employment type named "${finalName}" already exists.` });
     }
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -189,7 +189,7 @@ router.put('/:id', authenticate, requireRole(...MANAGE_ROLES), async (req, res) 
     res.json(after);
   } catch (err) {
     console.error('PUT /employment-types/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -217,7 +217,7 @@ router.delete('/:id', authenticate, requireRole(...MANAGE_ROLES), async (req, re
     res.json({ message: 'Employment type deleted successfully.' });
   } catch (err) {
     console.error('DELETE /employment-types/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

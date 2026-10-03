@@ -67,7 +67,7 @@ function buildLookupRouter({ table, label, usageColumn, extraFields = [] }) {
       res.json(result.rows);
     } catch (err) {
       console.error(`GET /${table} error:`, err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   });
 
@@ -101,7 +101,7 @@ function buildLookupRouter({ table, label, usageColumn, extraFields = [] }) {
       if (err.code === '23505') {
         return res.status(400).json({ error: `A ${label.toLowerCase()} named "${name.trim()}" already exists.` });
       }
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   });
 
@@ -151,7 +151,7 @@ function buildLookupRouter({ table, label, usageColumn, extraFields = [] }) {
       if (err.code === '23505') {
         return res.status(400).json({ error: `A ${label.toLowerCase()} with that name already exists.` });
       }
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   });
 
@@ -179,7 +179,7 @@ function buildLookupRouter({ table, label, usageColumn, extraFields = [] }) {
       res.json({ message: `${label} deleted successfully.` });
     } catch (err) {
       console.error(`DELETE /${table}/:id error:`, err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   });
 

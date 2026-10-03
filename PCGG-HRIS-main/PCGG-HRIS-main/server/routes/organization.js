@@ -129,7 +129,7 @@ divisionsRouter.get('/', authenticate, async (req, res) => {
     res.json(rows);
   } catch (err) {
     console.error('GET /divisions error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -150,7 +150,7 @@ divisionsRouter.post('/', authenticate, requireRole(...HR_ROLES), async (req, re
       return res.status(409).json({ error: 'A division with that name already exists under this department.' });
     }
     console.error('POST /divisions error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -190,7 +190,7 @@ divisionsRouter.delete('/:id', authenticate, requireRole(...HR_ROLES), async (re
     if (err.code === '23503') {
       return res.status(409).json({ error: 'Cannot delete: this division still has related records elsewhere in the system.' });
     }
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -226,7 +226,7 @@ divisionsRouter.get('/:id/employees', authenticate, async (req, res) => {
     res.json({ type, division_id: divisionId, employees: rows });
   } catch (err) {
     console.error('GET /divisions/:id/employees error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -246,7 +246,7 @@ subUnitsRouter.get('/', authenticate, async (req, res) => {
     res.json(rows);
   } catch (err) {
     console.error('GET /sub-units error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -305,7 +305,7 @@ plantillaRouter.get('/', authenticate, async (req, res) => {
     res.json(rows);
   } catch (err) {
     console.error('GET /plantilla error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -340,7 +340,8 @@ plantillaRouter.post('/', authenticate, requireRole(...HR_ROLES), async (req, re
       return res.status(409).json({ error: 'A plantilla item with that item number already exists.' });
     }
     console.error('POST /plantilla error:', err);
-    res.status(err.status || (['23503', '23514', '22P02'].includes(err.code) ? 400 : 500)).json({ error: err.message });
+    const status = err.status || (['23503', '23514', '22P02'].includes(err.code) ? 400 : 500);
+    res.status(status).json({ error: status === 500 ? 'An internal server error occurred.' : err.message });
   }
 });
 
@@ -364,7 +365,8 @@ plantillaRouter.put('/:id', authenticate, requireRole(...HR_ROLES), async (req, 
     res.json(rows[0]);
   } catch (err) {
     await client.query('ROLLBACK');
-    res.status(err.status || (err.code === '23505' ? 409 : ['23503', '23514', '22P02'].includes(err.code) ? 400 : 500)).json({ error: err.message });
+    const status = err.status || (err.code === '23505' ? 409 : ['23503', '23514', '22P02'].includes(err.code) ? 400 : 500);
+    res.status(status).json({ error: status === 500 ? 'An internal server error occurred.' : err.message });
   } finally {
     client.release();
   }
@@ -388,7 +390,7 @@ plantillaRouter.delete('/:id', authenticate, requireRole(...HR_ROLES), async (re
     res.json({ message: `Plantilla item ${item.item_number} deleted.` });
   } catch (err) {
     console.error('DELETE /plantilla/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -451,7 +453,7 @@ plantillaRouter.post('/:id/assign', authenticate, requireRole(...HR_ROLES), asyn
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('POST /plantilla/:id/assign error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   } finally {
     client.release();
   }
@@ -473,7 +475,7 @@ plantillaRouter.post('/:id/vacate', authenticate, requireRole(...HR_ROLES), asyn
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('POST /plantilla/:id/vacate error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   } finally {
     client.release();
   }

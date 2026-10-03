@@ -17,7 +17,7 @@ router.get('/settings', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /tax-distributions/settings error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -66,7 +66,7 @@ router.get('/', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /tax-distributions error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -96,7 +96,7 @@ router.get('/:id', authenticate, async (req, res) => {
     res.json(record);
   } catch (err) {
     console.error('GET /tax-distributions/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -158,7 +158,7 @@ router.post('/', authenticate, requireRole('Super Administrator', 'HR Administra
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error('POST /tax-distributions error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -218,7 +218,7 @@ router.put('/:id', authenticate, requireRole('Super Administrator', 'HR Administ
     res.json(result.rows[0]);
   } catch (err) {
     console.error('PUT /tax-distributions/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -263,7 +263,7 @@ router.delete('/:id', authenticate, requireRole('Super Administrator', 'HR Admin
     res.json({ message: 'Tax distribution cancelled.', distribution: result.rows[0] });
   } catch (err) {
     console.error('DELETE /tax-distributions/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -288,7 +288,7 @@ router.post('/settings/:id', authenticate, requireRole('Super Administrator', 'H
     res.json(result.rows[0]);
   } catch (err) {
     console.error('POST /tax-distributions/settings/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -313,7 +313,7 @@ router.put('/settings/:id', authenticate, requireRole('Super Administrator', 'HR
     res.json(result.rows[0]);
   } catch (err) {
     console.error('PUT /tax-distributions/settings/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -380,7 +380,7 @@ router.post('/calculate', authenticate, async (req, res) => {
     });
   } catch (err) {
     console.error('POST /tax-distributions/calculate error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

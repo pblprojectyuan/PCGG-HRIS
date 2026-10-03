@@ -160,7 +160,7 @@ router.get('/', authenticate, async (req, res) => {
     res.json(employees);
   } catch (err) {
     console.error('GET /employees error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -221,7 +221,7 @@ router.get('/step-increment-report', authenticate, requireRole(...HR_ROLES), asy
     }
   } catch (err) {
     console.error('GET /employees/step-increment-report error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -266,7 +266,7 @@ router.get('/next-id', authenticate, requireRole(...HR_ROLES), async (req, res) 
     });
   } catch (err) {
     console.error('GET /employees/next-id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -307,7 +307,7 @@ router.get('/pds-suggestions', authenticate, async (req, res) => {
     res.json(suggestions);
   } catch (err) {
     console.error('GET /employees/pds-suggestions error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -375,7 +375,7 @@ router.get('/:id', authenticate, async (req, res) => {
     });
   } catch (err) {
     console.error('GET /employees/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -502,7 +502,10 @@ router.post('/', authenticate, requireRole(...HR_ROLES), validateEmployee, async
     }
 
     // Create user credentials
-    const passwordHash = await bcrypt.hash(password || 'pcgg1234', 10);
+    // TODO(security): 'pcgg1234' is a shared default credential acceptable only
+    // during development. Before production deployment, replace with a
+    // generated random temporary password or forced first-login reset.
+    const passwordHash = await bcrypt.hash(password || 'pcgg1234', 12);
     await client.query(
       'INSERT INTO users (emp_id, password_hash, role, email_verified) VALUES ($1, $2, $3, FALSE)',
       [emp_id, passwordHash, role || 'Regular Employee']
@@ -533,7 +536,8 @@ router.post('/', authenticate, requireRole(...HR_ROLES), validateEmployee, async
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('POST /employees error:', err);
-    res.status(err.code === '23505' ? 409 : ['23503', '23514', '22P02'].includes(err.code) ? 400 : 500).json({ error: err.message });
+    const status = err.code === '23505' ? 409 : ['23503', '23514', '22P02'].includes(err.code) ? 400 : 500;
+    res.status(status).json({ error: status === 500 ? 'An internal server error occurred.' : err.message });
   } finally {
     client.release();
   }
@@ -572,7 +576,8 @@ router.post('/deploy', authenticate, requireRole(...HR_ROLES), async (req, res) 
     res.json({ message: 'Deployment updated.', employee: rows[0] });
   } catch (err) {
     console.error('POST /employees/deploy error:', err);
-    res.status(err.status || 500).json({ error: err.message });
+    const status = err.status || 500;
+    res.status(status).json({ error: status === 500 ? 'An internal server error occurred.' : err.message });
   }
 });
 
@@ -1119,7 +1124,8 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('PUT /employees/:id error:', err);
-    res.status(err.code === '23505' ? 409 : ['23503', '23514', '22P02'].includes(err.code) ? 400 : 500).json({ error: err.message });
+    const status = err.code === '23505' ? 409 : ['23503', '23514', '22P02'].includes(err.code) ? 400 : 500;
+    res.status(status).json({ error: status === 500 ? 'An internal server error occurred.' : err.message });
   } finally {
     client.release();
   }
@@ -1158,7 +1164,7 @@ router.delete('/:id', authenticate, requireRole(...HR_ROLES), async (req, res) =
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('DELETE /employees/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   } finally {
     client.release();
   }
@@ -1256,7 +1262,7 @@ router.post('/batch-increment-step', authenticate, async (req, res) => {
     res.json({ processed, skipped, errors });
   } catch (err) {
     console.error('POST /employees/batch-increment-step error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -1366,7 +1372,7 @@ router.post('/:empId/increment-step', authenticate, async (req, res) => {
     });
   } catch (err) {
     console.error('POST /employees/:empId/increment-step error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -1395,7 +1401,7 @@ router.post(
         return res.status(404).json({ error: 'Employee not found.' });
       }
 
-      const hashed = await bcrypt.hash(new_password, 10);
+      const hashed = await bcrypt.hash(new_password, 12);
       await pool.query('UPDATE users SET password_hash = $1 WHERE emp_id = $2', [hashed, req.params.id]);
 
       // Audit log

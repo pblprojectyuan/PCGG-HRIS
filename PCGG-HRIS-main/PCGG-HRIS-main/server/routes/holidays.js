@@ -55,7 +55,7 @@ router.get('/', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /holidays error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -88,7 +88,7 @@ router.get('/suspensions', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /holidays/suspensions error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -124,7 +124,7 @@ router.get('/check/:date', authenticate, async (req, res) => {
     });
   } catch (err) {
     console.error('GET /holidays/check/:date error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -193,7 +193,7 @@ router.post(
         return res.status(409).json({ error: 'A holiday already exists on this date.' });
       }
       console.error('POST /holidays error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -259,7 +259,7 @@ router.post(
       res.status(201).json(suspension);
     } catch (err) {
       console.error('POST /holidays/suspensions error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -310,7 +310,7 @@ router.delete(
       res.json({ message: 'Work suspension deleted successfully.' });
     } catch (err) {
       console.error('DELETE /holidays/suspensions/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -396,7 +396,7 @@ router.put(
         return res.status(409).json({ error: 'A holiday already exists on this date.' });
       }
       console.error('PUT /holidays/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -447,7 +447,7 @@ router.delete(
       res.json({ message: 'Holiday deleted successfully.' });
     } catch (err) {
       console.error('DELETE /holidays/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );

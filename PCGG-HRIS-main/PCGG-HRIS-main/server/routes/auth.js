@@ -152,6 +152,13 @@ router.post('/request-reset', resetLimiter, validateResetRequest, async (req, re
     return res.status(400).json({ error: 'Employee ID and email are required.' });
   }
 
+  // Always respond identically whether or not the emp_id/email pair exists —
+  // a different response lets an attacker enumerate valid accounts.
+  const GENERIC_RESPONSE = {
+    success: true,
+    message: 'If the Employee ID and email match our records, password reset instructions have been sent to that email.',
+  };
+
   try {
     // Verify employee exists and email matches
     const result = await pool.query(
@@ -163,20 +170,20 @@ router.post('/request-reset', resetLimiter, validateResetRequest, async (req, re
     );
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Employee ID and email do not match our records.' });
+      return res.json(GENERIC_RESPONSE);
     }
 
     const user = result.rows[0];
 
     if (!user.is_active) {
-      return res.status(403).json({ error: 'Account is inactive. Contact HR.' });
+      return res.json(GENERIC_RESPONSE);
     }
 
     // Generate reset token (valid for 1 hour)
     const resetToken = jwt.sign(
       { emp_id: user.emp_id, purpose: 'password_reset' },
       JWT_SECRET,
-      { expiresIn: '1h' }
+      { algorithm: 'HS256', expiresIn: '1h' }
     );
 
     // Store reset token in database
@@ -199,10 +206,7 @@ router.post('/request-reset', resetLimiter, validateResetRequest, async (req, re
       // HR can retrieve it manually if needed
     }
 
-    res.json({
-      success: true,
-      message: 'Password reset instructions have been sent to your email.',
-    });
+    res.json(GENERIC_RESPONSE);
 
   } catch (err) {
     console.error('Request reset error:', err);
@@ -226,7 +230,7 @@ router.post('/reset-password', validateNewPassword, async (req, res) => {
     // Verify token
     let decoded;
     try {
-      decoded = jwt.verify(token, JWT_SECRET);
+      decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
     } catch (err) {
       return res.status(401).json({ error: 'Invalid or expired reset token.' });
     }
@@ -247,7 +251,7 @@ router.post('/reset-password', validateNewPassword, async (req, res) => {
     }
 
     // Hash new password
-    const hashedPassword = await bcrypt.hash(new_password, 10);
+    const hashedPassword = await bcrypt.hash(new_password, 12);
 
     // Update password
     await pool.query(
@@ -306,7 +310,7 @@ router.post('/change-password', authenticate, async (req, res) => {
     }
 
     // Hash and save new password
-    const hashed = await bcrypt.hash(new_password, 10);
+    const hashed = await bcrypt.hash(new_password, 12);
     await pool.query('UPDATE users SET password_hash = $1 WHERE emp_id = $2', [hashed, req.user.emp_id]);
 
     // Audit log
