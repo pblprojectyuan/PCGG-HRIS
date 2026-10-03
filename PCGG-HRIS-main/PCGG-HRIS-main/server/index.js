@@ -138,6 +138,8 @@ const employmentHistoryRoutes = require('./routes/employment-history');
 const biometricImportRoutes = require('./routes/biometric-import');
 const employmentTypesRoutes = require('./routes/employment-types');
 const integrationsHrddRoutes = require('./routes/integrations-hrdd');
+const integrationsCrosschexRoutes = require('./routes/integrations-crosschex');
+const crosschexSync = require('./utils/crosschex-sync');
 const { licenseTypesRouter, issuingAuthoritiesRouter } = require('./routes/license-lookups');
 const { divisionsRouter, plantillaRouter, subUnitsRouter, organizationRouter } = require('./routes/organization');
 
@@ -173,6 +175,7 @@ app.use('/api/announcements', announcementsRoutes);
 app.use('/api/employment-history', employmentHistoryRoutes);
 app.use('/api/biometric-import', biometricImportRoutes);
 app.use('/api/integrations/hrdd', integrationsHrddRoutes);
+app.use('/api/integrations/crosschex', integrationsCrosschexRoutes);
 app.use('/api/employment-types', employmentTypesRoutes);
 app.use('/api/license-types', licenseTypesRouter);
 app.use('/api/issuing-authorities', issuingAuthoritiesRouter);
@@ -267,3 +270,12 @@ server.on('listening', () => {
 });
 
 server.listen(PORT, '0.0.0.0');
+
+// CrossChex Cloud (Anviz FaceDeep 3) attendance polling — only starts when
+// CROSSCHEX_ENABLED=true and API credentials are present. Webhook ingestion
+// works independently of this flag.
+if (crosschexSync.isEnabled()) {
+  crosschexSync.startPoller();
+} else {
+  console.log('[CrossChex] Polling disabled (set CROSSCHEX_ENABLED=true + API credentials to enable).');
+}

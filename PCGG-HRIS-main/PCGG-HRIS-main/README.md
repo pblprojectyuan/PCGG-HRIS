@@ -407,6 +407,38 @@ All protected routes require the `Authorization: Bearer <token>` header. The JWT
 
 ---
 
+## 10a. CrossChex Cloud / Anviz FaceDeep 3 Attendance Integration
+
+Attendance punches captured by the **Anviz FaceDeep 3** face-recognition terminal sync to **CrossChex Cloud**, then reach HRIS two ways (hybrid — use both):
+
+| Path | Mechanism | Requirement |
+|------|-----------|-------------|
+| **Push** | CrossChex webhook → `POST /api/integrations/crosschex/webhook` | Public HTTPS URL + `CROSSCHEX_WEBHOOK_SECRET` |
+| **Pull** | Scheduled poll of the `attendance.record/getrecord` API | `CROSSCHEX_ENABLED=true` + `CROSSCHEX_API_KEY`/`CROSSCHEX_API_SECRET` |
+
+Raw punches are stored in `biometric_punches` (deduplicated on device SN + work number + timestamp), resolved to employees via **`employees.biometric_id` = CrossChex work number**, and rolled into the `attendance` table: earliest punch → `time_in`, latest punch → `time_out`, Asia/Manila date, shift-aware status. Rows appear with `source = 'CrossChex FaceDeep 3'` and feed payroll through the existing recalculation queue.
+
+### Setup
+
+1. **Link employees** — set each employee's *Biometric ID* (Employee Profile) to the work number enrolled on the FaceDeep 3 / CrossChex.
+2. **CrossChex account** — enable *Settings → Developer mode* to get `api_key`/`api_secret`; confirm your regional API host (`api.ap.` expected for PH).
+3. **Configure `.env`** — see the CrossChex block in `.env.example`.
+4. **Webhook** — in CrossChex, point the webhook at `https://<your-app>/api/integrations/crosschex/webhook?secret=<CROSSCHEX_WEBHOOK_SECRET>`.
+5. **Verify** — `GET /api/integrations/crosschex/status` shows poll/webhook health.
+
+### Admin endpoints (HR roles)
+
+| Endpoint | Purpose |
+|----------|---------|
+| `POST /api/integrations/crosschex/sync` | Manual fetch/backfill `{begin_time, end_time}` |
+| `GET /api/integrations/crosschex/status` | Sync state, failures, punches today, unmapped count |
+| `GET /api/integrations/crosschex/unmapped` | Work numbers with punches but no employee match |
+| `POST /api/integrations/crosschex/unmapped/:workno/resolve` | `{emp_id}` — links workno, backfills attendance |
+
+Unmapped punches are stored (not lost) and appear in `/unmapped` until resolved. Every webhook body is captured in `crosschex_webhook_log` for payload verification. If a CrossChex punch lands on a day already recorded by another source (manual, WFH, ZKTeco), only missing fields are merged and a `CROSSCHEX_SOURCE_CONFLICT` entry is written to the audit trail for HR review via DTR Corrections.
+
+---
+
 ## 11. Deployment (Render)
 
 The app is pre-configured for deployment on [Render](https://render.com) using the Blueprint in `render.yaml`.

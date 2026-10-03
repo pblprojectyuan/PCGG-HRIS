@@ -72,6 +72,7 @@ const STARTUP_MIGRATIONS = [
   'seed-plantilla-from-legacy.sql',   // seats employees holding legacy position_id
   'seed-official-plantilla.sql',      // official 212-item PCGG plantilla from Employee-Plantilla.pdf
   'drop-cost-centers.sql',            // retire legacy cost_centers — deployment fields cover it
+  'add-crosschex-integration.sql',    // CrossChex Cloud (Anviz FaceDeep 3) punch tables
 ];
 
 async function runStartupMigrations() {

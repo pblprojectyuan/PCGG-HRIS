@@ -112,7 +112,7 @@ async function getTodayAttendance(empId, date) {
 function isBiometricConflict(record) {
   if (!record) return false;
   const src = String(record.source || '');
-  if (!src.toLowerCase().includes('zkteco')) return false;
+  if (!/zkteco|crosschex|anviz/i.test(src)) return false;
   return Boolean(record.time_in || record.time_out);
 }
 
