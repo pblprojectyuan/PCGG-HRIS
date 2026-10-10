@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { apiGet, apiPost, apiPut, API_BASE } from '../../utils/api'
+import { apiGet, apiPost, apiPut, apiBlob } from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
@@ -137,11 +137,7 @@ export default function DTRCorrection() {
                         style={{ fontSize: 18, padding: '2px 6px', background: 'none', border: 'none', cursor: 'pointer' }}
                         title={`View: ${corr.supporting_document}`}
                         onClick={() => {
-                          const token = sessionStorage.getItem('hris_token')
-                          fetch(`${API_BASE}/dtr-corrections/${corr.id}/document`, {
-                            headers: { Authorization: `Bearer ${token}` }
-                          })
-                            .then(r => r.blob())
+                          apiBlob(`/dtr-corrections/${corr.id}/document`)
                             .then(blob => {
                               const url = URL.createObjectURL(blob)
                               window.open(url, '_blank')
@@ -309,24 +305,7 @@ function DTRCorrectionModal({ empId, onClose, onSuccess }) {
       const formDataUpload = new FormData()
       formDataUpload.append('file', selectedFile)
 
-      const token = sessionStorage.getItem('hris_token')
-      const response = await fetch(
-        `${API_BASE}/dtr-corrections/${correctionDbId}/upload`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          body: formDataUpload,
-        }
-      )
-
-      if (!response.ok) {
-        const errData = await response.json()
-        throw new Error(errData.error || 'File upload failed.')
-      }
-
-      const data = await response.json()
+      const data = await apiPost(`/dtr-corrections/${correctionDbId}/upload`, formDataUpload)
       setUploadedFilename(data.filename)
       onSuccess()
     } catch (err) {

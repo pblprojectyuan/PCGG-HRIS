@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
+import { apiGet, apiPost, apiPut } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import DivisionRosterModal from '../organization/DivisionRosterModal'
@@ -114,7 +114,7 @@ export default function DepartmentManager() {
       confirmLabel: 'Delete',
       onConfirm: async () => {
         try {
-          await apiDelete(`/departments/${id}`)
+          await apiPut(`/departments/${id}/archive`)
           loadDepartments()
         } catch (err) {
           showError(err.message, 'Error Deleting Department')

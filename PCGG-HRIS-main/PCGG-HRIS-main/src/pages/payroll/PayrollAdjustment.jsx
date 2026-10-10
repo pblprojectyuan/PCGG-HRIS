@@ -8,7 +8,7 @@
  */
 import { useState, useEffect } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
-import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
+import { apiGet, apiPost, apiPut } from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 
@@ -320,7 +320,7 @@ export default function PayrollAdjustment() {
   const handleDelete = async () => {
     if (!confirmDel) return
     try {
-      await apiDelete(`/payroll-adjustments/${confirmDel.id}`)
+      await apiPut(`/payroll-adjustments/${confirmDel.id}/archive`)
       setConfirmDel(null)
       setSuccess('Adjustment deleted.')
       setTimeout(() => setSuccess(''), 3000)

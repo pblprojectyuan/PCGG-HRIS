@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
+import { apiGet, apiPost, apiPut } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import EmployeeSelect from '../../components/EmployeeSelect'
 
@@ -206,7 +206,7 @@ export default function ShiftManager() {
       onConfirm: async () => {
         setConfirmModal(null)
         try {
-          await apiDelete(`/shifts/templates/${id}`)
+          await apiPut(`/shifts/templates/${id}/archive`)
           loadTemplates()
         } catch (err) {
           // Show blocked message as info modal instead of alert
@@ -230,7 +230,7 @@ export default function ShiftManager() {
       onConfirm: async () => {
         setConfirmModal(null)
         try {
-          await apiDelete(`/shifts/assignments/${id}`)
+          await apiPut(`/shifts/assignments/${id}/archive`)
           loadAssignments()
           loadUnassigned()
         } catch (err) {

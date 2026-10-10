@@ -1,0 +1,79 @@
+# Current state — this checkout (3.3/3.5, branch `backup-3.4`)
+
+Per-checkout facts only. The **spec** (`AGENTS.md`, `docs/PRODUCT.md`,
+`docs/api/openapi.yaml`) is byte-identical in every checkout; its canonical copy
+lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh`
+to refresh. This file is the exception: it is per-repo by design and must
+describe only THIS checkout. Keep it updated as state changes.
+
+## Checkout
+
+- Path: `D:\GitProjects\PCGG-HRIS-3.3\PCGG-HRIS-main\PCGG-HRIS-main`
+  (git root `PCGG-HRIS-3.3/`). The checkout is nested; the outer
+  `package.json`/`neon.ts` files are Neon CLI tooling only — do not add
+  application dependencies there.
+
+## 3.5 compliance — done (uncommitted, on `backup-3.4` working tree)
+
+The 3.5 spec has now been applied to this code. All work below is **uncommitted**.
+
+| Area | State |
+|------|-------|
+| Backend structure | `server/modules/<context>/` services own all ported domains; routes are thin (auth → validate → service → errors). Outbox + `domainEventBus` wired (`modules/outbox`, `modules/events`, `add-domain-outbox.sql` in `STARTUP_MIGRATIONS`) |
+| Frontend pure logic | `src/modules/compensation/*`; payroll uses the ported components |
+| CrossChex (§7.1) | `modules/integrations/crosschex-integration-service.js` (config, polling, webhook logging, admin ops) + `modules/attendance/punch-ingestion-service.js` (transactional ingest + outbox events + device allow-list). Webhook mounted before the global limiter with its own 256 kB parser; secret is header-only (`X-CrossChex-Secret`/`X-Api-Key`/`Bearer`), query/body placements dropped; verifier renamed `verifyCrosschexWebhook` (`verifyCrosschexSecret` kept as alias). `/unmatched` is canonical; `/unmapped` kept as alias. Env fallbacks read old names |
+| `biometric_punches_raw` | `server/migrations/rename-biometric-punches-raw.sql` renames in place, adds `check_type` to the dedupe key, `vendor_record_id`, `source_conflict`; `integration_sync_state` + `crosschex_webhook_log` kept in use (payloads logged with auth headers redacted) |
+| Archive/soft-delete | `server/migrations/add-archive-columns.sql` adds `archived_at`/`archived_by`/`is_archived` to `attendance`, `dtr_corrections`, `holidays`, `work_suspensions`, `employee_shifts`, `shift_change_requests`, `shift_templates`, `payroll_adjustments`, `departments`, `divisions`, `plantilla_positions` (`payroll_records` already had it). All former hard deletes are `PUT …/archive` (or `POST /api/payroll/:id/archive`); every reader of those tables filters `archived_at IS NULL`; approved `dtr_corrections` now survive rebuilds |
+| Frontend API use | Every call goes through `src/utils/api.js`; new `apiBlob` covers downloads; **zero** direct `fetch(` outside `api.js`; delete buttons call `…/archive` |
+
+Verification run 2026-10-10: Jest **37/37 suites, 278 tests**;
+`node --check` clean on every touched file;
+`scripts/check-conformance.sh origin/backup-3.3` **12/12 pass**.
+
+## Remaining gaps vs the spec
+
+1. **`database/full-backup.sql` still in history** — real employee PII + password
+   hashes (commit `f4d3789`, `backup-3.3`/`backup-3.4`, pushed to the private
+   GitHub remote). Until it is removed: do not open, grep, copy, restore or
+   attach it; do not push it elsewhere. Removal = history rewrite + force-push
+   + password rotation + access review — destructive, needs explicit owner
+   approval. The live Neon database it came from holds real data — treat as
+   production under AGENTS.md §6.
+2. **`DELETE` routes still exist on tables outside the archive set** —
+   `employees`, `documents`, `licenses`, `administrative_cases`,
+   `announcements`, `salary_grades`, `positions`, `deductions`/`earnings`,
+   `employment_types`, `license_lookups`, `promotions`. Under §5 these are HR
+   records too: archive semantics still required (add columns, convert
+   endpoints, filter readers).
+3. **Routes-only contexts still hold SQL** — `dtr-corrections.js`,
+   `pass-slips.js`, `documents.js`, `saln.js`, `licenses.js`,
+   `announcements.js`, `administrative-cases.js`, `employees.js`,
+   `employment-history.js`, `employment-types.js`, `license-lookups.js`,
+   `positions.js`, `promotions.js`, `salary-grades.js`, `audit*.js`,
+   `auth*.js`, `migration.js`. Spec allows this until the route is touched —
+   then extract into the owning context first (Compliance & Records and
+   Communications still have no context folders).
+4. **`crosschex_sync_runs` not built** — spec wants the run table + advisory
+   lock; the shipped `integration_sync_state` row covers single-instance
+   watermark state. Rebuild/archive-reconciliation/retention-handover jobs
+   remain unbuilt.
+5. **No CrossChex UI** — unmatched-punch review and sync-status screens exist
+   as API endpoints only (`/unmatched`, `/status`, `/devices`,
+   `PUT /employees/:emp/crosschex-id`); PRODUCT.md marks the features partial.
+6. **No archive-restore UI** — archived rows are invisible everywhere; an
+   "archived" filter/list + unarchive action is spec-compliant but unbuilt
+   (payroll has archive/unarchive APIs; other contexts have no unarchive).
+7. **`.env.example`** documents the new `CROSSCHEX_*` names with the old names
+   marked deprecated — remove the fallbacks after one release, together with
+   the `/unmapped` aliases and `verifyCrosschexSecret`.
+8. **`docs/SECURITY-AUDIT-*.md`** predates the refactor — regenerate the route
+   audit against the current inventory.
+
+## Database dumps in `database/`
+
+- `pcgg_hris_dummy.sql` — sanitised, dev only.
+- `schema.sql` — schema-only production starting point (commit `d8b42f0`);
+  regenerate after the new migrations land (`add-archive-columns.sql`,
+  `rename-biometric-punches-raw.sql`, `add-domain-outbox.sql`) and confirm no
+  `COPY`/`INSERT` rows.
+- `full-backup.sql` — real data; see gap 1.

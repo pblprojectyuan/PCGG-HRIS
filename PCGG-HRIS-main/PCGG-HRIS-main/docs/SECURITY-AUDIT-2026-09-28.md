@@ -1,5 +1,9 @@
 # Security Audit & Remediation — 2026-09-28
 
+> **Point-in-time audit (2026-09-28).** Historical evidence of what was found
+> then — not the living spec. Current security rules: AGENTS.md §5; current
+> route guards: `scripts/check-conformance.sh` check 8.
+
 Scope: full codebase review of the PCGG HRIS (Express API + React SPA + PostgreSQL)
 against the requested vulnerability categories: SQL Injection, Broken Access
 Control, Injection Flaws, Cryptographic Failures, Insecure APIs, Ransomware,

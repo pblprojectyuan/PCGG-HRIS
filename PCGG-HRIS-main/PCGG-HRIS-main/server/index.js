@@ -63,6 +63,24 @@ app.use(helmet({
   frameguard: { action: 'sameorigin' },
 }));
 
+// ---- CrossChex webhook — mounted BEFORE the global /api limiter and the
+// 20 MB JSON parser (AGENTS.md §7.1 "Mounting order"): its own limiter +
+// 256 kB body cap + shared-secret verification.
+const { verifyCrosschexWebhook } = require('./middleware/crosschex-integration');
+const integrationsCrosschex = require('./routes/integrations-crosschex');
+const crosschexWebhookLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests.' },
+});
+app.post('/api/integrations/crosschex/webhook',
+  crosschexWebhookLimiter,
+  express.json({ limit: '256kb' }),
+  verifyCrosschexWebhook,
+  integrationsCrosschex.webhookHandler);
+
 // ---- Rate Limiters ----
 // Login/reset limiters are defined on the auth routes themselves
 // (server/routes/auth.js). This is a general API limiter that softens
@@ -74,6 +92,9 @@ const apiLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many requests. Please slow down and try again later.' },
+  // The webhook is mounted before this limiter; skip it here too so it can
+  // never be counted twice if mounts are reordered.
+  skip: (req) => req.path === '/integrations/crosschex/webhook',
 });
 app.use('/api', apiLimiter);
 
@@ -138,8 +159,6 @@ const employmentHistoryRoutes = require('./routes/employment-history');
 const biometricImportRoutes = require('./routes/biometric-import');
 const employmentTypesRoutes = require('./routes/employment-types');
 const integrationsHrddRoutes = require('./routes/integrations-hrdd');
-const integrationsCrosschexRoutes = require('./routes/integrations-crosschex');
-const crosschexSync = require('./utils/crosschex-sync');
 const { licenseTypesRouter, issuingAuthoritiesRouter } = require('./routes/license-lookups');
 const { divisionsRouter, plantillaRouter, subUnitsRouter, organizationRouter } = require('./routes/organization');
 
@@ -175,7 +194,7 @@ app.use('/api/announcements', announcementsRoutes);
 app.use('/api/employment-history', employmentHistoryRoutes);
 app.use('/api/biometric-import', biometricImportRoutes);
 app.use('/api/integrations/hrdd', integrationsHrddRoutes);
-app.use('/api/integrations/crosschex', integrationsCrosschexRoutes);
+app.use('/api/integrations/crosschex', integrationsCrosschex.router);
 app.use('/api/employment-types', employmentTypesRoutes);
 app.use('/api/license-types', licenseTypesRouter);
 app.use('/api/issuing-authorities', issuingAuthoritiesRouter);
@@ -244,6 +263,15 @@ function getLocalIP() {
   return 'unknown';
 }
 
+const { domainEventBus } = require('./modules/events/domain-event-bus');
+const { createOutboxRelay } = require('./modules/outbox/outbox-relay');
+const outboxRelay = createOutboxRelay(require('./db'), domainEventBus, {
+  batchSize: process.env.DOMAIN_OUTBOX_BATCH_SIZE,
+  leaseMs: process.env.DOMAIN_OUTBOX_LEASE_MS,
+  retryBaseMs: process.env.DOMAIN_OUTBOX_RETRY_BASE_MS,
+  retryMaxMs: process.env.DOMAIN_OUTBOX_RETRY_MAX_MS,
+});
+
 // ---- Start Server ----
 const server = http.createServer(app);
 
@@ -269,13 +297,19 @@ server.on('listening', () => {
   console.log(`\nPress Ctrl+C to stop.\n`);
 });
 
+server.on('close', () => outboxRelay.stop());
 server.listen(PORT, '0.0.0.0');
+
+if (process.env.DOMAIN_OUTBOX_RELAY_ENABLED === 'true') {
+  outboxRelay.start(process.env.DOMAIN_OUTBOX_POLL_INTERVAL_MS);
+  console.log('[Outbox] Local event relay enabled.');
+}
 
 // CrossChex Cloud (Anviz FaceDeep 3) attendance polling — only starts when
 // CROSSCHEX_ENABLED=true and API credentials are present. Webhook ingestion
-// works independently of this flag.
-if (crosschexSync.isEnabled()) {
-  crosschexSync.startPoller();
+// is gated by the same master switch plus CROSSCHEX_WEBHOOK_SECRET.
+if (integrationsCrosschex.service.isEnabled()) {
+  integrationsCrosschex.service.startPoller();
 } else {
   console.log('[CrossChex] Polling disabled (set CROSSCHEX_ENABLED=true + API credentials to enable).');
 }

@@ -3,7 +3,7 @@ import { useParams, Link, useLocation } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
 import { generatePDSForm } from '../../utils/printTemplates'
-import { apiGet, apiPost, apiDelete, API_BASE, getToken } from '../../utils/api'
+import { apiGet, apiPost, apiDelete, apiBlob } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import PDSForm, { EMPTY_PDS, AddressBlock } from './PDSForm'
@@ -572,15 +572,7 @@ export default function EmployeeDetail() {
                   formData.append('description', 'Quick upload from employee profile')
                   formData.append('is_confidential', 'false')
                   try {
-                    const response = await fetch(`${API_BASE}/documents/upload`, {
-                      method: 'POST',
-                      headers: { 'Authorization': `Bearer ${getToken()}` },
-                      body: formData
-                    })
-                    if (!response.ok) {
-                      const error = await response.json()
-                      throw new Error(error.error || 'Upload failed')
-                    }
+                    await apiPost('/documents/upload', formData)
                     showSuccess('Document uploaded successfully!')
                     const docs = await apiGet(`/documents/employee/${employeeId}`)
                     setDocuments(docs)
@@ -616,11 +608,7 @@ export default function EmployeeDetail() {
                       <div style={{ display: 'flex', gap: 8 }}>
                         <button className="btn btn-secondary btn-sm" onClick={async () => {
                           try {
-                            const response = await fetch(`${API_BASE}/documents/${doc.id}/download`, {
-                              headers: { 'Authorization': `Bearer ${getToken()}` }
-                            })
-                            if (!response.ok) throw new Error('Download failed')
-                            const blob = await response.blob()
+                            const blob = await apiBlob(`/documents/${doc.id}/download`)
                             const url = window.URL.createObjectURL(blob)
                             const a = document.createElement('a')
                             a.href = url

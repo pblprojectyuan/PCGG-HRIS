@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { apiGet, apiDelete } from '../../utils/api'
+import { apiGet, apiPut } from '../../utils/api'
 import { useModal } from '../../components/AppModals'
 
 export function RosterTable({ employees }) {
@@ -72,7 +72,7 @@ export default function DivisionRosterModal({ division, onClose, onDeleted }) {
     onConfirm: async () => {
       setDeleting(true)
       try {
-        await apiDelete(`/divisions/${division.id}`)
+        await apiPut(`/divisions/${division.id}/archive`)
         onDeleted?.()
         onClose()
       } catch (err) {

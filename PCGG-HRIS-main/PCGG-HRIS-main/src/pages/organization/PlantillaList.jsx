@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
+import { apiGet, apiPost, apiPut } from '../../utils/api'
 import { useModal } from '../../components/AppModals'
 import EmployeeSelect from '../../components/EmployeeSelect'
 
@@ -293,7 +293,7 @@ export default function PlantillaList() {
       confirmLabel: 'Delete',
       onConfirm: async () => {
         try {
-          await apiDelete(`/plantilla/${item.id}`)
+          await apiPut(`/plantilla/${item.id}/archive`)
           load()
         } catch (err) {
           showError(err.message, 'Delete Failed')

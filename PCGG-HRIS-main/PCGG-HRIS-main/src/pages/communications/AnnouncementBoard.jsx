@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { apiGet, apiPost, apiPut, apiDelete, api, API_BASE, getToken } from '../../utils/api'
+import { apiGet, apiPost, apiPut, apiDelete, api, apiBlob } from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import Pagination from '../../components/Pagination'
@@ -444,11 +444,7 @@ function DetailModal({ ann, hrUser, onClose, onRefresh }) {
   }
 
   const handleDownload = (idx) => {
-    const token = getToken()
-    const url = `${API_BASE}/announcements/${ann.id}/download/${idx}`
-    // Fetch with auth then trigger browser download
-    fetch(url, { headers: { Authorization: `Bearer ${token}` } })
-      .then(res => res.blob())
+    apiBlob(`/announcements/${ann.id}/download/${idx}`)
       .then(blob => {
         const att = ann.attachments[idx]
         const a = document.createElement('a')

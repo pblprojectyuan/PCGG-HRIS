@@ -1,0 +1,221 @@
+const { createEmployeeProvisioningService } = require('./employee-provisioning-service');
+const { createEmployeeCreatedEvent } = require('./employee-events');
+
+function makeFixture({ emailRows = [], seatRows = [], gradeRows = [], employmentTypeRows = [], departmentRows = [], identityError = null, outboxError = null } = {}) {
+  const client = { query: jest.fn(), release: jest.fn() };
+  client.query.mockImplementation((sql) => {
+    if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return Promise.resolve({ rows: [], rowCount: 1 });
+    if (/SELECT emp_id FROM employees WHERE LOWER\(email\)/.test(sql)) return Promise.resolve({ rows: emailRows });
+    if (/FROM plantilla_positions/.test(sql)) return Promise.resolve({ rows: seatRows });
+    if (/SELECT id FROM salary_grades WHERE grade/.test(sql)) return Promise.resolve({ rows: gradeRows });
+    if (/SELECT name FROM employment_types/.test(sql)) return Promise.resolve({ rows: employmentTypeRows });
+    if (/SELECT name FROM departments/.test(sql)) return Promise.resolve({ rows: departmentRows });
+    return Promise.resolve({ rows: [], rowCount: 1 });
+  });
+
+  const pool = { connect: jest.fn().mockResolvedValue(client) };
+  const resolveDeployment = jest.fn().mockResolvedValue({ department_id: null, division_id: null, sub_unit_id: null });
+  const identityService = {
+    createEmployeeUser: jest.fn(async (tx, args) => {
+      if (identityError) throw identityError;
+      await tx.query('INSERT INTO users', [args.emp_id, args.password, args.role]);
+    }),
+  };
+  const leaveBalanceService = {
+    initializeEmployeeBalances: jest.fn((tx, empId, balances) => tx.query('INSERT INTO leave_balances', [empId, balances])),
+  };
+  const outboxService = {
+    enqueue: jest.fn((tx, event) => {
+      if (outboxError) throw outboxError;
+      return tx.query('INSERT INTO domain_outbox', [event.event_id, event.event_type, event.payload]);
+    }),
+  };
+  const issueEmailVerification = jest.fn().mockResolvedValue(undefined);
+  const service = createEmployeeProvisioningService({
+    pool,
+    resolveDeployment,
+    identityService,
+    leaveBalanceService,
+    outboxService,
+    createEmployeeCreatedEvent,
+    issueEmailVerification,
+  });
+
+  return { client, pool, resolveDeployment, identityService, leaveBalanceService, outboxService, issueEmailVerification, service }; 
+}
+
+function basicInput(overrides = {}) {
+  return {
+    emp_id: 'EMP-001',
+    biometric_id: 1001,
+    first_name: 'Ada',
+    last_name: 'Lovelace',
+    email: 'ada@example.test',
+    department: 'Research',
+    position: 'Analyst',
+    status: 'Active',
+    date_hired: '2026-10-01',
+    salary: 12000,
+    role: 'Regular Employee',
+    password: 'temporary-pass',
+    pds: { mobile_no: '09170000000' },
+    step: 2,
+    ...overrides,
+  };
+}
+
+describe('employee provisioning service', () => {
+  test('creates employee and collaborators in one transaction, then requests verification email', async () => {
+    const fixture = makeFixture();
+
+    const result = await fixture.service.create(basicInput(), [{ field: 'pds.mobile_no', reason: 'normalized' }]);
+
+    expect(result).toEqual({
+      message: 'Employee created successfully.',
+      emp_id: 'EMP-001',
+      pds_warnings: [{ field: 'pds.mobile_no', reason: 'normalized' }],
+    });
+    expect(fixture.client.query.mock.calls[0][0]).toBe('BEGIN');
+    const employeeInsert = fixture.client.query.mock.calls.find(([sql]) => /INSERT INTO employees/.test(sql));
+    expect(employeeInsert[1]).toEqual([
+      'EMP-001', 1001, 'Ada', 'Lovelace', 'ada@example.test', 'Research', 'Analyst', 'Active',
+      '2026-10-01', 12000, JSON.stringify({ mobile_no: '09170000000' }), null, 2, null, 'Permanent',
+      null, null, null, null, null, null,
+    ]);
+    expect(fixture.identityService.createEmployeeUser).toHaveBeenCalledWith(
+      fixture.client,
+      { emp_id: 'EMP-001', password: 'temporary-pass', role: 'Regular Employee' }
+    );
+    expect(fixture.leaveBalanceService.initializeEmployeeBalances).toHaveBeenCalledWith(
+      fixture.client, 'EMP-001', undefined
+    );
+    const eventCall = fixture.outboxService.enqueue.mock.calls[0];
+    expect(eventCall[0]).toBe(fixture.client);
+    expect(eventCall[1]).toMatchObject({
+      event_type: 'core_hr.employee.created',
+      event_version: 1,
+      aggregate_type: 'employee',
+      aggregate_id: 'EMP-001',
+      payload: {
+        emp_id: 'EMP-001',
+        status: 'Active',
+        date_hired: '2026-10-01',
+        employee_type: 'Permanent',
+        position_title: 'Analyst',
+      },
+    });
+    expect(eventCall[1].payload.email).toBeUndefined();
+    const outboxQueryIndex = fixture.client.query.mock.calls.findIndex(([sql]) => sql === 'INSERT INTO domain_outbox');
+    const commitQueryIndex = fixture.client.query.mock.calls.findIndex(([sql]) => sql === 'COMMIT');
+    expect(outboxQueryIndex).toBeGreaterThan(-1);
+    expect(outboxQueryIndex).toBeLessThan(commitQueryIndex);
+    expect(commitQueryIndex).toBeGreaterThan(-1);
+    expect(fixture.issueEmailVerification).toHaveBeenCalledWith('EMP-001', 'ada@example.test', 'Ada');
+    expect(fixture.client.release).toHaveBeenCalledTimes(1);
+  });
+
+  test('rejects duplicate email and rolls back before any module side effects', async () => {
+    const fixture = makeFixture({ emailRows: [{ emp_id: 'EMP-OLD' }] });
+
+    await expect(fixture.service.create(basicInput()))
+      .rejects.toMatchObject({ status: 400, message: 'Email already exists. Please use a different email address.' });
+
+    expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+    expect(fixture.identityService.createEmployeeUser).not.toHaveBeenCalled();
+    expect(fixture.leaveBalanceService.initializeEmployeeBalances).not.toHaveBeenCalled();
+    expect(fixture.issueEmailVerification).not.toHaveBeenCalled();
+  });
+
+  test('rejects invalid step and rolls back the transaction', async () => {
+    const fixture = makeFixture();
+
+    await expect(fixture.service.create(basicInput({ step: 0 })))
+      .rejects.toMatchObject({ status: 400, message: 'Step must be an integer between 1 and 8.' });
+
+    expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+    expect(fixture.client.query.mock.calls.some(([sql]) => /INSERT INTO employees/.test(sql))).toBe(false);
+  });
+
+  test('claims a vacant plantilla seat and copies its official assignment into the employee', async () => {
+    const fixture = makeFixture({
+      seatRows: [{
+        id: 44, is_active: true, occupancy_status: 'VACANT', item_number: '10-001',
+        plantilla_department_id: 3, plantilla_division_id: 8, plantilla_sub_unit_id: 12,
+        salary_grade: 10, position_title: 'Senior Analyst', appointment_status: 'Permanent',
+      }],
+      gradeRows: [{ id: 910 }],
+      employmentTypeRows: [{ name: 'Permanent' }],
+      departmentRows: [{ name: 'Research' }],
+    });
+    fixture.resolveDeployment.mockResolvedValue({ department_id: null, division_id: null, sub_unit_id: null });
+
+    await fixture.service.create(basicInput({ plantilla_id: 44, deployed_department_id: 3 }));
+
+    expect(fixture.resolveDeployment).toHaveBeenCalledWith({
+      deployed_department_id: 3,
+      deployed_division_id: undefined,
+      deployed_sub_unit_id: undefined,
+    }, fixture.client);
+    expect(fixture.client.query.mock.calls.some(([sql]) => /FOR UPDATE/.test(sql))).toBe(true);
+    const employeeInsert = fixture.client.query.mock.calls.find(([sql]) => /INSERT INTO employees/.test(sql));
+    expect(employeeInsert[1].slice(5, 8)).toEqual(['Research', 'Senior Analyst', 'Active']);
+    expect(employeeInsert[1].slice(13, 18)).toEqual([910, 'Permanent', 44, 3, 8]);
+    expect(employeeInsert[1].slice(18)).toEqual([3, 8, 12]);
+    expect(fixture.client.query.mock.calls.some(([sql]) => /occupancy_status = 'FILLED'/.test(sql))).toBe(true);
+    expect(fixture.client.query.mock.calls.some(([sql]) => sql === 'COMMIT')).toBe(true);
+  });
+
+  test('rolls back employee provisioning if identity creation fails', async () => {
+    const fixture = makeFixture({ identityError: new Error('identity writer failed') });
+
+    await expect(fixture.service.create(basicInput()))
+      .rejects.toMatchObject({ status: 500, log: true });
+
+    expect(fixture.client.query.mock.calls.some(([sql]) => /INSERT INTO employees/.test(sql))).toBe(true);
+    expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+    expect(fixture.client.query.mock.calls.some(([sql]) => sql === 'COMMIT')).toBe(false);
+    expect(fixture.leaveBalanceService.initializeEmployeeBalances).not.toHaveBeenCalled();
+    expect(fixture.outboxService.enqueue).not.toHaveBeenCalled();
+    expect(fixture.issueEmailVerification).not.toHaveBeenCalled();
+  });
+
+  test('rolls back employee and collaborator writes when outbox persistence fails', async () => {
+    const fixture = makeFixture({ outboxError: new Error('outbox insert failed') });
+
+    await expect(fixture.service.create(basicInput()))
+      .rejects.toMatchObject({ status: 500, log: true });
+
+    expect(fixture.identityService.createEmployeeUser).toHaveBeenCalled();
+    expect(fixture.leaveBalanceService.initializeEmployeeBalances).toHaveBeenCalled();
+    expect(fixture.outboxService.enqueue).toHaveBeenCalled();
+    expect(fixture.client.query.mock.calls.some(([sql]) => sql === 'ROLLBACK')).toBe(true);
+    expect(fixture.client.query.mock.calls.some(([sql]) => sql === 'COMMIT')).toBe(false);
+    expect(fixture.issueEmailVerification).not.toHaveBeenCalled();
+  });
+
+  test('email verification failure after commit does not undo the employee', async () => {
+    const fixture = makeFixture();
+    const logError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    fixture.issueEmailVerification.mockRejectedValue(new Error('email unavailable'));
+
+    await expect(fixture.service.create(basicInput())).resolves.toMatchObject({ emp_id: 'EMP-001' });
+
+    expect(fixture.client.query.mock.calls.some(([sql]) => sql === 'COMMIT')).toBe(true);
+    expect(fixture.client.query.mock.calls.some(([sql]) => sql === 'ROLLBACK')).toBe(false);
+    logError.mockRestore();
+  });
+
+  test('maps database constraint failures to an appropriate HTTP status', async () => {
+    const fixture = makeFixture();
+    fixture.client.query.mockImplementation((sql) => {
+      if (sql === 'BEGIN') return Promise.resolve({ rows: [], rowCount: 1 });
+      if (/SELECT emp_id FROM employees WHERE LOWER/.test(sql)) return Promise.resolve({ rows: [] });
+      if (/INSERT INTO employees/.test(sql)) return Promise.reject(Object.assign(new Error('duplicate id'), { code: '23505' }));
+      return Promise.resolve({ rows: [], rowCount: 1 });
+    });
+
+    await expect(fixture.service.create(basicInput()))
+      .rejects.toMatchObject({ status: 409, log: true });
+    expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+  });
+});

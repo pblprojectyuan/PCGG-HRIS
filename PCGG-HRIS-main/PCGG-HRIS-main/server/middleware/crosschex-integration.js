@@ -9,13 +9,14 @@
  *
  * The exact mechanism CrossChex uses to authenticate webhook deliveries is
  * not yet verified against a live account (community docs are unclear), so
- * the secret is accepted from several placements — tighten this to the real
- * mechanism once observed in crosschex_webhook_log:
+ * the secret is accepted from several HEADER placements — tighten this to the
+ * real mechanism once observed in crosschex_webhook_log:
  *   - Header  X-CrossChex-Secret: <secret>
  *   - Header  X-Api-Key: <secret>
  *   - Header  Authorization: Bearer <secret>
- *   - Query   ?secret=<secret>
- *   - Body    { "secret": "<secret>" }
+ *
+ * Secrets are never accepted from the URL query or the request body
+ * (AGENTS.md §7.1): query secrets land in proxy/server access logs.
  */
 const crypto = require('crypto');
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
@@ -26,12 +27,10 @@ function extractProvidedSecret(req) {
   if (h['x-api-key']) return h['x-api-key'];
   const auth = h['authorization'];
   if (auth && /^Bearer\s+/i.test(auth)) return auth.replace(/^Bearer\s+/i, '').trim();
-  if (req.query && req.query.secret) return req.query.secret;
-  if (req.body && typeof req.body === 'object' && req.body.secret) return req.body.secret;
   return null;
 }
 
-function verifyCrosschexSecret(req, res, next) {
+function verifyCrosschexWebhook(req, res, next) {
   const expected = process.env.CROSSCHEX_WEBHOOK_SECRET;
   if (!expected) {
     console.error('[CrossChex Integration] CROSSCHEX_WEBHOOK_SECRET is not configured on the server.');
@@ -59,4 +58,7 @@ function verifyCrosschexSecret(req, res, next) {
   next();
 }
 
-module.exports = { verifyCrosschexSecret };
+// verifyCrosschexWebhook is the 3.5 spec name (AGENTS.md §4). The
+// verifyCrosschexSecret alias remains for callers written against the
+// earlier implementation.
+module.exports = { verifyCrosschexWebhook, verifyCrosschexSecret: verifyCrosschexWebhook };

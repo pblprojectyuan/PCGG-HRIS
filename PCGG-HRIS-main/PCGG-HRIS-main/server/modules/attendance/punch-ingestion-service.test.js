@@ -1,28 +1,48 @@
 /**
- * CrossChex integration unit tests — pure logic only.
- * The pg pool is mocked; no live database or CrossChex account required.
+ * Punch ingestion unit tests — pure logic only.
+ * The pg pool and the wfh-attendance helpers are mocked; no live database
+ * or CrossChex account required.
  */
-const mockQuery = jest.fn();
-const mockClientQuery = jest.fn();
-const mockClient = { query: mockClientQuery, release: jest.fn() };
-
-jest.mock('./db', () => ({
-  query: (...args) => mockQuery(...args),
-  connect: () => Promise.resolve(mockClient),
+// wfh-attendance requires ../db (a live pool) — replace with a fixed UTC+8
+// implementation matching its real {date, time, dayOfWeek} shape.
+jest.mock('../../utils/wfh-attendance', () => ({
+  MANILA_TZ: 'Asia/Manila',
+  getManilaParts: (date) => {
+    const d = new Date(new Date(date).getTime() + 8 * 3600 * 1000);
+    const p = (n) => String(n).padStart(2, '0');
+    return {
+      date: `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`,
+      time: `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`,
+      dayOfWeek: d.getUTCDay(),
+    };
+  },
+  getCurrentShift: () => Promise.resolve(null),
+  determineStatus: () => 'Present',
 }));
 
 const {
+  createPunchIngestionService,
   normalizePunch,
   parseCheckTime,
   toManila,
-  ingestPunches,
-  recomputeDay,
-} = require('./utils/crosschex-attendance');
+  sanitizeRawPayload,
+} = require('./punch-ingestion-service');
+
+const mockQuery = jest.fn();
+const mockClientQuery = jest.fn();
+const mockClient = { query: mockClientQuery, release: jest.fn() };
+const mockPool = { query: mockQuery, connect: jest.fn(() => Promise.resolve(mockClient)) };
+const mockOutbox = { enqueue: jest.fn(() => Promise.resolve()) };
+
+const service = createPunchIngestionService({ pool: mockPool, outbox: mockOutbox });
+const { ingestPunches, recomputeDay } = service;
 
 beforeEach(() => {
   mockQuery.mockReset();
   mockClientQuery.mockReset();
   mockClient.release.mockClear();
+  mockOutbox.enqueue.mockClear();
+  mockClientQuery.mockImplementation((sql) => Promise.resolve({ rows: [], rowCount: 1 }));
 });
 
 // --------------------------------------------------------------------------
@@ -96,16 +116,22 @@ describe('toManila', () => {
 });
 
 // --------------------------------------------------------------------------
+describe('sanitizeRawPayload', () => {
+  test('strips vendor name fields only for matched punches', () => {
+    const raw = { workno: '1', employee_name: 'Juan Cruz', checktime: 'x' };
+    expect(sanitizeRawPayload(raw, true)).toEqual({ workno: '1', checktime: 'x' });
+    expect(sanitizeRawPayload(raw, false)).toEqual(raw);
+  });
+});
+
+// --------------------------------------------------------------------------
 describe('ingestPunches', () => {
   function stubHappyPath({ punches = [], existing = [] } = {}) {
-    mockQuery.mockImplementation((sql, params) => {
+    mockQuery.mockImplementation((sql) => {
       if (/FROM employees/.test(sql)) {
         return Promise.resolve({ rows: [{ emp_id: 'PCGG-001' }] });
       }
-      if (/INSERT INTO biometric_punches/.test(sql)) {
-        return Promise.resolve({ rowCount: 1, rows: [{ id: 1 }] });
-      }
-      if (/FROM biometric_punches/.test(sql)) {
+      if (/FROM biometric_punches_raw/.test(sql)) {
         return Promise.resolve({ rows: punches, rowCount: punches.length });
       }
       if (/INSERT INTO audit_trail/.test(sql)) {
@@ -114,6 +140,12 @@ describe('ingestPunches', () => {
       return Promise.resolve({ rows: [], rowCount: 0 });
     });
     mockClientQuery.mockImplementation((sql) => {
+      if (/INSERT INTO biometric_punches_raw/.test(sql)) {
+        return Promise.resolve({ rowCount: 1, rows: [{ id: 1 }] });
+      }
+      if (/FROM biometric_punches_raw/.test(sql)) {
+        return Promise.resolve({ rows: punches, rowCount: punches.length });
+      }
       if (/SELECT \* FROM attendance/.test(sql)) {
         return Promise.resolve({ rows: existing, rowCount: existing.length });
       }
@@ -121,7 +153,7 @@ describe('ingestPunches', () => {
     });
   }
 
-  test('inserts mapped punch and recomputes the attendance day', async () => {
+  test('inserts mapped punch in a transaction and recomputes the attendance day', async () => {
     stubHappyPath({
       punches: [
         { check_time_utc: '2026-10-01 00:00:00+00' }, // 08:00 Manila
@@ -138,6 +170,10 @@ describe('ingestPunches', () => {
     expect(summary.recomputed).toBe(1);
     expect(summary.unmapped).toEqual([]);
 
+    const tx = mockClientQuery.mock.calls.map(([sql]) => String(sql).trim());
+    expect(tx[0]).toBe('BEGIN');
+    expect(tx[tx.length - 1]).toBe('COMMIT');
+
     const insertAtt = mockClientQuery.mock.calls.find(([sql]) =>
       /INSERT INTO attendance/.test(sql)
     );
@@ -150,10 +186,46 @@ describe('ingestPunches', () => {
     expect(params[6]).toBe('CrossChex FaceDeep 3');
   });
 
+  test('persists an attendance.punch.received outbox event in the same transaction', async () => {
+    stubHappyPath({ punches: [{ check_time_utc: '2026-10-01 00:00:00+00' }], existing: [] });
+
+    await ingestPunches([
+      { workno: '1001', checktime: '2026-10-01 08:00:00', sn: 'FD3-1' },
+    ]);
+
+    expect(mockOutbox.enqueue).toHaveBeenCalledTimes(1);
+    const [client, event] = mockOutbox.enqueue.mock.calls[0];
+    expect(client).toBe(mockClient);
+    expect(event.event_type).toBe('attendance.punch.received');
+    expect(event.event_version).toBe(1);
+    expect(event.payload.workno).toBe('1001');
+    expect(event.payload).not.toHaveProperty('employee_name');
+  });
+
+  test('rolls back the whole batch on insert failure', async () => {
+    mockQuery.mockImplementation(() => Promise.resolve({ rows: [] }));
+    mockClientQuery.mockImplementation((sql) => {
+      if (/INSERT INTO biometric_punches_raw/.test(sql)) {
+        return Promise.reject(new Error('db gone'));
+      }
+      return Promise.resolve({ rows: [], rowCount: 1 });
+    });
+
+    await expect(ingestPunches([
+      { workno: '1', checktime: '2026-10-01 08:00:00', sn: 'FD3-1' },
+    ])).rejects.toThrow('db gone');
+
+    const tx = mockClientQuery.mock.calls.map(([sql]) => String(sql).trim());
+    expect(tx).toContain('ROLLBACK');
+  });
+
   test('unmapped workno is stored without attendance row', async () => {
     mockQuery.mockImplementation((sql) => {
       if (/FROM employees/.test(sql)) return Promise.resolve({ rows: [] });
-      if (/INSERT INTO biometric_punches/.test(sql)) {
+      return Promise.resolve({ rows: [], rowCount: 1 });
+    });
+    mockClientQuery.mockImplementation((sql) => {
+      if (/INSERT INTO biometric_punches_raw/.test(sql)) {
         return Promise.resolve({ rowCount: 1, rows: [{ id: 1 }] });
       }
       return Promise.resolve({ rows: [], rowCount: 1 });
@@ -166,7 +238,6 @@ describe('ingestPunches', () => {
     expect(summary.inserted).toBe(1);
     expect(summary.recomputed).toBe(0);
     expect(summary.unmapped).toEqual(['9999']);
-    expect(mockClientQuery).not.toHaveBeenCalled();
   });
 
   test('duplicate punch is skipped idempotently', async () => {
@@ -174,7 +245,10 @@ describe('ingestPunches', () => {
       if (/FROM employees/.test(sql)) {
         return Promise.resolve({ rows: [{ emp_id: 'PCGG-001' }] });
       }
-      if (/INSERT INTO biometric_punches/.test(sql)) {
+      return Promise.resolve({ rows: [], rowCount: 1 });
+    });
+    mockClientQuery.mockImplementation((sql) => {
+      if (/INSERT INTO biometric_punches_raw/.test(sql)) {
         return Promise.resolve({ rowCount: 0, rows: [] }); // ON CONFLICT DO NOTHING
       }
       return Promise.resolve({ rows: [], rowCount: 1 });
@@ -186,6 +260,42 @@ describe('ingestPunches', () => {
 
     expect(summary.inserted).toBe(0);
     expect(summary.duplicates).toBe(1);
+  });
+
+  test('rejects punches from devices not on the allow-list', async () => {
+    const restricted = createPunchIngestionService({
+      pool: mockPool, outbox: mockOutbox, deviceSerials: ['FD3-AUTHORIZED'],
+    });
+    mockQuery.mockImplementation(() => Promise.resolve({ rows: [] }));
+    mockClientQuery.mockImplementation((sql) => {
+      if (/INSERT INTO biometric_punches_raw/.test(sql)) {
+        return Promise.resolve({ rowCount: 1, rows: [{ id: 1 }] });
+      }
+      return Promise.resolve({ rows: [], rowCount: 0 });
+    });
+
+    const summary = await restricted.ingestPunches([
+      { workno: '1', checktime: '2026-10-01 08:00:00', sn: 'FD3-ROGUE' },
+      { workno: '1', checktime: '2026-10-01 08:00:00', sn: 'FD3-AUTHORIZED' },
+    ]);
+
+    expect(summary.rejected).toBe(1);
+    const inserts = mockClientQuery.mock.calls.filter(([sql]) =>
+      /INSERT INTO biometric_punches_raw/.test(sql)
+    );
+    expect(inserts.length).toBe(1);
+    expect(inserts[0][1][0]).toBe('FD3-AUTHORIZED');
+  });
+
+  test('fails closed in production when the allow-list is empty', async () => {
+    const strict = createPunchIngestionService({
+      pool: mockPool, outbox: mockOutbox, deviceSerials: [], requireAllowList: true,
+    });
+    const summary = await strict.ingestPunches([
+      { workno: '1', checktime: '2026-10-01 08:00:00', sn: 'FD3-1' },
+    ]);
+    expect(summary.rejected).toBe(1);
+    expect(summary.inserted).toBe(0);
   });
 
   test('does not overwrite a different-source attendance row with times', async () => {
@@ -220,7 +330,7 @@ describe('ingestPunches', () => {
 describe('recomputeDay', () => {
   test('single punch produces time_in only', async () => {
     mockQuery.mockImplementation((sql) => {
-      if (/FROM biometric_punches/.test(sql)) {
+      if (/FROM biometric_punches_raw/.test(sql)) {
         return Promise.resolve({
           rows: [{ check_time_utc: '2026-10-01 00:15:00+00' }],
           rowCount: 1,
@@ -243,5 +353,20 @@ describe('recomputeDay', () => {
     );
     expect(insert[1][3]).toBe('08:15');
     expect(insert[1][4]).toBeNull();
+  });
+
+  test('reads only non-archived attendance rows', async () => {
+    mockQuery.mockImplementation((sql) => {
+      if (/FROM biometric_punches_raw/.test(sql)) {
+        return Promise.resolve({ rows: [{ check_time_utc: '2026-10-01 00:15:00+00' }] });
+      }
+      return Promise.resolve({ rows: [], rowCount: 0 });
+    });
+    mockClientQuery.mockImplementation(() => Promise.resolve({ rows: [], rowCount: 0 }));
+
+    await recomputeDay('PCGG-001', '2026-10-01');
+
+    const sel = mockClientQuery.mock.calls.find(([sql]) => /SELECT \* FROM attendance/.test(sql));
+    expect(sel[0]).toContain('archived_at IS NULL');
   });
 });

@@ -73,6 +73,9 @@ const STARTUP_MIGRATIONS = [
   'seed-official-plantilla.sql',      // official 212-item PCGG plantilla from Employee-Plantilla.pdf
   'drop-cost-centers.sql',            // retire legacy cost_centers — deployment fields cover it
   'add-crosschex-integration.sql',    // CrossChex Cloud (Anviz FaceDeep 3) punch tables
+  'rename-biometric-punches-raw.sql', // punches -> biometric_punches_raw (§7.1 target schema)
+  'add-domain-outbox.sql',            // transactional event persistence for modular modules
+  'add-archive-columns.sql',          // records retention: archived_at/archived_by (§5)
 ];
 
 async function runStartupMigrations() {

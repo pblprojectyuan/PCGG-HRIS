@@ -1,0 +1,138 @@
+const { createPayrollRecordService } = require('./payroll-record-service');
+
+describe('payroll record service', () => {
+  let pool;
+  let service;
+
+  beforeEach(() => {
+    pool = { query: jest.fn() };
+    service = createPayrollRecordService(pool);
+  });
+
+  test('scopes active payroll records to a regular employee', async () => {
+    pool.query.mockResolvedValue({ rows: [{ payroll_id: 'PAY-1', emp_id: 'EMP-1' }] });
+
+    const result = await service.listActive(
+      { emp_id: 'EMP-1', role: 'Regular Employee' },
+      { emp_id: 'EMP-2', status: 'Released' }
+    );
+
+    expect(result).toEqual([{ payroll_id: 'PAY-1', emp_id: 'EMP-1' }]);
+    expect(pool.query.mock.calls[0][0]).toContain('emp_id = $1');
+    expect(pool.query.mock.calls[0][0]).toContain('status = $2');
+    expect(pool.query.mock.calls[0][1]).toEqual(['EMP-1', 'Released']);
+  });
+
+  test('scopes department supervisor payroll list to department', async () => {
+    pool.query.mockResolvedValue({ rows: [] });
+
+    await service.listActive(
+      { emp_id: 'SUP-1', role: 'Department Supervisor' },
+      { status: 'Draft' }
+    );
+
+    expect(pool.query.mock.calls[0][0]).toContain('e.department = (SELECT department FROM employees WHERE emp_id = $1)');
+    expect(pool.query.mock.calls[0][0]).toContain('pr.status = $2');
+    expect(pool.query.mock.calls[0][1]).toEqual(['SUP-1', 'Draft']);
+  });
+
+  test('returns archived records using optional employee/year filters', async () => {
+    pool.query.mockResolvedValue({ rows: [{ payroll_id: 'PAY-2' }] });
+
+    const result = await service.listArchived({ emp_id: 'EMP-2', year: '2026' });
+
+    expect(result).toEqual([{ payroll_id: 'PAY-2' }]);
+    expect(pool.query.mock.calls[0][0]).toContain('pr.emp_id = $1');
+    expect(pool.query.mock.calls[0][0]).toContain('EXTRACT(YEAR FROM pr.period_start) = $2');
+    expect(pool.query.mock.calls[0][1]).toEqual(['EMP-2', '2026']);
+  });
+
+  test('fetches a single record and enforces owner-level access', async () => {
+    pool.query.mockResolvedValue({ rows: [{ payroll_id: 'PAY-1', emp_id: 'EMP-1' }] });
+
+    await expect(service.getByPayrollId({ emp_id: 'EMP-1', role: 'Regular Employee' }, 'PAY-1'))
+      .resolves.toEqual({ payroll_id: 'PAY-1', emp_id: 'EMP-1' });
+    await expect(service.getByPayrollId({ emp_id: 'EMP-2', role: 'Regular Employee' }, 'PAY-1'))
+      .rejects.toMatchObject({ status: 403, message: 'Insufficient permissions.' });
+  });
+
+  test('allows a supervisor to view records only when departments match', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ payroll_id: 'PAY-1', emp_id: 'EMP-1' }] })
+      .mockResolvedValueOnce({ rows: [{ target_dept: 'HR', supervisor_dept: 'HR' }] })
+      .mockResolvedValueOnce({ rows: [{ payroll_id: 'PAY-1', emp_id: 'EMP-1' }] })
+      .mockResolvedValueOnce({ rows: [{ target_dept: 'Finance', supervisor_dept: 'HR' }] });
+
+    await expect(service.getByPayrollId({ emp_id: 'SUP-1', role: 'Department Supervisor' }, 'PAY-1'))
+      .resolves.toMatchObject({ emp_id: 'EMP-1' });
+    await expect(service.getByPayrollId({ emp_id: 'SUP-1', role: 'Department Supervisor' }, 'PAY-1'))
+      .rejects.toMatchObject({ status: 403 });
+  });
+
+  test('returns null when a payroll record does not exist', async () => {
+    pool.query.mockResolvedValue({ rows: [] });
+
+    await expect(service.getByPayrollId({ emp_id: 'HR-1', role: 'HR Administrator' }, 'MISSING'))
+      .resolves.toBeNull();
+  });
+
+  test('creates/upserts a payroll record with defaults and audits it', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ payroll_id: 'PAY-1', status: 'Draft' }] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    const result = await service.createOrUpsert({
+      payroll_id: 'PAY-1', emp_id: 'EMP-1', period_start: '2026-10-01', period_end: '2026-10-15',
+      basic_pay: 1000, allowances: { rice: 100 }, deductions: { tax: 10 }, net_pay: 1090,
+    }, 'PAY-1');
+
+    expect(result).toEqual({ payroll_id: 'PAY-1', status: 'Draft' });
+    expect(pool.query.mock.calls[0][1]).toEqual([
+      'PAY-1', 'EMP-1', '2026-10-01', '2026-10-15', 1000,
+      JSON.stringify({ rice: 100 }), 0, JSON.stringify({ tax: 10 }), 1090, 'Draft', null,
+    ]);
+    expect(pool.query.mock.calls[1][1][1]).toBe('PAYROLL_CREATED');
+  });
+
+  test('updates a draft record and rejects archived records', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ payroll_id: 'PAY-1', emp_id: 'EMP-1', status: 'Draft', net_pay: 100, is_archived: false }] })
+      .mockResolvedValueOnce({ rows: [{ payroll_id: 'PAY-1', emp_id: 'EMP-1', status: 'Released', net_pay: 90 }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ payroll_id: 'PAY-2', is_archived: true }] });
+
+    const updated = await service.update('PAY-1', { net_pay: 90, status: 'Released' }, 'HR-1');
+    expect(updated.status).toBe('Released');
+    expect(pool.query.mock.calls[2][1][1]).toBe('PAYROLL_UPDATED');
+
+    await expect(service.update('PAY-2', {}, 'HR-1'))
+      .rejects.toMatchObject({ status: 409, message: 'Cannot update an archived payroll record.' });
+  });
+
+  test('returns null when updating a missing payroll record', async () => {
+    pool.query.mockResolvedValue({ rows: [] });
+
+    await expect(service.update('MISSING', {}, 'HR-1')).resolves.toBeNull();
+  });
+
+  test('prepares active employees by type for a payroll period', async () => {
+    pool.query.mockResolvedValue({ rows: [{ emp_id: 'EMP-1', salary: '20000' }] });
+
+    const result = await service.employeesByType('Permanent', '2026-10-01', '2026-10-15');
+
+    expect(result).toEqual({
+      success: true,
+      employee_type: 'Permanent',
+      employees: [{ emp_id: 'EMP-1', salary: '20000' }],
+      period: { start: '2026-10-01', end: '2026-10-15' },
+      message: 'Found 1 Permanent employees',
+    });
+  });
+
+  test('returns null when no active employees match the type', async () => {
+    pool.query.mockResolvedValue({ rows: [] });
+
+    await expect(service.employeesByType('Contractual', '2026-10-01', '2026-10-15'))
+      .resolves.toBeNull();
+  });
+});

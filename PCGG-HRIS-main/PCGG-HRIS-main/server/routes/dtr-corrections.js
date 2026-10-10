@@ -93,6 +93,8 @@ router.get('/', authenticate, async (req, res) => {
       query += ' WHERE 1=1';
     }
 
+    query += ' AND dc.archived_at IS NULL';
+
     if (req.query.status) {
       paramCount++;
       query += ` AND dc.status = $${paramCount}`;
@@ -162,7 +164,7 @@ router.post('/', authenticate, async (req, res) => {
   try {
     // Verify attendance_id exists AND belongs to the requesting employee
     const attendanceCheck = await pool.query(
-      'SELECT id, emp_id FROM attendance WHERE id = $1',
+      'SELECT id, emp_id FROM attendance WHERE id = $1 AND archived_at IS NULL',
       [attendance_id]
     );
 
@@ -237,7 +239,7 @@ router.post('/:id/upload', authenticate, upload.single('file'), async (req, res)
   try {
     // Verify the DTR correction exists and belongs to the requesting user (or HR)
     const fetchResult = await pool.query(
-      'SELECT * FROM dtr_corrections WHERE id = $1',
+      'SELECT * FROM dtr_corrections WHERE id = $1 AND archived_at IS NULL',
       [req.params.id]
     );
 
@@ -304,7 +306,7 @@ router.put(
     try {
       // Fetch the DTR correction record
       const fetchResult = await pool.query(
-        'SELECT * FROM dtr_corrections WHERE id = $1',
+        'SELECT * FROM dtr_corrections WHERE id = $1 AND archived_at IS NULL',
         [req.params.id]
       );
 
@@ -382,7 +384,7 @@ router.put(
 router.get('/:id/document', authenticate, async (req, res) => {
   try {
     const result = await pool.query(
-      'SELECT * FROM dtr_corrections WHERE id = $1',
+      'SELECT * FROM dtr_corrections WHERE id = $1 AND archived_at IS NULL',
       [req.params.id]
     );
 

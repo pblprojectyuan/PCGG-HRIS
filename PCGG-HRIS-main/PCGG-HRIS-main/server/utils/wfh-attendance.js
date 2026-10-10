@@ -76,6 +76,8 @@ async function getCurrentShift(empId) {
      FROM employee_shifts es
      JOIN shift_templates st ON st.id = es.shift_id
      WHERE es.emp_id = $1
+       AND es.archived_at IS NULL
+       AND st.archived_at IS NULL
        AND es.effective_date <= CURRENT_DATE
        AND (es.end_date IS NULL OR es.end_date >= CURRENT_DATE)
      ORDER BY es.effective_date DESC
@@ -101,7 +103,7 @@ async function hasApprovedLeaveOnDate(empId, date) {
 async function getTodayAttendance(empId, date) {
   const result = await pool.query(
     `SELECT * FROM attendance
-     WHERE emp_id = $1 AND date = $2::date
+     WHERE emp_id = $1 AND date = $2::date AND archived_at IS NULL
      ORDER BY created_at DESC
      LIMIT 1`,
     [empId, date]

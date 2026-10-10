@@ -206,7 +206,7 @@ router.put(
         await pool.query(
           `UPDATE attendance
            SET status = 'Official Business'
-           WHERE emp_id = $1 AND date = $2`,
+           WHERE emp_id = $1 AND date = $2 AND archived_at IS NULL`,
           [passSlip.emp_id, passSlip.date]
         );
       }
