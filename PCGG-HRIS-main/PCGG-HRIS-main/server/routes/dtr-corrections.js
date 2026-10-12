@@ -28,13 +28,23 @@ const ALLOWED_ATTENDANCE_FIELDS = [
   'status',
 ];
 
+// Strips path separators/traversal from a client-supplied filename so it can
+// never escape the uploads directory.
+function safeFilename(originalname) {
+  return path
+    .basename(String(originalname || ''))
+    .replace(/[^A-Za-z0-9._ -]/g, '_')
+    .replace(/^\.+/, '_')
+    .slice(-150) || 'file';
+}
+
 // Configure multer for DTR correction file uploads
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     cb(null, uploadsDir);
   },
   filename: (req, file, cb) => {
-    const uniqueName = `${Date.now()}-${Math.random().toString(36).substring(7)}-${file.originalname}`;
+    const uniqueName = `${Date.now()}-${Math.random().toString(36).substring(7)}-${safeFilename(file.originalname)}`;
     cb(null, uniqueName);
   },
 });
@@ -83,6 +93,8 @@ router.get('/', authenticate, async (req, res) => {
       query += ' WHERE 1=1';
     }
 
+    query += ' AND dc.archived_at IS NULL';
+
     if (req.query.status) {
       paramCount++;
       query += ` AND dc.status = $${paramCount}`;
@@ -107,7 +119,7 @@ router.get('/', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /dtr-corrections error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -152,7 +164,7 @@ router.post('/', authenticate, async (req, res) => {
   try {
     // Verify attendance_id exists AND belongs to the requesting employee
     const attendanceCheck = await pool.query(
-      'SELECT id, emp_id FROM attendance WHERE id = $1',
+      'SELECT id, emp_id FROM attendance WHERE id = $1 AND archived_at IS NULL',
       [attendance_id]
     );
 
@@ -214,7 +226,7 @@ router.post('/', authenticate, async (req, res) => {
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error('POST /dtr-corrections error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -227,7 +239,7 @@ router.post('/:id/upload', authenticate, upload.single('file'), async (req, res)
   try {
     // Verify the DTR correction exists and belongs to the requesting user (or HR)
     const fetchResult = await pool.query(
-      'SELECT * FROM dtr_corrections WHERE id = $1',
+      'SELECT * FROM dtr_corrections WHERE id = $1 AND archived_at IS NULL',
       [req.params.id]
     );
 
@@ -268,7 +280,7 @@ router.post('/:id/upload', authenticate, upload.single('file'), async (req, res)
       fs.unlinkSync(req.file.path);
     }
     console.error('POST /dtr-corrections/:id/upload error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -294,7 +306,7 @@ router.put(
     try {
       // Fetch the DTR correction record
       const fetchResult = await pool.query(
-        'SELECT * FROM dtr_corrections WHERE id = $1',
+        'SELECT * FROM dtr_corrections WHERE id = $1 AND archived_at IS NULL',
         [req.params.id]
       );
 
@@ -363,7 +375,7 @@ router.put(
       res.json(updateResult.rows[0]);
     } catch (err) {
       console.error('PUT /dtr-corrections/:id/approve error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -372,7 +384,7 @@ router.put(
 router.get('/:id/document', authenticate, async (req, res) => {
   try {
     const result = await pool.query(
-      'SELECT * FROM dtr_corrections WHERE id = $1',
+      'SELECT * FROM dtr_corrections WHERE id = $1 AND archived_at IS NULL',
       [req.params.id]
     );
 
@@ -394,7 +406,11 @@ router.get('/:id/document', authenticate, async (req, res) => {
       return res.status(404).json({ error: 'No supporting document attached.' });
     }
 
-    const filePath = path.join(uploadsDir, correction.supporting_document);
+    const resolvedDir = path.resolve(uploadsDir);
+    const filePath = path.resolve(resolvedDir, correction.supporting_document);
+    if (!filePath.startsWith(resolvedDir + path.sep)) {
+      return res.status(400).json({ error: 'Invalid document path.' });
+    }
 
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ error: 'File not found on server.' });
@@ -403,7 +419,7 @@ router.get('/:id/document', authenticate, async (req, res) => {
     res.download(filePath, correction.supporting_document);
   } catch (err) {
     console.error('GET /dtr-corrections/:id/document error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

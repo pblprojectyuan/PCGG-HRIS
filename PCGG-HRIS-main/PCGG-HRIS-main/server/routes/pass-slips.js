@@ -64,7 +64,7 @@ router.get('/', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /pass-slips error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -95,8 +95,28 @@ router.post('/', authenticate, async (req, res) => {
   if (!time_out) {
     return res.status(400).json({ error: 'time_out is required.' });
   }
+  if (!time_in) {
+    return res.status(400).json({ error: 'time_in is required.' });
+  }
   if (!purpose) {
     return res.status(400).json({ error: 'purpose is required.' });
+  }
+  if (time_in <= time_out) {
+    return res.status(400).json({ error: 'time_in must be later than time_out.' });
+  }
+
+  try {
+    // "Today" comes from the database so the check does not depend on the
+    // server process timezone (the rest of the app uses CURRENT_DATE/NOW() too).
+    // Only the date is restricted: a slip filed for today may record a trip
+    // that already happened earlier in the day.
+    const { rows: [now] } = await pool.query('SELECT CURRENT_DATE::text AS today');
+    if (date < now.today) {
+      return res.status(400).json({ error: 'date cannot be in the past.' });
+    }
+  } catch (err) {
+    console.error('Error validating pass slip date:', err);
+    return res.status(500).json({ error: 'Failed to validate pass slip.' });
   }
 
   try {
@@ -144,7 +164,7 @@ router.post('/', authenticate, async (req, res) => {
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error('POST /pass-slips error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -186,7 +206,7 @@ router.put(
         await pool.query(
           `UPDATE attendance
            SET status = 'Official Business'
-           WHERE emp_id = $1 AND date = $2`,
+           WHERE emp_id = $1 AND date = $2 AND archived_at IS NULL`,
           [passSlip.emp_id, passSlip.date]
         );
       }
@@ -213,7 +233,7 @@ router.put(
       res.json(updateResult.rows[0]);
     } catch (err) {
       console.error('PUT /pass-slips/:id/approve error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );

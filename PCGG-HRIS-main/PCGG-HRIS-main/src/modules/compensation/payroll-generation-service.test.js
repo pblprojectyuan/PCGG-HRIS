@@ -1,0 +1,123 @@
+import { describe, expect, test, vi } from 'vitest'
+import {
+  loadPayrollInputs,
+  calculatePayrollPreview,
+  findDuplicatePayrollRecords,
+  savePayrollRecords,
+} from './payroll-generation-service'
+
+describe('payroll generation service', () => {
+  test('loads shared and optional payroll inputs, defaulting failed integrations to empty arrays', async () => {
+    const getEmployees = vi.fn().mockResolvedValue([{ emp_id: 'EMP-1' }])
+    const getAttendance = vi.fn().mockResolvedValue([{ emp_id: 'EMP-1', date: '2026-10-01' }])
+    const apiGet = vi.fn(async path => {
+      if (path === '/integrations/hrdd/leave-records') throw new Error('HRDD unavailable')
+      if (path === '/deductions/employee/all') return [{ emp_id: 'EMP-1' }]
+      if (path === '/earnings/employee/all') return [{ emp_id: 'EMP-1' }]
+      if (path === '/earnings/types?is_active=true') return [{ earning_code: 'rice' }]
+      if (path === '/tax-distributions') return [{ emp_id: 'EMP-1' }]
+      if (path === '/shifts/assignments') return [{ emp_id: 'EMP-1' }]
+      if (path === '/holidays?year=2026') return [{ holiday_date: '2026-10-05' }]
+      if (path === '/overtime') return [{ emp_id: 'EMP-1' }]
+      return []
+    })
+
+    const inputs = await loadPayrollInputs({ getEmployees, getAttendance, apiGet, periodStart: '2026-10-01' })
+
+    expect(getEmployees).toHaveBeenCalledOnce()
+    expect(getAttendance).toHaveBeenCalledOnce()
+    expect(inputs).toEqual({
+      employees: [{ emp_id: 'EMP-1' }],
+      allAttendance: [{ emp_id: 'EMP-1', date: '2026-10-01' }],
+      allLeaves: [],
+      employeeDeductions: [{ emp_id: 'EMP-1' }],
+      employeeEarnings: [{ emp_id: 'EMP-1' }],
+      earningTypes: [{ earning_code: 'rice' }],
+      taxDistributions: [{ emp_id: 'EMP-1' }],
+      shiftAssignments: [{ emp_id: 'EMP-1' }],
+      holidays: [{ holiday_date: '2026-10-05' }],
+      overtimeRecords: [{ emp_id: 'EMP-1' }],
+    })
+  })
+
+  test('filters employees and selects the latest active shift for the period', () => {
+    const generateBatchPayroll = vi.fn().mockReturnValue([{ payroll_id: 'PAY-1' }])
+    const inputs = {
+      employees: [
+        { emp_id: 'EMP-1', employee_type: 'Permanent', plantilla_id: 1, official_department_id: 4 },
+        { emp_id: 'EMP-2', employee_type: 'Permanent', plantilla_id: null, official_department_id: null },
+        { emp_id: 'EMP-3', employee_type: 'Casual', plantilla_id: 2, official_department_id: 4 },
+      ],
+      allAttendance: [{ emp_id: 'EMP-1' }],
+      allLeaves: [{ emp_id: 'EMP-1' }],
+      employeeDeductions: [{ emp_id: 'EMP-1' }],
+      employeeEarnings: [{ emp_id: 'EMP-1' }],
+      earningTypes: [{ earning_code: 'rice' }],
+      taxDistributions: [{ emp_id: 'EMP-1' }],
+      shiftAssignments: [
+        { emp_id: 'EMP-1', effective_date: '2026-08-01', end_date: '2026-09-30', shift_name: 'Old' },
+        { emp_id: 'EMP-1', effective_date: '2026-09-01', end_date: null, shift_name: 'Earlier' },
+        { emp_id: 'EMP-1', effective_date: '2026-09-15', end_date: null, shift_name: 'Current', shift_type: 'FLEXI', time_in: '10:00' },
+        { emp_id: 'EMP-1', effective_date: '2026-10-10', end_date: null, shift_name: 'Future' },
+      ],
+      holidays: [
+        { holiday_date: '2026-10-05T00:00:00.000Z', holiday_type: 'Special', holiday_name: 'In period' },
+        { holiday_date: '2026-11-01', holiday_type: 'Regular', holiday_name: 'Outside' },
+      ],
+      overtimeRecords: [{ emp_id: 'EMP-1' }],
+      periodStart: '2026-10-01',
+      periodEnd: '2026-10-15',
+      filters: { plantilla_office: '4', employee_type: 'Permanent' },
+    }
+
+    const result = calculatePayrollPreview(inputs, generateBatchPayroll)
+
+    expect(result).toEqual([{ payroll_id: 'PAY-1' }])
+    expect(generateBatchPayroll).toHaveBeenCalledWith(
+      [inputs.employees[0]],
+      inputs.allAttendance,
+      inputs.allLeaves,
+      '2026-10-01',
+      '2026-10-15',
+      inputs.employeeDeductions,
+      inputs.taxDistributions,
+      { 'EMP-1': expect.objectContaining({ shift_name: 'Current', shift_type: 'FLEXI', _effectiveDate: '2026-09-15' }) },
+      { '2026-10-05': { holiday_type: 'Special', holiday_name: 'In period' } },
+      inputs.overtimeRecords,
+      inputs.employeeEarnings,
+      inputs.earningTypes,
+    )
+  })
+
+  test('finds duplicate payroll periods while normalizing timestamp fields', () => {
+    const existing = [
+      { payroll_id: 'PAY-1', period_start: '2026-10-01T00:00:00.000Z', period_end: '2026-10-15T00:00:00.000Z' },
+      { payroll_id: 'PAY-2', period_start: '2026-09-16', period_end: '2026-09-30' },
+    ]
+
+    expect(findDuplicatePayrollRecords(existing, '2026-10-01', '2026-10-15')).toEqual([existing[0]])
+  })
+
+  test('saves records sequentially and audits the completed batch', async () => {
+    const records = [{ payroll_id: 'PAY-1' }, { payroll_id: 'PAY-2' }]
+    const apiPost = vi.fn().mockResolvedValue({})
+    const addAuditLog = vi.fn().mockResolvedValue(undefined)
+    const user = { emp_id: 'HR-1' }
+
+    await expect(savePayrollRecords({
+      records, apiPost, addAuditLog, user,
+      periodStart: '2026-10-01', periodEnd: '2026-10-15',
+    })).resolves.toBe(2)
+
+    expect(apiPost.mock.calls).toEqual([
+      ['/payroll', records[0]],
+      ['/payroll', records[1]],
+    ])
+    expect(addAuditLog).toHaveBeenCalledWith({
+      emp_id: 'HR-1',
+      action: 'Payroll Generated',
+      target: '2 records for 2026-10-01 to 2026-10-15',
+      ip: '192.168.1.100',
+    })
+  })
+})

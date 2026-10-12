@@ -1,5 +1,8 @@
 # Three-Layer Network Architecture Guide for PCGG
 
+> **Operational runbook** (on-prem single-host alternative). Deployment rules
+> and env vars: AGENTS.md §10 — the spec wins on any conflict.
+
 ## Introduction
 
 The **Three-Layer Hierarchical Network Model** is a proven design framework that organizes network infrastructure into three distinct layers. This architecture provides scalability, redundancy, and simplified management—essential for organizations like the Presidential Commission on Good Government (PCGG).

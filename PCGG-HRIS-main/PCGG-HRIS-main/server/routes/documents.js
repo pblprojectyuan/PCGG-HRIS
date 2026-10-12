@@ -17,13 +17,31 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
+// Strips path separators/traversal from a client-supplied filename so it can
+// never escape the uploads directory (e.g. "../../x" or "C:\x" originals).
+function safeFilename(originalname) {
+  return path
+    .basename(String(originalname || ''))
+    .replace(/[^A-Za-z0-9._ -]/g, '_')
+    .replace(/^\.+/, '_')           // no leading dots / hidden files
+    .slice(-150) || 'file';
+}
+
+// Resolves a stored filename inside uploadsDir, returning null if it would
+// escape the directory (defense-in-depth for legacy rows).
+function resolveUpload(fileName) {
+  if (!fileName) return null;
+  const resolved = path.resolve(uploadsDir, fileName);
+  return resolved.startsWith(path.resolve(uploadsDir) + path.sep) ? resolved : null;
+}
+
 // Configure multer for file uploads
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     cb(null, uploadsDir);
   },
   filename: (req, file, cb) => {
-    const uniqueName = `${Date.now()}-${Math.random().toString(36).substring(7)}-${file.originalname}`;
+    const uniqueName = `${Date.now()}-${Math.random().toString(36).substring(7)}-${safeFilename(file.originalname)}`;
     cb(null, uniqueName);
   }
 });
@@ -69,7 +87,7 @@ router.get('/', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /documents error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -105,7 +123,7 @@ router.get('/employee/:emp_id', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /documents/employee/:emp_id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -116,6 +134,14 @@ router.post('/upload', authenticate, upload.single('file'), async (req, res) => 
   }
 
   const { emp_id, document_type, title, description, is_confidential } = req.body;
+
+  // Access control: employees may only file documents under their own record;
+  // HR may file for anyone.
+  const isUploaderHR = ['Super Administrator', 'HR Administrator'].includes(req.user.role);
+  if (!isUploaderHR && emp_id !== req.user.emp_id) {
+    fs.unlinkSync(req.file.path);
+    return res.status(403).json({ error: 'Access denied. You can only upload documents to your own record.' });
+  }
 
   try {
     const result = await pool.query(
@@ -173,7 +199,7 @@ router.post('/upload', authenticate, upload.single('file'), async (req, res) => 
     // Delete uploaded file if database insert fails
     fs.unlinkSync(req.file.path);
     console.error('POST /documents/upload error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -206,16 +232,16 @@ router.get('/:id/download', authenticate, async (req, res) => {
       [document.id, req.user.emp_id, 'DOWNLOAD', req.ip]
     );
 
-    const filePath = path.join(uploadsDir, document.file_path);
-    
-    if (!fs.existsSync(filePath)) {
+    const filePath = resolveUpload(document.file_path);
+
+    if (!filePath || !fs.existsSync(filePath)) {
       return res.status(404).json({ error: 'File not found on server.' });
     }
 
     res.download(filePath, document.filename);
   } catch (err) {
     console.error('GET /documents/:id/download error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -239,6 +265,14 @@ router.get('/:id', authenticate, async (req, res) => {
       return res.status(404).json({ error: 'Document not found.' });
     }
 
+    // Access permissions — same rule as /download (only owner or HR)
+    const document = result.rows[0];
+    const isOwner = document.emp_id === req.user.emp_id;
+    const isHR = ['Super Administrator', 'HR Administrator'].includes(req.user.role);
+    if (!isOwner && !isHR) {
+      return res.status(403).json({ error: 'Access denied.' });
+    }
+
     // Log the view action
     await pool.query(
       `INSERT INTO document_access_log (document_id, accessed_by, action, ip_address)
@@ -246,10 +280,10 @@ router.get('/:id', authenticate, async (req, res) => {
       [req.params.id, req.user.emp_id, 'VIEW', req.ip]
     );
 
-    res.json(result.rows[0]);
+    res.json(document);
   } catch (err) {
     console.error('GET /documents/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -301,15 +335,15 @@ router.delete('/:id', authenticate, requireRole('Super Administrator', 'HR Admin
     await pool.query('DELETE FROM employee_documents WHERE id = $1', [req.params.id]);
 
     // Delete physical file
-    const filePath = path.join(uploadsDir, document.file_path);
-    if (fs.existsSync(filePath)) {
+    const filePath = resolveUpload(document.file_path);
+    if (filePath && fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
     }
 
     res.json({ message: 'Document deleted successfully.' });
   } catch (err) {
     console.error('DELETE /documents/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -328,7 +362,7 @@ router.get('/:id/access-log', authenticate, requireRole('Super Administrator', '
     res.json(result.rows);
   } catch (err) {
     console.error('GET /documents/:id/access-log error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

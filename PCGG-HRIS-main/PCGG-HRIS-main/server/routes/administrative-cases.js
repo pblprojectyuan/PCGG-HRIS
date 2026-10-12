@@ -66,7 +66,7 @@ router.get(
       res.json(result.rows);
     } catch (err) {
       console.error('GET /administrative-cases error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -98,7 +98,7 @@ router.get(
       res.json(result.rows[0]);
     } catch (err) {
       console.error('GET /administrative-cases/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -190,7 +190,7 @@ router.post(
       res.status(201).json(adminCase);
     } catch (err) {
       console.error('POST /administrative-cases error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -305,7 +305,7 @@ router.put(
       res.json(updatedCase);
     } catch (err) {
       console.error('PUT /administrative-cases/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );
@@ -358,7 +358,7 @@ router.delete(
       res.json({ message: 'Administrative case deleted successfully.' });
     } catch (err) {
       console.error('DELETE /administrative-cases/:id error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );

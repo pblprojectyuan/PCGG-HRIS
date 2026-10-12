@@ -86,6 +86,40 @@ async function api(endpoint, options = {}) {
   return data;
 }
 
+/**
+ * Binary download helper — same auth + 401 handling as api(), but returns
+ * a Blob instead of parsed JSON. For file downloads (templates, documents,
+ * exports). Callers create an object URL and trigger the download.
+ */
+async function apiBlob(endpoint, options = {}) {
+  const token = getToken();
+  const response = await fetch(`${API_BASE}${endpoint}`, {
+    ...options,
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  });
+
+  if (response.status === 401) {
+    clearToken();
+    sessionStorage.removeItem('hris_user');
+    window.location.href = '/login';
+    throw new Error('Session expired. Please log in again.');
+  }
+
+  if (!response.ok) {
+    let message = `API error: ${response.status}`;
+    try {
+      const data = await response.clone().json();
+      if (typeof data?.error === 'string' && data.error) message = data.error;
+    } catch { /* non-JSON error body — keep status message */ }
+    throw new Error(message);
+  }
+
+  return response.blob();
+}
+
 // Convenience methods
 const apiGet = (endpoint) => api(endpoint, { method: 'GET' });
 
@@ -95,7 +129,7 @@ const apiPut = (endpoint, body) => api(endpoint, { method: 'PUT', body });
 
 const apiDelete = (endpoint) => api(endpoint, { method: 'DELETE' });
 
-export { api, apiGet, apiPost, apiPut, apiDelete, getToken, setToken, clearToken, API_BASE };
+export { api, apiGet, apiPost, apiPut, apiDelete, apiBlob, getToken, setToken, clearToken, API_BASE };
 
 /**
  * Format a date value (ISO timestamp or date string) to YYYY-MM-DD

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
-import { apiGet, apiPost, apiDelete } from '../../utils/api'
+import { apiGet, apiPost, apiPut } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 
@@ -257,7 +257,7 @@ export default function BiometricSimulator() {
         setClearing(true)
         try {
           const param = clearMode === 'date' ? `date=${clearDate}` : `month=${clearMonth}`
-          const result = await apiDelete(`/attendance/bulk?${param}`)
+          const result = await apiPut(`/attendance/bulk-archive?${param}`)
           const correctionText = result.dtr_corrections_deleted
             ? ` Also deleted ${result.dtr_corrections_deleted} linked DTR correction${result.dtr_corrections_deleted !== 1 ? 's' : ''}.`
             : ''

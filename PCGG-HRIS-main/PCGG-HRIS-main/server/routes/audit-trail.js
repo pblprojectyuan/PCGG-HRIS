@@ -76,7 +76,7 @@ router.get('/', authenticate, requireRole(...HR_ROLES), async (req, res) => {
     res.json(logs);
   } catch (err) {
     console.error('GET /audit-trail error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -167,7 +167,7 @@ router.get('/salary-grades', authenticate, async (req, res) => {
     res.json(logs);
   } catch (err) {
     console.error('GET /audit-trail/salary-grades error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -269,7 +269,7 @@ router.get('/salary-grades/export', authenticate, requireRole('Super Administrat
     res.send(csv);
   } catch (err) {
     console.error('GET /audit-trail/salary-grades/export error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

@@ -5,11 +5,10 @@ import PageGuide from '../../components/PageGuide'
 import { generateFormalReport } from '../../utils/printTemplates'
 
 export default function Reports() {
-  const { getEmployees, getPayrollRecords, getLeaveRequests, getAttendance } = useData()
+  const { getEmployees, getPayrollRecords, getAttendance } = useData()
   const [activeTab, setActiveTab] = useState('payroll-register')
   const [employees, setEmployees] = useState([])
   const [payrolls, setPayrolls] = useState([])
-  const [leaves, setLeaves] = useState([])
   const [dtrData, setDtrData] = useState([])
   const [sgReport, setSgReport] = useState(null)
   const [posReport, setPosReport] = useState(null)
@@ -21,12 +20,11 @@ export default function Reports() {
   useEffect(() => {
     const load = async () => {
       try {
-        const [emp, pay, lv] = await Promise.all([
-          getEmployees(), getPayrollRecords(), getLeaveRequests()
+        const [emp, pay] = await Promise.all([
+          getEmployees(), getPayrollRecords()
         ])
         setEmployees(emp)
         setPayrolls(pay)
-        setLeaves(lv)
 
         // Load DTR data for active employees - use current month
         const currentMonth = new Date().toISOString().substring(0, 7) // e.g., "2026-04"
@@ -52,13 +50,6 @@ export default function Reports() {
     pagibig: released.reduce((s, p) => s + (p.deductions?.pagibig || 0), 0),
     tax: released.reduce((s, p) => s + (p.deductions?.tax || 0), 0),
   }
-
-  const leaveByEmp = employees.map(e => {
-    const empLeaves = leaves.filter(l => l.emp_id === e.emp_id && l.status === 'Approved')
-    const vlUsed = empLeaves.filter(l => l.leave_type === 'Vacation Leave').reduce((s, l) => s + l.days, 0)
-    const slUsed = empLeaves.filter(l => l.leave_type === 'Sick Leave').reduce((s, l) => s + l.days, 0)
-    return { emp: e, vlUsed, slUsed }
-  }).filter(r => r.emp.status === 'Active')
 
   const exportCSV = (data, filename) => {
     if (!data || data.length === 0) return
@@ -174,40 +165,6 @@ export default function Reports() {
             'Total Pag-IBIG Contributions': `₱${remittances.pagibig.toLocaleString()}`,
             'Total BIR Withholding Tax': `₱${remittances.tax.toLocaleString()}`,
             'Grand Total Remittances': `₱${(remittances.sss + remittances.philhealth + remittances.pagibig + remittances.tax).toLocaleString()}`
-          }
-        })
-        break
-        
-      case 'leave-utilization':
-        filename = `Leave_Utilization_${new Date().toISOString().split('T')[0]}.pdf`
-        html = generateFormalReport({
-          title: 'Leave Utilization Report',
-          subtitle: 'Vacation and Sick Leave Usage Summary',
-          data: leaveByEmp.map(({ emp, vlUsed, slUsed }) => ({
-            emp_id: emp.emp_id,
-            name: `${emp.first_name} ${emp.last_name}`,
-            department: emp.department,
-            vl_balance: emp.leave_balances?.vacation_leave ?? 0,
-            vl_used: vlUsed,
-            sl_balance: emp.leave_balances?.sick_leave ?? 0,
-            sl_used: slUsed,
-            total_used: parseFloat(vlUsed) + parseFloat(slUsed)
-          })),
-          columns: [
-            { key: 'emp_id', label: 'Employee ID' },
-            { key: 'name', label: 'Employee Name' },
-            { key: 'department', label: 'Department' },
-            { key: 'vl_balance', label: 'VL Balance' },
-            { key: 'vl_used', label: 'VL Used' },
-            { key: 'sl_balance', label: 'SL Balance' },
-            { key: 'sl_used', label: 'SL Used' },
-            { key: 'total_used', label: 'Total Used' }
-          ],
-          summary: {
-            'Total Employees': leaveByEmp.length,
-            'Total VL Days Used': leaveByEmp.reduce((s, { vlUsed }) => s + parseFloat(vlUsed), 0),
-            'Total SL Days Used': leaveByEmp.reduce((s, { slUsed }) => s + parseFloat(slUsed), 0),
-            'Total Leave Days Used': leaveByEmp.reduce((s, { vlUsed, slUsed }) => s + parseFloat(vlUsed) + parseFloat(slUsed), 0)
           }
         })
         break
@@ -401,7 +358,6 @@ export default function Reports() {
     { id: 'payroll-register', label: 'Payroll Register' },
     { id: 'dtr-summary', label: 'DTR Summary' },
     { id: 'remittances', label: "Gov't Remittances" },
-    { id: 'leave-utilization', label: 'Leave Utilization' },
     { id: 'salary-distribution', label: 'Salary Distribution' },
     { id: 'position-assignments', label: 'Position Assignments' },
     { id: 'payroll-cost', label: 'Payroll Cost' },
@@ -537,30 +493,6 @@ export default function Reports() {
                 </table>
               </div>
             </div>
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'leave-utilization' && (
-        <div className="card">
-          <div className="card-header"><h3>Leave Utilization Report</h3></div>
-          <div className="table-wrapper">
-            <table>
-              <thead><tr><th>Employee</th><th>Department</th><th>VL Balance</th><th>VL Used</th><th>SL Balance</th><th>SL Used</th><th>Total Days Used</th></tr></thead>
-              <tbody>
-                {leaveByEmp.map(({ emp, vlUsed, slUsed }, index) => (
-                  <tr key={`leave-${emp.emp_id}-${index}`}>
-                    <td><div style={{ fontWeight: 500 }}>{emp.first_name} {emp.last_name}</div><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{emp.emp_id}</div></td>
-                    <td>{emp.department}</td>
-                    <td style={{ color: 'var(--info)' }}>{parseFloat(emp.leave_balances?.vacation_leave ?? 0)}</td>
-                    <td>{parseFloat(vlUsed) || 0}</td>
-                    <td style={{ color: 'var(--success)' }}>{parseFloat(emp.leave_balances?.sick_leave ?? 0)}</td>
-                    <td>{parseFloat(slUsed) || 0}</td>
-                    <td style={{ fontWeight: 700 }}>{parseFloat(vlUsed) + parseFloat(slUsed)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
         </div>
       )}

@@ -17,11 +17,13 @@ router.get('/', authenticate, requireRole('Super Administrator', 'HR Administrat
       SELECT p.*, 
              sg.grade, sg.step, sg.monthly_salary,
              COUNT(e.emp_id) as employee_count,
-             rp.title as reports_to_title
+             rp.title as reports_to_title,
+             et.name as employment_type
       FROM positions p
       JOIN salary_grades sg ON p.salary_grade_id = sg.id
       LEFT JOIN employees e ON e.position_id = p.id AND e.status = 'Active'
       LEFT JOIN positions rp ON p.reports_to_position_id = rp.id
+      LEFT JOIN employment_types et ON p.employment_type_id = et.id
       WHERE 1=1
     `;
     
@@ -48,7 +50,7 @@ router.get('/', authenticate, requireRole('Super Administrator', 'HR Administrat
     }
     
     query += `
-      GROUP BY p.id, sg.grade, sg.step, sg.monthly_salary, rp.title
+      GROUP BY p.id, sg.grade, sg.step, sg.monthly_salary, rp.title, et.name
       ORDER BY p.title ASC
     `;
     
@@ -56,7 +58,7 @@ router.get('/', authenticate, requireRole('Super Administrator', 'HR Administrat
     res.json(result.rows);
   } catch (err) {
     console.error('GET /positions error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -104,7 +106,7 @@ router.get('/hierarchy', authenticate, async (req, res) => {
     res.json(rootPositions);
   } catch (err) {
     console.error('GET /positions/hierarchy error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -116,13 +118,15 @@ router.get('/:id', authenticate, async (req, res) => {
              sg.grade, sg.step, sg.monthly_salary,
              COUNT(e.emp_id) as employee_count,
              rp.title as reports_to_title,
-             rp.id as reports_to_id
+             rp.id as reports_to_id,
+             et.name as employment_type
       FROM positions p
       JOIN salary_grades sg ON p.salary_grade_id = sg.id
       LEFT JOIN employees e ON e.position_id = p.id AND e.status = 'Active'
       LEFT JOIN positions rp ON p.reports_to_position_id = rp.id
+      LEFT JOIN employment_types et ON p.employment_type_id = et.id
       WHERE p.id = $1
-      GROUP BY p.id, sg.grade, sg.step, sg.monthly_salary, rp.title, rp.id
+      GROUP BY p.id, sg.grade, sg.step, sg.monthly_salary, rp.title, rp.id, et.name
     `, [req.params.id]);
 
     if (result.rows.length === 0) {
@@ -132,7 +136,7 @@ router.get('/:id', authenticate, async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error('GET /positions/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -151,7 +155,7 @@ router.get('/:id/employees', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /positions/:id/employees error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -164,7 +168,8 @@ router.post('/', authenticate, requireRole('Super Administrator', 'HR Administra
     education_requirement, 
     eligibility_requirement, 
     reports_to_position_id, 
-    position_level 
+    position_level,
+    employment_type_id
   } = req.body;
 
   // Validate required fields and whitespace
@@ -210,13 +215,25 @@ router.post('/', authenticate, requireRole('Super Administrator', 'HR Administra
       }
     }
 
+    // Validate employment_type_id exists if provided
+    if (employment_type_id) {
+      const typeCheck = await pool.query(
+        'SELECT id FROM employment_types WHERE id = $1 AND is_active = TRUE',
+        [employment_type_id]
+      );
+
+      if (typeCheck.rows.length === 0) {
+        return res.status(400).json({ error: `The selected employment type (ID: ${employment_type_id}) does not exist or is inactive. Please select a valid employment type from the list.` });
+      }
+    }
+
     // Create position
     const result = await pool.query(`
       INSERT INTO positions (
         title, salary_grade_id, department, education_requirement, 
-        eligibility_requirement, reports_to_position_id, position_level
+        eligibility_requirement, reports_to_position_id, position_level, employment_type_id
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
       RETURNING *
     `, [
       title.trim(), 
@@ -225,7 +242,8 @@ router.post('/', authenticate, requireRole('Super Administrator', 'HR Administra
       education_requirement, 
       eligibility_requirement, 
       reports_to_position_id, 
-      position_level
+      position_level,
+      employment_type_id || null
     ]);
 
     // Log to audit trail
@@ -256,7 +274,7 @@ router.post('/', authenticate, requireRole('Super Administrator', 'HR Administra
       return res.status(400).json({ error: `A position with the title "${title.trim()}" already exists. Please use a unique position title.` });
     }
     
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -270,7 +288,8 @@ router.put('/:id', authenticate, requireRole('Super Administrator', 'HR Administ
     eligibility_requirement, 
     reports_to_position_id, 
     position_level,
-    is_active
+    is_active,
+    employment_type_id
   } = req.body;
 
   try {
@@ -335,6 +354,18 @@ router.put('/:id', authenticate, requireRole('Super Administrator', 'HR Administ
       }
     }
 
+    // Validate employment_type_id exists if provided
+    if (employment_type_id) {
+      const typeCheck = await pool.query(
+        'SELECT id FROM employment_types WHERE id = $1 AND is_active = TRUE',
+        [employment_type_id]
+      );
+
+      if (typeCheck.rows.length === 0) {
+        return res.status(400).json({ error: `The selected employment type (ID: ${employment_type_id}) does not exist or is inactive. Please select a valid employment type from the list.` });
+      }
+    }
+
     // Update position
     const result = await pool.query(`
       UPDATE positions 
@@ -346,6 +377,7 @@ router.put('/:id', authenticate, requireRole('Super Administrator', 'HR Administ
           reports_to_position_id = $7,
           position_level = COALESCE($8, position_level),
           is_active = COALESCE($9, is_active),
+          employment_type_id = COALESCE($10, employment_type_id),
           updated_at = NOW()
       WHERE id = $1
       RETURNING *
@@ -358,8 +390,21 @@ router.put('/:id', authenticate, requireRole('Super Administrator', 'HR Administ
       eligibility_requirement,
       reports_to_position_id !== undefined ? reports_to_position_id : existingPosition.rows[0].reports_to_position_id,
       position_level,
-      is_active
+      is_active,
+      employment_type_id
     ]);
+
+    // Employment type belongs to the plantilla position, so cascade the change
+    // to every employee currently occupying it.
+    if (employment_type_id && employment_type_id !== existingPosition.rows[0].employment_type_id) {
+      await pool.query(
+        `UPDATE employees e
+         SET employee_type = et.name, updated_at = NOW()
+         FROM employment_types et
+         WHERE et.id = $2 AND e.position_id = $1`,
+        [req.params.id, employment_type_id]
+      );
+    }
 
     // Log to audit trail with old/new values
     try {
@@ -401,7 +446,7 @@ router.put('/:id', authenticate, requireRole('Super Administrator', 'HR Administ
       return res.status(400).json({ error: `A position with the title "${title ? title.trim() : 'this name'}" already exists. Please use a unique position title.` });
     }
     
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -472,7 +517,7 @@ router.delete('/:id', authenticate, requireRole('Super Administrator', 'HR Admin
     res.json({ message: 'Position deleted successfully.' });
   } catch (err) {
     console.error('DELETE /positions/:id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

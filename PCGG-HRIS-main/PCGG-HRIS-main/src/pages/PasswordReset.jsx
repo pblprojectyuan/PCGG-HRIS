@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { API_BASE } from '../utils/api'
+import { apiPost } from '../utils/api'
 
 export default function PasswordReset() {
   const [searchParams] = useSearchParams()
@@ -29,18 +29,7 @@ export default function PasswordReset() {
     setLoading(true)
 
     try {
-      const response = await fetch(`${API_BASE}/auth/request-reset`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ emp_id: empId, email })
-      })
-
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to request password reset')
-      }
-
+      const data = await apiPost('/auth/request-reset', { emp_id: empId, email })
       setSuccess(data.message)
       // Don't auto-advance — user needs to check their email for the link
     } catch (err) {
@@ -68,18 +57,7 @@ export default function PasswordReset() {
     setLoading(true)
 
     try {
-      const response = await fetch(`${API_BASE}/auth/reset-password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: resetToken, new_password: newPassword })
-      })
-
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to reset password')
-      }
-
+      await apiPost('/auth/reset-password', { token: resetToken, new_password: newPassword })
       setSuccess('Password reset successfully! Redirecting to login...')
       setTimeout(() => navigate('/login'), 2500)
     } catch (err) {

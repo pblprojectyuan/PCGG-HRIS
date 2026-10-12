@@ -12,7 +12,6 @@ import EmployeeDetail from './pages/employees/EmployeeDetail'
 import AttendanceLog from './pages/attendance/AttendanceLog'
 import DTRView from './pages/attendance/DTRView'
 import BiometricImport from './pages/attendance/BiometricImport'
-import LeaveList from './pages/leave/LeaveList'
 import PayrollList from './pages/payroll/PayrollList'
 import PayrollGeneration from './pages/payroll/PayrollGeneration'
 import Payslip from './pages/payroll/Payslip'
@@ -25,19 +24,21 @@ import DeductionTypeManager from './pages/deductions/DeductionTypeManager'
 import EmployeeDeductions from './pages/deductions/EmployeeDeductions'
 import EarningTypeManager from './pages/earnings/EarningTypeManager'
 import EmployeeEarnings from './pages/earnings/EmployeeEarnings'
-import CostCenterManager from './pages/settings/CostCenterManager'
 import DepartmentManager from './pages/settings/DepartmentManager'
 import SalaryGradeManager from './pages/settings/SalaryGradeManager'
 import PositionsManager from './pages/settings/PositionsManager'
+import OrgStructure from './pages/organization/OrgStructure'
+import PlantillaList from './pages/organization/PlantillaList'
+import EmploymentTypeManager from './pages/settings/EmploymentTypeManager'
 import PromotionTracksManager from './pages/settings/PromotionTracksManager'
 import MigrationStatus from './pages/settings/MigrationStatus'
 import DocumentRepository from './pages/documents/DocumentRepository'
 import HolidayManager from './pages/settings/HolidayManager'
 import LicenseManager from './pages/licenses/LicenseManager'
+import LicenseLookupManager from './pages/licenses/LicenseLookupManager'
 import AdministrativeCases from './pages/cases/AdministrativeCases'
 import SALNManager from './pages/saln/SALNManager'
 import ShiftManager from './pages/shifts/ShiftManager'
-import CTOManager from './pages/cto/CTOManager'
 import PassSlipManager from './pages/pass-slips/PassSlipManager'
 import OvertimeManager from './pages/overtime/OvertimeManager'
 import ShiftChangeRequest from './pages/shifts/ShiftChangeRequest'
@@ -83,7 +84,6 @@ function AppRoutes() {
         <Route path="attendance/wfh-clock" element={<WfhTimeClock />} />
         <Route path="attendance/simulator" element={<BiometricImport />} />
         <Route path="attendance/dtr/:empId/:month" element={<DTRView />} />
-        <Route path="leave" element={<LeaveList />} />
         <Route path="payroll" element={<PayrollList />} />
         <Route path="payroll/generate" element={<PayrollGeneration />} />
         <Route path="payroll/payslip/:payrollId" element={<Payslip />} />
@@ -97,18 +97,20 @@ function AppRoutes() {
         <Route path="employee-deductions" element={<EmployeeDeductions />} />
         <Route path="earning-types" element={<EarningTypeManager />} />
         <Route path="employee-earnings" element={<EmployeeEarnings />} />
-        <Route path="cost-centers" element={<CostCenterManager />} />
         <Route path="departments" element={<DepartmentManager />} />
         <Route path="salary-grades" element={<HROnlyRoute><SalaryGradeManager /></HROnlyRoute>} />
         <Route path="positions" element={<HROnlyRoute><PositionsManager /></HROnlyRoute>} />
+        <Route path="org-structure" element={<HROnlyRoute><OrgStructure /></HROnlyRoute>} />
+        <Route path="plantilla" element={<HROnlyRoute><PlantillaList /></HROnlyRoute>} />
+        <Route path="employment-types" element={<HROnlyRoute><EmploymentTypeManager /></HROnlyRoute>} />
         <Route path="promotion-tracks" element={<HROnlyRoute><PromotionTracksManager /></HROnlyRoute>} />
         <Route path="documents" element={<HROnlyRoute><DocumentRepository /></HROnlyRoute>} />
         <Route path="holidays" element={<HROnlyRoute><HolidayManager /></HROnlyRoute>} />
         <Route path="licenses" element={<HROnlyRoute><LicenseManager /></HROnlyRoute>} />
+        <Route path="licenses/reference-data" element={<HROnlyRoute><LicenseLookupManager /></HROnlyRoute>} />
         <Route path="administrative-cases" element={<HROnlyRoute><AdministrativeCases /></HROnlyRoute>} />
         <Route path="saln" element={<ProtectedRoute><SALNManager /></ProtectedRoute>} />
         <Route path="shifts" element={<HROnlyRoute><ShiftManager /></HROnlyRoute>} />
-        <Route path="cto" element={<ProtectedRoute><CTOManager /></ProtectedRoute>} />
         <Route path="pass-slips" element={<ProtectedRoute><PassSlipManager /></ProtectedRoute>} />
         <Route path="overtime" element={<ProtectedRoute><OvertimeManager /></ProtectedRoute>} />
         <Route path="shift-changes" element={<ProtectedRoute><ShiftChangeRequest /></ProtectedRoute>} />

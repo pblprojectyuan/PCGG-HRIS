@@ -34,15 +34,70 @@ const useSSL =
   process.env.DATABASE_SSL === 'true' ||
   /[?&]sslmode=require/i.test(connectionString || '');
 
+// Verify the server's TLS certificate by default — rejectUnauthorized:false
+// would leave the database connection open to man-in-the-middle interception.
+// If your provider needs a CA bundle, place it in DATABASE_SSL_CA (PEM).
+// Set DATABASE_SSL_INSECURE=true ONLY for providers/self-signed setups that
+// genuinely cannot present a verifiable chain.
+const sslConfig = useSSL
+  ? {
+      rejectUnauthorized: process.env.DATABASE_SSL_INSECURE !== 'true',
+      ...(process.env.DATABASE_SSL_CA ? { ca: process.env.DATABASE_SSL_CA } : {}),
+    }
+  : false;
+
+if (sslConfig && sslConfig.rejectUnauthorized === false) {
+  console.warn('[DB] WARNING: DATABASE_SSL_INSECURE=true — TLS certificate verification is DISABLED. ' +
+    'The database connection is vulnerable to MITM. Prefer DATABASE_SSL_CA instead.');
+}
+
 const pool = new Pool({
   connectionString,
-  ssl: useSSL ? { rejectUnauthorized: false } : false,
+  ssl: sslConfig,
 });
+
+// Idempotent migrations applied on every boot so feature tables always
+// exist in whichever database this server connects to (e.g. after a dump
+// re-import or when pointing at a fresh database).
+const STARTUP_MIGRATIONS = [
+  'add-employment-types.sql',
+  'add-license-lookups.sql',
+  'add-hrdd-leave-sync.sql',
+  'add-pds-strict-validation.sql',
+  'add-pds-hotfix-father-ext-and-hours.sql',
+  'add-pds-hotfix-relaxed-ids-and-ranges.sql',
+  'add-sub-units-rename.sql',  // must run BEFORE add-org-structure.sql
+  'add-org-structure.sql',
+  'merge-duplicate-departments.sql',  // must run AFTER add-org-structure.sql
+  'seed-plantilla-from-legacy.sql',   // seats employees holding legacy position_id
+  'seed-official-plantilla.sql',      // official 212-item PCGG plantilla from Employee-Plantilla.pdf
+  'drop-cost-centers.sql',            // retire legacy cost_centers — deployment fields cover it
+  'add-crosschex-integration.sql',    // CrossChex Cloud (Anviz FaceDeep 3) punch tables
+  'rename-biometric-punches-raw.sql', // punches -> biometric_punches_raw (§7.1 target schema)
+  'add-domain-outbox.sql',            // transactional event persistence for modular modules
+  'add-archive-columns.sql',          // records retention: archived_at/archived_by (§5)
+];
+
+async function runStartupMigrations() {
+  const fs = require('fs');
+  const path = require('path');
+  for (const file of STARTUP_MIGRATIONS) {
+    if (file.startsWith('seed-')) continue;
+    try {
+      const sql = fs.readFileSync(path.join(__dirname, 'migrations', file), 'utf-8');
+      await pool.query(sql);
+      console.log(`[DB] Migration verified: ${file}`);
+    } catch (err) {
+      console.error(`[DB] Migration ${file} failed:`, err.message);
+    }
+  }
+}
 
 // Test connection on startup
 pool.query('SELECT NOW()')
-  .then(res => {
+  .then(async res => {
     console.log('Connected to PostgreSQL at:', res.rows[0].now);
+    await runStartupMigrations();
   })
   .catch(err => {
     console.error('Database connection failed:', err.message);

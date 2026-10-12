@@ -1,0 +1,105 @@
+import { describe, expect, test } from 'vitest'
+import {
+  calculateAttendanceSummary,
+  calculateAttendanceDeductions,
+  calculateLWOPDays,
+  calculateOvertimePay,
+} from './payroll-period-calculations'
+import { calculateDynamicEarnings } from './payroll-earning-calculations'
+import { calculateEmployeeDeductions, calculateTaxDistributionDeduction } from './payroll-deduction-calculations'
+import { calculateStatutoryDeductions } from './statutory-deductions'
+import { calculateLWOPDays as calculateLWOPDaysFromFacade } from './payroll-input-calculations'
+
+describe('payroll input calculation functions', () => {
+  test('summarizes attendance minutes and worked holidays', () => {
+    const result = calculateAttendanceSummary(22000, [
+      { date: '2026-10-01', time_in: '08:11', time_out: '16:30', status: 'Present' },
+      { date: '2026-10-02', time_in: null, time_out: null, status: 'Absent' },
+    ], null, {
+      '2026-10-01': { holiday_type: 'Special Non-Working Holiday', holiday_name: 'Test Day' },
+    })
+
+    expect(result).toEqual({
+      totalLateMinutes: 11,
+      totalUndertimeMinutes: 30,
+      absentDays: 1,
+      holidayDaysWorked: [{
+        holiday_type: 'Special Non-Working Holiday', holiday_name: 'Test Day', date: '2026-10-01',
+      }],
+      holidayPayPremium: 0,
+    })
+  })
+
+  test('calculates attendance and LWOP deduction amounts', () => {
+    expect(calculateAttendanceDeductions(22000, 60, 30, 1.5)).toEqual({
+      lateDeduction: 125,
+      undertimeDeduction: 62.5,
+      lwopDeduction: 1500,
+    })
+  })
+
+  test('counts explicit LWOP and uncovered absences without double-counting approved leave', () => {
+    const result = calculateLWOPDays([
+      { date: '2026-10-05', status: 'Absent' },
+      { date: '2026-10-06', status: 'Absent' },
+      { date: '2026-10-07', status: 'Absent' },
+    ], [{
+      status: 'Approved',
+      start_date: '2026-10-05',
+      end_date: '2026-10-06',
+      hr_action: { approved_days_with_pay: 1, approved_days_without_pay: 1 },
+    }], '2026-10-01', '2026-10-15')
+
+    expect(result).toBe(2)
+  })
+
+  test('includes only approved Pay overtime within the payroll period', () => {
+    const result = calculateOvertimePay(22000, [
+      { status: 'Approved', compensation_type: 'Pay', overtime_date: '2026-10-05', actual_hours: 2 },
+      { status: 'Approved', compensation_type: 'CTO', overtime_date: '2026-10-05', actual_hours: 4 },
+      { status: 'Pending', compensation_type: 'Pay', overtime_date: '2026-10-05', actual_hours: 3 },
+      { status: 'Approved', compensation_type: 'Pay', overtime_date: '2026-09-30', planned_hours: 2 },
+    ], '2026-10-01', '2026-10-15')
+
+    expect(result).toEqual({ overtimePayTotal: 250, overtimeHoursTotal: 2 })
+  })
+
+  test('calculates basic, gross, and non-taxable dynamic earnings in two phases', () => {
+    const result = calculateDynamicEarnings({ emp_id: 'EMP-1', employee_type: 'Permanent' }, [
+      { id: 1, emp_id: 'EMP-1', earning_code: 'rice', calculation_method: 'FIXED', fixed_amount: 100, is_taxable: false, status: 'Active' },
+      { id: 2, emp_id: 'EMP-1', earning_code: 'performance', calculation_method: 'PERCENTAGE_BASIC', rate: 10, status: 'Active' },
+      { id: 3, emp_id: 'EMP-1', earning_code: 'bonus', calculation_method: 'PERCENTAGE_GROSS', rate: 10, status: 'Active' },
+      { id: 4, emp_id: 'EMP-1', earning_code: 'inactive', calculation_method: 'FIXED', fixed_amount: 900, status: 'Inactive' },
+      { id: 5, emp_id: 'EMP-2', earning_code: 'other', calculation_method: 'FIXED', fixed_amount: 500, status: 'Active' },
+    ], 10000, 0, 0, '2026-10-01', '2026-10-15')
+
+    expect(result).toEqual({
+      allowances: { rice: 100, performance: 1000, bonus: 1110 },
+      nonTaxableDynamic: 100,
+      grossPay: 12210,
+    })
+  })
+
+  test('filters employee deductions by active status and date range', () => {
+    const result = calculateEmployeeDeductions([
+      { id: 1, deduction_code: 'loan', status: 'Active', fixed_amount: 50, calculation_method: 'FIXED' },
+      { id: 2, deduction_code: 'old', status: 'Active', fixed_amount: 500, calculation_method: 'FIXED', end_date: '2026-09-30' },
+      { id: 3, deduction_code: 'pending', status: 'Pending', fixed_amount: 500, calculation_method: 'FIXED' },
+    ], 1000, 2000, '2026-10-01', '2026-10-15')
+
+    expect(result).toEqual({ loan: 50 })
+  })
+
+  test('spreads active tax distributions semi-monthly and returns statutory contributions', () => {
+    expect(calculateTaxDistributionDeduction([
+      { status: 'Active', months_remaining: 3, monthly_deduction: 120 },
+      { status: 'Inactive', months_remaining: 3, monthly_deduction: 200 },
+      { status: 'Active', months_remaining: 0, monthly_deduction: 300 },
+    ])).toBe(60)
+    expect(calculateStatutoryDeductions(22000)).toEqual({ sss: 450, philhealth: 275, pagibig: 50 })
+  })
+
+  test('retains the payroll input calculation compatibility barrel', () => {
+    expect(calculateLWOPDaysFromFacade).toBe(calculateLWOPDays)
+  })
+})

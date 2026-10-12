@@ -1,0 +1,36 @@
+name: Conformance
+
+# Runs the AGENTS.md "Precedence and enforcement" checks (scripts/check-conformance.sh)
+# against every change to application code, docs, database files or the rules themselves.
+
+on:
+  pull_request:
+    paths:
+      - 'server/**'
+      - 'src/**'
+      - 'docs/**'
+      - 'database/**'
+      - 'scripts/**'
+      - 'AGENTS.md'
+      - '.github/workflows/conformance.yml'
+  push:
+    branches: [main, 'backup-*']
+    paths:
+      - 'server/**'
+      - 'src/**'
+      - 'docs/**'
+      - 'database/**'
+      - 'scripts/**'
+      - 'AGENTS.md'
+      - '.github/workflows/conformance.yml'
+
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # diff-based checks need the base commit
+
+      - name: Run conformance checks
+        run: bash scripts/check-conformance.sh "${{ github.event.pull_request.base.sha || github.event.before }}"

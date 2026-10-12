@@ -29,42 +29,80 @@ if (process.env.FORCE_HTTPS === 'true') {
   app.use(helmet.hsts({ maxAge: 31536000, includeSubDomains: true }));
 }
 
-// ---- Security Headers (helmet) ----
-// Sets X-Frame-Options, X-Content-Type-Options, X-XSS-Protection, etc.
-app.use(helmet({
-  // Allow inline scripts/styles needed by the React SPA
-  contentSecurityPolicy: false,
-  // Allow the app to be embedded in iframes on the same origin (for printing)
-  frameguard: { action: 'sameorigin' },
-}));
-
-// ---- Rate Limiters ----
-// B1: Login — max 10 attempts per 15 minutes per IP
-const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 50,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, error: 'Too many login attempts. Please wait 15 minutes before trying again.' },
-  skipSuccessfulRequests: true, // only count failed attempts
-});
-
-// B2: Password reset — max 5 requests per hour per IP
-const resetLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000, // 1 hour
-  max: 5,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many password reset requests. Please wait 1 hour before trying again.' },
-});
-
 // ---- Middleware ----
 // Production origins (e.g. https://your-app.onrender.com). Comma-separated.
 // Falls back to APP_URL so a single deploy URL works out of the box.
+// NOTE: declared before the helmet config so the CSP can reuse it below.
 const allowedOrigins = (process.env.CORS_ORIGINS || process.env.APP_URL || '')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
+
+// ---- Security Headers (helmet) ----
+// Sets X-Frame-Options, X-Content-Type-Options, X-XSS-Protection, etc.
+// CSP is enabled with a policy tuned for the built React SPA: scripts/styles
+// come from self; 'unsafe-inline' styles are needed for inline style= attrs
+// used across the app; data: images are needed for the MFA QR code.
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", 'data:', 'blob:'],
+      // API calls from the SPA; extra origins cover split frontend/API deploys
+      connectSrc: ["'self'", ...allowedOrigins],
+      fontSrc: ["'self'", 'data:'],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'self'"],
+    },
+  },
+  // Allow the app to be embedded in iframes on the same origin (for printing)
+  frameguard: { action: 'sameorigin' },
+}));
+
+// ---- CrossChex webhook — mounted BEFORE the global /api limiter and the
+// 20 MB JSON parser (AGENTS.md §7.1 "Mounting order"): its own limiter +
+// 256 kB body cap + shared-secret verification.
+const { verifyCrosschexWebhook } = require('./middleware/crosschex-integration');
+const integrationsCrosschex = require('./routes/integrations-crosschex');
+const crosschexWebhookLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests.' },
+});
+app.post('/api/integrations/crosschex/webhook',
+  crosschexWebhookLimiter,
+  express.json({ limit: '256kb' }),
+  verifyCrosschexWebhook,
+  integrationsCrosschex.webhookHandler);
+
+// ---- Rate Limiters ----
+// Login/reset limiters are defined on the auth routes themselves
+// (server/routes/auth.js). This is a general API limiter that softens
+// abusive polling / scraping / small-scale DoS without affecting normal
+// SPA usage (~100 requests/minute per IP budget).
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 1500,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Please slow down and try again later.' },
+  // The webhook is mounted before this limiter; skip it here too so it can
+  // never be counted twice if mounts are reordered.
+  skip: (req) => req.path === '/integrations/crosschex/webhook',
+});
+app.use('/api', apiLimiter);
+
+// Entries may contain a `*` wildcard (e.g. https://pcgg-hris-*.vercel.app) to
+// cover Vercel team/git/preview domain aliases without listing each one.
+const allowedOriginPatterns = allowedOrigins.map(
+  (o) => new RegExp('^' + o.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$')
+);
 
 app.use(cors({
   origin: function(origin, callback) {
@@ -73,16 +111,12 @@ app.use(cors({
     // Allow any origin on the local network (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
     // and localhost for development
     const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/.test(origin);
-    if (isLocal || allowedOrigins.includes(origin)) return callback(null, true);
+    if (isLocal || allowedOriginPatterns.some((p) => p.test(origin))) return callback(null, true);
     callback(new Error('Not allowed by CORS'));
   },
   credentials: true
 }));
 app.use(express.json({ limit: '20mb' }));  // Parse JSON bodies (20MB to accommodate base64 med cert attachments)
-
-// Export limiters so auth routes can use them
-module.exports.loginLimiter = loginLimiter;
-module.exports.resetLimiter = resetLimiter;
 
 // ---- Request Logger (simple, like MySQL general log) ----
 app.use((req, res, next) => {
@@ -95,14 +129,13 @@ app.use((req, res, next) => {
 const authRoutes = require('./routes/auth');
 const employeeRoutes = require('./routes/employees');
 const attendanceRoutes = require('./routes/attendance');
-const leaveRoutes = require('./routes/leaves');
 const payrollRoutes = require('./routes/payroll');
 const auditRoutes = require('./routes/audit');
 const trainingRoutes = require('./routes/training');
 const taxDistributionsRoutes = require('./routes/tax-distributions');
 const deductionsRoutes = require('./routes/deductions');
 const earningsRoutes = require('./routes/earnings');
-const costCentersRoutes = require('./routes/cost-centers');
+
 const documentsRoutes = require('./routes/documents');
 const departmentsRoutes = require('./routes/departments');
 const promotionsRoutes = require('./routes/promotions');
@@ -117,7 +150,6 @@ const salnRoutes = require('./routes/saln');
 const holidaysRoutes = require('./routes/holidays');
 const shiftsRoutes = require('./routes/shifts');
 const payrollAdjustmentsRoutes = require('./routes/payroll-adjustments');
-const ctoRoutes = require('./routes/cto');
 const passSlipsRoutes = require('./routes/pass-slips');
 const overtimeRoutes = require('./routes/overtime');
 const shiftChangesRoutes = require('./routes/shift-changes');
@@ -125,18 +157,21 @@ const dtrCorrectionsRoutes = require('./routes/dtr-corrections');
 const announcementsRoutes = require('./routes/announcements');
 const employmentHistoryRoutes = require('./routes/employment-history');
 const biometricImportRoutes = require('./routes/biometric-import');
+const employmentTypesRoutes = require('./routes/employment-types');
+const integrationsHrddRoutes = require('./routes/integrations-hrdd');
+const { licenseTypesRouter, issuingAuthoritiesRouter } = require('./routes/license-lookups');
+const { divisionsRouter, plantillaRouter, subUnitsRouter, organizationRouter } = require('./routes/organization');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/employees', employeeRoutes);
 app.use('/api/attendance', attendanceRoutes);
-app.use('/api/leaves', leaveRoutes);
 app.use('/api/payroll', payrollRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/training', trainingRoutes);
 app.use('/api/tax-distributions', taxDistributionsRoutes);
 app.use('/api/deductions', deductionsRoutes);
 app.use('/api/earnings', earningsRoutes);
-app.use('/api/cost-centers', costCentersRoutes);
+
 app.use('/api/documents', documentsRoutes);
 app.use('/api/departments', departmentsRoutes);
 app.use('/api/promotions', promotionsRoutes);
@@ -151,7 +186,6 @@ app.use('/api/saln', salnRoutes);
 app.use('/api/holidays', holidaysRoutes);
 app.use('/api/shifts', shiftsRoutes);
 app.use('/api/payroll-adjustments', payrollAdjustmentsRoutes);
-app.use('/api/cto', ctoRoutes);
 app.use('/api/pass-slips', passSlipsRoutes);
 app.use('/api/overtime', overtimeRoutes);
 app.use('/api/shift-changes', shiftChangesRoutes);
@@ -159,6 +193,15 @@ app.use('/api/dtr-corrections', dtrCorrectionsRoutes);
 app.use('/api/announcements', announcementsRoutes);
 app.use('/api/employment-history', employmentHistoryRoutes);
 app.use('/api/biometric-import', biometricImportRoutes);
+app.use('/api/integrations/hrdd', integrationsHrddRoutes);
+app.use('/api/integrations/crosschex', integrationsCrosschex.router);
+app.use('/api/employment-types', employmentTypesRoutes);
+app.use('/api/license-types', licenseTypesRouter);
+app.use('/api/issuing-authorities', issuingAuthoritiesRouter);
+app.use('/api/organization', organizationRouter);
+app.use('/api/divisions', divisionsRouter);
+app.use('/api/sub-units', subUnitsRouter);
+app.use('/api/plantilla', plantillaRouter);
 
 // ---- Health Check (before SPA fallback so it is always reachable) ----
 app.get('/api/health', (req, res) => {
@@ -220,6 +263,15 @@ function getLocalIP() {
   return 'unknown';
 }
 
+const { domainEventBus } = require('./modules/events/domain-event-bus');
+const { createOutboxRelay } = require('./modules/outbox/outbox-relay');
+const outboxRelay = createOutboxRelay(require('./db'), domainEventBus, {
+  batchSize: process.env.DOMAIN_OUTBOX_BATCH_SIZE,
+  leaseMs: process.env.DOMAIN_OUTBOX_LEASE_MS,
+  retryBaseMs: process.env.DOMAIN_OUTBOX_RETRY_BASE_MS,
+  retryMaxMs: process.env.DOMAIN_OUTBOX_RETRY_MAX_MS,
+});
+
 // ---- Start Server ----
 const server = http.createServer(app);
 
@@ -245,4 +297,19 @@ server.on('listening', () => {
   console.log(`\nPress Ctrl+C to stop.\n`);
 });
 
+server.on('close', () => outboxRelay.stop());
 server.listen(PORT, '0.0.0.0');
+
+if (process.env.DOMAIN_OUTBOX_RELAY_ENABLED === 'true') {
+  outboxRelay.start(process.env.DOMAIN_OUTBOX_POLL_INTERVAL_MS);
+  console.log('[Outbox] Local event relay enabled.');
+}
+
+// CrossChex Cloud (Anviz FaceDeep 3) attendance polling — only starts when
+// CROSSCHEX_ENABLED=true and API credentials are present. Webhook ingestion
+// is gated by the same master switch plus CROSSCHEX_WEBHOOK_SECRET.
+if (integrationsCrosschex.service.isEnabled()) {
+  integrationsCrosschex.service.startPoller();
+} else {
+  console.log('[CrossChex] Polling disabled (set CROSSCHEX_ENABLED=true + API credentials to enable).');
+}

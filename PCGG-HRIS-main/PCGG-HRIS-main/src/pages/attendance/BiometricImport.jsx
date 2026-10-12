@@ -6,7 +6,7 @@
  */
 import { useState, useRef } from 'react'
 import { useAuth } from '../../context/AuthContext'
-import { apiDelete, API_BASE, getToken } from '../../utils/api'
+import { apiPut, apiPost, apiBlob } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 
@@ -94,14 +94,7 @@ export default function BiometricImport() {
     try {
       const formData = new FormData()
       formData.append('file', file)
-      const token = getToken()
-      const response = await fetch(`${API_BASE}/biometric-import/upload`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Import failed')
+      const data = await apiPost('/biometric-import/upload', formData)
       setResult(data)
     } catch (err) {
       showError(err.message, 'Import Failed')
@@ -111,12 +104,13 @@ export default function BiometricImport() {
   }
 
   const handleDownloadTemplate = async () => {
-    const token = getToken()
-    const response = await fetch(`${API_BASE}/biometric-import/template`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-    if (!response.ok) { showError('Failed to download template'); return }
-    const blob = await response.blob()
+    let blob
+    try {
+      blob = await apiBlob('/biometric-import/template')
+    } catch {
+      showError('Failed to download template')
+      return
+    }
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -137,7 +131,7 @@ export default function BiometricImport() {
         setClearing(true)
         try {
           const param = clearMode === 'date' ? `date=${clearDate}` : `month=${clearMonth}`
-          const res = await apiDelete(`/attendance/bulk?${param}`)
+          const res = await apiPut(`/attendance/bulk-archive?${param}`)
           const correctionText = res.dtr_corrections_deleted
             ? ` Also deleted ${res.dtr_corrections_deleted} linked DTR correction${res.dtr_corrections_deleted !== 1 ? 's' : ''}.`
             : ''

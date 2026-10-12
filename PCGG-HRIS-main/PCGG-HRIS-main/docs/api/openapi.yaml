@@ -1,0 +1,572 @@
+openapi: 3.0.3
+info:
+  title: PCGG HRIS API
+  version: 0.1.0
+  description: |
+    Machine-readable contract for the PCGG HRIS API — AGENTS.md §4 "The contract file".
+
+    **Write or update this file BEFORE implementing a new or changed endpoint.**
+    Route code follows the contract, not the other way round (conformance check 11).
+
+    Conventions required of every operation:
+
+    - `x-context`: the owning bounded context (AGENTS.md §3 module breakdown).
+    - Auth via `bearerAuth` plus the allowed role sets in the description, or
+      `hrddApiKey` / `crosschexWebhook` for service-to-service operations.
+    - List operations use the shared pagination parameters and `PageResult` envelope.
+    - Every error status uses the shared `Error` schema; `code` values come from
+      `x-error-codes` below.
+    - `x-external: true` on operations consumed outside this repo — those contracts
+      are frozen; breaking changes ship as new paths, never edits in place.
+  x-error-codes:
+    description: |
+      Stable machine codes returned in `{ error, code }`. `error` is the display
+      string and may change; `code` never changes once shipped. New codes are
+      appended here, never renumbered or renamed.
+    values:
+      - INTERNAL            # 500, always paired with the generic message
+      - VALIDATION_FAILED   # 400, request failed schema/business validation
+      - UNAUTHENTICATED     # 401
+      - FORBIDDEN           # 403
+      - NOT_FOUND           # 404
+      - CONFLICT            # 409 (e.g. duplicate seat, filled plantilla)
+      - IDEMPOTENCY_REPLAY  # response is a replay for a seen Idempotency-Key (informational)
+
+servers:
+  - url: /api
+    description: Same-origin in single-host deploys; VITE_API_BASE for the split Vercel/Render deploy.
+
+tags:
+  - name: platform
+  - name: identity
+  - name: integrations
+
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness probe (Render health check)
+      tags: [platform]
+      x-context: platform
+      security: []
+      responses:
+        '200':
+          description: Service is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+
+  /auth/login:
+    post:
+      operationId: login
+      summary: Password login; returns a session JWT or an MFA challenge
+      tags: [identity]
+      x-context: identity
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [emp_id, password]
+              properties:
+                emp_id: { type: string }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: Session issued (or MFA challenge when TOTP is enrolled).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  token: { type: string }
+                  user: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /integrations/crosschex/webhook:
+    post:
+      operationId: crosschexWebhook
+      summary: Inbound attendance push from CrossChex Cloud
+      description: |
+        Mounted before the global rate limiter and the 20 MB JSON parser
+        (AGENTS.md §7.1 "Mounting order"). Persists the raw punch and its outbox
+        event in one transaction, deduplicating on
+        `device_serial + workno + check_time + checktype`.
+      tags: [integrations]
+      x-context: integrations
+      x-external: true
+      security:
+        - crosschexWebhook: []
+      responses:
+        '200': { description: Accepted (also returned for deduplicated repeats). }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '413': { description: Body over the 256 kB route cap. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /integrations/crosschex/status:
+    get:
+      operationId: crosschexStatus
+      summary: CrossChex sync health for HR
+      description: |
+        Role sets: HR_ROLES. Never returns secrets, connection strings,
+        raw payloads or error text — only counters and `error_code`s.
+      tags: [integrations]
+      x-context: integrations
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Sync status snapshot.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: { type: boolean }
+                  region: { type: string }
+                  devices:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        serial: { type: string }
+                        last_seen_at: { type: string, format: date-time }
+                  last_runs: { type: array, items: { type: object } }
+                  unmatched_count: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /integrations/crosschex/unmatched:
+    get:
+      operationId: crosschexUnmatched
+      summary: Punch rows that matched no employee
+      description: |
+        Canonical path. `/integrations/crosschex/unmapped` is kept as a
+        deprecated alias for one release (AGENTS.md §7.1 migration).
+      tags: [integrations]
+      x-context: integrations
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Unmatched punch rows.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  unmatched:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        device_serial: { type: string }
+                        workno: { type: string }
+                        check_time: { type: string, format: date-time }
+                        check_type: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /integrations/crosschex/unmatched/{id}/link:
+    post:
+      operationId: crosschexLinkUnmatched
+      summary: Link an unmatched punch to an employee
+      description: |
+        Sets `employees.biometric_id` to the punch's workno and re-attaches the
+        row. Canonical path; `/unmapped/{id}/link` is the deprecated alias.
+      tags: [integrations]
+      x-context: integrations
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [emp_id]
+              properties:
+                emp_id: { type: string }
+      responses:
+        '200': { description: Punch linked; returns the updated punch row. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /integrations/crosschex/devices:
+    get:
+      operationId: crosschexDevices
+      summary: Devices observed via webhook or polling
+      tags: [integrations]
+      x-context: integrations
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Known devices with allow-list state.
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /employees/{emp_id}/crosschex-id:
+    put:
+      operationId: setCrosschexId
+      summary: Set the employee's CrossChex work number
+      description: |
+        Maps `employees.biometric_id` to a CrossChex `workno` so incoming
+        punches match. Idempotent; re-mapping an emp_id or claiming a workno
+        already owned by another employee returns 409 with `code:
+        CROSSCHEX_ID_CONFLICT`.
+      tags: [integrations]
+      x-context: integrations
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: emp_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workno]
+              properties:
+                workno: { type: string, maxLength: 24 }
+      responses:
+        '200': { description: Mapping saved. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: workno claimed by another employee. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  # ── Archive workflow endpoints (AGENTS.md §5 — records are never hard-deleted)
+  # Every operation sets archived_at/archived_by (or is_archived on
+  # payroll_records); readers exclude archived rows by default.
+
+  /attendance/bulk-archive:
+    put:
+      operationId: bulkArchiveAttendance
+      summary: Archive a date/month of attendance + its DTR corrections
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: date
+          in: query
+          schema: { type: string, format: date }
+        - name: month
+          in: query
+          schema: { type: string, pattern: '^\\d{4}-\\d{2}$' }
+      responses:
+        '200':
+          description: |
+            `{ archived, dtr_corrections_archived, date, month }`.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /attendance/{id}/archive:
+    put:
+      operationId: archiveAttendance
+      summary: Archive one attendance row + its DTR corrections
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Row archived. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /payroll/{id}/archive:
+    post:
+      operationId: archivePayroll
+      summary: Archive a payroll record (Released or draft-discard)
+      description: |
+        Draft records are archived through the discard path; Released records
+        set `is_archived = TRUE`. Records are never hard-deleted.
+      tags: [compensation]
+      x-context: compensation
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Record archived (message + record for Released). }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Already archived. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /payroll-adjustments/{id}/archive:
+    put:
+      operationId: archivePayrollAdjustment
+      summary: Archive a payroll adjustment and recompute net pay
+      tags: [compensation]
+      x-context: compensation
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ message: "Adjustment archived." }' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Record is Released or already archived. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /holidays/{id}/archive:
+    put:
+      operationId: archiveHoliday
+      summary: Archive a holiday
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: '{ message: "Holiday archived successfully." }' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /holidays/suspensions/{id}/archive:
+    put:
+      operationId: archiveSuspension
+      summary: Archive a work suspension
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: '{ message: "Work suspension archived successfully." }' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /shifts/templates/{id}/archive:
+    put:
+      operationId: archiveShiftTemplate
+      summary: Archive a shift template (blocked while assigned)
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: '{ message: "Shift template archived successfully." }' }
+        '400': { description: Still referenced by employee assignments. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /shifts/assignments/{id}/archive:
+    put:
+      operationId: archiveShiftAssignment
+      summary: Archive a shift assignment
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: '{ message: "Shift assignment archived successfully." }' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /departments/{id}/archive:
+    put:
+      operationId: archiveDepartment
+      summary: Archive a department (blocked while referenced)
+      tags: [core-hr]
+      x-context: core-hr
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: '{ message: "Department archived successfully." }' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Live divisions, plantilla items or employees still reference it. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /divisions/{id}/archive:
+    put:
+      operationId: archiveDivision
+      summary: Archive a division (blocked while referenced)
+      tags: [core-hr]
+      x-context: core-hr
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: '{ message: "Division \"<name>\" archived." }' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Live sub-units, plantilla items or employees still reference it. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /plantilla/{id}/archive:
+    put:
+      operationId: archivePlantillaItem
+      summary: Archive a plantilla item (must be vacated first)
+      tags: [core-hr]
+      x-context: core-hr
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: '{ message: "Plantilla item <item_number> archived." }' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Item is FILLED. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Session JWT (HS256). One-shot purpose-bound tokens are rejected.
+    hrddApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: HRDD service-to-service key; compared with crypto.timingSafeEqual.
+    crosschexWebhook:
+      type: apiKey
+      in: header
+      name: X-CrossChex-Signature
+      description: |
+        CrossChex webhook authentication — HMAC signature preferred, secret header
+        otherwise. URL/body secrets are forbidden in production (AGENTS.md §7.1).
+
+  parameters:
+    page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    perPage:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 25 }
+    sort:
+      name: sort
+      in: query
+      schema: { type: string }
+      description: '`field` or `-field`; the field must come from the documented allow-list for that endpoint.'
+    idempotencyKey:
+      name: Idempotency-Key
+      in: header
+      schema: { type: string }
+      description: |
+        Required on `POST` operations a client may retry. A repeated key replays
+        the stored response instead of applying the write again.
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Human-readable display string; may change.
+        code:
+          type: string
+          description: Stable UPPER_SNAKE code from info.x-error-codes.
+          example: VALIDATION_FAILED
+    PageResult:
+      type: object
+      required: [data, page, per_page, total, total_pages]
+      properties:
+        data: { type: array, items: {} }
+        page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+        total_pages: { type: integer }
+    User:
+      type: object
+      properties:
+        emp_id: { type: string }
+        role:
+          type: string
+          enum:
+            - Super Administrator
+            - HR Administrator
+            - Payroll Officer
+            - Finance / Auditor
+            - Department Supervisor
+            - Regular Employee
+        name: { type: string }
+
+  responses:
+    BadRequest:
+      description: Validation failed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: 'emp_id is required.', code: VALIDATION_FAILED }
+    Unauthenticated:
+      description: Not authenticated.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: 'Authentication required.', code: UNAUTHENTICATED }
+    Forbidden:
+      description: Authenticated but not authorised.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: 'You do not have permission to perform this action.', code: FORBIDDEN }
+    NotFound:
+      description: Not found.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: 'Record not found.', code: NOT_FOUND }
+    Internal:
+      description: Generic 500 — never leaks internal error text.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: 'An internal server error occurred.', code: INTERNAL }

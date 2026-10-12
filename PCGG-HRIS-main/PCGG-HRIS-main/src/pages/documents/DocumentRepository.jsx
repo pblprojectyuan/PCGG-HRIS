@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../../context/AuthContext'
-import { apiGet, apiDelete, API_BASE, getToken } from '../../utils/api'
+import { apiGet, apiPost, apiDelete, apiBlob } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import Pagination from '../../components/Pagination'
@@ -61,15 +61,7 @@ export default function DocumentRepository() {
     formData.append('is_confidential', 'false')
     setUploading(true)
     try {
-      const response = await fetch(`${API_BASE}/documents/upload`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${getToken()}` },
-        body: formData
-      })
-      if (!response.ok) {
-        const err = await response.json()
-        throw new Error(err.error || 'Upload failed')
-      }
+      await apiPost('/documents/upload', formData)
       setShowUploadModal(false)
       loadData()
     } catch (err) {
@@ -97,11 +89,7 @@ export default function DocumentRepository() {
 
   const handleDownload = async (doc) => {
     try {
-      const response = await fetch(`${API_BASE}/documents/${doc.id}/download`, {
-        headers: { 'Authorization': `Bearer ${getToken()}` }
-      })
-      if (!response.ok) throw new Error('Download failed')
-      const blob = await response.blob()
+      const blob = await apiBlob(`/documents/${doc.id}/download`)
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url

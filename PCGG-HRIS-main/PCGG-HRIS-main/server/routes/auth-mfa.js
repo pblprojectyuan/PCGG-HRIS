@@ -32,7 +32,7 @@ module.exports = function registerMfaRoutes(router) {
     try {
       let decoded;
       try {
-        decoded = jwt.verify(mfaToken, JWT_SECRET);
+        decoded = jwt.verify(mfaToken, JWT_SECRET, { algorithms: ['HS256'] });
       } catch {
         return res.status(401).json({ success: false, error: 'MFA session expired. Please log in again.' });
       }
@@ -81,7 +81,7 @@ module.exports = function registerMfaRoutes(router) {
     try {
       let decoded;
       try {
-        decoded = jwt.verify(token, JWT_SECRET);
+        decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
       } catch {
         return res.status(401).json({ error: 'Invalid or expired verification token.' });
       }
@@ -236,7 +236,7 @@ module.exports = function registerMfaRoutes(router) {
       if (row.rows.length === 0) return res.status(404).json({ error: 'User not found.' });
       res.json(row.rows[0]);
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   });
 };

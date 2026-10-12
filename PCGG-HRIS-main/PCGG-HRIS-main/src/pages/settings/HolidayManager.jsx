@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
+import { apiGet, apiPost, apiPut } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 
@@ -67,7 +67,7 @@ export default function HolidayManager() {
       confirmLabel: 'Delete',
       onConfirm: async () => {
         try {
-          await apiDelete(`/holidays/${id}`)
+          await apiPut(`/holidays/${id}/archive`)
           loadHolidays()
         } catch (err) {
           showError(err.message)
@@ -83,7 +83,7 @@ export default function HolidayManager() {
       confirmLabel: 'Delete',
       onConfirm: async () => {
         try {
-          await apiDelete(`/holidays/suspensions/${id}`)
+          await apiPut(`/holidays/suspensions/${id}/archive`)
           loadSuspensions()
         } catch (err) {
           showError(err.message)

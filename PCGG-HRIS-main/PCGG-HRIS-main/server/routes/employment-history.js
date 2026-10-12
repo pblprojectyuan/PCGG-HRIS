@@ -38,7 +38,7 @@ router.get('/:emp_id', authenticate, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('GET /employment-history/:emp_id error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -76,7 +76,7 @@ router.post(
       res.status(201).json(result.rows[0]);
     } catch (err) {
       console.error('POST /employment-history error:', err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: 'An internal server error occurred.' });
     }
   }
 );

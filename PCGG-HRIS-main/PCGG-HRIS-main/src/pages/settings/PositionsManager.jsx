@@ -10,6 +10,7 @@ export default function PositionsManager() {
   const [editingPosition, setEditingPosition] = useState(null)
   const [salaryGrades, setSalaryGrades] = useState([])
   const [departments, setDepartments] = useState([])
+  const [employmentTypes, setEmploymentTypes] = useState([])
   const [hierarchyView, setHierarchyView] = useState(false)
   const [filters, setFilters] = useState({ department: '', salary_grade: '', active: 'all' })
   const { modal, showError, showAlert, showConfirm } = useModal()
@@ -18,6 +19,7 @@ export default function PositionsManager() {
     loadPositions()
     loadSalaryGrades()
     loadDepartments()
+    loadEmploymentTypes()
   }, [])
 
   const loadPositions = async () => {
@@ -54,6 +56,15 @@ export default function PositionsManager() {
       setDepartments(data.filter(d => d.is_active))
     } catch (err) {
       console.error('Error loading departments:', err)
+    }
+  }
+
+  const loadEmploymentTypes = async () => {
+    try {
+      const data = await apiGet('/employment-types?is_active=true')
+      setEmploymentTypes(data)
+    } catch (err) {
+      console.error('Error loading employment types:', err)
     }
   }
 
@@ -204,6 +215,7 @@ export default function PositionsManager() {
                   <th>Position Title</th>
                   <th>Salary Grade</th>
                   <th>Department</th>
+                  <th>Employment Type</th>
                   <th>Position Level</th>
                   <th style={{ textAlign: 'center' }}>Employees</th>
                   <th style={{ textAlign: 'center' }}>Status</th>
@@ -218,6 +230,11 @@ export default function PositionsManager() {
                       <code>SG {pos.grade}</code>
                     </td>
                     <td style={{ fontSize: 13, color: 'var(--text-muted)' }}>{pos.department || '—'}</td>
+                    <td>
+                      {pos.employment_type
+                        ? <span className="badge badge-info">{pos.employment_type}</span>
+                        : <span style={{ color: 'var(--text-muted)' }}>—</span>}
+                    </td>
                     <td>
                       <span className="badge badge-default">{pos.position_level || '—'}</span>
                     </td>
@@ -247,7 +264,7 @@ export default function PositionsManager() {
                 ))}
                 {positions.length === 0 && (
                   <tr>
-                    <td colSpan="7" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+                    <td colSpan="8" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
                       No positions found. Add your first position to get started.
                     </td>
                   </tr>
@@ -263,6 +280,7 @@ export default function PositionsManager() {
           position={editingPosition}
           salaryGrades={salaryGrades}
           departments={departments}
+          employmentTypes={employmentTypes}
           positions={positions}
           onClose={() => setShowModal(false)}
           onSuccess={() => {
@@ -390,10 +408,11 @@ function HierarchyView({ positions, onEdit, onDelete }) {
   )
 }
 
-function PositionModal({ position, salaryGrades, departments, positions, onClose, onSuccess }) {
+function PositionModal({ position, salaryGrades, departments, employmentTypes, positions, onClose, onSuccess }) {
   const [formData, setFormData] = useState({
     title: position?.title || '',
     salary_grade_id: position?.salary_grade_id || '',
+    employment_type_id: position?.employment_type_id || '',
     department: position?.department || '',
     education_requirement: position?.education_requirement || '',
     eligibility_requirement: position?.eligibility_requirement || '',
@@ -497,6 +516,23 @@ function PositionModal({ position, salaryGrades, departments, positions, onClose
                   <option key={dept.id} value={dept.name}>{dept.name}</option>
                 ))}
               </select>
+            </div>
+
+            <div className="form-group">
+              <label>Employment Type</label>
+              <select
+                value={formData.employment_type_id}
+                onChange={(e) => setFormData({ ...formData, employment_type_id: e.target.value })}
+                title="The appointment status carried by this plantilla position. Employees assigned to this position inherit it automatically."
+              >
+                <option value="">Select Employment Type</option>
+                {employmentTypes.map(type => (
+                  <option key={type.id} value={type.id}>{type.name}</option>
+                ))}
+              </select>
+              <small style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                Employees occupying this position inherit this employment type
+              </small>
             </div>
 
             <div className="form-group">

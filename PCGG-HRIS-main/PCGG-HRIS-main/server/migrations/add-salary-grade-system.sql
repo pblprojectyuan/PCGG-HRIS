@@ -504,13 +504,13 @@ WHERE e.position IS NOT NULL
 ON CONFLICT (title) DO NOTHING;
 
 -- Log the positions created
-DO $
+DO $$
 DECLARE
     positions_created INTEGER;
 BEGIN
     SELECT COUNT(*) INTO positions_created FROM positions;
     RAISE NOTICE 'SUCCESS: Created % positions from existing employee data', positions_created;
-END $;
+END $$;
 
 -- ============================================
 -- 8. DATA MIGRATION - ASSIGN EMPLOYEES TO POSITIONS AND SALARY GRADES
@@ -539,7 +539,7 @@ WHERE e.position = p.title
   AND e.salary IS NOT NULL;
 
 -- Log the employee assignments
-DO $
+DO $$
 DECLARE
     employees_assigned INTEGER;
 BEGIN
@@ -547,7 +547,7 @@ BEGIN
     FROM employees 
     WHERE position_id IS NOT NULL;
     RAISE NOTICE 'SUCCESS: Assigned % employees to positions with salary grades and steps', employees_assigned;
-END $;
+END $$;
 
 -- ============================================
 -- 9. MIGRATION LOGGING
@@ -600,7 +600,7 @@ WHERE e.position_id IS NOT NULL
   AND e.salary IS NOT NULL;
 
 -- Log migration statistics
-DO $
+DO $$
 DECLARE
     total_logged INTEGER;
     success_count INTEGER;
@@ -616,7 +616,7 @@ BEGIN
     RAISE NOTICE '  - Success (diff < ₱100): %', success_count;
     RAISE NOTICE '  - Warning (diff < ₱1000): %', warning_count;
     RAISE NOTICE '  - Error (diff >= ₱1000): %', error_count;
-END $;
+END $$;
 
 -- ============================================
 -- 10. PROMOTION REQUIREMENTS MIGRATION
@@ -632,7 +632,7 @@ WHERE pr.from_position IS NOT NULL
   AND pr.target_position IS NOT NULL;
 
 -- Log promotion requirements migration statistics
-DO $
+DO $$
 DECLARE
     total_requirements INTEGER;
     migrated_requirements INTEGER;
@@ -653,10 +653,10 @@ BEGIN
         RAISE WARNING 'WARNING: % promotion requirements could not be migrated (position titles not found)', 
             unmigrated_requirements;
     END IF;
-END $;
+END $$;
 
 -- Log any promotion requirements that couldn't be migrated (NULL position IDs)
-DO $
+DO $$
 DECLARE
     unmigrated_record RECORD;
     unmigrated_count INTEGER := 0;
@@ -676,7 +676,7 @@ BEGIN
     IF unmigrated_count = 0 THEN
         RAISE NOTICE 'All promotion requirements successfully migrated to position-based system';
     END IF;
-END $;
+END $$;
 
 -- ============================================
 -- 11. VERIFICATION
@@ -720,7 +720,7 @@ BEGIN
 END $$;
 
 -- Verify employees table columns were added
-DO $
+DO $$
 DECLARE
     position_id_exists BOOLEAN;
     step_exists BOOLEAN;
@@ -747,10 +747,10 @@ BEGIN
         RAISE EXCEPTION 'ERROR: Employees table columns not added correctly. position_id: %, step: %, salary_grade_id: %', 
             position_id_exists, step_exists, salary_grade_id_exists;
     END IF;
-END $;
+END $$;
 
 -- Verify promotion_requirements table columns were added
-DO $
+DO $$
 DECLARE
     from_position_id_exists BOOLEAN;
     to_position_id_exists BOOLEAN;
@@ -771,21 +771,15 @@ BEGIN
         RAISE EXCEPTION 'ERROR: Promotion requirements table columns not added correctly. from_position_id: %, to_position_id: %', 
             from_position_id_exists, to_position_id_exists;
     END IF;
-END $;
+END $$;
 
 -- ============================================
 -- 12. COMPREHENSIVE MIGRATION VERIFICATION
 -- ============================================
 
 -- Display comprehensive migration summary
-RAISE NOTICE '';
-RAISE NOTICE '========================================';
-RAISE NOTICE 'MIGRATION VERIFICATION SUMMARY';
-RAISE NOTICE '========================================';
-RAISE NOTICE '';
-
 -- Count employees migrated (WHERE position_id IS NOT NULL)
-DO $
+DO $$
 DECLARE
     employees_migrated INTEGER;
     total_employees INTEGER;
@@ -808,10 +802,10 @@ BEGIN
     ELSIF migration_percentage < 100 THEN
         RAISE WARNING 'WARNING: Not all employees were migrated (%.2f%% complete)', migration_percentage;
     END IF;
-END $;
+END $$;
 
 -- Count positions created
-DO $
+DO $$
 DECLARE
     positions_created INTEGER;
 BEGIN
@@ -821,10 +815,10 @@ BEGIN
     IF positions_created = 0 THEN
         RAISE WARNING 'WARNING: No positions were created from employee data';
     END IF;
-END $;
+END $$;
 
 -- Count migration log entries
-DO $
+DO $$
 DECLARE
     log_entries INTEGER;
     success_entries INTEGER;
@@ -844,10 +838,10 @@ BEGIN
     IF log_entries = 0 THEN
         RAISE WARNING 'WARNING: No migration log entries were created';
     END IF;
-END $;
+END $$;
 
 -- Display salary grade distribution
-DO $
+DO $$
 DECLARE
     grade_record RECORD;
     total_employees INTEGER;
@@ -876,10 +870,10 @@ BEGIN
                 grade_record.percentage;
         END LOOP;
     END IF;
-END $;
+END $$;
 
 -- Display step distribution
-DO $
+DO $$
 DECLARE
     step_record RECORD;
     total_employees INTEGER;
@@ -906,10 +900,10 @@ BEGIN
                 step_record.percentage;
         END LOOP;
     END IF;
-END $;
+END $$;
 
 -- Display top 10 positions by employee count
-DO $
+DO $$
 DECLARE
     position_record RECORD;
     position_count INTEGER := 0;
@@ -939,10 +933,10 @@ BEGIN
                 position_record.employee_count;
         END LOOP;
     END IF;
-END $;
+END $$;
 
 -- Display salary difference statistics
-DO $
+DO $$
 DECLARE
     avg_diff NUMERIC(12,2);
     min_diff NUMERIC(12,2);
@@ -980,10 +974,10 @@ BEGIN
     RAISE NOTICE '  Maximum Difference: ₱%', max_diff;
     RAISE NOTICE '  Total Increases: ₱% (% employees)', total_increase, increase_count;
     RAISE NOTICE '  Total Decreases: ₱% (% employees)', total_decrease, decrease_count;
-END $;
+END $$;
 
 -- Display promotion requirements migration status
-DO $
+DO $$
 DECLARE
     total_requirements INTEGER;
     migrated_requirements INTEGER;
@@ -1002,10 +996,10 @@ BEGIN
     RAISE NOTICE '  Total Requirements: %', total_requirements;
     RAISE NOTICE '  Successfully Migrated: %', migrated_requirements;
     RAISE NOTICE '  Failed to Migrate: %', unmigrated_requirements;
-END $;
+END $$;
 
 -- Final verification summary
-DO $
+DO $$
 DECLARE
     salary_grades_count INTEGER;
     positions_count INTEGER;
@@ -1066,6 +1060,6 @@ BEGIN
         RAISE WARNING '========================================';
     END IF;
     RAISE NOTICE '';
-END $;
+END $$;
 
 COMMIT;

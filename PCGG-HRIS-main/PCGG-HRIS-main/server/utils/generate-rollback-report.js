@@ -551,13 +551,15 @@ async function getPositionDetails() {
 async function executeRollbackScript() {
   try {
     const rollbackPath = path.join(__dirname, '../migrations/rollback-salary-grade-system.sql');
-    const { execSync } = require('child_process');
+    const { execFileSync } = require('child_process');
     const dbUrl = process.env.DATABASE_URL;
     if (!dbUrl) {
       throw new Error('DATABASE_URL environment variable is required.');
     }
 
-    const output = execSync(`psql "${dbUrl}" -f "${rollbackPath}"`, {
+    // execFileSync with an argument array — no shell interpolation, so a
+    // malformed DATABASE_URL can't inject extra commands.
+    const output = execFileSync('psql', [dbUrl, '-f', rollbackPath], {
       encoding: 'utf8',
       stdio: 'pipe'
     });

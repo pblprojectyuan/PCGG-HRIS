@@ -43,7 +43,7 @@ router.get('/status', authenticate, requireRole('Super Administrator'), async (r
     });
   } catch (err) {
     console.error('GET /migration/status error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 
@@ -82,7 +82,7 @@ router.get('/log', authenticate, requireRole('Super Administrator'), async (req,
     res.json(result.rows);
   } catch (err) {
     console.error('GET /migration/log error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

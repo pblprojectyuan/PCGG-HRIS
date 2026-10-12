@@ -1,4 +1,5 @@
-import { NavLink, useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 
 const Icon = ({ name }) => {
@@ -52,6 +53,7 @@ const Icon = ({ name }) => {
     
     // Utility
     logout: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>,
+    idCard: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5 16c.5-1.5 1.7-2 3-2s2.5.5 3 2"/><line x1="14" y1="10" x2="19" y2="10"/><line x1="14" y1="14" x2="19" y2="14"/></svg>,
   }
   return icons[name] || null
 }
@@ -72,14 +74,18 @@ const navConfig = [
   {
     label: 'HR Management',
     links: [
-      { to: '/employees', label: 'Employees', icon: 'users', roles: ['Super Administrator', 'HR Administrator', 'Department Supervisor'] },
+      {
+        to: '/employees', label: 'Employees', icon: 'users',
+        roles: ['Super Administrator', 'HR Administrator', 'Department Supervisor'],
+        children: [
+          { to: '/employment-types', label: 'Employment Types', icon: 'idCard', roles: ['Super Administrator', 'HR Administrator'] },
+        ]
+      },
       { to: '/my-profile', label: 'My Profile', icon: 'user', roles: 'all' },
       { to: '/account/security', label: 'Account Security', icon: 'shield', roles: 'all' },
       { to: '/attendance', label: 'Attendance', icon: 'fingerprint', roles: 'all' },
       { to: '/attendance/wfh-clock', label: 'WFH Time Clock', icon: 'clock', roles: 'all' },
-      { to: '/leave', label: 'Leave Management', icon: 'umbrella', roles: 'all' },
-      { to: '/cto', label: 'CTO Filing', icon: 'calendarCheck', roles: 'all' },
-      { to: '/pass-slips', label: 'Pass Slips', icon: 'ticket', roles: 'all' },
+      { to: '/pass-slips', label: 'O.B. Slips', icon: 'ticket', roles: 'all' },
       { to: '/overtime', label: 'Overtime Filing', icon: 'clockPlus', roles: 'all' },
       { to: '/shift-changes', label: 'Shift Changes', icon: 'repeat', roles: 'all' },
       { to: '/dtr-corrections', label: 'DTR Corrections', icon: 'edit', roles: 'all' },
@@ -88,7 +94,13 @@ const navConfig = [
   {
     label: 'Personnel Information',
     links: [
-      { to: '/licenses', label: 'License Renewals', icon: 'badge', roles: ['Super Administrator', 'HR Administrator'] },
+      {
+        to: '/licenses', label: 'License Renewals', icon: 'badge',
+        roles: ['Super Administrator', 'HR Administrator'],
+        children: [
+          { to: '/licenses/reference-data', label: 'Reference Data', icon: 'layers', roles: ['Super Administrator', 'HR Administrator'] },
+        ]
+      },
       { to: '/administrative-cases', label: 'Admin Cases', icon: 'alertTriangle', roles: ['Super Administrator', 'HR Administrator'] },
       { to: '/saln', label: 'SALN Records', icon: 'fileText', roles: 'all' },
       { to: '/holidays', label: 'Holidays & Suspensions', icon: 'calendarX', roles: ['Super Administrator', 'HR Administrator'] },
@@ -122,8 +134,14 @@ const navConfig = [
   {
     label: 'System',
     links: [
-      { to: '/cost-centers', label: 'Cost Centers', icon: 'target', roles: ['Super Administrator', 'HR Administrator'] },
-      { to: '/departments', label: 'Departments', icon: 'building', roles: ['Super Administrator', 'HR Administrator'] },
+      {
+        to: '/departments', label: 'Departments', icon: 'building',
+        roles: ['Super Administrator', 'HR Administrator'],
+        children: [
+          { to: '/plantilla', label: 'Plantilla', icon: 'briefcase', roles: ['Super Administrator', 'HR Administrator'] },
+          { to: '/org-structure', label: 'Divisions', icon: 'layers', roles: ['Super Administrator', 'HR Administrator'] },
+        ]
+      },
       { to: '/salary-grades', label: 'Salary Grades', icon: 'layers', roles: ['Super Administrator', 'HR Administrator'] },
       { to: '/positions', label: 'Positions', icon: 'briefcase', roles: ['Super Administrator', 'HR Administrator'] },
       { to: '/promotion-tracks', label: 'Promotion Tracks', icon: 'trendingUp', roles: ['Super Administrator', 'HR Administrator'] },
@@ -132,6 +150,53 @@ const navConfig = [
     ]
   },
 ]
+
+function SidebarLink({ link, collapsed }) {
+  const location = useLocation()
+  const childPaths = (link.children || []).map(c => c.to)
+  // Keep the group open when the user is already somewhere inside it.
+  const [expanded, setExpanded] = useState(() => childPaths.includes(location.pathname))
+
+  if (!link.children?.length) {
+    return (
+      <NavLink to={link.to} className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`} title={collapsed ? link.label : ''}>
+        <Icon name={link.icon} />
+        <span className="sidebar-link-text">{link.label}</span>
+      </NavLink>
+    )
+  }
+
+  return (
+    <>
+      <div className="sidebar-link-row">
+        {/* `end` so a child route (e.g. /licenses/reference-data) doesn't also light up the parent */}
+        <NavLink end to={link.to} className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`} title={collapsed ? link.label : ''}>
+          <Icon name={link.icon} />
+          <span className="sidebar-link-text">{link.label}</span>
+        </NavLink>
+        <button
+          type="button"
+          className={`sidebar-expand-btn ${expanded ? 'expanded' : ''}`}
+          onClick={() => setExpanded(v => !v)}
+          aria-expanded={expanded}
+          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${link.label} submenu`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
+      {expanded && !collapsed && (
+        <div className="sidebar-sublinks">
+          {link.children.map(child => (
+            <NavLink key={child.to} to={child.to} className={({ isActive }) => `sidebar-link sidebar-sublink ${isActive ? 'active' : ''}`}>
+              <Icon name={child.icon} />
+              <span className="sidebar-link-text">{child.label}</span>
+            </NavLink>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
 
 export default function Sidebar({ collapsed }) {
   const { user, logout } = useAuth()
@@ -162,16 +227,15 @@ export default function Sidebar({ collapsed }) {
       </div>
 
       {navConfig.map(section => {
-        const visibleLinks = section.links.filter(l => canSee(l.roles))
+        const visibleLinks = section.links
+          .filter(l => canSee(l.roles))
+          .map(l => l.children ? { ...l, children: l.children.filter(c => canSee(c.roles)) } : l)
         if (!visibleLinks.length) return null
         return (
           <div className="sidebar-section" key={section.label}>
             <div className="sidebar-section-label">{section.label}</div>
             {visibleLinks.map(link => (
-              <NavLink key={link.to} to={link.to} className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`} title={collapsed ? link.label : ""}>
-                <Icon name={link.icon} />
-                <span className="sidebar-link-text">{link.label}</span>
-              </NavLink>
+              <SidebarLink key={link.to} link={link} collapsed={collapsed} />
             ))}
           </div>
         )

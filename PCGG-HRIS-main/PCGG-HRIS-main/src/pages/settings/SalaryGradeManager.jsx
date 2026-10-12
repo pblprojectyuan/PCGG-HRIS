@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { apiGet, apiPut, API_BASE, getToken } from '../../utils/api'
+import { apiGet, apiPut, apiPost, apiBlob } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 
@@ -74,13 +74,7 @@ export default function SalaryGradeManager() {
 
   const handleExport = async () => {
     try {
-      const response = await fetch(`${API_BASE}/salary-grades/export`, {
-        headers: {
-          'Authorization': `Bearer ${getToken()}`
-        }
-      })
-      
-      const blob = await response.blob()
+      const blob = await apiBlob('/salary-grades/export')
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -341,13 +335,7 @@ function ImportModal({ onClose, onSuccess }) {
     try {
       const formData = new FormData()
       formData.append('file', file)
-      const response = await fetch(`${API_BASE}/salary-grades/import`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${getToken()}` },
-        body: formData
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Import failed')
+      const data = await apiPost('/salary-grades/import', formData)
       setResult(data)
       if (data.errors && data.errors.length === 0) setTimeout(() => onSuccess(), 2000)
     } catch (err) {

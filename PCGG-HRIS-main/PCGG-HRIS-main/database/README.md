@@ -2,16 +2,23 @@
 
 This folder contains a ready-to-use PostgreSQL dump pre-loaded with sample data for local development and testing.
 
+> **Dummy data only.** Every person, email and password in this dump is fictional and
+> sanitised. The future production database for real PCGG employees is built
+> separately from schema + reference data — never from this file. See `AGENTS.md`
+> §6 "Data environments" for the rules.
+
 | File | Description |
 |------|-------------|
-| `pcgg_hris_dummy.sql` | Full schema + demo employees, payroll data, shifts, leaves, etc. |
+| `pcgg_hris_dummy.sql` | Full schema + demo employees, payroll data, shifts, leaves, etc. (sanitised, fictional) |
+| `schema.sql` | Schema only, no rows — starting point for a fresh/production database |
+| `full-backup.sql` | **Real employee data from the live database. Do not use, copy or restore.** Pending removal from git history — see `AGENTS.md` §6. |
 
 ---
 
 ## Prerequisites
 
-- **PostgreSQL 15 or 17** installed and running locally
-- `psql` available on your PATH
+- **PostgreSQL 17+** server installed and running locally
+- `psql` from **PostgreSQL 18** on your PATH (the dump uses the `\restrict` meta-command, which older clients reject)
 
 ---
 
@@ -45,17 +52,27 @@ You should see the full list of HRIS tables.
 
 After importing, use these to log in to the app:
 
-| Role | Username | Password |
-|------|----------|----------|
-| Admin | `admin` | `Admin@1234` |
+Log in with the **Employee ID** and the shared dev-only password `Demo@1234`:
 
-> Change these immediately in any non-local environment.
+| Role | Employee ID | Password |
+|------|-------------|----------|
+| Super Administrator | `PCGG-2024-000` | `Demo@1234` |
+| HR Administrator | `PCGG-2024-002` | `Demo@1234` |
+| Payroll Officer | `PCGG-2024-003` | `Demo@1234` |
+| Department Supervisor | `PCGG-2024-004` | `Demo@1234` |
+| Finance / Auditor | `PCGG-2024-006` | `Demo@1234` |
+| Regular Employee | e.g. `PCGG-2024-001` | `Demo@1234` |
+
+> This password exists only in the dummy dump. Never reuse it, and never load this
+> dump into any shared or production environment.
 
 ---
 
 ## Re-seeding
 
-If you want to reset to a clean state without reimporting the full dump, you can run the seed scripts:
+If you want to reset to a clean state without reimporting the full dump, you can run the seed scripts.
+**These wipe employee, user, payroll and attendance tables — local dev databases only.**
+Seeded accounts use a different password (`pcgg1234`).
 
 ```bash
 # From the server/ directory:

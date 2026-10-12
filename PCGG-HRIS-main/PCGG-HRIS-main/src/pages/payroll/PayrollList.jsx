@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
-import { apiDelete, apiPost, apiGet } from '../../utils/api'
+import { apiPost, apiGet } from '../../utils/api'
 import { FileCheckIcon, CoinsIcon, DollarSignIcon } from '../../components/Icons'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
@@ -113,7 +113,7 @@ export default function PayrollList() {
       confirmClass: 'btn-danger',
       onConfirm: async () => {
         try {
-          await apiDelete(`/payroll/${payrollId}`)
+          await apiPost(`/payroll/${payrollId}/archive`)
           await loadData()
           flash('Draft payroll record deleted.')
         } catch (err) {

@@ -5,9 +5,13 @@
  * 
  * Run: node server/run-migration.js
  */
-const pool = require('./db');
 const fs = require('fs');
 const path = require('path');
+const { Pool } = require('pg');
+require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+const connectionString = process.env.DATABASE_URL;
+const useSSL = process.env.DATABASE_SSL === 'true' || /[?&]sslmode=require/i.test(connectionString || '');
+const pool = new Pool({ connectionString, ssl: useSSL ? { rejectUnauthorized: false } : false });
 
 async function runMigration() {
   console.log('=== Running Database Migration ===\n');
@@ -20,7 +24,21 @@ async function runMigration() {
     const sql = fs.readFileSync(migrationPath, 'utf-8');
 
     // Execute the migration
-    await pool.query(sql);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(sql);
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+    if (fileArg) {
+      console.log(`Migration completed: ${migrationFile}`);
+      return;
+    }
 
     console.log('✅ Migration completed successfully!\n');
 
@@ -36,7 +54,6 @@ async function runMigration() {
         'employee_deductions',
         'earning_types',
         'employee_earnings',
-        'cost_centers',
         'payroll_schedules',
         'employee_documents',
         'document_access_log'
@@ -61,8 +78,6 @@ async function runMigration() {
       SELECT 'earning_types', COUNT(*) FROM earning_types
       UNION ALL
       SELECT 'employee_earnings', COUNT(*) FROM employee_earnings
-      UNION ALL
-      SELECT 'cost_centers', COUNT(*) FROM cost_centers
       UNION ALL
       SELECT 'payroll_schedules', COUNT(*) FROM payroll_schedules
       UNION ALL

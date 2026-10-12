@@ -1,0 +1,127 @@
+const { createOvertimeService } = require('./overtime-service');
+
+describe('attendance overtime service', () => {
+  let pool;
+  let service;
+
+  beforeEach(() => {
+    pool = { query: jest.fn() };
+    service = createOvertimeService(pool);
+  });
+
+  test('scopes employee requests and applies optional filters', async () => {
+    pool.query.mockResolvedValue({ rows: [{ id: 1, emp_id: 'EMP-1' }] });
+
+    await service.listRequests(
+      { emp_id: 'EMP-1', role: 'Regular Employee' },
+      { status: 'Pending', overtime_date_from: '2026-10-01', compensation_type: 'Pay' }
+    );
+
+    expect(pool.query.mock.calls[0][0]).toContain('WHERE o.emp_id = $1');
+    expect(pool.query.mock.calls[0][0]).toContain('o.status = $2');
+    expect(pool.query.mock.calls[0][0]).toContain('o.overtime_date >= $3');
+    expect(pool.query.mock.calls[0][0]).toContain('o.compensation_type = $4');
+    expect(pool.query.mock.calls[0][1]).toEqual(['EMP-1', 'Pending', '2026-10-01', 'Pay']);
+  });
+
+  test('scopes department supervisors to their department', async () => {
+    pool.query.mockResolvedValue({ rows: [] });
+
+    await service.listRequests(
+      { emp_id: 'SUP-1', role: 'Department Supervisor', department: 'Finance' },
+      { overtime_date_to: '2026-10-15' }
+    );
+
+    expect(pool.query.mock.calls[0][0]).toContain('WHERE e.department = $1');
+    expect(pool.query.mock.calls[0][1]).toEqual(['Finance', '2026-10-15']);
+  });
+
+  test('prevents an employee from filing for another employee', async () => {
+    await expect(service.createRequest(
+      { emp_id: 'EMP-1', role: 'Regular Employee' },
+      { emp_id: 'EMP-2', overtime_date: '2026-10-01', planned_hours: 2, reason: 'Urgent work' }
+    )).rejects.toMatchObject({ status: 403, message: 'Access denied.' });
+    expect(pool.query).not.toHaveBeenCalled();
+  });
+
+  test('validates required fields and Pay-only compensation', async () => {
+    const user = { emp_id: 'EMP-1', role: 'Regular Employee' };
+    await expect(service.createRequest(user, { emp_id: 'EMP-1', planned_hours: 2, reason: 'Work' }))
+      .rejects.toMatchObject({ status: 400, message: 'overtime_date is required.' });
+    await expect(service.createRequest(user, { emp_id: 'EMP-1', overtime_date: '2026-10-01', reason: 'Work' }))
+      .rejects.toMatchObject({ status: 400, message: 'planned_hours is required.' });
+    await expect(service.createRequest(user, { emp_id: 'EMP-1', overtime_date: '2026-10-01', planned_hours: 2, reason: 'Work', compensation_type: 'CTO' }))
+      .rejects.toMatchObject({ status: 400, message: "compensation_type must be 'Pay'." });
+  });
+
+  test('creates a pending Pay request and records an audit entry', async () => {
+    const resultRow = { id: 9, overtime_id: 'OT000123456789', emp_id: 'EMP-0001', status: 'Pending' };
+    pool.query.mockResolvedValueOnce({ rows: [resultRow] }).mockResolvedValueOnce({ rows: [] });
+    const dateNow = jest.spyOn(Date, 'now').mockReturnValue(123456789);
+
+    const result = await service.createRequest({ emp_id: 'EMP-0001', role: 'Regular Employee' }, {
+      emp_id: 'EMP-0001', overtime_date: '2026-10-01', planned_hours: 2, reason: 'Urgent work',
+    });
+
+    expect(result).toEqual(resultRow);
+    expect(pool.query.mock.calls[0][1]).toEqual([
+      'OT000123456789', 'EMP-0001', '2026-10-01', 2, 'Urgent work', null, 'Pay', null,
+    ]);
+    expect(pool.query.mock.calls[1][1][1]).toBe('OVERTIME_SUBMITTED');
+    dateNow.mockRestore();
+  });
+
+  test('lists approved unpaid Pay requests for payroll', async () => {
+    pool.query.mockResolvedValue({ rows: [{ id: 1, status: 'Approved', is_paid: false }] });
+
+    await expect(service.listPayrollPending()).resolves.toEqual([{ id: 1, status: 'Approved', is_paid: false }]);
+    expect(pool.query.mock.calls[0][0]).toContain("o.status = 'Approved'");
+    expect(pool.query.mock.calls[0][0]).toContain("o.compensation_type = 'Pay'");
+    expect(pool.query.mock.calls[0][0]).toContain('o.is_paid = FALSE');
+  });
+
+  test('reviews a request and records the resulting action', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-1', overtime_id: 'OT-1' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 1, status: 'Approved' }] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    const result = await service.reviewRequest('1', { emp_id: 'HR-1' }, { status: 'Approved', remarks: 'Approved' });
+
+    expect(result).toEqual({ id: 1, status: 'Approved' });
+    expect(pool.query.mock.calls[1][1]).toEqual(['1', 'Approved', 'HR-1', 'Approved']);
+    expect(pool.query.mock.calls[2][1][1]).toBe('OVERTIME_APPROVED');
+  });
+
+  test('returns null when reviewing an unknown request', async () => {
+    pool.query.mockResolvedValue({ rows: [] });
+
+    await expect(service.reviewRequest('missing', { emp_id: 'HR-1' }, {})).resolves.toBeNull();
+    expect(pool.query).toHaveBeenCalledTimes(1);
+  });
+
+  test('restricts actual hours to owners/approvers and approved requests', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-1', status: 'Approved' }] });
+    await expect(service.recordActualHours('1', { emp_id: 'EMP-2', role: 'Regular Employee' }, 2))
+      .rejects.toMatchObject({ status: 403, message: 'Access denied.' });
+
+    pool.query.mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-1', status: 'Pending' }] });
+    await expect(service.recordActualHours('1', { emp_id: 'EMP-1', role: 'Regular Employee' }, 2))
+      .rejects.toMatchObject({ status: 400, message: 'Actual hours can only be recorded on approved overtime requests.' });
+  });
+
+  test('records actual Pay hours and resets the payroll-paid state', async () => {
+    const updated = { id: 1, emp_id: 'EMP-1', status: 'Approved', actual_hours: 3 };
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-1', status: 'Approved', compensation_type: 'Pay' }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [updated] });
+
+    await expect(service.recordActualHours('1', { emp_id: 'EMP-1', role: 'Regular Employee' }, 3)).resolves.toEqual(updated);
+
+    expect(pool.query.mock.calls[1][1]).toEqual(['1', 3]);
+    expect(pool.query.mock.calls[2][0]).toContain('SET is_paid = false');
+    expect(pool.query.mock.calls[3][0]).toBe('SELECT * FROM overtime_requests WHERE id = $1');
+  });
+});

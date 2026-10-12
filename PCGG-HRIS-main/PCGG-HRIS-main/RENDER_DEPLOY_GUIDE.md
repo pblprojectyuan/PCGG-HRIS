@@ -1,5 +1,10 @@
 # Deploying PCGG HRIS to Render
 
+> **Operational runbook.** This is a step-by-step guide, not the spec — where it
+> conflicts with `AGENTS.md` (§9–§10) or `docs/PRODUCT.md`, the spec wins.
+> Deployment rules and required env vars: AGENTS.md §10. Do not copy rules from
+> here into code or docs.
+
 This guide deploys the **whole app as one Render web service** (the Express API
 serves the built React SPA on the same domain) plus a **managed PostgreSQL**
 database. Everything is pre-configured — just follow the steps.
