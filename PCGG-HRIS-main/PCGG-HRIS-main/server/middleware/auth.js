@@ -5,6 +5,7 @@
  * Attach to any route that requires a logged-in user.
  */
 const jwt = require('jsonwebtoken');
+const { createAuthenticatedBudgets } = require('./request-budgets');
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -16,6 +17,7 @@ if (!JWT_SECRET) {
   console.error('[Auth] FATAL: JWT_SECRET is not set. Add a long random secret to .env before starting the server.');
   process.exit(1);
 }
+const requestBudgets = createAuthenticatedBudgets();
 
 function authenticate(req, res, next) {
   const authHeader = req.headers.authorization;
@@ -37,11 +39,12 @@ function authenticate(req, res, next) {
       return res.status(401).json({ error: 'Invalid or expired token.' });
     }
 
-    req.user = decoded; // { emp_id, role, iat, exp }
-    next();
+    req.user = decoded;
   } catch (err) {
     return res.status(401).json({ error: 'Invalid or expired token.' });
   }
+
+  return requestBudgets(req, res, next);
 }
 
 // Role-based access: checks if the user has one of the allowed roles

@@ -1,5 +1,33 @@
 const { parse } = require('csv-parse/sync');
 const { stringify } = require('csv-stringify/sync');
+const {
+  SALARY_CSV_MAX_BYTES,
+  SALARY_CSV_MAX_ROWS,
+  SALARY_CSV_MAX_RECORD_BYTES,
+  resourceLimitError,
+  boundedRows,
+} = require('../../utils/resource-limits');
+
+// csv-parse's decoded field lengths exclude CSV syntax; also bound raw UTF-8 record bytes.
+function assertCsvRecordSizes(buffer) {
+  let quoted = false;
+  let recordStart = 0;
+  for (let i = 0; i < buffer.length; i++) {
+    const byte = buffer[i];
+    if (!quoted && (byte === 10 || byte === 13)) {
+      if (byte === 13 && buffer[i + 1] === 10) i++;
+      recordStart = i + 1;
+      continue;
+    }
+    if (byte === 34) {
+      if (quoted && buffer[i + 1] === 34) i++;
+      else quoted = !quoted;
+    }
+    if (i - recordStart + 1 > SALARY_CSV_MAX_RECORD_BYTES) {
+      throw resourceLimitError('CSV records may not exceed 16 KiB.');
+    }
+  }
+}
 
 function validateGrade(grade) {
   const gradeNum = parseInt(grade);
@@ -80,9 +108,9 @@ function createSalaryGradeService(pool) {
     const result = await pool.query(
       `SELECT grade, step, monthly_salary
        FROM salary_grades
-       ORDER BY grade ASC, step ASC`
+       ORDER BY grade ASC, step ASC LIMIT 10001`
     );
-    return stringify(result.rows, {
+    return stringify(boundedRows(result.rows, 10000, 'Salary export'), {
       header: true,
       columns: ['grade', 'step', 'monthly_salary'],
     });
@@ -227,12 +255,36 @@ function createSalaryGradeService(pool) {
   }
 
   async function importCsv(user, buffer) {
-    const csvContent = buffer.toString('utf-8');
-    const records = parse(csvContent, {
-      columns: true,
-      skip_empty_lines: true,
-      trim: true,
-    });
+    if (Buffer.byteLength(buffer) > SALARY_CSV_MAX_BYTES) {
+      throw resourceLimitError('CSV files may not exceed 1 MiB.');
+    }
+    const csvBuffer = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer, 'utf-8');
+    assertCsvRecordSizes(csvBuffer);
+    let records;
+    let rowCount = 0;
+    try {
+      records = parse(csvBuffer, {
+        columns: true,
+        skip_empty_lines: true,
+        trim: true,
+        max_record_size: SALARY_CSV_MAX_RECORD_BYTES,
+        on_record(record) {
+          if (++rowCount > SALARY_CSV_MAX_ROWS) {
+            throw resourceLimitError('CSV imports may not exceed 1000 data rows.');
+          }
+          return record;
+        },
+      });
+    } catch (err) {
+      if (err.code === 'RESOURCE_LIMIT') throw err;
+      if (err.code === 'CSV_MAX_RECORD_SIZE') {
+        throw resourceLimitError('CSV records may not exceed 16 KiB.');
+      }
+      if (typeof err.code === 'string' && err.code.startsWith('CSV_')) {
+        throw createError('Invalid CSV file.', 400);
+      }
+      throw err;
+    }
 
     // Validate all rows before applying changes
     const errors = [];

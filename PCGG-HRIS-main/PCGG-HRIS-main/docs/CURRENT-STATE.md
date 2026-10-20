@@ -6,6 +6,53 @@ lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
 
+## Security review and documentation update - 2026-10-20
+
+- **SQL injection scope:** static review of the user-attached
+  `file_document-service.js` snapshot, not a repository-wide review or a check
+  against a live database. Ten `pool.query` execution sites were examined.
+  Caller-supplied values were passed in parameter arrays; the two dynamically
+  assembled queries appended fixed SQL clauses only. No SQLi was identified
+  within that snapshot.
+- **Conceptual simulation:** a document-type value of `' OR 1=1 --` remains the
+  `$2` value while the SQL retains `ed.document_type = $2`. This conclusion assumes
+  PostgreSQL-compatible parameter binding by the injected pool. No payload was
+  executed, no regression tests were added or run for this review, and no
+  whole-system security guarantee was established.
+- **HTTP availability assessment:** source/configuration inspection and tabletop
+  scenarios only. No flood, slow-client, credential-stuffing or production test
+  was run. After the owner requested fixes for all six reported availability
+  findings, application hardening was added: shared production rate counters,
+  account/resource budgets, authentication before large parsing, identity/upload/
+  result limits, bounded pool/waiters/deadlines and direct-session sync exclusion
+  with work/deadline caps. Deployment settings remain unverified.
+- **Deployment prerequisites:** configure a private/TLS shared Redis instance and
+  the separate direct database connection for CrossChex pull/manual sync. The
+  Render blueprint declares the Redis secret but does not provision a service.
+  Missing production Redis fails startup; runtime limiter failures return 503.
+  See `.env.example` for configuration and
+  `docs/SECURITY-AUDIT-2026-10-20-HTTP-RESILIENCE.md` for the threat model, limits,
+  rollout prerequisites, telemetry and CI recommendations. No WAF changes or
+  deployments were made; recommendations are not deployed controls.
+- **Compatibility:** legacy under-limit response shapes remain intact; over-limit
+  input/results now reject explicitly, rather than being silently truncated.
+  Large protected JSON attachments retain their 20 MB ceiling. Existing HRDD and
+  CrossChex authentication/data shapes are preserved.
+- **Dependency patches:** updated HTTP/rate-limit/CSV dependencies and the
+  compatible transitive proxy parser. Unrelated advisories remain in the legacy
+  bcrypt installer chain, nodemailer and xlsx; these need release risk ownership.
+- **Verification:** availability suite 13/13 suites and 300 tests; full backend
+  suite 62/62 suites and 730 passing tests, with 20 opt-in/other tests skipped.
+  JavaScript syntax and YAML/whitespace checks passed. Conformance passed with
+  canonical byte-equality check 12 skipped because the canonical path is absent.
+  No frontend build, live database test or deployment was performed.
+- **Approved spec-sync exception:** the owner explicitly approved updating this
+  checkout's `AGENTS.md` with SQLi review/simulation guardrails, then approved local
+  OpenAPI/security-rule changes required by availability hardening, because the
+  canonical 3.2 checkout is unavailable on this machine. The canonical copy and
+  other checkouts still need reconciliation through the normal spec-sync workflow;
+  this is not evidence that their copies were updated.
+
 ## Checkout
 
 - Path: `D:\GitProjects\PCGG-HRIS-3.3\PCGG-HRIS-main\PCGG-HRIS-main`

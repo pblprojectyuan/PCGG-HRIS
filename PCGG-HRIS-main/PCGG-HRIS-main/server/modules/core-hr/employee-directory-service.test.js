@@ -9,6 +9,14 @@ describe('employee directory service', () => {
     service = createEmployeeDirectoryService(pool);
   });
 
+  test.each([1000, 1001])('bounds the employee directory at 1000 rows (%i)', async count => {
+    pool.query.mockResolvedValue({ rows: Array.from({ length: count }, () => ({ emp_id: 'E1' })) });
+    const result = service.list({ emp_id: 'HR-1', role: 'HR Administrator' });
+    if (count === 1000) await expect(result).resolves.toHaveLength(1000);
+    else await expect(result).rejects.toMatchObject({ status: 413, code: 'RESOURCE_LIMIT' });
+    expect(pool.query.mock.calls[0][0]).toMatch(/ORDER BY e\.emp_id DESC LIMIT 1001$/);
+  });
+
   test('scopes regular employees to their own record even if they request another ID', async () => {
     pool.query.mockResolvedValue({ rows: [{ emp_id: 'EMP-1', salary: '9000' }] });
 

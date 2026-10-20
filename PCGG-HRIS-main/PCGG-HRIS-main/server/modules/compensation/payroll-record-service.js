@@ -1,3 +1,5 @@
+const { boundedRows } = require('../../utils/resource-limits');
+
 const PAYROLL_ROLES = ['Super Administrator', 'HR Administrator', 'Payroll Officer'];
 const PAYROLL_VIEW_ALL_ROLES = [...PAYROLL_ROLES, 'Finance / Auditor'];
 
@@ -79,9 +81,9 @@ function createPayrollRecordService(pool) {
     }
 
     const orderCol = user.role === 'Department Supervisor' ? 'pr.payroll_id' : 'payroll_id';
-    query += ` ORDER BY ${orderCol} DESC`;
+    query += ` ORDER BY ${orderCol} DESC LIMIT 5001`;
     const result = await pool.query(query, params);
-    return result.rows;
+    return boundedRows(result.rows, 5000, 'Payroll list');
   }
 
   async function listArchived(filters = {}) {
@@ -106,9 +108,9 @@ function createPayrollRecordService(pool) {
       query += ` AND EXTRACT(YEAR FROM pr.period_start) = $${++n}`;
     }
 
-    query += ' ORDER BY pr.archived_at DESC, pr.payroll_id DESC';
+    query += ' ORDER BY pr.archived_at DESC, pr.payroll_id DESC LIMIT 5001';
     const result = await pool.query(query, params);
-    return result.rows;
+    return boundedRows(result.rows, 5000, 'Archived payroll list');
   }
 
   async function getByPayrollId(user, payrollId) {

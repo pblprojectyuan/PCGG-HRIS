@@ -1,4 +1,5 @@
 const { isHR } = require('../../middleware/access');
+const { boundedRows } = require('../../utils/resource-limits');
 
 function createAttendanceService(pool, wfh) {
   async function listAttendance(user, filters = {}) {
@@ -45,9 +46,9 @@ function createAttendanceService(pool, wfh) {
     }
 
     query += ' AND a.archived_at IS NULL';
-    query += ' ORDER BY a.date DESC, a.time_in DESC';
+    query += ' ORDER BY a.date DESC, a.time_in DESC LIMIT 5001';
     const result = await pool.query(query, params);
-    return result.rows;
+    return boundedRows(result.rows, 5000, 'Attendance list');
   }
 
   async function getWfhStatus(empId) {

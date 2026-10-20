@@ -50,6 +50,19 @@ describe('compensation salary grade service', () => {
     expect(csv).toBe('grade,step,monthly_salary\n1,1,10000\n');
   });
 
+  test.each([10000, 10001])('bounds salary exports at 10000 rows (%i)', async count => {
+    pool.query.mockResolvedValue({
+      rows: Array.from({ length: count }, () => ({ grade: 1, step: 1, monthly_salary: '10000' })),
+    });
+    const result = service.exportCsv();
+    if (count === 10000) {
+      const csv = await result;
+      expect(csv.split('\n')).toHaveLength(10002);
+      expect(csv.startsWith('grade,step,monthly_salary\n')).toBe(true);
+    } else await expect(result).rejects.toMatchObject({ status: 413, code: 'RESOURCE_LIMIT' });
+    expect(pool.query.mock.calls[0][0]).toMatch(/LIMIT 10001$/);
+  });
+
   test('listPositionsByGrade binds the grade id', async () => {
     pool.query.mockResolvedValue({ rows: [{ id: 7 }] });
     await expect(service.listPositionsByGrade('4')).resolves.toEqual([{ id: 7 }]);
@@ -141,6 +154,93 @@ describe('compensation salary grade service', () => {
       pool.connect.mockResolvedValue(client);
       return client;
     }
+
+    test.each([1048576, 1048577])('guards raw file bytes before connecting (%i)', async bytes => {
+      const prefix = 'grade,step,monthly_salary\n1,1,10000\n';
+      const buffer = Buffer.from(prefix + '\n'.repeat(bytes - Buffer.byteLength(prefix)));
+      if (bytes === 1048576) {
+        mockClient([true]);
+        await expect(service.importCsv(admin, buffer)).resolves.toEqual({
+          success: true, imported: 1, updated: 0, errors: [],
+        });
+      } else {
+        await expect(service.importCsv(admin, buffer)).rejects.toMatchObject({
+          status: 413, code: 'RESOURCE_LIMIT',
+        });
+        expect(pool.connect).not.toHaveBeenCalled();
+      }
+    });
+
+    test('guards UTF-8 bytes for direct string callers', async () => {
+      await expect(service.importCsv(admin, 'é'.repeat(524289))).rejects.toMatchObject({
+        status: 413, code: 'RESOURCE_LIMIT',
+      });
+      expect(pool.connect).not.toHaveBeenCalled();
+    });
+
+    describe.each(['ascii', 'unicode', 'multiline', 'escaped'])('%s raw CSV record bounds', kind => {
+      test.each([16384, 16385])('counts raw record bytes including CSV syntax (%i)', async bytes => {
+        const prefix = '1,1,10000,';
+        let field;
+        if (kind === 'unicode') {
+          const length = bytes - prefix.length;
+          field = 'é'.repeat(Math.floor(length / 2)) + 'x'.repeat(length % 2);
+        } else if (kind === 'multiline') {
+          field = `"a\n${'x'.repeat(bytes - prefix.length - 4)}"`;
+        } else if (kind === 'escaped') {
+          field = `"a""${'x'.repeat(bytes - prefix.length - 5)}"`;
+        } else {
+          field = 'x'.repeat(bytes - prefix.length);
+        }
+        const record = prefix + field;
+        expect(Buffer.byteLength(record)).toBe(bytes);
+        const buffer = Buffer.from(`grade,step,monthly_salary,note\r\n${record}\r\n`);
+        if (bytes === 16384) {
+          mockClient([true]);
+          await expect(service.importCsv(admin, buffer)).resolves.toMatchObject({ imported: 1 });
+        } else {
+          await expect(service.importCsv(admin, buffer)).rejects.toMatchObject({
+            status: 413, code: 'RESOURCE_LIMIT',
+          });
+          expect(pool.connect).not.toHaveBeenCalled();
+        }
+      });
+    });
+
+    test.each([16384, 16385])('also bounds header record bytes (%i)', async bytes => {
+      const header = 'grade,step,monthly_salary,';
+      const csv = header + 'x'.repeat(bytes - header.length) + '\n1,1,10000,note\n';
+      if (bytes === 16384) {
+        mockClient([true]);
+        await expect(service.importCsv(admin, Buffer.from(csv))).resolves.toMatchObject({ imported: 1 });
+      } else {
+        await expect(service.importCsv(admin, Buffer.from(csv))).rejects.toMatchObject({
+          status: 413, code: 'RESOURCE_LIMIT',
+        });
+        expect(pool.connect).not.toHaveBeenCalled();
+      }
+    });
+
+    test.each([1000, 1001])('counts only data rows, not headers or blank lines (%i)', async count => {
+      const buffer = Buffer.from('grade,step,monthly_salary\n\n' + '1,1,10000\n\n'.repeat(count));
+      if (count === 1000) {
+        mockClient(Array(count).fill(true));
+        await expect(service.importCsv(admin, buffer)).resolves.toEqual({
+          success: true, imported: 1000, updated: 0, errors: [],
+        });
+      } else {
+        await expect(service.importCsv(admin, buffer)).rejects.toMatchObject({
+          status: 413, code: 'RESOURCE_LIMIT',
+        });
+        expect(pool.connect).not.toHaveBeenCalled();
+      }
+    });
+
+    test('rejects malformed CSV as a client error before connecting', async () => {
+      await expect(service.importCsv(admin, Buffer.from('grade,step,monthly_salary\n"1,1,10000')))
+        .rejects.toMatchObject({ status: 400, message: 'Invalid CSV file.' });
+      expect(pool.connect).not.toHaveBeenCalled();
+    });
 
     test('rejects the whole import with row errors', async () => {
       const csv = 'grade,step,monthly_salary\n1,1,\n40,1,100\n33,3,100\n';

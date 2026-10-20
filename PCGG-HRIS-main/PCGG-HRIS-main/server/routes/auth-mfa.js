@@ -3,7 +3,8 @@
  */
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const rateLimit = require('express-rate-limit');
+const { getIdentityBudgets } = require('../middleware/identity-budgets');
+const { passwordWork } = require('../middleware/request-budgets');
 const pool = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { generateSecret, verifyTotp, qrDataUrl } = require('../utils/mfa');
@@ -16,7 +17,7 @@ const {
 const { createIdentityMfaService } = require('../modules/identity/identity-mfa-service');
 
 const mfaService = createIdentityMfaService(pool, {
-  comparePassword: (plain, hash) => bcrypt.compare(plain, hash),
+  comparePassword: (plain, hash) => passwordWork(() => bcrypt.compare(plain, hash)),
   jwt,
   jwtSecret: JWT_SECRET,
   verifyTotp,
@@ -27,15 +28,11 @@ const mfaService = createIdentityMfaService(pool, {
   issueEmailVerification,
 });
 
-const mfaVerifyLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 20,
-  message: { success: false, error: 'Too many MFA attempts. Try again later.' },
-});
+const budgets = getIdentityBudgets();
 
 module.exports = function registerMfaRoutes(router) {
   // POST /api/auth/login/mfa-verify — complete login after TOTP
-  router.post('/login/mfa-verify', mfaVerifyLimiter, async (req, res) => {
+  router.post('/login/mfa-verify', budgets.mfa, async (req, res) => {
     try {
       res.json(await mfaService.verifyMfaLogin(req.body, { ip: req.ip }));
     } catch (err) {
@@ -46,7 +43,7 @@ module.exports = function registerMfaRoutes(router) {
   });
 
   // POST /api/auth/verify-email
-  router.post('/verify-email', async (req, res) => {
+  router.post('/verify-email', budgets.verifyEmail, async (req, res) => {
     try {
       res.json(await mfaService.verifyEmail(req.body));
     } catch (err) {
@@ -57,7 +54,7 @@ module.exports = function registerMfaRoutes(router) {
   });
 
   // POST /api/auth/resend-verification
-  router.post('/resend-verification', authenticate, async (req, res) => {
+  router.post('/resend-verification', authenticate, budgets.resend, async (req, res) => {
     try {
       res.json(await mfaService.resendVerification(req.user.emp_id));
     } catch (err) {
@@ -68,7 +65,7 @@ module.exports = function registerMfaRoutes(router) {
   });
 
   // GET /api/auth/mfa/setup — start Google Authenticator enrollment
-  router.get('/mfa/setup', authenticate, async (req, res) => {
+  router.get('/mfa/setup', authenticate, budgets.sensitiveAction, async (req, res) => {
     try {
       res.json(await mfaService.startSetup(req.user.emp_id));
     } catch (err) {
@@ -78,7 +75,7 @@ module.exports = function registerMfaRoutes(router) {
   });
 
   // POST /api/auth/mfa/enable
-  router.post('/mfa/enable', authenticate, async (req, res) => {
+  router.post('/mfa/enable', authenticate, budgets.sensitiveAction, async (req, res) => {
     try {
       res.json(await mfaService.enable(req.user.emp_id, req.body));
     } catch (err) {
@@ -89,7 +86,7 @@ module.exports = function registerMfaRoutes(router) {
   });
 
   // POST /api/auth/mfa/disable
-  router.post('/mfa/disable', authenticate, async (req, res) => {
+  router.post('/mfa/disable', authenticate, budgets.sensitiveAction, async (req, res) => {
     try {
       res.json(await mfaService.disable(req.user.emp_id, req.body));
     } catch (err) {

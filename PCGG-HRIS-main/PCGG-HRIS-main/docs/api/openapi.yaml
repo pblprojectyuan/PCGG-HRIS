@@ -18,6 +18,22 @@ info:
       `x-error-codes` below.
     - `x-external: true` on operations consumed outside this repo — those contracts
       are frozen; breaking changes ship as new paths, never edits in place.
+    Availability limits:
+    - Ordinary JSON remains capped at 20 MB for attachment compatibility.
+      Identity endpoints accept at most 32 KiB before password/MFA work.
+    - Salary-grade CSV imports accept one file, at most 1 MiB, 1000 data rows
+      and 16 KiB per CSV record. Oversized input is rejected, never truncated.
+    - Legacy list responses retain their existing shapes. Oversized result sets are
+      rejected with a request to narrow filters, never silently truncated.
+      Employee lists are bounded at 1000 rows; attendance/payroll lists at
+      5000 rows; audit/export work at 10000 rows. Audit page sizes may not
+      exceed 500. New resource-limit errors use the Error schema.
+    - CrossChex manual sync accepts at most 31 days per request. Sync work has
+      page/record and total-cycle bounds and rejects overlapping runs.
+    - 413 indicates an input/result resource limit; 429 indicates a client
+      request budget; 503 indicates temporary capacity/dependency exhaustion.
+      Retry-After accompanies application rate/capacity rejections.
+      External integration schemas are unchanged.
   x-error-codes:
     description: |
       Stable machine codes returned in `{ error, code }`. `error` is the display
@@ -31,6 +47,9 @@ info:
       - NOT_FOUND           # 404
       - CONFLICT            # 409 (e.g. duplicate seat, filled plantilla)
       - IDEMPOTENCY_REPLAY  # response is a replay for a seen Idempotency-Key (informational)
+      - RESOURCE_LIMIT     # 413, input/result exceeds the documented resource budget
+      - RATE_LIMITED       # 429, shared client/resource request budget exceeded
+      - UNAVAILABLE        # 503, temporary capacity or protection dependency failure
 
 servers:
   - url: /api
@@ -89,6 +108,9 @@ paths:
                   user: { $ref: '#/components/schemas/User' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '413': { description: Identity JSON body exceeds 32 KiB. }
+        '429': { description: IP or account login budget exceeded; includes Retry-After. }
+        '503': { description: Password-work capacity or shared rate-limit storage unavailable. }
         '500': { $ref: '#/components/responses/Internal' }
 
   /integrations/crosschex/webhook:

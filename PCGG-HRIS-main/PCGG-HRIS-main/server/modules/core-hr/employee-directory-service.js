@@ -1,4 +1,5 @@
 const { canListEmployees } = require('../../middleware/access');
+const { boundedRows } = require('../../utils/resource-limits');
 
 function createEmployeeDirectoryService(pool) {
   async function list(user, filters = {}) {
@@ -38,10 +39,10 @@ function createEmployeeDirectoryService(pool) {
       query += ` AND e.emp_id = $${params.length}`;
     }
 
-    query += ' ORDER BY e.emp_id DESC';
+    query += ' ORDER BY e.emp_id DESC LIMIT 1001';
     const result = await pool.query(query, params);
 
-    return result.rows.map(row => ({
+    return boundedRows(result.rows, 1000, 'Employee list').map(row => ({
       emp_id: row.emp_id,
       biometric_id: row.biometric_id,
       first_name: row.first_name,

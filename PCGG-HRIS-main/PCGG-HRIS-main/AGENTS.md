@@ -456,6 +456,57 @@ Roles (string literals stored in `users.role`): `Super Administrator`,
 - Print/HTML: any user data inserted into `src/utils/printTemplates.js` or
   `server/utils/email.js` goes through the `esc()` HTML escaper.
 
+#### SQL injection review and safe simulation
+
+- Trace caller-supplied values, including stored values reused in queries, to every
+  SQL execution site. Bind IDs, filters, upload metadata and audit JSON through
+  `$n` placeholders with a separate values array. JSON serialisation and string
+  escaping are not substitutes for parameter binding.
+- Dynamic queries may append fixed SQL clauses. Dynamic identifiers and sort
+  directions must come from compile-time allowlists, never raw request strings.
+- Regression exercise: pass the harmless string `' OR 1=1 --` as a document-type
+  filter. Assert that the SQL retains `ed.document_type = $2` and the exact string
+  appears only in the parameter array. Cover IDs, titles, filenames and stored
+  values similarly. Do not execute attack traffic against production.
+- Keep static review and runtime validation distinct: a mocked query assertion
+  verifies construction, not database behaviour. Integration tests require an
+  explicitly authorised isolated database containing synthetic records.
+- Record review scope, query count, evidence and untested assumptions in
+  `docs/CURRENT-STATE.md`. A clean service-level review is not a whole-system SQLi
+  guarantee. The document-service exercise and its limitations are recorded there.
+- Use a least-privilege runtime database role; separate migration credentials and
+  verify grants for startup migrations before changing the deployment workflow.
+
+#### HTTP resource budgets and availability review
+
+- Every endpoint must declare its body/file/row limits, execution budget,
+  authentication boundary and rate/concurrency class before implementation.
+  Reject over-budget input or results explicitly; never silently truncate records
+  or return success when work was dropped.
+- Apply coarse abuse controls before parsing. Identity JSON is limited to 32 KiB;
+  protected API JSON retains the 20 MB attachment ceiling only after session or
+  service authentication. Keep the independent CrossChex webhook mounting order.
+- Production rate counters must be shared across replicas, with IP, verified
+  account and expensive-operation budgets. Hash account identifiers in keys.
+  Missing or failed shared protection must fail explicitly, not fall back to
+  uncoordinated in-process production counters.
+- Bound actual password work, database checkouts/waiters, statements, lock waits,
+  multipart uploads and background synchronization. Account for every replica
+  and maintenance/lock connection before increasing pool size or autoscaling.
+- Cross-instance sync exclusion uses a dedicated direct session connection.
+  Keep its lock until non-cancellable work actually settles; fail incomplete
+  bounded fetches without advancing the attendance watermark.
+- Preserve health-check capacity without database/Redis dependencies. Configure
+  header/body/socket budgets and verify the edge's corresponding limits and
+  trusted proxy path; application limiters do not replace upstream DDoS defense.
+- Run `npm run test:availability --prefix server` when changing these controls;
+  the complete backend suite and conformance checks remain required by section 9.
+  Review deployment WAF/origin protection and aggregate connection capacity before
+  release. Never run flood or slow-client tests against production.
+- The source-based threat model, isolated staging test plan and telemetry/CI
+  recommendations are in `docs/SECURITY-AUDIT-2026-10-20-HTTP-RESILIENCE.md`.
+  Recommendations there are not evidence of deployed controls.
+
 ### Transport, headers, CORS (`server/index.js`)
 
 - Helmet CSP is enabled (`default-src 'self'`, inline styles allowed, `data:`/`blob:`

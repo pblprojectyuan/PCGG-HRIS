@@ -9,25 +9,37 @@ const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { createSalaryGradeService } = require('../modules/compensation/salary-grade-service');
 const multer = require('multer');
+const { SALARY_CSV_MAX_BYTES, resourceLimitError } = require('../utils/resource-limits');
 
 const salaryGradeService = createSalaryGradeService(pool);
 
 // Configure multer for CSV file uploads
 const upload = multer({ 
   storage: multer.memoryStorage(),
+  limits: {
+    fileSize: SALARY_CSV_MAX_BYTES,
+    files: 1,
+    fields: 0,
+    parts: 1,
+    fieldNameSize: 100,
+    fieldSize: 0,
+  },
   fileFilter: (req, file, cb) => {
     if (file.mimetype === 'text/csv' || file.originalname.endsWith('.csv')) {
       cb(null, true);
     } else {
-      cb(new Error('Only CSV files are allowed'));
+      const err = new Error('Only CSV files are allowed');
+      err.status = 400;
+      cb(err);
     }
   }
 });
 
 // Maps service errors (with a 4xx .status) to { error }; everything else is a generic 500.
 function handleError(res, err, label) {
-  if (err.status && err.status < 500) {
+  if (Number.isInteger(err.status) && err.status >= 400 && err.status < 500) {
     const body = { error: err.message };
+    if (err.status === 413 && err.code === 'RESOURCE_LIMIT') body.code = 'RESOURCE_LIMIT';
     if (err.errors) body.errors = err.errors;
     return res.status(err.status).json(body);
   }
@@ -102,7 +114,27 @@ router.delete('/:id', authenticate, requireRole('Super Administrator', 'HR Admin
 });
 
 // POST /api/salary-grades/import - Import CSV (HR Admin only)
-router.post('/import', authenticate, requireRole('Super Administrator', 'HR Administrator'), upload.single('file'), async (req, res) => {
+const uploadCsv = upload.single('file');
+function receiveCsv(req, res, next) {
+  uploadCsv(req, res, err => {
+    if (!err) return next();
+    if (err instanceof multer.MulterError) {
+      const resourceCodes = [
+        'LIMIT_FILE_SIZE', 'LIMIT_FILE_COUNT', 'LIMIT_PART_COUNT', 'LIMIT_FIELD_COUNT',
+        'LIMIT_FIELD_KEY', 'LIMIT_FIELD_VALUE', 'LIMIT_UNEXPECTED_FILE',
+      ];
+      if (resourceCodes.includes(err.code)) {
+        return handleError(res, resourceLimitError('CSV uploads allow one file up to 1 MiB and no additional fields.'), 'POST /salary-grades/import');
+      }
+      err.status = 400;
+    } else if (err.message === 'Unexpected end of form' || err.message === 'Multipart: Boundary not found') {
+      err = Object.assign(new Error('Invalid multipart upload.'), { status: 400 });
+    }
+    return handleError(res, err, 'POST /salary-grades/import');
+  });
+}
+
+router.post('/import', authenticate, requireRole('Super Administrator', 'HR Administrator'), receiveCsv, async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'No file uploaded.' });
   }

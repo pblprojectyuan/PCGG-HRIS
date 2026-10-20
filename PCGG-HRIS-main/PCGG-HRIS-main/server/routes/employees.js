@@ -71,6 +71,9 @@ router.get('/', authenticate, async (req, res) => {
   try {
     res.json(await employeeDirectoryService.list(req.user, req.query));
   } catch (err) {
+    if (err.status === 413 && err.code === 'RESOURCE_LIMIT') {
+      return res.status(413).json({ error: err.message, code: 'RESOURCE_LIMIT' });
+    }
     console.error('GET /employees error:', err);
     res.status(500).json({ error: 'An internal server error occurred.' });
   }

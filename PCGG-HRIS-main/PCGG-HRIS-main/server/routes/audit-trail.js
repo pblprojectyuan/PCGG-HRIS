@@ -14,13 +14,21 @@ const { createAuditTrailService } = require('../modules/reporting/audit-trail-se
 
 const auditService = createAuditTrailService(pool);
 
+function handleError(res, err, label) {
+  if (err.status === 413 && err.code === 'RESOURCE_LIMIT') {
+    return res.status(413).json({ error: err.message, code: 'RESOURCE_LIMIT' });
+  }
+  if (err.status === 400) return res.status(400).json({ error: err.message });
+  console.error(`${label} error:`, err);
+  return res.status(500).json({ error: 'An internal server error occurred.' });
+}
+
 // GET /api/audit-trail - Get all audit trail entries
 router.get('/', authenticate, requireRole(...HR_ROLES), async (req, res) => {
   try {
     res.json(await auditService.listTrail(req.query));
   } catch (err) {
-    console.error('GET /audit-trail error:', err);
-    res.status(500).json({ error: 'An internal server error occurred.' });
+    handleError(res, err, 'GET /audit-trail');
   }
 });
 
@@ -29,8 +37,7 @@ router.get('/salary-grades', authenticate, async (req, res) => {
   try {
     res.json(await auditService.listSalaryGradeTrail(req.query));
   } catch (err) {
-    console.error('GET /audit-trail/salary-grades error:', err);
-    res.status(500).json({ error: 'An internal server error occurred.' });
+    handleError(res, err, 'GET /audit-trail/salary-grades');
   }
 });
 
@@ -43,8 +50,7 @@ router.get('/salary-grades/export', authenticate, requireRole('Super Administrat
     res.setHeader('Content-Disposition', 'attachment; filename=salary-grade-audit-trail.csv');
     res.send(csv);
   } catch (err) {
-    console.error('GET /audit-trail/salary-grades/export error:', err);
-    res.status(500).json({ error: 'An internal server error occurred.' });
+    handleError(res, err, 'GET /audit-trail/salary-grades/export');
   }
 });
 

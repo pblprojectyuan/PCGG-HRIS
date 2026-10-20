@@ -1,4 +1,17 @@
 const { stringify } = require('csv-stringify/sync');
+const { boundedRows } = require('../../utils/resource-limits');
+
+function paginationInteger(value, name, minimum, maximum) {
+  const validType = typeof value === 'number' ||
+    (typeof value === 'string' && /^\d+$/.test(value));
+  const number = validType ? Number(value) : NaN;
+  if (!Number.isSafeInteger(number) || number < minimum || number > maximum) {
+    const error = new Error(`${name} must be an integer between ${minimum} and ${maximum}.`);
+    error.status = 400;
+    throw error;
+  }
+  return number;
+}
 
 // Salary grade related action types
 const SALARY_GRADE_ACTIONS = [
@@ -21,9 +34,9 @@ function createAuditTrailService(pool) {
   // Legacy audit_logs table
   async function listLegacyLogs() {
     const result = await pool.query(
-      'SELECT * FROM audit_logs ORDER BY timestamp DESC'
+      'SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT 10001'
     );
-    return result.rows;
+    return boundedRows(result.rows, 10000, 'Audit list');
   }
 
   async function createLegacyLog(user, body = {}, defaultIp) {
@@ -58,6 +71,8 @@ function createAuditTrailService(pool) {
 
   // audit_trail table
   async function listTrail({ limit = 100, offset = 0 } = {}) {
+    const pageSize = paginationInteger(limit, 'limit', 1, 500);
+    const pageOffset = paginationInteger(offset, 'offset', 0, Number.MAX_SAFE_INTEGER);
     const query = `
       SELECT 
         at.id,
@@ -81,9 +96,13 @@ function createAuditTrailService(pool) {
       LIMIT $1 OFFSET $2
     `;
 
-    const result = await pool.query(query, [parseInt(limit), parseInt(offset)]);
+    // Keep the requested page intact inside a fixed SQL safety ceiling.
+    const result = await pool.query(
+      `SELECT * FROM (${query}) AS page ORDER BY page.created_at DESC LIMIT 501`,
+      [pageSize, pageOffset]
+    );
 
-    return result.rows.map(row => ({
+    return boundedRows(result.rows, 500, 'Audit page').map(row => ({
       id: row.id,
       emp_id: row.emp_id,
       subject_name: row.subject_first_name
@@ -165,14 +184,19 @@ function createAuditTrailService(pool) {
 
   async function listSalaryGradeTrail(filters = {}) {
     const { limit = 100, offset = 0 } = filters;
+    const pageSize = paginationInteger(limit, 'limit', 1, 500);
+    const pageOffset = paginationInteger(offset, 'offset', 0, Number.MAX_SAFE_INTEGER);
     const built = applySalaryGradeFilters(SALARY_GRADE_SELECT, filters);
     const params = built.params;
     const query = `${built.query} ORDER BY at.created_at DESC LIMIT $${built.paramIndex} OFFSET $${built.paramIndex + 1}`;
-    params.push(parseInt(limit), parseInt(offset));
+    params.push(pageSize, pageOffset);
 
-    const result = await pool.query(query, params);
+    const result = await pool.query(
+      `SELECT * FROM (${query}) AS page ORDER BY page.created_at DESC LIMIT 501`,
+      params
+    );
 
-    return result.rows.map(row => ({
+    return boundedRows(result.rows, 500, 'Audit page').map(row => ({
       id: row.id,
       emp_id: row.emp_id,
       subject_name: row.subject_first_name
@@ -194,9 +218,9 @@ function createAuditTrailService(pool) {
 
   async function exportSalaryGradeTrailCsv(filters = {}) {
     const built = applySalaryGradeFilters(SALARY_GRADE_SELECT, filters);
-    const result = await pool.query(`${built.query} ORDER BY at.created_at DESC`, built.params);
+    const result = await pool.query(`${built.query} ORDER BY at.created_at DESC LIMIT 10001`, built.params);
 
-    const csvRows = result.rows.map(row => ({
+    const csvRows = boundedRows(result.rows, 10000, 'Audit export').map(row => ({
       id: row.id,
       timestamp: row.created_at,
       action: row.action,

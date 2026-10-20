@@ -17,6 +17,7 @@
  */
 const express = require('express');
 const router = express.Router();
+const { Client } = require('pg');
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { createOutboxService } = require('../modules/outbox/outbox-service');
@@ -37,12 +38,32 @@ const punchIngestion = createPunchIngestionService({
   deviceSerials: cfg.deviceSerials,
   requireAllowList: process.env.NODE_ENV === 'production',
 });
-const service = createCrosschexIntegrationService({ pool, punchIngestion });
+const service = createCrosschexIntegrationService({
+  pool,
+  punchIngestion,
+  createSyncLockClient: ({ timeoutMs }) => {
+    // Session advisory locks require a dedicated direct connection, never the
+    // transaction-pooled DATABASE_URL used by the application pool.
+    if (!process.env.DATABASE_URL_DIRECT) {
+      throw Object.assign(new Error('CrossChex sync is temporarily unavailable.'), {
+        status: 503, code: 'CROSSCHEX_SYNC_LOCK_UNAVAILABLE',
+      });
+    }
+    return new Client({
+      connectionString: process.env.DATABASE_URL_DIRECT,
+      connectionTimeoutMillis: timeoutMs,
+      query_timeout: timeoutMs,
+      statement_timeout: timeoutMs,
+      application_name: 'crosschex-sync-lock',
+    });
+  },
+});
 
 function sendError(res, err) {
   console.error(err.message === 'An internal server error occurred.' ? err : 'CrossChex route error:', err);
   const status = err.status || 500;
-  res.status(status).json({ error: status === 500 ? 'An internal server error occurred.' : err.message });
+  if (status === 503) res.set('Retry-After', '5');
+  res.status(status).json({ error: status >= 500 ? 'An internal server error occurred.' : err.message });
 }
 
 // Manual poll/backfill. Body: { begin_time, end_time } — ISO timestamps.

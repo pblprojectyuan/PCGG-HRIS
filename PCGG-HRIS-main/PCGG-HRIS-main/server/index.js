@@ -10,11 +10,16 @@ const express = require('express');
 const http = require('http');
 const cors = require('cors');
 const helmet = require('helmet');
-const rateLimit = require('express-rate-limit');
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
+const { getRateLimitRegistry } = require('./middleware/rate-limits');
+const {
+  createConcurrencyGate, createApiAuthentication, httpServerOptions,
+} = require('./middleware/request-budgets');
+const { integerSetting } = require('./utils/resource-config');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const rateLimits = getRateLimitRegistry();
 
 // Trust reverse proxy (IIS/nginx) for accurate req.ip in rate limits and audit logs
 app.set('trust proxy', 1);
@@ -68,15 +73,19 @@ app.use(helmet({
 // 256 kB body cap + shared-secret verification.
 const { verifyCrosschexWebhook } = require('./middleware/crosschex-integration');
 const integrationsCrosschex = require('./routes/integrations-crosschex');
-const crosschexWebhookLimiter = rateLimit({
+const crosschexWebhookLimiter = rateLimits.limiter('crosschex-webhook-ip', {
   windowMs: 60 * 1000,
-  max: 600,
-  standardHeaders: true,
-  legacyHeaders: false,
+  limit: 600,
   message: { error: 'Too many requests.' },
+});
+const crosschexWebhookGlobalLimiter = rateLimits.limiter('crosschex-webhook-global', {
+  limit: 600,
+  keyGenerator: () => 'all',
 });
 app.post('/api/integrations/crosschex/webhook',
   crosschexWebhookLimiter,
+  crosschexWebhookGlobalLimiter,
+  createConcurrencyGate(4),
   express.json({ limit: '256kb' }),
   verifyCrosschexWebhook,
   integrationsCrosschex.webhookHandler);
@@ -86,17 +95,11 @@ app.post('/api/integrations/crosschex/webhook',
 // (server/routes/auth.js). This is a general API limiter that softens
 // abusive polling / scraping / small-scale DoS without affecting normal
 // SPA usage (~100 requests/minute per IP budget).
-const apiLimiter = rateLimit({
+const apiLimiter = rateLimits.limiter('api-ip', {
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 1500,
-  standardHeaders: true,
-  legacyHeaders: false,
+  limit: 1500,
   message: { error: 'Too many requests. Please slow down and try again later.' },
-  // The webhook is mounted before this limiter; skip it here too so it can
-  // never be counted twice if mounts are reordered.
-  skip: (req) => req.path === '/integrations/crosschex/webhook',
 });
-app.use('/api', apiLimiter);
 
 // Entries may contain a `*` wildcard (e.g. https://pcgg-hris-*.vercel.app) to
 // cover Vercel team/git/preview domain aliases without listing each one.
@@ -116,7 +119,12 @@ app.use(cors({
   },
   credentials: true
 }));
-app.use(express.json({ limit: '20mb' }));  // Parse JSON bodies (20MB to accommodate base64 med cert attachments)
+// Liveness must not consume a database connection or depend on Redis.
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+app.use('/api', apiLimiter,
+  createConcurrencyGate(integerSetting(process.env, 'HTTP_MAX_ACTIVE_REQUESTS', 32, 1, 200)));
 
 // ---- Request Logger (simple, like MySQL general log) ----
 app.use((req, res, next) => {
@@ -127,6 +135,17 @@ app.use((req, res, next) => {
 
 // ---- Routes ----
 const authRoutes = require('./routes/auth');
+app.use('/api/auth', authRoutes);
+const { authenticate } = require('./middleware/auth');
+const { verifyHrddApiKey } = require('./middleware/hrdd-integration');
+app.use('/api', createApiAuthentication(authenticate, verifyHrddApiKey));
+const hrddLimiter = rateLimits.limiter('hrdd-writes', { limit: 120, keyGenerator: () => 'all' });
+app.use('/api/integrations/hrdd', (req, res, next) => {
+  if (req.method === 'POST') return hrddLimiter(req, res, next);
+  next();
+});
+// Large JSON is accepted only after session/service authentication.
+app.use('/api', express.json({ limit: '20mb' }));
 const employeeRoutes = require('./routes/employees');
 const attendanceRoutes = require('./routes/attendance');
 const payrollRoutes = require('./routes/payroll');
@@ -162,7 +181,6 @@ const integrationsHrddRoutes = require('./routes/integrations-hrdd');
 const { licenseTypesRouter, issuingAuthoritiesRouter } = require('./routes/license-lookups');
 const { divisionsRouter, plantillaRouter, subUnitsRouter, organizationRouter } = require('./routes/organization');
 
-app.use('/api/auth', authRoutes);
 app.use('/api/employees', employeeRoutes);
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/payroll', payrollRoutes);
@@ -203,11 +221,6 @@ app.use('/api/divisions', divisionsRouter);
 app.use('/api/sub-units', subUnitsRouter);
 app.use('/api/plantilla', plantillaRouter);
 
-// ---- Health Check (before SPA fallback so it is always reachable) ----
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
-});
-
 const path = require('path');
 const os   = require('os');
 
@@ -235,6 +248,14 @@ app.use((req, res) => {
 // Catches any error thrown or passed to next(err) in route handlers.
 // Logs the full error server-side but only returns a safe message to the client.
 app.use((err, req, res, next) => {
+  if (err.type === 'entity.too.large' || err.type === 'entity.parse.failed') {
+    const oversized = err.type === 'entity.too.large';
+    console.warn(`[HTTP] ${oversized ? 'Oversized' : 'Malformed'} JSON request rejected.`);
+    return res.status(oversized ? 413 : 400).json({
+      error: oversized ? 'Request body exceeds the allowed size.' : 'Invalid JSON request body.',
+      code: oversized ? 'RESOURCE_LIMIT' : 'VALIDATION_FAILED',
+    });
+  }
   const status = err.status || err.statusCode || 500;
 
   // Log full error details server-side only
@@ -242,7 +263,11 @@ app.use((err, req, res, next) => {
   if (status === 500) console.error(err.stack);
 
   // Return safe message to client — never expose err.message for 500s
-  if (status === 500) {
+  if (status >= 500) {
+    if (status === 503) {
+      res.set('Retry-After', '5');
+      return res.status(503).json({ error: 'Service temporarily unavailable. Please try again.', code: 'UNAVAILABLE' });
+    }
     return res.status(500).json({ error: 'An internal server error occurred. Please try again or contact your administrator.' });
   }
 
@@ -273,7 +298,9 @@ const outboxRelay = createOutboxRelay(require('./db'), domainEventBus, {
 });
 
 // ---- Start Server ----
-const server = http.createServer(app);
+const server = http.createServer(httpServerOptions(), app);
+server.maxConnections = integerSetting(process.env, 'HTTP_MAX_CONNECTIONS', 200, 10, 2000);
+server.maxRequestsPerSocket = 1000;
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
@@ -297,19 +324,29 @@ server.on('listening', () => {
   console.log(`\nPress Ctrl+C to stop.\n`);
 });
 
-server.on('close', () => outboxRelay.stop());
-server.listen(PORT, '0.0.0.0');
+server.on('close', () => {
+  outboxRelay.stop();
+  integrationsCrosschex.service.stopPoller();
+  rateLimits.close();
+});
 
-if (process.env.DOMAIN_OUTBOX_RELAY_ENABLED === 'true') {
-  outboxRelay.start(process.env.DOMAIN_OUTBOX_POLL_INTERVAL_MS);
-  console.log('[Outbox] Local event relay enabled.');
+async function startServer() {
+  try {
+    await rateLimits.ready();
+    server.listen(PORT, '0.0.0.0');
+    if (process.env.DOMAIN_OUTBOX_RELAY_ENABLED === 'true') {
+      outboxRelay.start(process.env.DOMAIN_OUTBOX_POLL_INTERVAL_MS);
+      console.log('[Outbox] Local event relay enabled.');
+    }
+    if (integrationsCrosschex.service.isEnabled()) {
+      integrationsCrosschex.service.startPoller();
+    } else {
+      console.log('[CrossChex] Polling disabled (set CROSSCHEX_ENABLED=true + API credentials to enable).');
+    }
+  } catch {
+    console.error('[HRIS] Startup failed: shared request protection is unavailable.');
+    rateLimits.close();
+    process.exit(1);
+  }
 }
-
-// CrossChex Cloud (Anviz FaceDeep 3) attendance polling — only starts when
-// CROSSCHEX_ENABLED=true and API credentials are present. Webhook ingestion
-// is gated by the same master switch plus CROSSCHEX_WEBHOOK_SECRET.
-if (integrationsCrosschex.service.isEnabled()) {
-  integrationsCrosschex.service.startPoller();
-} else {
-  console.log('[CrossChex] Polling disabled (set CROSSCHEX_ENABLED=true + API credentials to enable).');
-}
+startServer();

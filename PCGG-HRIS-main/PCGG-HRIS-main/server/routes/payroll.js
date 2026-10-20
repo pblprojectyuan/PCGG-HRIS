@@ -31,6 +31,9 @@ router.get('/', authenticate, async (req, res) => {
   try {
     res.json(await payrollRecordService.listActive(req.user, req.query));
   } catch (err) {
+    if (err.status === 413 && err.code === 'RESOURCE_LIMIT') {
+      return res.status(413).json({ error: err.message, code: 'RESOURCE_LIMIT' });
+    }
     console.error('GET /payroll error:', err);
     res.status(500).json({ error: 'An internal server error occurred.' });
   }
@@ -48,6 +51,9 @@ router.get(
     try {
       res.json(await payrollRecordService.listArchived(req.query));
     } catch (err) {
+      if (err.status === 413 && err.code === 'RESOURCE_LIMIT') {
+        return res.status(413).json({ error: err.message, code: 'RESOURCE_LIMIT' });
+      }
       console.error('GET /payroll/archived error:', err);
       res.status(500).json({ error: 'An internal server error occurred.' });
     }

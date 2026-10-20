@@ -7,6 +7,8 @@
  * The `pg` library is the PostgreSQL equivalent of `mysql2` in Node.js.
  */
 const { Pool, types } = require('pg');
+const { databasePoolOptions, createBoundedPool } = require('./utils/database-pool');
+const { integerSetting } = require('./utils/resource-config');
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 
 // --- FIX DATE AND TIMESTAMP PARSING ---
@@ -51,10 +53,14 @@ if (sslConfig && sslConfig.rejectUnauthorized === false) {
     'The database connection is vulnerable to MITM. Prefer DATABASE_SSL_CA instead.');
 }
 
-const pool = new Pool({
+const poolOptions = {
   connectionString,
   ssl: sslConfig,
-});
+  ...databasePoolOptions(),
+};
+const pool = createBoundedPool(Pool, poolOptions,
+  integerSetting(process.env, 'DB_MAX_WAITING', 20, 1, 100));
+pool.on('error', () => console.error('[DB] An idle database connection failed.'));
 
 // Idempotent migrations applied on every boot so feature tables always
 // exist in whichever database this server connects to (e.g. after a dump
@@ -81,15 +87,22 @@ const STARTUP_MIGRATIONS = [
 async function runStartupMigrations() {
   const fs = require('fs');
   const path = require('path');
-  for (const file of STARTUP_MIGRATIONS) {
-    if (file.startsWith('seed-')) continue;
-    try {
-      const sql = fs.readFileSync(path.join(__dirname, 'migrations', file), 'utf-8');
-      await pool.query(sql);
-      console.log(`[DB] Migration verified: ${file}`);
-    } catch (err) {
-      console.error(`[DB] Migration ${file} failed:`, err.message);
+  const migrationPool = new Pool({
+    ...poolOptions, max: 1, statement_timeout: 120000, query_timeout: 125000,
+  });
+  try {
+    for (const file of STARTUP_MIGRATIONS) {
+      if (file.startsWith('seed-')) continue;
+      try {
+        const sql = fs.readFileSync(path.join(__dirname, 'migrations', file), 'utf-8');
+        await migrationPool.query(sql);
+        console.log(`[DB] Migration verified: ${file}`);
+      } catch (err) {
+        console.error(`[DB] Migration ${file} failed:`, err.message);
+      }
     }
+  } finally {
+    await migrationPool.end();
   }
 }
 

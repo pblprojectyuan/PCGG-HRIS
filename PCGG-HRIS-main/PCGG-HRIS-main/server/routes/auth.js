@@ -11,7 +11,8 @@ const jwt = require('jsonwebtoken');
 const pool = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { sendPasswordResetEmail } = require('../utils/email');
-const rateLimit = require('express-rate-limit');
+const { getIdentityBudgets } = require('../middleware/identity-budgets');
+const { passwordWork } = require('../middleware/request-budgets');
 const { validateLogin, validateResetRequest, validateNewPassword } = require('../middleware/validate');
 const {
   fetchUserProfile,
@@ -22,8 +23,8 @@ const {
 const { createAuthService } = require('../modules/identity/auth-service');
 
 const authService = createAuthService(pool, {
-  comparePassword: (plain, hash) => bcrypt.compare(plain, hash),
-  hashPassword: (plain, rounds) => bcrypt.hash(plain, rounds),
+  comparePassword: (plain, hash) => passwordWork(() => bcrypt.compare(plain, hash)),
+  hashPassword: (plain, rounds) => passwordWork(() => bcrypt.hash(plain, rounds)),
   jwt,
   jwtSecret: JWT_SECRET,
   fetchUserProfile,
@@ -32,28 +33,11 @@ const authService = createAuthService(pool, {
   sendPasswordResetEmail,
 });
 
-// ── Rate limiters (B1, B2) ────────────────────────────────────────────────────
-// Applied directly on the routes so they work regardless of how the router is mounted
-
-const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, error: 'Too many login attempts. Please wait 15 minutes before trying again.' },
-  skipSuccessfulRequests: true,
-});
-
-const resetLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000, // 1 hour
-  max: 5,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many password reset requests. Please wait 1 hour before trying again.' },
-});
+const budgets = getIdentityBudgets();
+router.use(...budgets.bodyGuard);
 
 // POST /api/auth/login
-router.post('/login', loginLimiter, validateLogin, async (req, res) => {
+router.post('/login', validateLogin, budgets.login, async (req, res) => {
   try {
     const result = await authService.login(req.body, {
       ip: req.ip,
@@ -80,7 +64,7 @@ router.get('/me', authenticate, async (req, res) => {
 });
 
 // POST /api/auth/request-reset — Request password reset
-router.post('/request-reset', resetLimiter, validateResetRequest, async (req, res) => {
+router.post('/request-reset', validateResetRequest, budgets.resetRequest, async (req, res) => {
   try {
     res.json(await authService.requestPasswordReset(req.body));
   } catch (err) {
@@ -91,7 +75,7 @@ router.post('/request-reset', resetLimiter, validateResetRequest, async (req, re
 });
 
 // POST /api/auth/reset-password — Reset password with token
-router.post('/reset-password', validateNewPassword, async (req, res) => {
+router.post('/reset-password', validateNewPassword, budgets.resetPassword, async (req, res) => {
   try {
     res.json(await authService.resetPassword(req.body));
   } catch (err) {
@@ -102,7 +86,7 @@ router.post('/reset-password', validateNewPassword, async (req, res) => {
 });
 
 // POST /api/auth/change-password — Logged-in user changes their own password
-router.post('/change-password', authenticate, async (req, res) => {
+router.post('/change-password', authenticate, budgets.sensitiveAction, async (req, res) => {
   try {
     res.json(await authService.changePassword(req.user.emp_id, req.body));
   } catch (err) {

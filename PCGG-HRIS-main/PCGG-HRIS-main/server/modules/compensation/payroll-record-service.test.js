@@ -9,6 +9,19 @@ describe('payroll record service', () => {
     service = createPayrollRecordService(pool);
   });
 
+  describe.each(['active', 'archived'])('%s payroll bounds', kind => {
+    test.each([5000, 5001])('allows 5000 rows and rejects the sentinel (%i)', async count => {
+      const rows = Array.from({ length: count }, () => ({ payroll_id: 'P1' }));
+      pool.query.mockResolvedValue({ rows });
+      const result = kind === 'active'
+        ? service.listActive({ emp_id: 'HR-1', role: 'HR Administrator' })
+        : service.listArchived({});
+      if (count === 5000) await expect(result).resolves.toBe(rows);
+      else await expect(result).rejects.toMatchObject({ status: 413, code: 'RESOURCE_LIMIT' });
+      expect(pool.query.mock.calls[0][0]).toMatch(/LIMIT 5001$/);
+    });
+  });
+
   test('scopes active payroll records to a regular employee', async () => {
     pool.query.mockResolvedValue({ rows: [{ payroll_id: 'PAY-1', emp_id: 'EMP-1' }] });
 

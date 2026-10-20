@@ -10,27 +10,30 @@
     "seed": "node seed.js",
     "setup": "node init-tables.js && node seed.js",
     "migrate": "node run-migration.js",
-    "test": "jest"
+    "test": "jest",
+    "test:availability": "jest --runInBand http-hardening.test.js rate-limits.test.js request-budgets.test.js identity-budgets.test.js database-pool.test.js resource-limits.test.js bounded-resource-routes.test.js salary-grade-service.test.js employee-directory-service.test.js attendance-service.test.js payroll-record-service.test.js audit-trail-service.test.js crosschex-integration-service.test.js"
   },
   "jest": {
     "testEnvironment": "node"
   },
   "dependencies": {
-    "axios": "^1.15.2",
+    "axios": "^1.20.0",
     "bcrypt": "^5.1.1",
     "cors": "^2.8.5",
-    "csv-parse": "^6.2.1",
+    "csv-parse": "^7.0.3",
     "csv-stringify": "^6.7.0",
     "dotenv": "^16.4.7",
-    "express": "^4.21.1",
-    "express-rate-limit": "^8.5.0",
-    "form-data": "^4.0.5",
+    "express": "^4.22.3",
+    "express-rate-limit": "^8.7.1",
+    "form-data": "^4.0.6",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.0.2",
     "nodemailer": "^8.0.7",
     "pg": "^8.13.1",
     "qrcode": "^1.5.4",
+    "rate-limit-redis": "^4.2.0",
+    "redis": "^5.0.0",
     "speakeasy": "^2.0.0",
     "xlsx": "^0.18.5"
   },

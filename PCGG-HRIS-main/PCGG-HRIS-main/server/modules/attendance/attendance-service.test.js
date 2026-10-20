@@ -41,6 +41,15 @@ describe('attendance service', () => {
     expect(pool.query.mock.calls[0][1]).toEqual(['EMP-1', 'EMP-1', '2026-10', '2026-10-02']);
   });
 
+  test.each([5000, 5001])('bounds attendance at 5000 rows (%i)', async count => {
+    const rows = Array.from({ length: count }, () => ({ id: 1 }));
+    pool.query.mockResolvedValue({ rows });
+    const result = service.listAttendance({ emp_id: 'HR-1', role: 'HR Administrator' });
+    if (count === 5000) await expect(result).resolves.toBe(rows);
+    else await expect(result).rejects.toMatchObject({ status: 413, code: 'RESOURCE_LIMIT' });
+    expect(pool.query.mock.calls[0][0]).toMatch(/LIMIT 5001$/);
+  });
+
   test('rejects a regular employee requesting another employee record', async () => {
     await expect(service.listAttendance(
       { emp_id: 'EMP-1', role: 'Regular Employee' },

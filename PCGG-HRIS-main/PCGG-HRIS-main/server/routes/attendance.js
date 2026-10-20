@@ -22,6 +22,9 @@ router.get('/', authenticate, async (req, res) => {
   try {
     res.json(await attendanceService.listAttendance(req.user, req.query));
   } catch (err) {
+    if (err.status === 413 && err.code === 'RESOURCE_LIMIT') {
+      return res.status(413).json({ error: err.message, code: 'RESOURCE_LIMIT' });
+    }
     if (err.status === 403) return res.status(403).json({ error: err.message });
     console.error('GET /attendance error:', err);
     res.status(500).json({ error: 'An internal server error occurred.' });
