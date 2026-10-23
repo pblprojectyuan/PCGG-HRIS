@@ -48,7 +48,6 @@ const Icon = ({ name }) => {
     building: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg>,
     layers: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>,
     briefcase: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>,
-    trendingUp: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>,
     shield: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>,
     
     // Utility
@@ -110,7 +109,7 @@ const navConfig = [
   {
     label: 'Development',
     links: [
-      { to: '/training', label: 'Training & Certs', icon: 'graduation', roles: 'all' },
+      { to: '/training', label: 'Training & Development', icon: 'graduation', roles: 'all' },
     ]
   },
   {
@@ -143,10 +142,7 @@ const navConfig = [
         ]
       },
       { to: '/salary-grades', label: 'Salary Grades', icon: 'layers', roles: ['Super Administrator', 'HR Administrator'] },
-      { to: '/positions', label: 'Positions', icon: 'briefcase', roles: ['Super Administrator', 'HR Administrator'] },
-      { to: '/promotion-tracks', label: 'Promotion Tracks', icon: 'trendingUp', roles: ['Super Administrator', 'HR Administrator'] },
       { to: '/audit', label: 'Audit Trail', icon: 'shield', roles: ['Super Administrator', 'HR Administrator'] },
-      { to: '/migration', label: 'Migration Status', icon: 'layers', roles: ['Super Administrator'] },
     ]
   },
 ]

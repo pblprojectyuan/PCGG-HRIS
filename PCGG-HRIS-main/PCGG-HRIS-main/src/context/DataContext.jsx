@@ -63,33 +63,12 @@ export function DataProvider({ children }) {
     await apiPost('/audit', log)
   }
 
-  // ---- Training Records ----
+  // ---- Training (Learning & Development, read from employee PDS) ----
   const getTrainingRecords = async (filters = {}) => {
     const params = new URLSearchParams()
     if (filters.emp_id) params.set('emp_id', filters.emp_id)
-    if (filters.status) params.set('status', filters.status)
     const query = params.toString()
     return await apiGet(`/training${query ? `?${query}` : ''}`)
-  }
-
-  const addTrainingRecord = async (record) => {
-    await apiPost('/training', record)
-    refresh()
-  }
-
-  const updateTrainingRecord = async (id, data) => {
-    await apiPut(`/training/${id}`, data)
-    refresh()
-  }
-
-  // ---- Promotion Requirements ----
-  const getPromotionRequirements = async () => {
-    return await apiGet('/training/promotions')
-  }
-
-  const addPromotionRequirement = async (req) => {
-    await apiPost('/training/promotions', req)
-    refresh()
   }
 
   return (
@@ -99,8 +78,7 @@ export function DataProvider({ children }) {
       getAttendance,
       getPayrollRecords, updatePayroll,
       getAuditLogs, addAuditLog,
-      getTrainingRecords, addTrainingRecord, updateTrainingRecord,
-      getPromotionRequirements, addPromotionRequirement,
+      getTrainingRecords,
     }}>
       {children}
     </DataContext.Provider>

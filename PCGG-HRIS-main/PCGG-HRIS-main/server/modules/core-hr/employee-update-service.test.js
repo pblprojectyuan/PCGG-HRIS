@@ -90,6 +90,36 @@ describe('employee update service', () => {
     ]);
   });
 
+  test('prevents removing PDS eligibility rows linked to license renewals', async () => {
+    const fixture = makeFixture();
+    fixture.client.query.mockImplementation((sql) => {
+      if (sql === 'BEGIN' || sql === 'ROLLBACK') return Promise.resolve({ rows: [], rowCount: 1 });
+      if (/SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id FROM employees/.test(sql)) {
+        return Promise.resolve({ rows: [{
+          position_id: null, step: 1, salary_grade_id: null, status: 'Active',
+          employee_type: 'Permanent', department: 'HR', plantilla_id: null,
+        }] });
+      }
+      if (/SELECT pds_eligibility_id/.test(sql)) {
+        return Promise.resolve({ rows: [{ pds_eligibility_id: 'linked-entry' }] });
+      }
+      return Promise.resolve({ rows: [], rowCount: 1 });
+    });
+
+    await expect(fixture.service.update(
+      'EMP-1',
+      { pds: { eligibility: [{ eligibility_id: 'another-entry' }] } },
+      'HR-1',
+      true
+    )).rejects.toMatchObject({
+      status: 409,
+      message: 'A PDS eligibility entry linked to License Renewals cannot be removed. Unlink its renewal record first.',
+    });
+
+    expect(fixture.client.query.mock.calls.some(([sql]) => sql === 'ROLLBACK')).toBe(true);
+    expect(fixture.client.query.mock.calls.some(([sql]) => sql === 'COMMIT')).toBe(false);
+  });
+
   test('rejects an invalid salary step and rolls back', async () => {
     const fixture = makeFixture({ employeeRows: [{
       position_id: 3, step: 1, salary_grade_id: 42, status: 'Active',

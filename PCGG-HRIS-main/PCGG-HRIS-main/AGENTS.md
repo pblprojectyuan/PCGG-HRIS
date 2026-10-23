@@ -240,16 +240,16 @@ The backend is organised by HR domain, not by technical layer. Each folder under
 | Context | Folder | Owns (tables) | API prefixes |
 |---------|--------|---------------|--------------|
 | Identity & Access | `modules/identity` | `users` (credentials, role, MFA, email verification, reset tokens) | `/api/auth`, `/api/auth/mfa` |
-| Core HR | `modules/core-hr` | `employees` (+ `pds` JSONB), `departments`, `divisions`, `sub_units`, `plantilla_positions`, `employment_types`, `employment_history`, `positions` | `/api/employees`, `/api/departments`, `/api/divisions`, `/api/sub-units`, `/api/plantilla`, `/api/organization`, `/api/positions`, `/api/employment-types`, `/api/employment-history`, `/api/promotions` |
-| Attendance & Time | `modules/attendance` | attendance logs, shifts/templates/assignments, shift changes, overtime, pass slips, DTR corrections, holidays, biometric imports | `/api/attendance`, `/api/shifts`, `/api/shift-changes`, `/api/overtime`, `/api/pass-slips`, `/api/dtr-corrections`, `/api/holidays`, `/api/biometric-import` |
+| Core HR | `modules/core-hr` | `employees` (+ `pds` JSONB), `departments`, `divisions`, `sub_units`, `plantilla_positions`, `employment_types`, `employment_history`, `positions` | `/api/employees`, `/api/departments`, `/api/divisions`, `/api/sub-units`, `/api/plantilla`, `/api/organization`, `/api/positions` (read-only legacy lookup), `/api/employment-types`, `/api/employment-history` |
+| Attendance & Time | `modules/attendance` | attendance logs, shifts/templates/assignments, shift changes, overtime, pass slips, DTR corrections, holidays (Philippine calendar auto-generated for the current + next two years), biometric imports | `/api/attendance`, `/api/shifts`, `/api/shift-changes`, `/api/overtime`, `/api/pass-slips`, `/api/dtr-corrections`, `/api/holidays`, `/api/biometric-import` |
 | Compensation & Payroll | `modules/compensation` + `src/modules/compensation` | payroll records/archives, adjustments, salary grades, step increments, deductions, earnings, tax distributions | `/api/payroll`, `/api/payroll-adjustments`, `/api/salary-grades`, `/api/deductions`, `/api/earnings`, `/api/tax-distributions` |
 | Leave (balances only) | `modules/leave` | leave/CTO balances synced from HRDD | consumed via `/api/employees`, written by `/api/integrations/hrdd/*` |
-| Learning & Development | `modules/learning-development` | training records | `/api/training` |
+| Learning & Development | `modules/learning-development` | read-only overview of `employees.pds` L&D entries (legacy `training_records` retained, unused) | `/api/training` |
 | Compliance & Records | (routes only today) | `documents`, `saln`, `licenses` + lookups, `administrative_cases` | `/api/documents`, `/api/saln`, `/api/licenses`, `/api/license-types`, `/api/issuing-authorities`, `/api/administrative-cases` |
 | Communications | (routes only today) | `announcements` | `/api/announcements` |
 | Reporting & Audit | `modules/reporting` | `audit_trail`, report queries | `/api/reports`, `/api/audit-trail`, `/api/audit` |
 | Integrations | `modules/integrations` | HRDD inbound sync; CrossChex Cloud (Anviz FaceDeep 3) attendance sync — see §7.1 | `/api/integrations/hrdd`, `/api/integrations/crosschex` |
-| Platform | `modules/events`, `modules/outbox` | `domain_outbox` | `/api/health`, `/api/migration` |
+| Platform | `modules/events`, `modules/outbox` | `domain_outbox` | `/api/health` |
 
 Contexts marked "routes only today" still have SQL inside `server/routes/*.js`.
 When you touch one of those routes for any non-trivial change, **extract the logic into
@@ -1177,7 +1177,7 @@ Notes:
   real authentication or email delivery.
 - Unit tests for services inject a fake `pool` (`{ query: jest.fn(), connect: ... }`);
   follow the pattern in `server/modules/core-hr/department-service.test.js`.
-- `server/utils/system-audit.js` and `verify-migration-ready.js` are operator tools,
+- `server/utils/system-audit.js` is an operator tool,
   not part of CI.
 
 ---

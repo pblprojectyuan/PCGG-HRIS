@@ -157,10 +157,8 @@ const earningsRoutes = require('./routes/earnings');
 
 const documentsRoutes = require('./routes/documents');
 const departmentsRoutes = require('./routes/departments');
-const promotionsRoutes = require('./routes/promotions');
 const salaryGradesRoutes = require('./routes/salary-grades');
 const positionsRoutes = require('./routes/positions');
-const migrationRoutes = require('./routes/migration');
 const reportsRoutes = require('./routes/reports');
 const auditTrailRoutes = require('./routes/audit-trail');
 const licensesRoutes = require('./routes/licenses');
@@ -192,10 +190,8 @@ app.use('/api/earnings', earningsRoutes);
 
 app.use('/api/documents', documentsRoutes);
 app.use('/api/departments', departmentsRoutes);
-app.use('/api/promotions', promotionsRoutes);
 app.use('/api/salary-grades', salaryGradesRoutes);
 app.use('/api/positions', positionsRoutes);
-app.use('/api/migration', migrationRoutes);
 app.use('/api/reports', reportsRoutes);
 app.use('/api/audit-trail', auditTrailRoutes);
 app.use('/api/licenses', licensesRoutes);
@@ -297,6 +293,10 @@ const outboxRelay = createOutboxRelay(require('./db'), domainEventBus, {
   retryMaxMs: process.env.DOMAIN_OUTBOX_RETRY_MAX_MS,
 });
 
+const { createHolidayService } = require('./modules/attendance/holiday-service');
+const { createHolidayCalendarSync } = require('./modules/attendance/holiday-calendar-sync');
+const holidayCalendarSync = createHolidayCalendarSync(createHolidayService(require('./db')));
+
 // ---- Start Server ----
 const server = http.createServer(httpServerOptions(), app);
 server.maxConnections = integerSetting(process.env, 'HTTP_MAX_CONNECTIONS', 200, 10, 2000);
@@ -326,6 +326,7 @@ server.on('listening', () => {
 
 server.on('close', () => {
   outboxRelay.stop();
+  holidayCalendarSync.stop();
   integrationsCrosschex.service.stopPoller();
   rateLimits.close();
 });
@@ -334,6 +335,7 @@ async function startServer() {
   try {
     await rateLimits.ready();
     server.listen(PORT, '0.0.0.0');
+    Promise.resolve(require('./db').ready).then(() => holidayCalendarSync.start());
     if (process.env.DOMAIN_OUTBOX_RELAY_ENABLED === 'true') {
       outboxRelay.start(process.env.DOMAIN_OUTBOX_POLL_INTERVAL_MS);
       console.log('[Outbox] Local event relay enabled.');

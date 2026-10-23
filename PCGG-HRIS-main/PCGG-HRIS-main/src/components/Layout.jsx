@@ -3,7 +3,6 @@ import { useState } from 'react'
 import Sidebar from './Sidebar'
 import { useAuth } from '../context/AuthContext'
 import { MenuIcon } from './Icons'
-import WhatsNewNotification from './WhatsNewNotification'
 
 export default function Layout() {
   const { user } = useAuth()
@@ -18,7 +17,6 @@ export default function Layout() {
 
   return (
     <div className="app-layout">
-      <WhatsNewNotification />
       <Sidebar collapsed={collapsed} />
       <div className={`main-content ${collapsed ? 'collapsed' : ''}`}>
         <header className={`header ${collapsed ? 'collapsed' : ''}`}>

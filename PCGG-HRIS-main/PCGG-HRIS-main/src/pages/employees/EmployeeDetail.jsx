@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useParams, Link, useLocation } from 'react-router-dom'
+import { useParams, Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
 import { generatePDSForm } from '../../utils/printTemplates'
@@ -17,14 +17,20 @@ function exportPDS(emp) {
   setTimeout(()=>w.print(),500)
 }
 
+const TAB_IDS = ['201', 'documents', 'personal', 'family', 'education', 'service-record', 'pds']
+
 export default function EmployeeDetail() {
   const { id } = useParams()
   const location = useLocation()
+  const [searchParams] = useSearchParams()
   const { getEmployee, updateEmployee, getAttendance, getPayrollRecords } = useData()
   const { isHR, user } = useAuth()
   const [editing, setEditing] = useState(false)
   const [showPasswordModal, setShowPasswordModal] = useState(false)
-  const [activeTab, setActiveTab] = useState('201')
+  const [activeTab, setActiveTab] = useState(() => {
+    const requested = searchParams.get('tab')
+    return TAB_IDS.includes(requested) ? requested : '201'
+  })
   const [emp, setEmp] = useState(null)
   const [form, setForm] = useState({})
   const [attendance, setAttendance] = useState([])

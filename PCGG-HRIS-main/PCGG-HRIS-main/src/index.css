@@ -899,6 +899,41 @@ textarea {
   height: 44px;
 }
 
+/* Filter row with fixed-size, evenly aligned controls (labels above every field) */
+.filter-bar-aligned {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.filter-bar-aligned .filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 0 0 180px;
+  width: 180px;
+}
+
+.filter-bar-aligned .filter-field > label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.filter-bar-aligned .filter-field input,
+.filter-bar-aligned .filter-field select {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+}
+
+.filter-bar-aligned .filter-bar-clear {
+  flex: 0 0 auto;
+  height: 44px;
+}
+
 /* Compact filter select for specific pages */
 .filter-select-compact {
   padding: 6px 10px;
@@ -991,6 +1026,44 @@ textarea {
   display: flex;
   gap: 10px;
   justify-content: flex-end;
+}
+
+.calendar-modal .modal-body {
+  display: grid;
+  gap: 16px;
+}
+
+.holiday-modal .holiday-nationwide-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  cursor: pointer;
+}
+
+.holiday-modal .holiday-nationwide-label input {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.holiday-nationwide-help {
+  padding-left: 24px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.calendar-modal [aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.calendar-field-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
 }
 
 .close-btn {

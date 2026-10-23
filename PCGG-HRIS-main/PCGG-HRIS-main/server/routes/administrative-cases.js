@@ -35,6 +35,20 @@ router.get(
   }
 );
 
+// GET /api/administrative-cases/types — Known case types (declared before /:id)
+router.get(
+  '/types',
+  authenticate,
+  requireRole('Super Administrator', 'HR Administrator'),
+  async (req, res) => {
+    try {
+      res.json(await caseService.listCaseTypes());
+    } catch (err) {
+      sendError(res, err, 'GET /administrative-cases/types');
+    }
+  }
+);
+
 // GET /api/administrative-cases/:id — Get single case
 router.get(
   '/:id',

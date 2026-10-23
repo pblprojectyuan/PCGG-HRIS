@@ -1,3 +1,42 @@
+const { manilaToday, parseIsoDate } = require('../../utils/manila-date');
+
+const LICENSE_STATUSES = ['Active', 'Expired', 'Suspended', 'Revoked'];
+
+function validateLicenseInput(data, existing = null, now = new Date()) {
+  const licenseType = typeof data.license_type === 'string' ? data.license_type.trim() : '';
+  const authority = typeof data.issuing_authority === 'string' ? data.issuing_authority.trim() : '';
+  if (!licenseType) throw createError('License type must be selected.', 400);
+  if (!authority) throw createError('Issuing authority must be selected.', 400);
+  if (!LICENSE_STATUSES.includes(data.status)) {
+    throw createError('Select a valid license status.', 400);
+  }
+
+  const issueDate = parseIsoDate(data.issue_date, 'Issue date');
+  const expirationDate = parseIsoDate(data.expiration_date, 'Expiration date');
+  if (!issueDate) throw createError('Issue date is required.', 400);
+  if (expirationDate && expirationDate <= issueDate) {
+    throw createError('Expiration date must be after the issue date.', 400);
+  }
+  const unchangedDates = existing &&
+    issueDate === existing.issue_date &&
+    expirationDate === (existing.expiration_date || null);
+  if (expirationDate && expirationDate <= manilaToday(now) && !unchangedDates) {
+    throw createError('Expiration date must be in the future. Update the validity date in PDS for a linked entry.', 400);
+  }
+  if (data.notes != null && typeof data.notes !== 'string') {
+    throw createError('Notes must be text or null.', 400);
+  }
+
+  return {
+    license_type: licenseType,
+    issuing_authority: authority,
+    issue_date: issueDate,
+    expiration_date: expirationDate,
+    status: data.status,
+    notes: typeof data.notes === 'string' ? data.notes.trim() || null : null,
+  };
+}
+
 /**
  * Classify a license expiration date relative to today.
  *
@@ -33,11 +72,18 @@ function classifyExpiry(expirationDate, today) {
 }
 
 function withExpiry(row, today) {
-  if (row.expiration_date) {
-    const { status: expiry_status, days_until_expiry } = classifyExpiry(row.expiration_date, today);
-    return { ...row, expiry_status, days_until_expiry };
+  const license = row.pds_linked ? {
+    ...row,
+    license_type: row.pds_license_type,
+    license_number: row.pds_license_number || null,
+    expiration_date: row.pds_expiration_date || null,
+  } : row;
+  const expirationDate = license.expiration_date;
+  if (expirationDate) {
+    const { status: expiry_status, days_until_expiry } = classifyExpiry(expirationDate, today);
+    return { ...license, expiry_status, days_until_expiry };
   }
-  return { ...row, expiry_status: null, days_until_expiry: null };
+  return { ...license, expiry_status: null, days_until_expiry: null };
 }
 
 function createLicenseService(pool) {
@@ -53,19 +99,114 @@ function createLicenseService(pool) {
            (emp_id, action, entity_type, entity_id, details, performed_by, created_at)
          VALUES ($1, $2, $3, $4, $5, $6, NOW())`;
 
+  async function validateLookupSelections(input, existing, linkedToPds) {
+    const authority = await pool.query(
+      `SELECT name FROM issuing_authorities
+       WHERE name = $1 AND (is_active = TRUE OR name = $2)`,
+      [input.issuing_authority, existing?.issuing_authority || null]
+    );
+    if (!authority.rows.length) {
+      throw createError('Select an available issuing authority from the dropdown.', 400);
+    }
+    if (!linkedToPds) {
+      const type = await pool.query(
+        `SELECT name FROM license_types
+         WHERE name = $1 AND (is_active = TRUE OR name = $2)`,
+        [input.license_type, existing?.license_type || null]
+      );
+      if (!type.rows.length) {
+        throw createError('Select an available license type from the dropdown.', 400);
+      }
+    }
+  }
+
+  const PDS_ELIGIBILITY_JOIN = `
+       LEFT JOIN LATERAL (
+         SELECT eligibility_row
+         FROM jsonb_array_elements(
+           CASE
+             WHEN jsonb_typeof(e.pds->'eligibility') = 'array' THEN e.pds->'eligibility'
+             ELSE '[]'::jsonb
+           END
+         ) AS eligibility_rows(eligibility_row)
+         WHERE eligibility_row->>'eligibility_id' = el.pds_eligibility_id
+         LIMIT 1
+       ) pds_link ON TRUE`;
+
+  async function getPdsEligibility(empId) {
+    const result = await pool.query(
+      `SELECT pds
+       FROM employees
+       WHERE emp_id = $1`,
+      [empId]
+    );
+    if (result.rows.length === 0) {
+      throw createError('Employee not found.', 404);
+    }
+    const rows = result.rows[0].pds?.eligibility;
+    if (!Array.isArray(rows)) return [];
+    return rows
+      .filter(row => row.eligibility_id && row.eligibility_name?.trim())
+      .map(row => ({
+        eligibility_id: row.eligibility_id,
+        eligibility_name: row.eligibility_name.trim(),
+        license_number: row.license_number || '',
+        license_validity: row.license_validity || '',
+        exam_date: row.exam_date || '',
+      }));
+  }
+
+  async function getLinkedEligibility(empId, eligibilityId) {
+    if (typeof eligibilityId !== 'string' || !eligibilityId.trim()) {
+      throw createError('Select a PDS eligibility entry to link this renewal record.', 400);
+    }
+    const result = await pool.query(
+      `SELECT eligibility_row
+       FROM employees e
+       CROSS JOIN LATERAL jsonb_array_elements(
+         CASE
+           WHEN jsonb_typeof(e.pds->'eligibility') = 'array' THEN e.pds->'eligibility'
+           ELSE '[]'::jsonb
+         END
+       ) AS eligibility_rows(eligibility_row)
+       WHERE e.emp_id = $1
+         AND eligibility_row->>'eligibility_id' = $2
+         AND NULLIF(btrim(eligibility_row->>'eligibility_name'), '') IS NOT NULL
+       LIMIT 1`,
+      [empId, eligibilityId.trim()]
+    );
+    if (!result.rows.length) {
+      throw createError('The selected PDS eligibility entry was not found for this employee.', 400);
+    }
+    const row = result.rows[0].eligibility_row;
+    return {
+      eligibility_id: eligibilityId.trim(),
+      license_type: row.eligibility_name.trim(),
+      license_number: row.license_number || null,
+      expiration_date: row.license_validity || null,
+    };
+  }
+
   // Filters: emp_id, status, expiring_soon (days)
   async function listLicenses(filters = {}) {
     const { emp_id, status, expiring_soon } = filters;
+    const expirationDate = `CASE
+      WHEN pds_entry.eligibility_row IS NOT NULL
+        THEN NULLIF(pds_entry.eligibility_row->>'license_validity', '')::date
+      ELSE el.expiration_date
+    END`;
 
     const conditions = [];
     const params = [];
 
     if (emp_id) {
       params.push(emp_id);
-      conditions.push(`el.emp_id = $${params.length}`);
+      conditions.push(`e.emp_id = $${params.length}`);
     }
 
-    if (status) {
+    if (status === 'Untracked') {
+      conditions.push('el.id IS NULL');
+    } else if (status) {
       params.push(status);
       conditions.push(`el.status = $${params.length}`);
     }
@@ -74,8 +215,8 @@ function createLicenseService(pool) {
       const days = parseInt(expiring_soon, 10);
       if (!isNaN(days)) {
         params.push(days);
-        conditions.push(`el.expiration_date IS NOT NULL AND el.expiration_date <= (CURRENT_DATE + ($${params.length} || ' days')::INTERVAL)`);
-        conditions.push(`el.expiration_date >= CURRENT_DATE`);
+        conditions.push(`(${expirationDate}) <= (CURRENT_DATE + ($${params.length} || ' days')::INTERVAL)`);
+        conditions.push(`(${expirationDate}) >= CURRENT_DATE`);
       }
     }
 
@@ -84,13 +225,36 @@ function createLicenseService(pool) {
     const result = await pool.query(
       `SELECT
          el.*,
+         e.emp_id,
+         COALESCE(el.pds_eligibility_id, pds_entry.eligibility_row->>'eligibility_id') AS pds_eligibility_id,
+         pds_entry.eligibility_row->>'eligibility_name' AS pds_license_type,
+         pds_entry.eligibility_row->>'license_number' AS pds_license_number,
+         pds_entry.eligibility_row->>'license_validity' AS pds_expiration_date,
+         (pds_entry.eligibility_row IS NOT NULL) AS pds_linked,
+         (${expirationDate}) AS expiration_date,
          e.first_name,
          e.last_name,
          e.department
-       FROM employee_licenses el
-       JOIN employees e ON e.emp_id = el.emp_id
+       FROM (
+         SELECT employee.emp_id, eligibility_row
+         FROM employees employee
+         CROSS JOIN LATERAL jsonb_array_elements(
+           CASE
+             WHEN jsonb_typeof(employee.pds->'eligibility') = 'array'
+               THEN employee.pds->'eligibility'
+             ELSE '[]'::jsonb
+           END
+         ) AS eligibility_rows(eligibility_row)
+         WHERE NULLIF(btrim(eligibility_row->>'eligibility_id'), '') IS NOT NULL
+           AND NULLIF(btrim(eligibility_row->>'eligibility_name'), '') IS NOT NULL
+       ) pds_entry
+       FULL OUTER JOIN employee_licenses el
+         ON el.emp_id = pds_entry.emp_id
+         AND el.pds_eligibility_id = pds_entry.eligibility_row->>'eligibility_id'
+       JOIN employees e ON e.emp_id = COALESCE(el.emp_id, pds_entry.emp_id)
        ${whereClause}
-       ORDER BY el.expiration_date ASC NULLS LAST, el.id ASC`,
+       ORDER BY (${expirationDate}) ASC NULLS LAST, e.emp_id ASC,
+         COALESCE(el.pds_eligibility_id, pds_entry.eligibility_row->>'eligibility_id') ASC NULLS LAST, el.id ASC`,
       params
     );
 
@@ -102,11 +266,16 @@ function createLicenseService(pool) {
     const result = await pool.query(
       `SELECT
          el.*,
+         pds_link.eligibility_row->>'eligibility_name' AS pds_license_type,
+         pds_link.eligibility_row->>'license_number' AS pds_license_number,
+         pds_link.eligibility_row->>'license_validity' AS pds_expiration_date,
+         (pds_link.eligibility_row IS NOT NULL) AS pds_linked,
          e.first_name,
          e.last_name,
          e.department
        FROM employee_licenses el
        JOIN employees e ON e.emp_id = el.emp_id
+       ${PDS_ELIGIBILITY_JOIN}
        WHERE el.id = $1`,
       [id]
     );
@@ -121,23 +290,13 @@ function createLicenseService(pool) {
   async function createLicense(user, data = {}) {
     const {
       emp_id,
-      license_type,
-      license_number,
-      issuing_authority,
-      issue_date,
-      expiration_date,
-      status,
       document_path,
-      notes,
+      pds_eligibility_id,
     } = data;
 
-    if (!emp_id) {
+    if (typeof emp_id !== 'string' || !emp_id.trim()) {
       throw createError('emp_id is required.', 400);
     }
-    if (!license_type) {
-      throw createError('license_type is required.', 400);
-    }
-
     const empCheck = await pool.query(
       'SELECT emp_id FROM employees WHERE emp_id = $1',
       [emp_id]
@@ -145,25 +304,41 @@ function createLicenseService(pool) {
     if (empCheck.rows.length === 0) {
       throw createError('Employee not found.', 400);
     }
+    const eligibility = await getLinkedEligibility(emp_id, pds_eligibility_id);
+    const validated = validateLicenseInput({
+      ...data,
+      license_type: eligibility.license_type,
+      expiration_date: eligibility.expiration_date,
+    });
+    await validateLookupSelections(validated, null, true);
 
-    const result = await pool.query(
+    let result;
+    try {
+      result = await pool.query(
       `INSERT INTO employee_licenses
          (emp_id, license_type, license_number, issuing_authority,
-          issue_date, expiration_date, status, document_path, notes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          issue_date, expiration_date, status, document_path, notes, pds_eligibility_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING *`,
       [
         emp_id,
-        license_type,
-        license_number || null,
-        issuing_authority || null,
-        issue_date || null,
-        expiration_date || null,
-        status || 'Active',
+        validated.license_type,
+        eligibility.license_number,
+        validated.issuing_authority,
+        validated.issue_date,
+        validated.expiration_date,
+        validated.status,
         document_path || null,
-        notes || null,
-      ]
-    );
+        validated.notes,
+        eligibility.eligibility_id,
+        ]
+      );
+    } catch (err) {
+      if (err.code === '23505' && err.constraint === 'uq_employee_licenses_pds_eligibility') {
+        throw createError('This PDS eligibility entry is already linked to a renewal record.', 409);
+      }
+      throw err;
+    }
 
     const license = result.rows[0];
 
@@ -174,7 +349,7 @@ function createLicenseService(pool) {
       license.id.toString(),
       JSON.stringify({
         emp_id: license.emp_id,
-        license_type: license.license_type,
+        license_type: eligibility.license_type,
         license_number: license.license_number,
       }),
       user.emp_id,
@@ -187,12 +362,9 @@ function createLicenseService(pool) {
     const {
       license_type,
       license_number,
-      issuing_authority,
-      issue_date,
       expiration_date,
-      status,
       document_path,
-      notes,
+      pds_eligibility_id,
     } = data;
 
     const oldResult = await pool.query(
@@ -205,32 +377,69 @@ function createLicenseService(pool) {
     }
 
     const oldLicense = oldResult.rows[0];
+    if (data.emp_id !== undefined && data.emp_id !== oldLicense.emp_id) {
+      throw createError('Employee cannot be changed after creation.', 400);
+    }
+    const explicitlyUnlinking = pds_eligibility_id === null;
+    const eligibilityId = pds_eligibility_id === undefined
+      ? oldLicense.pds_eligibility_id
+      : pds_eligibility_id;
+    const eligibility = !explicitlyUnlinking && eligibilityId != null
+      ? await getLinkedEligibility(oldLicense.emp_id, eligibilityId)
+      : null;
+    const sameSource = eligibility
+      ? eligibility.eligibility_id === oldLicense.pds_eligibility_id
+      : !oldLicense.pds_eligibility_id;
+    const existingDates = sameSource
+      ? { ...oldLicense, expiration_date: eligibility ? eligibility.expiration_date : oldLicense.expiration_date }
+      : null;
+    const validated = validateLicenseInput({
+      ...oldLicense,
+      ...data,
+      license_type: eligibility ? eligibility.license_type : (license_type === undefined ? oldLicense.license_type : license_type),
+      expiration_date: eligibility ? eligibility.expiration_date : (expiration_date === undefined ? oldLicense.expiration_date : expiration_date),
+    }, existingDates);
+    await validateLookupSelections(validated, oldLicense, !!eligibility);
 
-    const result = await pool.query(
+    let result;
+    try {
+      result = await pool.query(
       `UPDATE employee_licenses
-       SET license_type      = COALESCE($2, license_type),
-           license_number    = COALESCE($3, license_number),
-           issuing_authority = COALESCE($4, issuing_authority),
-           issue_date        = COALESCE($5, issue_date),
-           expiration_date   = COALESCE($6, expiration_date),
-           status            = COALESCE($7, status),
+       SET license_type      = $2,
+           license_number    = $3,
+           issuing_authority = $4,
+           issue_date        = $5,
+           expiration_date   = $6,
+           status            = $7,
            document_path     = COALESCE($8, document_path),
-           notes             = COALESCE($9, notes),
+           notes             = $9,
+           pds_eligibility_id = CASE
+             WHEN $10::boolean THEN NULL
+             ELSE COALESCE($11, pds_eligibility_id)
+           END,
            updated_at        = NOW()
        WHERE id = $1
        RETURNING *`,
       [
         id,
-        license_type,
-        license_number,
-        issuing_authority,
-        issue_date,
-        expiration_date,
-        status,
+        validated.license_type,
+        eligibility ? eligibility.license_number : (license_number === undefined ? oldLicense.license_number : license_number),
+        validated.issuing_authority,
+        validated.issue_date,
+        validated.expiration_date,
+        validated.status,
         document_path,
-        notes,
-      ]
-    );
+        data.notes === undefined ? oldLicense.notes ?? null : validated.notes,
+        explicitlyUnlinking,
+        eligibility?.eligibility_id,
+        ]
+      );
+    } catch (err) {
+      if (err.code === '23505' && err.constraint === 'uq_employee_licenses_pds_eligibility') {
+        throw createError('This PDS eligibility entry is already linked to another renewal record.', 409);
+      }
+      throw err;
+    }
 
     const updatedLicense = result.rows[0];
 
@@ -289,7 +498,7 @@ function createLicenseService(pool) {
     ]);
   }
 
-  return { listLicenses, getLicense, createLicense, updateLicense, deleteLicense };
+  return { listLicenses, getLicense, getPdsEligibility, createLicense, updateLicense, deleteLicense };
 }
 
 function createError(message, status = 400) {
@@ -298,4 +507,4 @@ function createError(message, status = 400) {
   return error;
 }
 
-module.exports = { createLicenseService, classifyExpiry };
+module.exports = { createLicenseService, classifyExpiry, validateLicenseInput };

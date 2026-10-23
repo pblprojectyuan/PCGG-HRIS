@@ -303,6 +303,26 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
         paramCount++;
       }
       if (pds !== undefined) {
+        const linkedEligibility = await client.query(
+          `SELECT pds_eligibility_id
+           FROM employee_licenses
+           WHERE emp_id = $1 AND pds_eligibility_id IS NOT NULL`,
+          [empId]
+        );
+        const incomingEligibilityIds = new Set(
+          Array.isArray(pds?.eligibility)
+            ? pds.eligibility.map(row => row.eligibility_id).filter(Boolean)
+            : []
+        );
+        const removedLinked = linkedEligibility.rows.some(
+          row => !incomingEligibilityIds.has(row.pds_eligibility_id)
+        );
+        if (removedLinked) {
+          throw createError(
+            'A PDS eligibility entry linked to License Renewals cannot be removed. Unlink its renewal record first.',
+            409
+          );
+        }
         updates.push(`pds = $${paramCount}`);
         values.push(pds ? JSON.stringify(pds) : null);
         paramCount++;

@@ -2,6 +2,29 @@ import { useState, useEffect } from 'react'
 import { apiGet, apiPost, apiPut } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
+import {
+  HOLIDAY_TYPES, SUSPENSION_TYPES, validateHolidayForm, validateSuspensionForm,
+} from '../../modules/attendance/holiday-validation'
+
+// Current year, the two years before it (history) and the two after (generated ahead).
+const getYearOptions = () => {
+  const current = new Date().getFullYear()
+  return Array.from({ length: 5 }, (_, i) => current - 2 + i)
+}
+
+function YearSelect({ value, onChange }) {
+  return (
+    <select
+      className="filter-select-compact"
+      value={value}
+      onChange={e => onChange(Number(e.target.value))}
+      style={{ width: '100px' }}
+      aria-label="Year"
+    >
+      {getYearOptions().map(y => <option key={y} value={y}>{y}</option>)}
+    </select>
+  )
+}
 
 export default function HolidayManager() {
   const [activeTab, setActiveTab] = useState('holidays')
@@ -140,20 +163,17 @@ export default function HolidayManager() {
       {/* Holidays Tab */}
       {activeTab === 'holidays' && (
         <>
+          <div className="alert alert-info" style={{ marginBottom: 16 }}>
+            Philippine holidays for the current year and the next two years are generated automatically and
+            only appear in their own year. Holidays that depend on a lunar calendar or a yearly proclamation
+            (Eid'l Fitr, Eid'l Adha, Chinese New Year, special declarations) are not generated — add them
+            here once they are proclaimed.
+          </div>
           {/* Filter Bar */}
           <div className="card" style={{ marginBottom: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottom: 'none' }}>
             <div className="card-body" style={{ paddingBottom: 'var(--space-xs)' }}>
               <div style={{ display: 'flex', gap: 'var(--space-sm)', alignItems: 'center' }}>
-                <input
-                  type="number"
-                  className="filter-select-compact"
-                  value={filterYear}
-                  onChange={e => setFilterYear(e.target.value)}
-                  min="2000"
-                  max="2100"
-                  style={{ width: '100px' }}
-                  placeholder="Year"
-                />
+                <YearSelect value={filterYear} onChange={setFilterYear} />
                 <select
                   className="filter-select-compact"
                   value={filterType}
@@ -194,7 +214,12 @@ export default function HolidayManager() {
                   {holidays.map(holiday => (
                     <tr key={holiday.id}>
                       <td style={{ fontSize: '12px' }}>{holiday.holiday_date ? holiday.holiday_date.split('T')[0] : '—'}</td>
-                      <td style={{ fontWeight: 500, fontSize: '13px' }}>{holiday.holiday_name}</td>
+                      <td style={{ fontWeight: 500, fontSize: '13px' }}>
+                        {holiday.holiday_name}
+                        {holiday.is_auto_generated && (
+                          <span className="badge badge-default" style={{ fontSize: 10, padding: '1px 5px', marginLeft: 8 }} title="Generated automatically from the Philippine holiday calendar">Auto</span>
+                        )}
+                      </td>
                       <td style={{ color: 'var(--text-muted)', fontSize: 12 }}>{holiday.holiday_type}</td>
                       <td style={{ textAlign: 'center' }}>
                         <span className={`badge ${holiday.is_nationwide ? 'badge-success' : 'badge-default'}`} style={{ fontSize: 11, padding: '2px 6px' }}>
@@ -222,7 +247,7 @@ export default function HolidayManager() {
                   {holidays.length === 0 && (
                     <tr>
                       <td colSpan="5" style={{ textAlign: 'center', padding: 'var(--space-xxl)', color: 'var(--text-muted)' }}>
-                        No holidays found for the selected filters. Add the first holiday to get started.
+                        No holidays found for {filterYear}{filterType ? ` (${filterType})` : ''}.
                       </td>
                     </tr>
                   )}
@@ -240,16 +265,7 @@ export default function HolidayManager() {
           <div className="card" style={{ marginBottom: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottom: 'none' }}>
             <div className="card-body" style={{ paddingBottom: 'var(--space-xs)' }}>
               <div style={{ display: 'flex', gap: 'var(--space-sm)', alignItems: 'center' }}>
-                <input
-                  type="number"
-                  className="filter-select-compact"
-                  value={filterSuspYear}
-                  onChange={e => setFilterSuspYear(e.target.value)}
-                  min="2000"
-                  max="2100"
-                  style={{ width: '100px' }}
-                  placeholder="Year"
-                />
+                <YearSelect value={filterSuspYear} onChange={setFilterSuspYear} />
               </div>
             </div>
           </div>
@@ -301,6 +317,7 @@ export default function HolidayManager() {
       {showHolidayModal && (
         <HolidayModal
           holiday={editingHoliday}
+          year={filterYear}
           onClose={() => setShowHolidayModal(false)}
           onSuccess={() => {
             loadHolidays()
@@ -312,6 +329,7 @@ export default function HolidayManager() {
       {/* Suspension Modal */}
       {showSuspensionModal && (
         <SuspensionModal
+          year={filterSuspYear}
           onClose={() => setShowSuspensionModal(false)}
           onSuccess={() => {
             loadSuspensions()
@@ -323,25 +341,41 @@ export default function HolidayManager() {
   )
 }
 
-function HolidayModal({ holiday, onClose, onSuccess }) {
+function HolidayModal({ holiday, year, onClose, onSuccess }) {
+  // A holiday belongs to a single year: the date picker is limited to the year being viewed.
+  const holidayYear = holiday?.holiday_date ? Number(holiday.holiday_date.slice(0, 4)) : year
   const [formData, setFormData] = useState({
     holiday_date:  holiday?.holiday_date  ? holiday.holiday_date.split('T')[0] : '',
     holiday_name:  holiday?.holiday_name  || '',
-    holiday_type:  holiday?.holiday_type  || 'Regular Holiday',
+    holiday_type:  holiday?.holiday_type  || '',
     is_nationwide: holiday?.is_nationwide ?? true,
     description:   holiday?.description   || ''
   })
   const [loading, setLoading] = useState(false)
+  const [errors, setErrors] = useState({})
   const { modal, showError } = useModal()
+
+  const updateField = (field, value) => {
+    setFormData(current => ({ ...current, [field]: value }))
+    setErrors(current => ({ ...current, [field]: undefined }))
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    const validation = validateHolidayForm(formData, holidayYear)
+    setErrors(validation)
+    if (Object.keys(validation).length) return
     setLoading(true)
     try {
+      const payload = {
+        ...formData,
+        holiday_name: formData.holiday_name.trim(),
+        description: formData.description.trim() || null,
+      }
       if (holiday) {
-        await apiPut(`/holidays/${holiday.id}`, formData)
+        await apiPut(`/holidays/${holiday.id}`, payload)
       } else {
-        await apiPost('/holidays', formData)
+        await apiPost('/holidays', payload)
       }
       onSuccess()
     } catch (err) {
@@ -366,66 +400,80 @@ function HolidayModal({ holiday, onClose, onSuccess }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       {modal}
-      <div className="modal" onClick={e => e.stopPropagation()}>
+      <div className="modal calendar-modal holiday-modal" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
           <h3>{holiday ? 'Edit Holiday' : 'Add New Holiday'}</h3>
           <button className="close-btn" onClick={onClose}>×</button>
         </div>
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <div className="modal-body">
             <div className="form-group">
-              <label>Holiday Date *</label>
+              <label htmlFor="holiday-date">Holiday Date *</label>
               <input
+                id="holiday-date"
                 type="date"
                 value={formData.holiday_date}
-                onChange={e => setFormData({ ...formData, holiday_date: e.target.value })}
+                min={`${holidayYear}-01-01`}
+                max={`${holidayYear}-12-31`}
+                onChange={e => updateField('holiday_date', e.target.value)}
+                aria-invalid={!!errors.holiday_date}
+                aria-describedby={errors.holiday_date ? 'holiday-date-error' : undefined}
                 required
               />
+              {errors.holiday_date && <p id="holiday-date-error" className="calendar-field-error" role="alert">{errors.holiday_date}</p>}
             </div>
 
             <div className="form-group">
-              <label>Holiday Name *</label>
+              <label htmlFor="holiday-name">Holiday Name *</label>
               <input
+                id="holiday-name"
                 type="text"
                 value={formData.holiday_name}
-                onChange={e => setFormData({ ...formData, holiday_name: e.target.value })}
+                onChange={e => updateField('holiday_name', e.target.value)}
+                maxLength={200}
+                aria-invalid={!!errors.holiday_name}
+                aria-describedby={errors.holiday_name ? 'holiday-name-error' : undefined}
                 placeholder="e.g., New Year's Day"
                 required
               />
+              {errors.holiday_name && <p id="holiday-name-error" className="calendar-field-error" role="alert">{errors.holiday_name}</p>}
             </div>
 
             <div className="form-group">
-              <label>Holiday Type *</label>
+              <label htmlFor="holiday-type">Holiday Type *</label>
               <select
+                id="holiday-type"
                 value={formData.holiday_type}
-                onChange={e => setFormData({ ...formData, holiday_type: e.target.value })}
+                onChange={e => updateField('holiday_type', e.target.value)}
+                aria-invalid={!!errors.holiday_type}
+                aria-describedby={errors.holiday_type ? 'holiday-type-error' : undefined}
                 required
               >
-                <option value="Regular Holiday">Regular Holiday</option>
-                <option value="Special Non-Working Holiday">Special Non-Working Holiday</option>
-                <option value="Special Working Holiday">Special Working Holiday</option>
-                <option value="Local Holiday">Local Holiday</option>
+                <option value="">— Select Holiday Type —</option>
+                {HOLIDAY_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
               </select>
+              {errors.holiday_type && <p id="holiday-type-error" className="calendar-field-error" role="alert">{errors.holiday_type}</p>}
             </div>
 
             <div className="form-group">
-              <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+              <label className="holiday-nationwide-label">
                 <input
                   type="checkbox"
                   checked={formData.is_nationwide}
                   onChange={e => setFormData({ ...formData, is_nationwide: e.target.checked })}
-                  style={{ marginRight: 8 }}
+                  aria-describedby="holiday-nationwide-help"
                 />
                 <span>Nationwide</span>
               </label>
-              <small style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 24 }}>
+              <small id="holiday-nationwide-help" className="holiday-nationwide-help">
                 Uncheck if this holiday applies only to specific localities
               </small>
             </div>
 
             <div className="form-group">
-              <label>Description</label>
+              <label htmlFor="holiday-description">Description (optional)</label>
               <textarea
+                id="holiday-description"
                 value={formData.description}
                 onChange={e => setFormData({ ...formData, description: e.target.value })}
                 rows="3"
@@ -447,21 +495,34 @@ function HolidayModal({ holiday, onClose, onSuccess }) {
   )
 }
 
-function SuspensionModal({ onClose, onSuccess }) {
+function SuspensionModal({ year, onClose, onSuccess }) {
   const [formData, setFormData] = useState({
     suspension_date: '',
-    suspension_type: 'Weather',
+    suspension_type: '',
     reason:          '',
     affected_areas:  ''
   })
   const [loading, setLoading] = useState(false)
+  const [errors, setErrors] = useState({})
   const { modal, showError } = useModal()
+
+  const updateField = (field, value) => {
+    setFormData(current => ({ ...current, [field]: value }))
+    setErrors(current => ({ ...current, [field]: undefined }))
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    const validation = validateSuspensionForm(formData, year)
+    setErrors(validation)
+    if (Object.keys(validation).length) return
     setLoading(true)
     try {
-      await apiPost('/holidays/suspensions', formData)
+      await apiPost('/holidays/suspensions', {
+        ...formData,
+        reason: formData.reason.trim(),
+        affected_areas: formData.affected_areas.trim(),
+      })
       onSuccess()
     } catch (err) {
       showError(err.message)
@@ -473,55 +534,73 @@ function SuspensionModal({ onClose, onSuccess }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       {modal}
-      <div className="modal" onClick={e => e.stopPropagation()}>
+      <div className="modal calendar-modal suspension-modal" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
           <h3>Add Work Suspension</h3>
-          <button className="close-btn" onClick={onClose}>×</button>
+          <button className="close-btn" onClick={onClose} aria-label="Close work suspension form">×</button>
         </div>
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <div className="modal-body">
             <div className="form-group">
-              <label>Suspension Date *</label>
+              <label htmlFor="suspension-date">Suspension Date *</label>
               <input
+                id="suspension-date"
                 type="date"
                 value={formData.suspension_date}
-                onChange={e => setFormData({ ...formData, suspension_date: e.target.value })}
+                min={`${year}-01-01`}
+                max={`${year}-12-31`}
+                onChange={e => updateField('suspension_date', e.target.value)}
+                aria-invalid={!!errors.suspension_date}
+                aria-describedby={errors.suspension_date ? 'suspension-date-error' : undefined}
                 required
               />
+              {errors.suspension_date && <p id="suspension-date-error" className="calendar-field-error" role="alert">{errors.suspension_date}</p>}
             </div>
 
             <div className="form-group">
-              <label>Suspension Type *</label>
+              <label htmlFor="suspension-type">Suspension Type *</label>
               <select
+                id="suspension-type"
                 value={formData.suspension_type}
-                onChange={e => setFormData({ ...formData, suspension_type: e.target.value })}
+                onChange={e => updateField('suspension_type', e.target.value)}
+                aria-invalid={!!errors.suspension_type}
+                aria-describedby={errors.suspension_type ? 'suspension-type-error' : undefined}
                 required
               >
-                <option value="Weather">Weather</option>
-                <option value="Emergency">Emergency</option>
-                <option value="Government Order">Government Order</option>
-                <option value="Other">Other</option>
+                <option value="">— Select Suspension Type —</option>
+                {SUSPENSION_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
               </select>
+              {errors.suspension_type && <p id="suspension-type-error" className="calendar-field-error" role="alert">{errors.suspension_type}</p>}
             </div>
 
             <div className="form-group">
-              <label>Reason</label>
+              <label htmlFor="suspension-reason">Reason *</label>
               <textarea
+                id="suspension-reason"
                 value={formData.reason}
-                onChange={e => setFormData({ ...formData, reason: e.target.value })}
+                onChange={e => updateField('reason', e.target.value)}
                 rows="3"
                 placeholder="Describe the reason for the work suspension"
+                aria-invalid={!!errors.reason}
+                aria-describedby={errors.reason ? 'suspension-reason-error' : undefined}
+                required
               />
+              {errors.reason && <p id="suspension-reason-error" className="calendar-field-error" role="alert">{errors.reason}</p>}
             </div>
 
             <div className="form-group">
-              <label>Affected Areas</label>
+              <label htmlFor="suspension-areas">Affected Areas *</label>
               <input
+                id="suspension-areas"
                 type="text"
                 value={formData.affected_areas}
-                onChange={e => setFormData({ ...formData, affected_areas: e.target.value })}
+                onChange={e => updateField('affected_areas', e.target.value)}
                 placeholder="e.g., Metro Manila, NCR, All offices"
+                aria-invalid={!!errors.affected_areas}
+                aria-describedby={errors.affected_areas ? 'suspension-areas-error' : undefined}
+                required
               />
+              {errors.affected_areas && <p id="suspension-areas-error" className="calendar-field-error" role="alert">{errors.affected_areas}</p>}
             </div>
           </div>
           <div className="modal-footer">

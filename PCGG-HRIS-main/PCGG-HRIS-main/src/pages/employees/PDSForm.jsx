@@ -319,7 +319,19 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
   })
 
   // Generic helpers for the repeating array sections
-  const addRow    = key => setForm(f => ({ ...f, pds:{ ...base(f), [key]:[...(f.pds?.[key] || []), { ...ROW_TEMPLATES[key] }] } }))
+  const addRow    = key => setForm(f => ({
+    ...f,
+    pds: {
+      ...base(f),
+      [key]: [
+        ...(f.pds?.[key] || []),
+        {
+          ...ROW_TEMPLATES[key],
+          ...(key === 'eligibility' ? { eligibility_id: crypto.randomUUID() } : {}),
+        },
+      ],
+    },
+  }))
   const setRow    = (key, i, k, v) => setForm(f => {
     const rows = [...(f.pds?.[key] || [])]
     rows[i] = { ...rows[i], [k]:v }

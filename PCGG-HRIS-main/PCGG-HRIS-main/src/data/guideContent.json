@@ -1,4 +1,39 @@
 {
+  "holiday-manager": {
+    "title": "Holidays & Work Suspensions",
+    "purpose": "Review annual holiday calendars and record official holidays and work suspensions.",
+    "workflows": [
+      {
+        "name": "Adding a Work Suspension",
+        "steps": [
+          "Open the Work Suspensions tab and select the year",
+          "Click '+ Add Suspension' and choose a date within that year",
+          "Select Weather, Emergency, Government Order, or Other",
+          "Enter both the Reason and Affected Areas; blank or whitespace-only text is not accepted",
+          "Click 'Create Suspension'; correct any messages shown beside the fields"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Adding a Holiday",
+        "steps": [
+          "Open the Holidays tab, select the year, and click '+ Add Holiday'",
+          "Enter a date within that year, a holiday name, and a holiday type",
+          "Uncheck Nationwide for local coverage; Description is optional",
+          "Click 'Create Holiday'; each date can have only one holiday"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "notes": [
+      {
+        "message": "Historical dates are allowed within the selected year. Work suspensions require all four fields; the holiday Description remains optional."
+      },
+      {
+        "message": "Review automatically generated holidays against official proclamations and enter missing local, lunar, or one-off holidays manually."
+      }
+    ]
+  },
   "employee-list": {
     "title": "Employee Management",
     "purpose": "View, search, filter, and manage employee records in the system.",
@@ -1119,90 +1154,66 @@
   },
   "training-list": {
     "title": "Training & Development",
-    "purpose": "Track employee certifications, training hours, and assess promotion readiness based on training requirements.",
+    "purpose": "Read-only overview of the Learning and Development (L&D) entries recorded in each employee's PDS (CS Form 212, Section VI). Use it to search and filter training across employees, departments, types, and dates.",
     "workflows": [
       {
-        "name": "Adding Training Record",
+        "name": "Finding Training Entries",
         "steps": [
-          "Click '+ Add Training Record' button",
-          "Select employee from dropdown",
-          "Enter training/certificate title and provider",
-          "Select type (Certificate, Seminar, Workshop, Degree)",
-          "Enter completion date and training hours",
-          "Add certificate number if applicable",
-          "Click 'Save Record' - status is set to 'Pending'"
-        ],
-        "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Verifying Training Records",
-        "steps": [
-          "Review pending training records in the list",
-          "Verify authenticity of certificate/training",
-          "Click 'Verify' button to approve",
-          "Verified records count toward promotion assessment"
-        ],
-        "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Assessing Promotion Readiness",
-        "steps": [
-          "Switch to 'Promotion Assessment' tab",
-          "Review viability table showing all employees",
-          "Check years of service, training hours, and certifications",
-          "Identify employees marked as 'Eligible' for promotion",
-          "Use assessment data for promotion decisions"
+          "Type in the search box to match title, provider, employee name, employee ID, or certificate number",
+          "Use the Employee, Department, and Type dropdowns to narrow the list",
+          "Set From and To dates to show entries whose training period overlaps that range",
+          "Click 'Clear' to reset all filters",
+          "Click a column header to sort"
         ]
+      },
+      {
+        "name": "Adding or Correcting a Training Entry",
+        "steps": [
+          "Find the entry (or the employee) in the list",
+          "Click 'View in PDS' to open the employee's PDS tab",
+          "Edit Section VI - Learning and Development and save the PDS",
+          "Return to this page - the overview reflects the saved PDS"
+        ],
+        "requiredRole": "HR Administrator"
       }
     ],
     "features": [
       {
-        "name": "Training Records Tab",
-        "description": "Complete list of all training, certifications, seminars, and degrees"
-      },
-      {
-        "name": "Promotion Assessment Tab",
-        "description": "Automated viability assessment comparing employees against promotion requirements"
+        "name": "PDS-Backed Overview",
+        "description": "Entries are read directly from each employee's PDS, so there is a single source of truth"
       },
       {
         "name": "Search and Filter",
-        "description": "Search by title/provider/cert number, filter by employee or training type"
+        "description": "Search by title, provider, employee, or certificate number; filter by employee, department, L&D type, and date range"
       },
       {
-        "name": "Statistics Dashboard",
-        "description": "View total records, verified certificates, total hours, and unique employees"
+        "name": "Statistics",
+        "description": "Total entries, total training hours, employees with entries, and entries for the current year"
       },
       {
-        "name": "Verification Workflow",
-        "description": "Pending → Verified status with HR approval"
-      },
-      {
-        "name": "Promotion Viability",
-        "description": "Automatic assessment showing which employees meet promotion criteria"
+        "name": "Link to PDS",
+        "description": "Each row links to the employee's PDS for editing"
       }
     ],
     "warnings": [
       {
         "type": "important",
-        "message": "Only verified training records count toward promotion eligibility. Pending records are excluded from calculations."
+        "message": "Entries are employee-declared PDS data. They are not verified - there is no verification step on this page."
       },
       {
         "type": "info",
-        "message": "The '+ Add Training Record' button and 'Verify' button in the Actions column are only visible to HR Administrators. Regular employees have read-only access to training records."
+        "message": "Regular employees only see their own entries. HR Administrators, Super Administrators, and Payroll Officers see all employees."
       }
     ],
     "notes": [
       {
-        "message": "Promotion assessment compares: years of service, training hours, and required certifications"
+        "message": "Training Type uses the PDS L&D classification: Managerial, Supervisory, Technical, Foundation, or Others"
       },
       {
-        "message": "Viability shows X/3 criteria met, with 'Eligible' badge when all 3 are satisfied"
+        "message": "Entries migrated from the former training register keep their certificate number, shown under the title"
       },
       {
-        "message": "Training hours accumulate across all verified records for each employee"
-      },
-      {
-        "message": "The Actions column with 'Verify' button is only visible to HR Administrators"
+        "message": "The Promotion Assessment tab and the separate Add Training Record / Verify workflow were retired"
       }
     ]
   }
@@ -1674,333 +1685,6 @@
       },
       {
         "message": "Inline editing is only enabled for HR Administrators - other users see read-only cells"
-      }
-    ]
-  },
-  "promotion-tracks-manager": {
-    "title": "Promotion Tracks Manager",
-    "purpose": "Define career progression paths and promotion requirements between positions. Set eligibility criteria including years of service, training hours, certifications, and performance ratings. Manage promotion tracks to guide employee career development and ensure qualified candidates for advancement.",
-    "workflows": [
-      {
-        "name": "Creating a Promotion Track",
-        "steps": [
-          "Click '+ Add Promotion Track' button in the top right",
-          "Select 'From Position' - the position employees are currently in",
-          "Select 'To Position' - the target position for promotion (only positions with higher salary grades are shown)",
-          "Set minimum years of service requirement (optional, e.g., 3 years)",
-          "Set minimum training hours requirement (optional, e.g., 40 hours)",
-          "Enter required certifications separated by commas (optional, e.g., 'PMP, CISSP')",
-          "Select minimum performance rating (optional: Outstanding, Very Satisfactory, or Satisfactory)",
-          "Enter education requirement (optional, e.g., 'Master's Degree')",
-          "Enter eligibility requirement (optional, e.g., 'Career Service Professional')",
-          "Click 'Create Track' to save the promotion path"
-        ],
-        "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Editing an Existing Track",
-        "steps": [
-          "Click 'Edit' button on the promotion track row",
-          "Update any requirement: years of service, training hours, certifications, etc.",
-          "System validates that target position still has higher salary grade",
-          "Click 'Update Track' to save changes",
-          "Updated requirements apply immediately to promotion eligibility assessments"
-        ],
-        "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Understanding Salary Increases",
-        "steps": [
-          "View the 'Salary Increase' column in the tracks table",
-          "Green amounts show the salary difference between from and to positions",
-          "Salary increase is calculated automatically based on salary grades",
-          "Use this information to communicate promotion benefits to employees",
-          "Note: Actual increase depends on employee's current step in the from position"
-        ]
-      },
-      {
-        "name": "Deleting a Promotion Track",
-        "steps": [
-          "Click 'Delete' button on the promotion track row",
-          "Confirm deletion in the dialog",
-          "Track is permanently removed from the system",
-          "Note: Deleting a track does not affect employees who were already promoted through it"
-        ],
-        "requiredRole": "HR Administrator"
-      }
-    ],
-    "features": [
-      {
-        "name": "Position-Based Tracks",
-        "description": "Define promotion paths from one position to another, creating clear career progression routes"
-      },
-      {
-        "name": "Automatic Grade Validation",
-        "description": "System ensures target position has higher salary grade than source position - invalid tracks cannot be created"
-      },
-      {
-        "name": "Flexible Requirements",
-        "description": "Set multiple criteria: years of service, training hours, certifications, performance ratings, education, and eligibility"
-      },
-      {
-        "name": "Salary Increase Display",
-        "description": "View automatic calculation of salary increase between positions based on their salary grades"
-      },
-      {
-        "name": "Requirements Summary",
-        "description": "See all requirements at a glance in the table view with clear formatting"
-      },
-      {
-        "name": "Smart Position Filtering",
-        "description": "When selecting 'From Position', the 'To Position' dropdown automatically filters to show only positions with higher salary grades"
-      },
-      {
-        "name": "Optional Requirements",
-        "description": "All requirement fields are optional - create tracks with only the criteria relevant to your organization"
-      },
-      {
-        "name": "Multiple Certifications",
-        "description": "Specify multiple required certifications separated by commas for positions requiring diverse qualifications"
-      }
-    ],
-    "warnings": [
-      {
-        "type": "critical",
-        "message": "Target position MUST have a higher salary grade than source position. The system validates this rule and will reject tracks that violate it. This ensures promotions always result in salary increases."
-      },
-      {
-        "type": "important",
-        "message": "From position and to position must be different. You cannot create a promotion track from a position to itself."
-      },
-      {
-        "type": "important",
-        "message": "Changing track requirements affects promotion eligibility immediately. Employees who previously met criteria may no longer qualify if requirements are increased."
-      },
-      {
-        "type": "info",
-        "message": "Only HR Administrators can create, edit, or delete promotion tracks. All users can view the tracks list to understand career progression paths."
-      }
-    ],
-    "notes": [
-      {
-        "message": "Promotion tracks define the 'rules' for career advancement - they specify what employees need to achieve to be eligible for promotion"
-      },
-      {
-        "message": "All requirement fields are optional - you can create a track with no specific requirements if promotions are based on other factors"
-      },
-      {
-        "message": "Years of service can include decimal values (e.g., 2.5 years) for more precise requirements"
-      },
-      {
-        "message": "Training hours accumulate across all verified training records for each employee"
-      },
-      {
-        "message": "Required certifications should be entered as comma-separated values (e.g., 'PMP, CISSP, ITIL')"
-      },
-      {
-        "message": "Performance ratings follow standard government ratings: Outstanding, Very Satisfactory, Satisfactory"
-      },
-      {
-        "message": "Education requirements are free-text fields - common values include 'Bachelor's Degree', 'Master's Degree', 'Doctorate'"
-      },
-      {
-        "message": "Eligibility requirements typically reference Civil Service eligibility (e.g., 'Career Service Professional', 'Career Service Sub-Professional')"
-      },
-      {
-        "message": "The salary increase shown is based on Step 1 of each position's salary grade - actual increase varies by employee's current step"
-      },
-      {
-        "message": "When a promotion is finalized, the employee's position changes and their step typically resets to Step 1 of the new position"
-      },
-      {
-        "message": "Multiple tracks can exist from the same source position to different target positions, creating branching career paths"
-      },
-      {
-        "message": "Tracks with no specific requirements set still enforce the salary grade validation rule"
-      },
-      {
-        "message": "The '+ Add Promotion Track' button is only visible to HR Administrators"
-      },
-      {
-        "message": "The 'Edit' and 'Delete' buttons in the Actions column are only visible to HR Administrators"
-      },
-      {
-        "message": "If no requirements are set, the requirements column shows 'No specific requirements' in muted text"
-      },
-      {
-        "message": "The 'To Position' dropdown is disabled until a 'From Position' is selected to enable smart filtering"
-      }
-    ]
-  },
-  "positions-manager": {
-    "title": "Positions Manager",
-    "purpose": "Create and manage organizational positions with salary grade assignments, position hierarchy, and employee tracking. Define job titles, requirements, and reporting relationships for the entire organization.",
-    "workflows": [
-      {
-        "name": "Creating a New Position",
-        "steps": [
-          "Click '+ Add Position' button in the top right",
-          "Enter position title (e.g., 'Administrative Aide VI')",
-          "Select salary grade and step from dropdown",
-          "Optionally select department from dropdown",
-          "Set position level (Entry, Mid, Senior, or Executive)",
-          "Optionally select 'Reports To' position for hierarchy",
-          "Add education requirement (e.g., 'Bachelor's Degree')",
-          "Add eligibility requirement (e.g., 'Career Service Professional')",
-          "Set active status (checked by default)",
-          "Click 'Create Position' to save"
-        ],
-        "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Editing an Existing Position",
-        "steps": [
-          "Click 'Edit' button on the position row",
-          "Update any field: title, salary grade, department, requirements, etc.",
-          "System validates that no circular reporting relationships are created",
-          "Click 'Update Position' to save changes",
-          "Changes affect all employees assigned to this position"
-        ],
-        "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Using Hierarchy View",
-        "steps": [
-          "Click '🌳 Hierarchy View' button to switch from list to tree view",
-          "View positions organized by reporting relationships",
-          "Click ▶ arrow to expand positions with direct reports",
-          "Click ▼ arrow to collapse expanded positions",
-          "See employee count and department for each position in the tree",
-          "Click '📋 List View' to return to table format"
-        ]
-      },
-      {
-        "name": "Filtering Positions",
-        "steps": [
-          "Use Department dropdown to filter by specific department",
-          "Use Salary Grade dropdown to filter by salary level",
-          "Use Status dropdown to show Active, Inactive, or All positions",
-          "Click 'Apply' to apply selected filters",
-          "Click 'Clear' to reset all filters and show all positions"
-        ]
-      },
-      {
-        "name": "Deleting a Position",
-        "steps": [
-          "Ensure no employees are assigned to the position (check employee count)",
-          "Click 'Delete' button on the position row",
-          "Confirm deletion in the dialog",
-          "Position is permanently removed from the system",
-          "Note: Cannot delete positions with assigned employees"
-        ],
-        "requiredRole": "HR Administrator"
-      }
-    ],
-    "features": [
-      {
-        "name": "Position List View",
-        "description": "Table view showing all positions with title, salary grade, department, level, employee count, and status"
-      },
-      {
-        "name": "Hierarchy View",
-        "description": "Tree view displaying organizational structure with reporting relationships and expandable/collapsible nodes",
-        "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Salary Grade Assignment",
-        "description": "Link each position to a specific salary grade and step, determining base pay for employees in that position"
-      },
-      {
-        "name": "Position Hierarchy",
-        "description": "Define 'Reports To' relationships to build organizational chart and reporting structure"
-      },
-      {
-        "name": "Employee Count Tracking",
-        "description": "See how many employees are currently assigned to each position"
-      },
-      {
-        "name": "Department Linking",
-        "description": "Associate positions with departments for organizational grouping"
-      },
-      {
-        "name": "Position Levels",
-        "description": "Categorize positions as Entry, Mid, Senior, or Executive for career progression tracking"
-      },
-      {
-        "name": "Requirements Documentation",
-        "description": "Record education and eligibility requirements for each position"
-      },
-      {
-        "name": "Active/Inactive Status",
-        "description": "Deactivate positions without deleting them - inactive positions won't appear in employee assignment dropdowns"
-      },
-      {
-        "name": "Advanced Filtering",
-        "description": "Filter positions by department, salary grade, or active status"
-      },
-      {
-        "name": "Deletion Protection",
-        "description": "System prevents deletion of positions with assigned employees to maintain data integrity"
-      }
-    ],
-    "warnings": [
-      {
-        "type": "critical",
-        "message": "Cannot delete positions with employees assigned. You must reassign all employees to other positions before deletion. The system shows employee count for each position to help you identify which positions have employees."
-      },
-      {
-        "type": "important",
-        "message": "Changing a position's salary grade affects all employees in that position. Their base pay will be recalculated based on the new grade and their current step."
-      },
-      {
-        "type": "important",
-        "message": "Position titles must be unique across the organization. The system will reject duplicate position titles."
-      },
-      {
-        "type": "important",
-        "message": "A position cannot report to itself. The system validates reporting relationships to prevent circular hierarchies."
-      },
-      {
-        "type": "info",
-        "message": "Only HR Administrators can create, edit, or delete positions. All users can view the positions list and hierarchy."
-      }
-    ],
-    "notes": [
-      {
-        "message": "Positions are the link between employees and salary grades - employees are assigned to positions, not directly to salary grades"
-      },
-      {
-        "message": "Step increments occur within the same position (e.g., moving from Step 1 to Step 2 without changing position)"
-      },
-      {
-        "message": "Position hierarchy is optional - positions without a 'Reports To' value appear as top-level positions in the hierarchy view"
-      },
-      {
-        "message": "Inactive positions remain in the database and historical data is preserved, but they won't appear in dropdowns for new employee assignments"
-      },
-      {
-        "message": "Education requirements are free-text fields - common values include 'Bachelor's Degree', 'Master's Degree', 'High School Diploma'"
-      },
-      {
-        "message": "Eligibility requirements typically reference Civil Service eligibility (e.g., 'Career Service Professional', 'Career Service Sub-Professional')"
-      },
-      {
-        "message": "The salary grade dropdown shows all grades with their steps and monthly salary amounts for easy selection"
-      },
-      {
-        "message": "The 'Reports To' dropdown excludes the current position being edited to prevent self-reporting"
-      },
-      {
-        "message": "The '+ Add Position' button is only visible to HR Administrators"
-      },
-      {
-        "message": "The 'Edit' and 'Delete' buttons in the Actions column are only visible to HR Administrators"
-      },
-      {
-        "message": "Position level helps categorize positions for career progression and promotion track management"
-      },
-      {
-        "message": "Department field is optional - positions can exist without department assignment for organization-wide roles"
       }
     ]
   }

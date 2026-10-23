@@ -50,6 +50,7 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 | Method | Path | Auth |
 |---|---|---|
 | GET | `/` | bearer |
+| GET | `/types` | bearer |
 | GET | `/:id` | bearer |
 | POST | `/` | bearer |
 | PUT | `/:id` | bearer |
@@ -225,6 +226,27 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 
 ### `/api/holidays`  (`server/routes/holidays.js`)
 
+`GET /` defaults to the current year when no `year` or `date_from`/`date_to` is given. Rule-based Philippine holidays for the current year and the next two are generated automatically at startup and every 6 hours (`modules/attendance/holiday-calendar-sync.js`); lunar and proclamation-only holidays (Eid'l Fitr, Eid'l Adha, Chinese New Year) are entered manually.
+
+Manual holiday writes require a real `holiday_date` (`YYYY-MM-DD`), a trimmed
+nonblank `holiday_name` (maximum 200 characters), and a supported `holiday_type`:
+`Regular Holiday`, `Special Non-Working Holiday`, `Special Working Holiday`, or
+`Local Holiday`. Creation no longer defaults a missing type. Dates may be
+historical; the UI limits date selection to the year being edited.
+`description` is optional: blank/whitespace or null clears it, and omission on
+update preserves it. `is_nationwide` accepts a boolean, defaults to true on
+creation, and permits false for local coverage. Updates remain partial but
+explicitly blank/null required fields are invalid. Invalid input returns 400;
+duplicate dates return 409. Writes require Super Administrator or
+HR Administrator authorization.
+
+`POST /suspensions` requires a real `suspension_date` (`YYYY-MM-DD`), an explicit
+`suspension_type` (`Weather`, `Emergency`, `Government Order`, or `Other`), and
+nonblank text for both `reason` and `affected_areas`. Text is trimmed before
+saving; missing, null, non-text, and whitespace-only values are rejected with
+HTTP 400. Dates may be historical; the form restricts them to the year being
+viewed. Existing suspension records and archiving are unchanged.
+
 | Method | Path | Auth |
 |---|---|---|
 | GET | `/` | bearer |
@@ -266,19 +288,40 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 | Method | Path | Auth |
 |---|---|---|
 | GET | `/` | bearer |
+| GET | `/pds-eligibility/:empId` | bearer+HR_ROLES |
 | GET | `/:id` | bearer |
-| POST | `/` | bearer |
-| PUT | `/:id` | bearer |
-| DELETE | `/:id` | bearer |
+| POST | `/` | bearer+HR_ROLES |
+| PUT | `/:id` | bearer+HR_ROLES |
+| DELETE | `/:id` | bearer+HR_ROLES |
 
-### `/api/migration`  (`server/routes/migration.js`)
+`GET /api/licenses` automatically includes named PDS Section IV eligibility entries,
+even when no renewal metadata has been saved. These rows have `id: null`,
+`pds_linked: true`, and `status: null` (shown as "Not tracked"); they are not
+assumed active or verified. Use `status=Untracked` to show only these entries.
+Saving renewal details with `POST /api/licenses` and the employee's
+`pds_eligibility_id` adds metadata to that entry; the list still returns it once.
+Linked name, number, validity, expiry classification, date filters and ordering
+use the current PDS fields, including blank validity dates. Edits to the PDS
+are reflected on the next list request; the read endpoint does not create records.
+Existing unlinked renewal records remain visible until HR reconciles them.
+Deleting renewal metadata does not delete or hide the PDS entry.
 
-| Method | Path | Auth |
-|---|---|---|
-| GET | `/status` | bearer |
-| GET | `/log` | bearer |
-| POST | `/salary-grades` | bearer |
-| POST | `/rollback` | bearer |
+**Renewal input validation:** New records require `emp_id`,
+`pds_eligibility_id`, `issuing_authority`, `issue_date`, and a selected `status`
+(`Active`, `Expired`, `Suspended`, or `Revoked`). The PDS entry supplies license
+type, number, and expiry; clients cannot override those linked fields through
+the renewal payload. Issuing authority and any unlinked legacy license type must
+be recognized lookup choices. Existing inactive choices may be retained.
+
+Dates must be real `YYYY-MM-DD` dates. Issue date may be in the past. Expiry is
+optional for non-expiring entries; when supplied for new/changed date pairs it
+must be strictly after both the Manila current date and issue date. Unchanged
+historical date pairs may be kept on edits to the same source entry, but expiry
+must still follow issue date. Changing the linked PDS entry revalidates dates.
+Partial updates retain omitted fields; explicit blank/null required selections
+are invalid. `notes` accepts string or null; empty/whitespace notes normalize to
+null, explicit null clears existing notes, and omitted update notes stay intact.
+Invalid selections/dates return HTTP 400 with `{ error }`.
 
 ### `/api/overtime`  (`server/routes/overtime.js`)
 
@@ -323,26 +366,11 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 
 ### `/api/positions`  (`server/routes/positions.js`)
 
-| Method | Path | Auth |
-|---|---|---|
-| GET | `/` | bearer |
-| GET | `/hierarchy` | bearer |
-| GET | `/:id` | bearer |
-| GET | `/:id/employees` | bearer |
-| POST | `/` | bearer |
-| PUT | `/:id` | bearer |
-| DELETE | `/:id` | bearer |
-
-### `/api/promotions`  (`server/routes/promotions.js`)
+Read-only legacy lookup used by the employee pages; position management is in `/api/plantilla`.
 
 | Method | Path | Auth |
 |---|---|---|
-| GET | `/promotion-tracks` | bearer |
-| GET | `/promotion-tracks/:id` | bearer |
-| POST | `/promotion-tracks` | bearer |
-| PUT | `/promotion-tracks/:id` | bearer |
-| DELETE | `/promotion-tracks/:id` | bearer |
-| GET | `/promotion-tracks/from-position/:positionId` | bearer |
+| GET | `/` | bearer+POSITION_LIST_ROLES |
 
 ### `/api/reports`  (`server/routes/reports.js`)
 
@@ -418,11 +446,8 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 
 ### `/api/training`  (`server/routes/training.js`)
 
+Read-only overview of Learning & Development entries from employee PDS (`pds.learning_development`). Non-HR users only receive their own entries.
+
 | Method | Path | Auth |
 |---|---|---|
 | GET | `/` | bearer |
-| POST | `/` | bearer |
-| PUT | `/:id` | bearer |
-| GET | `/promotions` | bearer |
-| POST | `/promotions` | bearer |
-

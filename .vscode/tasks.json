@@ -1,0 +1,44 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Start development server",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"--prefix",
+				"PCGG-HRIS-main\\PCGG-HRIS-main",
+				"run",
+				"dev",
+				"--",
+				"--host",
+				"127.0.0.1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Start HRIS backend",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"--prefix",
+				"PCGG-HRIS-main\\PCGG-HRIS-main\\server",
+				"run",
+				"dev"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run HRIS API",
+			"type": "shell",
+			"command": "node",
+			"args": [
+				"PCGG-HRIS-main\\PCGG-HRIS-main\\server\\index.js"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		}
+	]
+}

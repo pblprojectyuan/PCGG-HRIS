@@ -82,6 +82,9 @@ const STARTUP_MIGRATIONS = [
   'rename-biometric-punches-raw.sql', // punches -> biometric_punches_raw (§7.1 target schema)
   'add-domain-outbox.sql',            // transactional event persistence for modular modules
   'add-archive-columns.sql',          // records retention: archived_at/archived_by (§5)
+  'add-holiday-auto-calendar.sql',    // calendar_key / is_auto_generated for the generated PH holiday calendar
+  'add-administrative-case-types.sql', // administrative_case_types lookup + administrative_cases.case_type_id
+  'link-licenses-to-pds-eligibility.sql', // stable PDS eligibility IDs and renewal metadata link
 ];
 
 async function runStartupMigrations() {
@@ -106,8 +109,9 @@ async function runStartupMigrations() {
   }
 }
 
-// Test connection on startup
-pool.query('SELECT NOW()')
+// Test connection on startup. `pool.ready` resolves once startup migrations
+// have run, so background jobs that need the migrated schema can wait for it.
+pool.ready = pool.query('SELECT NOW()')
   .then(async res => {
     console.log('Connected to PostgreSQL at:', res.rows[0].now);
     await runStartupMigrations();

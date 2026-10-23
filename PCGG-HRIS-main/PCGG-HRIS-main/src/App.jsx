@@ -26,12 +26,9 @@ import EarningTypeManager from './pages/earnings/EarningTypeManager'
 import EmployeeEarnings from './pages/earnings/EmployeeEarnings'
 import DepartmentManager from './pages/settings/DepartmentManager'
 import SalaryGradeManager from './pages/settings/SalaryGradeManager'
-import PositionsManager from './pages/settings/PositionsManager'
 import OrgStructure from './pages/organization/OrgStructure'
 import PlantillaList from './pages/organization/PlantillaList'
 import EmploymentTypeManager from './pages/settings/EmploymentTypeManager'
-import PromotionTracksManager from './pages/settings/PromotionTracksManager'
-import MigrationStatus from './pages/settings/MigrationStatus'
 import DocumentRepository from './pages/documents/DocumentRepository'
 import HolidayManager from './pages/settings/HolidayManager'
 import LicenseManager from './pages/licenses/LicenseManager'
@@ -90,7 +87,6 @@ function AppRoutes() {
         <Route path="payroll/adjust/:payrollId" element={<PayrollAdjustment />} />
         <Route path="reports" element={<Reports />} />
         <Route path="audit" element={<AuditTrail />} />
-        <Route path="migration" element={<MigrationStatus />} />
         <Route path="training" element={<TrainingList />} />
         <Route path="tax-distributions" element={<TaxDistributionManager />} />
         <Route path="deduction-types" element={<DeductionTypeManager />} />
@@ -99,11 +95,9 @@ function AppRoutes() {
         <Route path="employee-earnings" element={<EmployeeEarnings />} />
         <Route path="departments" element={<DepartmentManager />} />
         <Route path="salary-grades" element={<HROnlyRoute><SalaryGradeManager /></HROnlyRoute>} />
-        <Route path="positions" element={<HROnlyRoute><PositionsManager /></HROnlyRoute>} />
         <Route path="org-structure" element={<HROnlyRoute><OrgStructure /></HROnlyRoute>} />
         <Route path="plantilla" element={<HROnlyRoute><PlantillaList /></HROnlyRoute>} />
         <Route path="employment-types" element={<HROnlyRoute><EmploymentTypeManager /></HROnlyRoute>} />
-        <Route path="promotion-tracks" element={<HROnlyRoute><PromotionTracksManager /></HROnlyRoute>} />
         <Route path="documents" element={<HROnlyRoute><DocumentRepository /></HROnlyRoute>} />
         <Route path="holidays" element={<HROnlyRoute><HolidayManager /></HROnlyRoute>} />
         <Route path="licenses" element={<HROnlyRoute><LicenseManager /></HROnlyRoute>} />

@@ -1,3 +1,25 @@
+const { manilaToday, parseIsoDate } = require('../../utils/manila-date');
+
+const SEVERITIES = ['Minor', 'Moderate', 'Serious', 'Grave'];
+const STATUSES = [
+  'Under Investigation', 'Hearing Scheduled', 'Hearing Completed',
+  'Resolved', 'Closed', 'Dismissed',
+];
+const MAX_CASE_TYPE_LENGTH = 100;
+
+const isBlank = (value) => typeof value !== 'string' || value.trim() === '';
+
+function normalizeCaseTypeName(value) {
+  const name = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  if (!name) {
+    throw createError('Case type is required.', 400);
+  }
+  if (name.length > MAX_CASE_TYPE_LENGTH) {
+    throw createError(`Case type must be ${MAX_CASE_TYPE_LENGTH} characters or fewer.`, 400);
+  }
+  return name;
+}
+
 function createAdministrativeCaseService(pool) {
   async function audit(values) {
     try {
@@ -80,13 +102,53 @@ function createAdministrativeCaseService(pool) {
     return result.rows[0];
   }
 
+  async function listCaseTypes() {
+    const result = await pool.query(
+      'SELECT id, name FROM administrative_case_types ORDER BY lower(name)'
+    );
+    return result.rows;
+  }
+
+  // Reuses an existing type (case-insensitive match) or creates it, returning { id, name }
+  async function resolveCaseType(user, rawName) {
+    const name = normalizeCaseTypeName(rawName);
+    const findExisting = () => pool.query(
+      'SELECT id, name FROM administrative_case_types WHERE lower(btrim(name)) = lower($1)',
+      [name]
+    );
+
+    const existing = await findExisting();
+    if (existing.rows.length > 0) return existing.rows[0];
+
+    const inserted = await pool.query(
+      `INSERT INTO administrative_case_types (name, created_by)
+       VALUES ($1, $2)
+       ON CONFLICT DO NOTHING
+       RETURNING id, name`,
+      [name, user.emp_id]
+    );
+    if (inserted.rows.length > 0) {
+      await audit([
+        null,
+        'CASE_TYPE_CREATED',
+        'administrative_case_type',
+        inserted.rows[0].id.toString(),
+        JSON.stringify({ name }),
+        user.emp_id,
+      ]);
+      return inserted.rows[0];
+    }
+
+    // Another request created the same type first
+    return (await findExisting()).rows[0];
+  }
+
   // Auto-generates case_number; is_confidential is always true on creation
   async function createCase(user, data = {}) {
     const {
       emp_id,
       case_type,
       severity,
-      filed_date,
       filed_by,
       description,
       status,
@@ -97,36 +159,79 @@ function createAdministrativeCaseService(pool) {
       documents,
     } = data;
 
-    const caseNumberResult = await pool.query(
-      `SELECT 'CASE-' || EXTRACT(YEAR FROM NOW()) || '-' || LPAD(
-         (SELECT COUNT(*) + 1 FROM administrative_cases
-          WHERE EXTRACT(YEAR FROM filed_date) = EXTRACT(YEAR FROM NOW()))::text, 4, '0') AS case_number`
-    );
-    const case_number = caseNumberResult.rows[0].case_number;
+    if (isBlank(emp_id)) {
+      throw createError('Employee must be selected.', 400);
+    }
+    const caseTypeName = normalizeCaseTypeName(case_type);
+    if (!SEVERITIES.includes(severity)) {
+      throw createError(`Severity must be one of: ${SEVERITIES.join(', ')}.`, 400);
+    }
+    if (isBlank(description)) {
+      throw createError('Description is required.', 400);
+    }
+    if (!STATUSES.includes(status)) {
+      throw createError(`Status must be one of: ${STATUSES.join(', ')}.`, 400);
+    }
+    const filed_date = parseIsoDate(data.filed_date, 'Filed date');
+    if (!filed_date) {
+      throw createError('Filed date is required.', 400);
+    }
+    if (filed_date < manilaToday()) {
+      throw createError('Filed date cannot be in the past.', 400);
+    }
 
-    const result = await pool.query(
-      `INSERT INTO administrative_cases
-         (case_number, emp_id, case_type, severity, filed_date, filed_by,
-          description, status, resolution, resolution_date, resolved_by,
-          penalty, documents, is_confidential)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, TRUE)
-       RETURNING *`,
-      [
-        case_number,
-        emp_id,
-        case_type,
-        severity || 'Minor',
-        filed_date,
-        filed_by || null,
-        description || null,
-        status || 'Under Investigation',
-        resolution || null,
-        resolution_date || null,
-        resolved_by || null,
-        penalty || null,
-        documents ? JSON.stringify(documents) : '[]',
-      ]
-    );
+    const employee = await pool.query('SELECT emp_id FROM employees WHERE emp_id = $1', [emp_id]);
+    if (employee.rows.length === 0) {
+      throw createError('Selected employee was not found.', 400);
+    }
+
+    const caseType = await resolveCaseType(user, caseTypeName);
+
+    // The next number follows the highest one issued this year, so deleted cases
+    // leave gaps instead of causing duplicates. A concurrent create can still win
+    // the same number, so a unique-key collision is retried with a fresh number.
+    const insertValues = [
+      emp_id,
+      caseType.name,
+      caseType.id,
+      severity,
+      filed_date,
+      filed_by || null,
+      description.trim(),
+      status,
+      resolution || null,
+      resolution_date || null,
+      resolved_by || null,
+      penalty || null,
+      documents ? JSON.stringify(documents) : '[]',
+    ];
+    const year = manilaToday().slice(0, 4);
+
+    let result;
+    for (let attempt = 1; !result; attempt += 1) {
+      const caseNumberResult = await pool.query(
+        `SELECT 'CASE-' || $1::text || '-' || LPAD(
+           (COALESCE(MAX(substring(case_number FROM '[0-9]+$')::int), 0) + 1)::text, 4, '0') AS case_number
+         FROM administrative_cases
+         WHERE case_number ~ ('^CASE-' || $1::text || '-[0-9]+$')`,
+        [year]
+      );
+
+      try {
+        result = await pool.query(
+          `INSERT INTO administrative_cases
+             (case_number, emp_id, case_type, case_type_id, severity, filed_date, filed_by,
+              description, status, resolution, resolution_date, resolved_by,
+              penalty, documents, is_confidential)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, TRUE)
+           RETURNING *`,
+          [caseNumberResult.rows[0].case_number, ...insertValues]
+        );
+      } catch (err) {
+        const numberCollision = err.code === '23505' && err.constraint === 'administrative_cases_case_number_key';
+        if (!numberCollision || attempt >= 5) throw err;
+      }
+    }
 
     const adminCase = result.rows[0];
 
@@ -171,6 +276,19 @@ function createAdministrativeCaseService(pool) {
       }
     }
 
+    // Fields that are sent must stay valid (an omitted field is left unchanged)
+    const provided = (value) => value !== undefined && value !== null;
+    if (provided(severity) && !SEVERITIES.includes(severity)) {
+      throw createError(`Severity must be one of: ${SEVERITIES.join(', ')}.`, 400);
+    }
+    if (provided(status) && !STATUSES.includes(status)) {
+      throw createError(`Status must be one of: ${STATUSES.join(', ')}.`, 400);
+    }
+    if (provided(description) && isBlank(description)) {
+      throw createError('Description is required.', 400);
+    }
+    const caseTypeName = provided(case_type) ? normalizeCaseTypeName(case_type) : undefined;
+
     const oldResult = await pool.query(
       'SELECT * FROM administrative_cases WHERE id = $1',
       [id]
@@ -181,6 +299,7 @@ function createAdministrativeCaseService(pool) {
     }
 
     const oldCase = oldResult.rows[0];
+    const caseType = caseTypeName ? await resolveCaseType(user, caseTypeName) : null;
 
     const result = await pool.query(
       `UPDATE administrative_cases
@@ -196,12 +315,13 @@ function createAdministrativeCaseService(pool) {
            penalty         = COALESCE($11, penalty),
            documents       = COALESCE($12, documents),
            is_confidential = COALESCE($13, is_confidential),
+           case_type_id    = COALESCE($14, case_type_id),
            updated_at      = NOW()
        WHERE id = $1
        RETURNING *`,
       [
         id,
-        case_type,
+        caseType ? caseType.name : undefined,
         severity,
         filed_date,
         filed_by,
@@ -213,6 +333,7 @@ function createAdministrativeCaseService(pool) {
         penalty,
         documents ? JSON.stringify(documents) : undefined,
         is_confidential,
+        caseType ? caseType.id : undefined,
       ]
     );
 
@@ -264,7 +385,7 @@ function createAdministrativeCaseService(pool) {
     ]);
   }
 
-  return { listCases, getCase, createCase, updateCase, deleteCase };
+  return { listCases, listCaseTypes, getCase, createCase, updateCase, deleteCase };
 }
 
 function createError(message, status = 400) {

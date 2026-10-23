@@ -44,12 +44,24 @@ describe('communications announcement service', () => {
     expect(pool.query.mock.calls[0][1]).toEqual([4, 'EMP-1']);
   });
 
-  test('createAnnouncement builds a typed id, defaults fields and audits', async () => {
+  const valid = {
+    title: 'T',
+    content: 'C',
+    announcement_type: 'Memorandum',
+    priority: 'Normal',
+    target_audience: 'All Employees',
+  };
+  const day = 24 * 60 * 60 * 1000;
+  const dateOffset = (days) => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date(Date.now() + days * day));
+
+  test('createAnnouncement builds a typed id, stores validated fields and audits', async () => {
     pool.query
       .mockResolvedValueOnce({ rows: [{ id: 1, announcement_id: 'MEMO12345678' }] })
       .mockResolvedValueOnce({ rows: [] });
 
-    const created = await service.createAnnouncement(hr, { title: 'T', content: 'C', announcement_type: 'Memorandum', is_published: true });
+    const created = await service.createAnnouncement(hr, { ...valid, is_published: true, department: 'IT' });
 
     expect(created.id).toBe(1);
     const params = pool.query.mock.calls[0][1];
@@ -59,26 +71,89 @@ describe('communications announcement service', () => {
     expect(pool.query.mock.calls[1][1][1]).toBe('ANNOUNCEMENT_CREATED');
   });
 
-  test('createAnnouncement falls back to ANN prefix and swallows audit errors', async () => {
+  test('createAnnouncement swallows audit errors', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     pool.query
       .mockResolvedValueOnce({ rows: [{ id: 2 }] })
       .mockRejectedValueOnce(new Error('audit down'));
 
-    await expect(service.createAnnouncement(hr, { title: 'T' })).resolves.toEqual({ id: 2 });
-    expect(pool.query.mock.calls[0][1][0]).toMatch(/^ANN/);
+    await expect(service.createAnnouncement(hr, valid)).resolves.toEqual({ id: 2 });
     expect(pool.query.mock.calls[0][1][9]).toBe(false);
     expect(pool.query.mock.calls[0][1][10]).toBeNull();
     console.error.mockRestore();
   });
 
-  test('updateAnnouncement returns the row or a 404', async () => {
-    pool.query.mockResolvedValueOnce({ rows: [{ id: 1 }] });
-    expect(await service.updateAnnouncement(1, { title: 'T' })).toEqual({ id: 1 });
-    expect(pool.query.mock.calls[0][1][9]).toBe(1);
+  test.each([
+    ['type missing', { announcement_type: '' }, /Type must be one of/],
+    ['type not in list', { announcement_type: 'Memo' }, /Type must be one of/],
+    ['priority missing', { priority: undefined }, /Priority must be one of/],
+    ['priority not in list', { priority: 'Critical' }, /Priority must be one of/],
+    ['audience missing', { target_audience: '' }, /Target audience must be one of/],
+    ['audience not in list', { target_audience: 'Everyone' }, /Target audience must be one of/],
+    ['department audience without department', { target_audience: 'Department', department: ' ' }, /Department is required/],
+    ['malformed effective date', { effective_date: '2026-02-30' }, /Effective date must be a valid date/],
+    ['effective date in the past', { effective_date: dateOffset(-2) }, /Effective date cannot be in the past/],
+    ['expiry date in the past', { expiry_date: dateOffset(-2) }, /Expiry date cannot be in the past/],
+    [
+      'expiry before effective date',
+      { effective_date: dateOffset(10), expiry_date: dateOffset(5) },
+      /Expiry date cannot be earlier than the effective date/,
+    ],
+  ])('createAnnouncement rejects %s', async (_label, override, message) => {
+    await expect(service.createAnnouncement(hr, { ...valid, ...override }))
+      .rejects.toMatchObject({ status: 400, message: expect.stringMatching(message) });
+    expect(pool.query).not.toHaveBeenCalled();
+  });
+
+  test('createAnnouncement accepts today and equal effective/expiry dates', async () => {
+    pool.query.mockResolvedValue({ rows: [{ id: 3 }] });
+    const today = dateOffset(0);
+
+    await service.createAnnouncement(hr, { ...valid, effective_date: today, expiry_date: today });
+
+    expect(pool.query.mock.calls[0][1].slice(5, 7)).toEqual([today, today]);
+  });
+
+  test('createAnnouncement clears department unless targeting a department', async () => {
+    pool.query.mockResolvedValue({ rows: [{ id: 4 }] });
+
+    await service.createAnnouncement(hr, { ...valid, department: 'IT' });
+    expect(pool.query.mock.calls[0][1][8]).toBeNull();
+
+    await service.createAnnouncement(hr, { ...valid, target_audience: 'Department', department: ' IT ' });
+    expect(pool.query.mock.calls[2][1][8]).toBe('IT');
+  });
+
+  test('updateAnnouncement validates, then returns the row or a 404', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ effective_date: null, expiry_date: null }] })
+      .mockResolvedValueOnce({ rows: [{ id: 1 }] });
+    expect(await service.updateAnnouncement(1, valid)).toEqual({ id: 1 });
+    expect(pool.query.mock.calls[1][1][9]).toBe(1);
 
     pool.query.mockResolvedValueOnce({ rows: [] });
-    await expect(service.updateAnnouncement(2, {})).rejects.toMatchObject({ status: 404, message: 'Announcement not found.' });
+    await expect(service.updateAnnouncement(2, valid)).rejects.toMatchObject({ status: 404, message: 'Announcement not found.' });
+  });
+
+  test('updateAnnouncement rejects invalid input before updating', async () => {
+    pool.query.mockResolvedValue({ rows: [{ effective_date: null, expiry_date: null }] });
+
+    await expect(service.updateAnnouncement(1, { ...valid, priority: 'Critical' }))
+      .rejects.toMatchObject({ status: 400 });
+    await expect(service.updateAnnouncement(1, { ...valid, effective_date: dateOffset(10), expiry_date: dateOffset(5) }))
+      .rejects.toMatchObject({ status: 400, message: expect.stringMatching(/earlier than the effective date/) });
+    expect(pool.query).toHaveBeenCalledTimes(2);
+  });
+
+  test('updateAnnouncement keeps unchanged stored past dates but rejects changed ones', async () => {
+    const past = dateOffset(-30);
+    pool.query.mockResolvedValue({ rows: [{ effective_date: past, expiry_date: past, id: 1 }] });
+
+    await expect(service.updateAnnouncement(1, { ...valid, effective_date: past, expiry_date: past }))
+      .resolves.toBeDefined();
+
+    await expect(service.updateAnnouncement(1, { ...valid, effective_date: past, expiry_date: dateOffset(-1) }))
+      .rejects.toMatchObject({ message: expect.stringMatching(/Expiry date cannot be in the past/) });
   });
 
   test('deleteAnnouncement returns 404 when missing', async () => {

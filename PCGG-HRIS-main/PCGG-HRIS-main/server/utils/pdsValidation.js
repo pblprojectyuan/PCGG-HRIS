@@ -10,6 +10,7 @@
  * add-pds-hotfix-relaxed-ids-and-ranges.sql, which stay in place as a
  * last-resort guard for direct/bypassing API calls.
  */
+const { randomUUID } = require('crypto');
 
 // ── Item 2.3 — Philippine Government ID formats ─────────────────────────────
 // NOTE: PhilSys Card Number (PCN) and landline/telephone numbers
@@ -253,7 +254,11 @@ function sanitizePDS(pdsInput) {
 
   if (Array.isArray(pds.eligibility)) {
     pds.eligibility = pds.eligibility.map(rowIn => {
+      const eligibilityId = typeof rowIn.eligibility_id === 'string' && rowIn.eligibility_id.trim()
+        ? rowIn.eligibility_id.trim()
+        : randomUUID();
       let row = sanitizeDateField({ ...rowIn }, 'exam_date', 'Eligibility exam date');
+      row.eligibility_id = eligibilityId;
       row = sanitizeDateField(row, 'license_validity', 'Eligibility license validity date');
       if (!isBlank(row.exam_date) && !isBlank(row.license_validity)) {
         const exam = parseDate(row.exam_date);

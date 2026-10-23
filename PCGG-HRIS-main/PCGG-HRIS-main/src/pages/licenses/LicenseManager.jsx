@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
+import { useAuth } from '../../context/AuthContext'
+import { LICENSE_STATUSES, minimumLicenseExpiry, validateLicenseDates } from '../../modules/compliance-records/license-validation'
 
 // Pure function: classify expiry status based on expiration date
 export function classifyExpiry(expirationDate, today = new Date()) {
@@ -46,6 +49,7 @@ export default function LicenseManager() {
   const [filterStatus, setFilterStatus] = useState('')
   const [filterExpiring, setFilterExpiring] = useState('')
   const { modal, showError, showConfirm } = useModal()
+  const { isHR } = useAuth()
 
   useEffect(() => {
     loadLicenses()
@@ -69,8 +73,8 @@ export default function LicenseManager() {
 
   const handleDelete = (id) => {
     showConfirm({
-      title: 'Delete License Record',
-      message: 'Are you sure you want to delete this license record?',
+      title: 'Delete Renewal Details',
+      message: 'Delete this renewal record? Its PDS eligibility entry will remain visible on this page.',
       confirmLabel: 'Delete',
       onConfirm: async () => {
         try {
@@ -93,14 +97,14 @@ export default function LicenseManager() {
       <div className="page-header">
         <div className="page-header-left">
           <h2>License Renewals</h2>
-          <p>Track employee professional licenses and certifications</p>
+          <p>PDS Section IV entries appear automatically. Add renewal details when needed.</p>
         </div>
-        <button
+        {isHR() && <button
           className="btn btn-primary"
           onClick={() => { setEditingLicense(null); setShowModal(true) }}
         >
-          + Add License
-        </button>
+          + Add Renewal Details
+        </button>}
       </div>
 
       {/* Filter Bar */}
@@ -114,6 +118,7 @@ export default function LicenseManager() {
               style={{ width: '130px' }}
             >
               <option value="">All Statuses</option>
+              <option value="Untracked">Not tracked</option>
               <option value="Active">Active</option>
               <option value="Expired">Expired</option>
               <option value="Suspended">Suspended</option>
@@ -161,14 +166,10 @@ export default function LicenseManager() {
             </thead>
             <tbody>
               {licenses.map(lic => {
-                const expiryStatus = lic.expiry_status || classifyExpiry(lic.expiration_date)
-                const daysUntil = lic.days_until_expiry != null
-                  ? lic.days_until_expiry
-                  : lic.expiration_date
-                    ? Math.ceil((new Date(lic.expiration_date) - new Date()) / (1000 * 60 * 60 * 24))
-                    : null
+                const expiryStatus = lic.expiry_status || 'No validity date'
+                const daysUntil = lic.days_until_expiry
                 return (
-                  <tr key={lic.id}>
+                  <tr key={lic.id != null ? `renewal-${lic.id}` : `pds-${lic.emp_id}-${lic.pds_eligibility_id}`}>
                     <td>
                       <div style={{ fontWeight: 500, lineHeight: 1.4, fontSize: '13px' }}>
                         {lic.first_name} {lic.last_name}
@@ -177,13 +178,30 @@ export default function LicenseManager() {
                         {lic.department || '—'}
                       </div>
                     </td>
-                    <td style={{ fontSize: '13px' }}>{lic.license_type}</td>
-                    <td><code style={{ fontSize: 11 }}>{lic.license_number || '—'}</code></td>
+                    <td style={{ fontSize: '13px' }}>
+                      {lic.pds_license_type || lic.license_type}
+                      {lic.pds_eligibility_id && !lic.pds_linked && (
+                        <div className="badge badge-danger" style={{ marginTop: 4 }}>PDS entry missing</div>
+                      )}
+                      {lic.pds_linked && (
+                        <div style={{ marginTop: 4 }}>
+                          <Link to={`/employees/${lic.emp_id}?tab=pds`} style={{ fontSize: 11 }}>View in PDS</Link>
+                        </div>
+                      )}
+                      {!lic.pds_eligibility_id && (
+                        <div className="badge badge-default" style={{ marginTop: 4 }}>Unlinked record</div>
+                      )}
+                    </td>
+                    <td><code style={{ fontSize: 11 }}>{lic.pds_linked ? (lic.pds_license_number || '—') : (lic.license_number || '—')}</code></td>
                     <td style={{ color: 'var(--text-muted)', fontSize: 12 }}>
                       {lic.issuing_authority || '—'}
                     </td>
                     <td style={{ fontSize: 12 }}>{lic.issue_date ? lic.issue_date.split('T')[0] : '—'}</td>
-                    <td style={{ fontSize: 12 }}>{lic.expiration_date ? lic.expiration_date.split('T')[0] : '—'}</td>
+                    <td style={{ fontSize: 12 }}>
+                      {(lic.pds_linked ? lic.pds_expiration_date : lic.expiration_date)
+                        ? (lic.pds_linked ? lic.pds_expiration_date : lic.expiration_date).split('T')[0]
+                        : '—'}
+                    </td>
                     <td style={{ textAlign: 'center', fontSize: 13, fontWeight: 500 }}>
                       {daysUntil != null ? daysUntil : '—'}
                     </td>
@@ -194,24 +212,24 @@ export default function LicenseManager() {
                     </td>
                     <td style={{ textAlign: 'center' }}>
                       <span className={getStatusBadgeClass(lic.status)} style={{ fontSize: 11, padding: '2px 6px' }}>
-                        {lic.status}
+                        {lic.status || 'Not tracked'}
                       </span>
                     </td>
                     <td style={{ textAlign: 'center' }}>
-                      <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
+                      {isHR() && <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
                         <button
                           className="btn btn-secondary btn-sm"
                           onClick={() => { setEditingLicense(lic); setShowModal(true) }}
                         >
-                          Edit
+                          {lic.id != null ? 'Edit' : 'Add Renewal Details'}
                         </button>
-                        <button
+                        {lic.id != null && <button
                           className="btn btn-danger btn-sm"
                           onClick={() => handleDelete(lic.id)}
                         >
                           Delete
-                        </button>
-                      </div>
+                        </button>}
+                      </div>}
                     </td>
                   </tr>
                 )
@@ -219,7 +237,7 @@ export default function LicenseManager() {
               {licenses.length === 0 && (
                 <tr>
                   <td colSpan="10" style={{ textAlign: 'center', padding: 'var(--space-xxl)', color: 'var(--text-muted)' }}>
-                    No license records found. Add the first license to get started.
+                    No license records found. Add an eligibility or license in the employee's PDS Section IV.
                   </td>
                 </tr>
               )}
@@ -244,41 +262,121 @@ export default function LicenseManager() {
 
 function LicenseModal({ license, onClose, onSuccess }) {
   const [employees, setEmployees] = useState([])
+  const [pdsEligibility, setPdsEligibility] = useState([])
   const [licenseTypes, setLicenseTypes] = useState([])
   const [authorities, setAuthorities] = useState([])
   const [formData, setFormData] = useState({
     emp_id:            license?.emp_id            || '',
+    pds_eligibility_id: license?.pds_eligibility_id || '',
     license_type:      license?.license_type      || '',
     license_number:    license?.license_number    || '',
     issuing_authority: license?.issuing_authority || '',
     issue_date:        license?.issue_date        ? license.issue_date.split('T')[0] : '',
     expiration_date:   license?.expiration_date   ? license.expiration_date.split('T')[0] : '',
-    status:            license?.status            || 'Active',
+    status:            license?.status            || '',
     notes:             license?.notes             || ''
   })
   const [loading, setLoading] = useState(false)
+  const [choicesReady, setChoicesReady] = useState(false)
+  const [loadingPds, setLoadingPds] = useState(false)
   const { modal, showError } = useModal()
+  const [unlinkFromPds, setUnlinkFromPds] = useState(false)
 
   useEffect(() => {
+    let cancelled = false
     Promise.all([
-      apiGet('/employees').catch(() => []),
-      apiGet('/license-types?is_active=true').catch(() => []),
-      apiGet('/issuing-authorities?is_active=true').catch(() => [])
+      apiGet('/employees'),
+      apiGet('/license-types?is_active=true'),
+      apiGet('/issuing-authorities?is_active=true')
     ]).then(([emps, types, auths]) => {
-      setEmployees(emps || [])
-      setLicenseTypes(types || [])
-      setAuthorities(auths || [])
+      if (cancelled) return
+      setEmployees(emps)
+      setLicenseTypes(types)
+      setAuthorities(auths)
+      setChoicesReady(true)
     })
+      .catch(err => { if (!cancelled) showError(err.message) })
+    return () => { cancelled = true }
   }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    setPdsEligibility([])
+    setLoadingPds(!!formData.emp_id)
+    if (!formData.emp_id) {
+      return
+    }
+    apiGet(`/licenses/pds-eligibility/${encodeURIComponent(formData.emp_id)}`)
+      .then(data => { if (!cancelled) setPdsEligibility(data) })
+      .catch(err => { if (!cancelled) showError(err.message) })
+      .finally(() => { if (!cancelled) setLoadingPds(false) })
+    return () => { cancelled = true }
+  }, [formData.emp_id])
+
+  const selectedEligibility = pdsEligibility.find(
+    row => row.eligibility_id === formData.pds_eligibility_id
+  )
+  const pdsLinked = !!formData.pds_eligibility_id && !unlinkFromPds
+  const licenseType = pdsLinked
+    ? (selectedEligibility ? selectedEligibility.eligibility_name : license?.pds_license_type || '')
+    : formData.license_type
+  const expirationDate = pdsLinked
+    ? (selectedEligibility ? selectedEligibility.license_validity : license?.pds_expiration_date || '')
+    : formData.expiration_date
+  const sameSource = license?.id != null && (pdsLinked
+    ? formData.pds_eligibility_id === license.pds_eligibility_id
+    : !license.pds_eligibility_id)
+  const existingDates = sameSource ? {
+    issue_date: license.issue_date?.split('T')[0] || '',
+    expiration_date: license.expiration_date?.split('T')[0] || '',
+  } : null
+  const unchangedDates = existingDates &&
+    formData.issue_date === existingDates.issue_date &&
+    expirationDate === existingDates.expiration_date
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (!formData.emp_id) {
+      showError('Employee must be selected.')
+      return
+    }
+    if (license?.id == null && !formData.pds_eligibility_id) {
+      showError('Select an eligibility entry from the employee PDS before adding a renewal record.')
+      return
+    }
+    if (pdsLinked && !selectedEligibility) {
+      showError('Select an available PDS eligibility entry for this employee.')
+      return
+    }
+    if (!licenseType.trim()) {
+      showError('License type must be selected.')
+      return
+    }
+    if (!formData.issuing_authority) {
+      showError('Issuing authority must be selected.')
+      return
+    }
+    if (!LICENSE_STATUSES.includes(formData.status)) {
+      showError('Select a valid license status.')
+      return
+    }
+    const dateError = validateLicenseDates({ ...formData, expiration_date: expirationDate }, existingDates)
+    if (dateError) {
+      showError(dateError)
+      return
+    }
     setLoading(true)
     try {
-      if (license) {
-        await apiPut(`/licenses/${license.id}`, formData)
+      const payload = {
+        ...formData,
+        expiration_date: expirationDate || null,
+        notes: formData.notes.trim() || null,
+        pds_eligibility_id: unlinkFromPds ? null : formData.pds_eligibility_id || undefined,
+      }
+      if (license?.id != null) {
+        await apiPut(`/licenses/${license.id}`, payload)
       } else {
-        await apiPost('/licenses', formData)
+        await apiPost('/licenses', payload)
       }
       onSuccess()
     } catch (err) {
@@ -293,16 +391,17 @@ function LicenseModal({ license, onClose, onSuccess }) {
       {modal}
       <div className="modal" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>{license ? 'Edit License' : 'Add New License'}</h3>
+          <h3>{license?.id != null ? 'Edit License' : 'Add Renewal Details'}</h3>
           <button className="close-btn" onClick={onClose}>×</button>
         </div>
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
             <div className="form-group">
-              <label>Employee *</label>
+              <label htmlFor="renewal-employee">Employee *</label>
               <select
+                id="renewal-employee"
                 value={formData.emp_id}
-                onChange={e => setFormData({ ...formData, emp_id: e.target.value })}
+                onChange={e => setFormData({ ...formData, emp_id: e.target.value, pds_eligibility_id: '' })}
                 required
                 disabled={!!license}
               >
@@ -321,37 +420,98 @@ function LicenseModal({ license, onClose, onSuccess }) {
             </div>
 
             <div className="form-group">
-              <label>License Type *</label>
+              <label htmlFor="renewal-eligibility">PDS Eligibility{!license || license.pds_eligibility_id ? ' *' : ''}</label>
               <select
-                value={formData.license_type}
-                onChange={e => setFormData({ ...formData, license_type: e.target.value })}
-                required
+                id="renewal-eligibility"
+                value={unlinkFromPds ? '' : formData.pds_eligibility_id}
+                onChange={e => {
+                  setUnlinkFromPds(false)
+                  setFormData({ ...formData, pds_eligibility_id: e.target.value })
+                }}
+                required={!license || (!!license.pds_eligibility_id && !unlinkFromPds)}
+                disabled={unlinkFromPds}
               >
-                <option value="">— Select License Type —</option>
-                {licenseTypes.map(t => (
-                  <option key={t.id} value={t.name}>{t.name}</option>
+                <option value="">— Select from PDS Section IV —</option>
+                {pdsEligibility.map(row => (
+                  <option key={row.eligibility_id} value={row.eligibility_id}>
+                    {row.eligibility_name}
+                    {row.license_number ? ` · ${row.license_number}` : ''}
+                    {row.license_validity ? ` · valid to ${row.license_validity}` : ''}
+                  </option>
                 ))}
-                {/* Keep the saved value selectable even if it was since deactivated */}
-                {formData.license_type && !licenseTypes.some(t => t.name === formData.license_type) && (
-                  <option value={formData.license_type}>{formData.license_type} (inactive)</option>
-                )}
               </select>
+              {pdsEligibility.length === 0 && formData.emp_id && (
+                <small style={{ display: 'block', marginTop: 6, color: 'var(--text-muted)' }}>
+                  Add the license or eligibility in the employee's PDS, Section IV, first.
+                  {' '}
+                  <Link to={`/employees/${formData.emp_id}?tab=pds`} target="_blank" rel="noreferrer">
+                    Open PDS
+                  </Link>
+                </small>
+              )}
+              {pdsLinked && (
+                <small style={{ display: 'block', marginTop: 6, color: 'var(--text-muted)' }}>
+                  License name, number and validity are read from PDS. Update those fields in the PDS.
+                  {' '}
+                  <Link to={`/employees/${formData.emp_id}?tab=pds`} target="_blank" rel="noreferrer">
+                    Open PDS
+                  </Link>
+                </small>
+              )}
+              {license?.id != null && license.pds_eligibility_id && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  style={{ marginTop: 8 }}
+                  onClick={() => setUnlinkFromPds(true)}
+                  disabled={unlinkFromPds}
+                >
+                  Unlink from PDS
+                </button>
+              )}
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="renewal-type">License Type *</label>
+              {pdsLinked ? (
+                <input id="renewal-type" value={licenseType} readOnly />
+              ) : (
+                <select
+                  id="renewal-type"
+                  value={formData.license_type}
+                  onChange={e => setFormData({ ...formData, license_type: e.target.value })}
+                  required
+                >
+                  <option value="">— Select License Type —</option>
+                  {licenseTypes.map(t => (
+                    <option key={t.id} value={t.name}>{t.name}</option>
+                  ))}
+                  {formData.license_type && !licenseTypes.some(t => t.name === formData.license_type) && (
+                    <option value={formData.license_type}>{formData.license_type} (inactive)</option>
+                  )}
+                </select>
+              )}
             </div>
 
             <div className="form-group">
               <label>License Number</label>
               <input
-                value={formData.license_number}
+                value={pdsLinked
+                  ? (selectedEligibility ? selectedEligibility.license_number : license?.pds_license_number || '')
+                  : formData.license_number}
                 onChange={e => setFormData({ ...formData, license_number: e.target.value })}
                 placeholder="e.g., PRC-12345"
+                readOnly={pdsLinked}
               />
             </div>
 
             <div className="form-group">
-              <label>Issuing Authority</label>
+              <label htmlFor="renewal-authority">Issuing Authority *</label>
               <select
+                id="renewal-authority"
                 value={formData.issuing_authority}
                 onChange={e => setFormData({ ...formData, issuing_authority: e.target.value })}
+                required
               >
                 <option value="">— Select Issuing Authority —</option>
                 {authorities.map(a => (
@@ -367,40 +527,49 @@ function LicenseModal({ license, onClose, onSuccess }) {
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div className="form-group">
-                <label>Issue Date</label>
+                <label htmlFor="renewal-issue-date">Issue Date *</label>
                 <input
+                  id="renewal-issue-date"
                   type="date"
                   value={formData.issue_date}
                   onChange={e => setFormData({ ...formData, issue_date: e.target.value })}
+                  required
                 />
               </div>
               <div className="form-group">
-                <label>Expiration Date</label>
+                <label htmlFor="renewal-expiry">Expiration Date</label>
                 <input
+                  id="renewal-expiry"
                   type="date"
-                  value={formData.expiration_date}
+                  value={expirationDate}
+                  min={unchangedDates && expirationDate ? expirationDate : minimumLicenseExpiry(formData.issue_date)}
                   onChange={e => setFormData({ ...formData, expiration_date: e.target.value })}
+                  readOnly={pdsLinked}
                 />
+                <small style={{ display: 'block', marginTop: 6, color: 'var(--text-muted)' }}>
+                  Optional for non-expiring entries. New or changed expiry must be after today and the issue date.
+                  {pdsLinked && ' Change validity in PDS.'}
+                </small>
               </div>
             </div>
 
             <div className="form-group">
-              <label>Status *</label>
+              <label htmlFor="renewal-status">Status *</label>
               <select
+                id="renewal-status"
                 value={formData.status}
                 onChange={e => setFormData({ ...formData, status: e.target.value })}
                 required
               >
-                <option value="Active">Active</option>
-                <option value="Expired">Expired</option>
-                <option value="Suspended">Suspended</option>
-                <option value="Revoked">Revoked</option>
+                <option value="">— Select Status —</option>
+                {LICENSE_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
               </select>
             </div>
 
             <div className="form-group">
-              <label>Notes</label>
+              <label htmlFor="renewal-notes">Notes (optional)</label>
               <textarea
+                id="renewal-notes"
                 value={formData.notes}
                 onChange={e => setFormData({ ...formData, notes: e.target.value })}
                 rows="3"
@@ -412,8 +581,8 @@ function LicenseModal({ license, onClose, onSuccess }) {
             <button type="button" className="btn btn-secondary" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn btn-primary" disabled={loading}>
-              {loading ? 'Saving...' : license ? 'Update License' : 'Create License'}
+            <button type="submit" className="btn btn-primary" disabled={loading || !choicesReady || loadingPds}>
+              {loading ? 'Saving...' : license?.id != null ? 'Update License' : 'Save Renewal Details'}
             </button>
           </div>
         </form>

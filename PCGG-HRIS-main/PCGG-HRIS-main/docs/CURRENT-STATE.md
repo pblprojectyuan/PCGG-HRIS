@@ -6,6 +6,16 @@ lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
 
+## Feature retirements and PDS-backed updates - 2026-10-23
+
+See [HRIS Feature Retirements and Updates](FEATURE-RETIREMENTS-AND-UPDATES-2026-10-23.md)
+for the recent legacy position/promotion/salary-conversion retirements, PDS-backed
+Training and License Renewals, rolling holiday calendars, and announcement/case
+validation changes. The report distinguishes removed workflows from retained
+historical data and compatibility reads, records development verification, and
+lists outstanding reconciliation and release checks. It does not establish a
+production deployment or supersede unrelated historical notes below.
+
 ## Security review and documentation update - 2026-10-20
 
 - **SQL injection scope:** static review of the user-attached

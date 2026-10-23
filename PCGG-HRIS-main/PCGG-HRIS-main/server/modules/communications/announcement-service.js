@@ -7,6 +7,53 @@ const ID_PREFIX_MAP = {
   Order:        'ORD',
 };
 
+const { manilaToday, parseIsoDate: normalizeDate } = require('../../utils/manila-date');
+
+const ANNOUNCEMENT_TYPES = Object.keys(ID_PREFIX_MAP);
+const PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'];
+const TARGET_AUDIENCES = ['All Employees', 'Department'];
+
+// `existing` holds the stored dates when editing, so an untouched legacy date
+// is not rejected as "past" while any changed date must be today or later.
+function validateAnnouncementInput(data, existing = null, now = new Date()) {
+  const { announcement_type, priority, target_audience, department } = data;
+
+  if (!ANNOUNCEMENT_TYPES.includes(announcement_type)) {
+    throw createError(`Type must be one of: ${ANNOUNCEMENT_TYPES.join(', ')}.`, 400);
+  }
+  if (!PRIORITIES.includes(priority)) {
+    throw createError(`Priority must be one of: ${PRIORITIES.join(', ')}.`, 400);
+  }
+  if (!TARGET_AUDIENCES.includes(target_audience)) {
+    throw createError(`Target audience must be one of: ${TARGET_AUDIENCES.join(', ')}.`, 400);
+  }
+
+  const departmentName = typeof department === 'string' ? department.trim() : '';
+  if (target_audience === 'Department' && !departmentName) {
+    throw createError('Department is required when the target audience is a specific department.', 400);
+  }
+
+  const effective = normalizeDate(data.effective_date, 'Effective date');
+  const expiry = normalizeDate(data.expiry_date, 'Expiry date');
+  const today = manilaToday(now);
+
+  if (effective && effective < today && effective !== existing?.effective_date) {
+    throw createError('Effective date cannot be in the past.', 400);
+  }
+  if (expiry && expiry < today && expiry !== existing?.expiry_date) {
+    throw createError('Expiry date cannot be in the past.', 400);
+  }
+  if (effective && expiry && expiry < effective) {
+    throw createError('Expiry date cannot be earlier than the effective date.', 400);
+  }
+
+  return {
+    effective_date: effective,
+    expiry_date: expiry,
+    department: target_audience === 'Department' ? departmentName : null,
+  };
+}
+
 /**
  * @param {object} pool
  * @param {object} [deps]
@@ -76,11 +123,12 @@ function createAnnouncementService(pool, { deleteStoredFile = () => {} } = {}) {
   async function createAnnouncement(user, data = {}) {
     const {
       title, content, announcement_type, priority,
-      effective_date, expiry_date, target_audience,
-      department, is_published,
+      target_audience, is_published,
     } = data;
 
-    const prefix = ID_PREFIX_MAP[announcement_type] || 'ANN';
+    const validated = validateAnnouncementInput(data);
+
+    const prefix = ID_PREFIX_MAP[announcement_type];
     const announcement_id = `${prefix}${Date.now().toString().slice(-8)}`;
 
     const result = await pool.query(
@@ -91,9 +139,9 @@ function createAnnouncementService(pool, { deleteStoredFile = () => {} } = {}) {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
        RETURNING *`,
       [
-        announcement_id, title, content, announcement_type, priority || 'Normal',
-        effective_date || null, expiry_date || null,
-        target_audience || 'All Employees', department || null,
+        announcement_id, title, content, announcement_type, priority,
+        validated.effective_date, validated.expiry_date,
+        target_audience, validated.department,
         !!is_published, is_published ? new Date() : null,
         user.emp_id,
       ]
@@ -119,9 +167,17 @@ function createAnnouncementService(pool, { deleteStoredFile = () => {} } = {}) {
   async function updateAnnouncement(id, data = {}) {
     const {
       title, content, announcement_type, priority,
-      effective_date, expiry_date, target_audience,
-      department, is_published,
+      target_audience, is_published,
     } = data;
+
+    const current = await pool.query(
+      'SELECT effective_date::text AS effective_date, expiry_date::text AS expiry_date FROM announcements WHERE id = $1',
+      [id]
+    );
+    if (current.rows.length === 0) {
+      throw createError('Announcement not found.', 404);
+    }
+    const validated = validateAnnouncementInput(data, current.rows[0]);
 
     const result = await pool.query(
       `UPDATE announcements
@@ -142,9 +198,9 @@ function createAnnouncementService(pool, { deleteStoredFile = () => {} } = {}) {
        WHERE id = $10
        RETURNING *`,
       [
-        title, content, announcement_type, priority || 'Normal',
-        effective_date || null, expiry_date || null,
-        target_audience || 'All Employees', department || null,
+        title, content, announcement_type, priority,
+        validated.effective_date, validated.expiry_date,
+        target_audience, validated.department,
         !!is_published, id,
       ]
     );

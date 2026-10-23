@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import Pagination from '../../components/Pagination'
 import { useModal } from '../../components/AppModals'
+import { todayManila as todayISO } from '../../utils/dates'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -721,15 +722,22 @@ function DetailModal({ ann, hrUser, onClose, onRefresh }) {
 
 // ── Create / Edit Form Modal ──────────────────────────────────────────────────
 
+const ANNOUNCEMENT_TYPES = ['Announcement', 'Memorandum', 'Circular', 'Order']
+const ANNOUNCEMENT_PRIORITIES = ['Low', 'Normal', 'High', 'Urgent']
+const TARGET_AUDIENCES = [
+  { value: 'All Employees', label: 'All Employees' },
+  { value: 'Department', label: 'Specific Department' },
+]
+
 function FormModal({ editing, departments, onClose, onSuccess }) {
   const [form, setForm] = useState({
     title:             editing?.title             || '',
     content:           editing?.content           || '',
-    announcement_type: editing?.announcement_type || 'Announcement',
-    priority:          editing?.priority          || 'Normal',
+    announcement_type: editing?.announcement_type || '',
+    priority:          editing?.priority          || '',
     effective_date:    editing?.effective_date    ? editing.effective_date.split('T')[0] : '',
     expiry_date:       editing?.expiry_date       ? editing.expiry_date.split('T')[0]   : '',
-    target_audience:   editing?.target_audience   || 'All Employees',
+    target_audience:   editing?.target_audience   || '',
     department:        editing?.department        || '',
     is_published:      editing != null ? editing.is_published : true,
   })
@@ -737,6 +745,31 @@ function FormModal({ editing, departments, onClose, onSuccess }) {
   const [attachedFiles, setAttachedFiles] = useState([])
   const [uploading, setUploading] = useState(false)
   const { modal, showError, showAlert } = useModal()
+
+  // An untouched stored date stays valid when editing; any changed date must be today or later.
+  const today = todayISO()
+  const originalEffective = editing?.effective_date ? editing.effective_date.split('T')[0] : ''
+  const originalExpiry = editing?.expiry_date ? editing.expiry_date.split('T')[0] : ''
+  const effectiveMin = originalEffective && originalEffective < today ? originalEffective : today
+  const expiryFloor = form.effective_date && form.effective_date > today ? form.effective_date : today
+  const expiryMin = originalExpiry && originalExpiry < expiryFloor ? originalExpiry : expiryFloor
+
+  const validateForm = () => {
+    if (!ANNOUNCEMENT_TYPES.includes(form.announcement_type)) return 'Please select a type from the list.'
+    if (!ANNOUNCEMENT_PRIORITIES.includes(form.priority)) return 'Please select a priority from the list.'
+    if (!TARGET_AUDIENCES.some(a => a.value === form.target_audience)) return 'Please select a target audience from the list.'
+    if (form.target_audience === 'Department' && !form.department) return 'Please select a department.'
+    if (form.effective_date && form.effective_date < today && form.effective_date !== originalEffective) {
+      return 'Effective date cannot be in the past.'
+    }
+    if (form.expiry_date && form.expiry_date < today && form.expiry_date !== originalExpiry) {
+      return 'Expiry date cannot be in the past.'
+    }
+    if (form.effective_date && form.expiry_date && form.expiry_date < form.effective_date) {
+      return 'Expiry date cannot be earlier than the effective date.'
+    }
+    return null
+  }
 
   const handleFileSelect = (e) => {
     const files = Array.from(e.target.files || [])
@@ -769,6 +802,11 @@ function FormModal({ editing, departments, onClose, onSuccess }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    const validationError = validateForm()
+    if (validationError) {
+      showError(validationError)
+      return
+    }
     setLoading(true)
     try {
       let announcementId
@@ -837,10 +875,10 @@ function FormModal({ editing, departments, onClose, onSuccess }) {
                   onChange={e => setForm({ ...form, announcement_type: e.target.value })}
                   required
                 >
-                  <option value="Announcement">Announcement</option>
-                  <option value="Memorandum">Memorandum</option>
-                  <option value="Circular">Circular</option>
-                  <option value="Order">Order</option>
+                  <option value="" disabled>Select type...</option>
+                  {ANNOUNCEMENT_TYPES.map(t => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
                 </select>
               </div>
               <div className="form-group">
@@ -850,10 +888,10 @@ function FormModal({ editing, departments, onClose, onSuccess }) {
                   onChange={e => setForm({ ...form, priority: e.target.value })}
                   required
                 >
-                  <option value="Low">Low</option>
-                  <option value="Normal">Normal</option>
-                  <option value="High">High</option>
-                  <option value="Urgent">Urgent</option>
+                  <option value="" disabled>Select priority...</option>
+                  {ANNOUNCEMENT_PRIORITIES.map(p => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -864,6 +902,7 @@ function FormModal({ editing, departments, onClose, onSuccess }) {
                 <input
                   type="date"
                   value={form.effective_date}
+                  min={effectiveMin}
                   onChange={e => setForm({ ...form, effective_date: e.target.value })}
                 />
               </div>
@@ -872,8 +911,12 @@ function FormModal({ editing, departments, onClose, onSuccess }) {
                 <input
                   type="date"
                   value={form.expiry_date}
+                  min={expiryMin}
                   onChange={e => setForm({ ...form, expiry_date: e.target.value })}
                 />
+                <small style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                  Cannot be before the effective date or in the past.
+                </small>
               </div>
             </div>
 
@@ -882,11 +925,13 @@ function FormModal({ editing, departments, onClose, onSuccess }) {
                 <label>Target Audience *</label>
                 <select
                   value={form.target_audience}
-                  onChange={e => setForm({ ...form, target_audience: e.target.value })}
+                  onChange={e => setForm({ ...form, target_audience: e.target.value, department: '' })}
                   required
                 >
-                  <option value="All Employees">All Employees</option>
-                  <option value="Department">Specific Department</option>
+                  <option value="" disabled>Select target audience...</option>
+                  {TARGET_AUDIENCES.map(a => (
+                    <option key={a.value} value={a.value}>{a.label}</option>
+                  ))}
                 </select>
               </div>
               {form.target_audience === 'Department' && (

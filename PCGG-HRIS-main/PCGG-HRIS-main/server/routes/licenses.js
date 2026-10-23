@@ -30,6 +30,20 @@ router.get('/', authenticate, async (req, res) => {
   }
 });
 
+// GET /api/licenses/pds-eligibility/:empId — PDS eligibility entries for linking
+router.get(
+  '/pds-eligibility/:empId',
+  authenticate,
+  requireRole('Super Administrator', 'HR Administrator'),
+  async (req, res) => {
+    try {
+      res.json(await licenseService.getPdsEligibility(req.params.empId));
+    } catch (err) {
+      sendError(res, err, 'GET /licenses/pds-eligibility/:empId');
+    }
+  }
+);
+
 // GET /api/licenses/:id — Get single license
 router.get('/:id', authenticate, async (req, res) => {
   try {

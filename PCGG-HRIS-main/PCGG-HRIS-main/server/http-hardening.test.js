@@ -23,13 +23,16 @@ beforeAll(async () => {
   jest.doMock('./modules/outbox/outbox-relay', () => ({
     createOutboxRelay: () => ({ start: jest.fn(), stop: jest.fn() }),
   }));
+  jest.doMock('./modules/attendance/holiday-calendar-sync', () => ({
+    createHolidayCalendarSync: () => ({ start: jest.fn(), stop: jest.fn() }),
+  }));
   jest.doMock('./modules/identity/auth-service', () => ({
     createAuthService: () => ({ login: async () => ({ success: true }) }),
   }));
   const ordinaryRoutes = [
     'employees', 'attendance', 'payroll', 'audit', 'training', 'tax-distributions',
-    'deductions', 'earnings', 'documents', 'departments', 'promotions',
-    'salary-grades', 'positions', 'migration', 'reports', 'audit-trail', 'licenses',
+    'deductions', 'earnings', 'documents',     'departments',
+    'salary-grades', 'positions', 'reports', 'audit-trail', 'licenses',
     'administrative-cases', 'saln', 'holidays', 'shifts', 'payroll-adjustments',
     'pass-slips', 'overtime', 'shift-changes', 'dtr-corrections', 'announcements',
     'employment-history', 'biometric-import', 'employment-types',
