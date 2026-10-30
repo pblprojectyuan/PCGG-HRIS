@@ -74,6 +74,7 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 | Method | Path | Auth |
 |---|---|---|
 | GET | `/` | bearer |
+| GET | `/months` | bearer |
 | GET | `/wfh/today` | bearer |
 | POST | `/wfh/clock-in` | bearer |
 | POST | `/wfh/clock-out` | bearer |
@@ -134,8 +135,8 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 | POST | `/types` | bearer |
 | PUT | `/types/:id` | bearer |
 | DELETE | `/types/:id` | bearer |
-| GET | `/employee/all` | bearer |
-| GET | `/employee/:emp_id` | bearer |
+| GET | `/employee/all` | bearer+PAYROLL_ROLES |
+| GET | `/employee/:emp_id` | bearer (owner-or-HR) |
 | POST | `/employee` | bearer |
 | PUT | `/employee/:id` | bearer |
 | DELETE | `/employee/:id` | bearer |
@@ -184,8 +185,8 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 | POST | `/types` | bearer |
 | PUT | `/types/:id` | bearer |
 | DELETE | `/types/:id` | bearer |
-| GET | `/employee/all` | bearer |
-| GET | `/employee/:emp_id` | bearer |
+| GET | `/employee/all` | bearer+PAYROLL_ROLES |
+| GET | `/employee/:emp_id` | bearer (owner-or-HR) |
 | POST | `/employee` | bearer |
 | PUT | `/employee/:id` | bearer |
 | DELETE | `/employee/:id` | bearer |
@@ -287,9 +288,9 @@ viewed. Existing suspension records and archiving are unchanged.
 
 | Method | Path | Auth |
 |---|---|---|
-| GET | `/` | bearer |
+| GET | `/` | bearer+HR_ROLES |
 | GET | `/pds-eligibility/:empId` | bearer+HR_ROLES |
-| GET | `/:id` | bearer |
+| GET | `/:id` | bearer+HR_ROLES |
 | POST | `/` | bearer+HR_ROLES |
 | PUT | `/:id` | bearer+HR_ROLES |
 | DELETE | `/:id` | bearer+HR_ROLES |
@@ -346,6 +347,7 @@ Invalid selections/dates return HTTP 400 with `{ error }`.
 | Method | Path | Auth |
 |---|---|---|
 | GET | `/` | bearer |
+| GET | `/summary` | bearer |
 | GET | `/archived` | bearer+PAYROLL_ROLES |
 | GET | `/:id` | bearer |
 | POST | `/` | bearer+PAYROLL_ROLES |
@@ -376,10 +378,10 @@ Read-only legacy lookup used by the employee pages; position management is in `/
 
 | Method | Path | Auth |
 |---|---|---|
-| GET | `/salary-distribution` | bearer |
-| GET | `/position-assignments` | bearer |
-| GET | `/payroll-cost` | bearer |
-| GET | `/step-increment-eligibility` | bearer |
+| GET | `/salary-distribution` | bearer+REPORT_ROLES |
+| GET | `/position-assignments` | bearer+REPORT_ROLES |
+| GET | `/payroll-cost` | bearer+REPORT_ROLES |
+| GET | `/step-increment-eligibility` | bearer+REPORT_ROLES |
 
 ### `/api/salary-grades`  (`server/routes/salary-grades.js`)
 

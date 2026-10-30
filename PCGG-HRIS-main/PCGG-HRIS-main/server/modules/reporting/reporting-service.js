@@ -230,12 +230,31 @@ function createReportingService(pool) {
     }));
   }
 
+  // Department Supervisors may only report on their own department. The session
+  // token carries emp_id + role only, so the department is resolved from the
+  // employee record; without one the request is refused (fail closed) rather than
+  // falling back to the organisation-wide report. Other REPORT_ROLES keep filters.
+  async function scopeFilters(user, filters = {}) {
+    if (user.role !== 'Department Supervisor') return { ...filters };
+    const result = await pool.query('SELECT department FROM employees WHERE emp_id = $1', [user.emp_id]);
+    const department = result.rows[0]?.department;
+    if (!department) throw createError('Access denied.', 403);
+    return { ...filters, department };
+  }
+
   return {
+    scopeFilters,
     salaryDistribution,
     positionAssignments,
     payrollCost,
     stepIncrementEligibility,
   };
+}
+
+function createError(message, status = 400) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
 }
 
 module.exports = { createReportingService };

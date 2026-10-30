@@ -6,6 +6,86 @@ lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
 
+## AGENTS.md compliance audit - 2026-10-30
+
+Full-tree static audit plus manual tracing; report and refactoring blueprint in
+`docs/AUDIT-AGENTS-COMPLIANCE-2026-10-30.md`.
+- **Fixed same day (owner-approved C1, C2, C3, C5, M3):** deductions/earnings
+  owner-or-HR + payroll-only bulk reads; reports limited to `REPORT_ROLES` with
+  supervisors pinned to their department; license reads HR-only;
+  `merge-duplicate-departments.sql` and `drop-cost-centers.sql` removed from
+  `STARTUP_MIGRATIONS` (manual only); WFH clock-in/out no longer return internal
+  error text, and conformance check 6 catches dynamic-status leaks. Tests:
+  `server/routes/authorization-routes.test.js` (fails 13/18 on pre-fix code).
+- **Critical (still open, need owner decisions):** shared default password
+  (`identity-service.js`); real-data dump in git (gap 1).
+- **New (M12):** session JWTs carry no `department`, so seven services scope
+  Department Supervisors by `department = NULL` (fail closed; supervisor views likely
+  empty). Needs server-side department resolution.
+- **Corrects gap 3 below:** route files now contain **no** SQL (0 `.query(` in 34
+  files); remaining layering debt is SQL in `server/utils/auth-helpers.js` and
+  `server/utils/wfh-attendance.js` (both `require('../db')`).
+- 15 `router.delete` handlers remain (AGENTS.md §5 still says 26); 8 service
+  functions hard-delete HR/reference records.
+- Conformance check 6 misses `err.message` returned with a dynamic 500 status
+  (`routes/attendance.js` WFH clock-in/out).
+- Not verified at runtime: IDORs were established by code tracing only.
+
+## Performance optimization for the Converge VPS - 2026-10-30
+
+- **Owner-approved contract changes** (this checkout's `docs/api/openapi.yaml`;
+  canonical copy still needs reconciliation via the spec-sync workflow):
+  `GET /employees` returns a PDS summary instead of the full PDS;
+  `GET /attendance` gains validated `from`/`to` (≤31 days) and a 20,000-row
+  budget for date-bounded reads (open-ended reads stay at 5,000);
+  new `GET /attendance/months` and `GET /payroll/summary`. All `src/` consumers
+  updated (dashboards, Attendance Log, Payroll Generation, Reports).
+- **Query fixes:** attendance month filters/bulk archive use date ranges instead of
+  `TO_CHAR(date)`; new startup migration `add-attendance-date-index.sql`.
+- **Runtime/infra:** `UV_THREADPOOL_SIZE=8`, V8 heap cap, PostgreSQL SSD/4 GB
+  profile + `pg_stat_statements`, route-level code splitting, production-mode
+  build guard. Four routes now return 503 + Retry-After for pool back-pressure.
+- **Verified:** production-scale synthetic benchmark (424 employees, 2 years of
+  attendance/payroll) before/after, Jest 63/63 suites (855 passed), Vitest 14
+  files/114 tests, build, conformance 11/11 (12 skipped), browser smoke test.
+  Details and numbers: `docs/PERFORMANCE-ARCHITECTURE.md`.
+- **Found, not fixed:** Reports "Payroll Register — All Periods" still exceeds
+  the 5,000-row payroll budget after ~8 months (needs a period selector; page now
+  degrades gracefully); 140 route handlers map 503 back-pressure to 500; the local
+  `.env` sets `NODE_ENV=development`, which makes local `npm run build` ship
+  React's development build; Google Fonts in `index.html` is blocked by the CSP;
+  `scripts/build-endpoints.sh` output has drifted from the hand-maintained
+  `docs/api/endpoints.md` (regenerating would drop holiday notes), so the two new
+  routes were added to `endpoints.md` by hand.
+
+## Container deployment for Converge Cloud - 2026-10-30
+
+- **Added (uncommitted):** `Dockerfile` (3-stage, non-root, `tini`), `.dockerignore`,
+  `docker-compose.yml` (nginx proxy + app + PostgreSQL 18 + Redis 7; `backend`
+  network is `internal`, only 80/443 published), `.env.production.example`,
+  `scripts/deploy.sh`, `scripts/docker/{db-init,nginx,reference-data}/`, and the
+  operator guide `docs/DEPLOY-CONVERGE.md`. `.gitignore` now ignores
+  `.env.production`/`.env.staging`; `.gitattributes` forces LF for container files.
+  This is an additional deployment target; Render/Vercel files are unchanged.
+- **Verified locally (2026-10-30):** on a throwaway PostgreSQL 18.6 cluster,
+  `01-init-database.sh` created a non-superuser app role and loaded
+  `database/schema.sql` as that role (64 tables, all owned by it, zero user
+  rows); `server/db.js` then applied every `STARTUP_MIGRATIONS` file as that role
+  on first boot. `docker compose config`, `bash -n`, ShellCheck, an NGINX config
+  parse (crossplane), `npm run build` and conformance (11 ok, 12 skipped) passed.
+  The full stack was then built and run on Docker Desktop 29.8.1 via
+  `scripts/deploy.sh` (init, deploy, redeploy, rollback, backup) with throwaway
+  secrets; results are in `docs/DEPLOY-CONVERGE.md` §7. **Not verified:**
+  deployment to a Converge VM, Let's Encrypt issuance, SMTP and integrations.
+- **Found — startup migration not idempotent on re-run:** on the second boot,
+  `add-sub-units-rename.sql` fails with `duplicate key value violates unique
+  constraint "uq_sections_division_name"` (step 3 renumbers `sub_units.name` in one
+  `UPDATE`, transiently colliding with the non-deferrable unique constraint once
+  rows exist). It is logged and skipped by `runStartupMigrations`, so boot
+  continues, but it errors on every restart in every environment. Not fixed here.
+- **Gap for go-live:** no first-administrator provisioning script exists yet
+  (AGENTS.md §6 step 4), and no reviewed `reference-data.sql` exists yet (step 3).
+
 ## Feature retirements and PDS-backed updates - 2026-10-23
 
 See [HRIS Feature Retirements and Updates](FEATURE-RETIREMENTS-AND-UPDATES-2026-10-23.md)

@@ -7,6 +7,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { PAYROLL_ROLES } = require('../middleware/access');
 const { createDeductionService } = require('../modules/compensation/deduction-service');
 
 const deductionService = createDeductionService(pool);
@@ -77,7 +78,8 @@ router.delete('/types/:id', authenticate, requireRole('Super Administrator', 'HR
 // ============================================
 
 // GET /api/deductions/employee/all - Get all employee deductions with type info
-router.get('/employee/all', authenticate, async (req, res) => {
+// Bulk read for Payroll Generation: payroll roles only (AGENTS.md §5).
+router.get('/employee/all', authenticate, requireRole(...PAYROLL_ROLES), async (req, res) => {
   try {
     res.json(await deductionService.listAllEmployeeDeductions());
   } catch (err) {
@@ -86,11 +88,12 @@ router.get('/employee/all', authenticate, async (req, res) => {
   }
 });
 
-// GET /api/deductions/employee/:emp_id - Get employee's deductions
+// GET /api/deductions/employee/:emp_id - Get employee's deductions (owner-or-HR, enforced in the service)
 router.get('/employee/:emp_id', authenticate, async (req, res) => {
   try {
-    res.json(await deductionService.listEmployeeDeductions(req.params.emp_id));
+    res.json(await deductionService.listEmployeeDeductions(req.user, req.params.emp_id));
   } catch (err) {
+    if (err.status === 403) return res.status(403).json({ error: err.message, code: 'FORBIDDEN' });
     console.error('GET /deductions/employee/:emp_id error:', err);
     res.status(500).json({ error: 'An internal server error occurred.' });
   }

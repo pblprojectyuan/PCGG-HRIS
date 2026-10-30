@@ -88,6 +88,13 @@ body {
   margin: 0 auto;
 }
 
+/* Suspense fallback while a lazily loaded page chunk downloads */
+.page-loading {
+  padding: var(--space-xxl);
+  color: #64748b;
+  font-size: 14px;
+}
+
 /* Remove padding for pages using the new design system */
 .page-content:has(.ds-page-wrapper) {
   padding: 0;

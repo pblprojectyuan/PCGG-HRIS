@@ -25,9 +25,13 @@ info:
       and 16 KiB per CSV record. Oversized input is rejected, never truncated.
     - Legacy list responses retain their existing shapes. Oversized result sets are
       rejected with a request to narrow filters, never silently truncated.
-      Employee lists are bounded at 1000 rows; attendance/payroll lists at
-      5000 rows; audit/export work at 10000 rows. Audit page sizes may not
-      exceed 500. New resource-limit errors use the Error schema.
+      Employee lists are bounded at 1000 rows; payroll lists and open-ended
+      attendance lists at 5000 rows; attendance reads bounded to a date window
+      (month, date, or from/to spanning at most 31 days) at 20000 rows, because
+      an organisation-wide month is headcount x days (~8,800 rows at 400 staff);
+      audit/export work at 10000 rows. Audit page sizes may not exceed 500.
+      Dashboard aggregates come from summary operations, never from full lists.
+      New resource-limit errors use the Error schema.
     - CrossChex manual sync accepts at most 31 days per request. Sync work has
       page/record and total-cycle bounds and rejects overlapping runs.
     - 413 indicates an input/result resource limit; 429 indicates a client
@@ -282,6 +286,283 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: workno claimed by another employee. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  # ── High-volume read endpoints (sized for production data volumes)
+
+  /employees:
+    get:
+      operationId: listEmployees
+      summary: Employee directory (legacy bare array, bounded at 1000 rows)
+      description: |
+        Roles: HR roles / Payroll Officer / Finance see all; Department Supervisor
+        sees own department; everyone else sees only themselves.
+        `pds` is a **summary** (`sex`, `date_of_birth`, `civil_status`,
+        `middle_name`, `name_extension`; absent keys omitted) — never the full
+        CS Form 212 document, which averages ~10 KB per employee. Read the full
+        PDS from `GET /employees/{emp_id}`.
+      tags: [core-hr]
+      x-context: core-hr
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: emp_id
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Employee rows (DTO fields unchanged except the `pds` summary).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    emp_id: { type: string }
+                    first_name: { type: string }
+                    last_name: { type: string }
+                    department: { type: string }
+                    status: { type: string }
+                    pds:
+                      type: object
+                      nullable: true
+                      properties:
+                        sex: { type: string }
+                        date_of_birth: { type: string }
+                        civil_status: { type: string }
+                        middle_name: { type: string }
+                        name_extension: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '413': { description: More than 1000 rows match; narrow the filter. }
+        '503': { description: Database capacity temporarily exhausted; includes Retry-After. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /attendance:
+    get:
+      operationId: listAttendance
+      summary: Attendance rows (legacy bare array), role-scoped
+      description: |
+        Roles: HR roles / Payroll Officer see all; Department Supervisor sees own
+        department; everyone else only themselves (a foreign `emp_id` is 403).
+        Archived rows are excluded. Ordered by date DESC, time_in DESC.
+        Result budget: 20000 rows when the query is bounded by `month`, `date`
+        or `from`+`to`; 5000 rows otherwise. Exceeding it returns 413.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: emp_id
+          in: query
+          schema: { type: string }
+        - name: month
+          in: query
+          schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+        - name: date
+          in: query
+          schema: { type: string, format: date }
+        - name: from
+          in: query
+          description: Inclusive start; requires `to`; window at most 31 days.
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Inclusive end; requires `from`.
+          schema: { type: string, format: date }
+      responses:
+        '200': { description: Attendance rows. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { description: Result exceeds the row budget for this query shape. }
+        '503': { description: Database capacity temporarily exhausted (bounded pool); includes Retry-After. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /attendance/months:
+    get:
+      operationId: listAttendanceMonths
+      summary: Months (YYYY-MM, newest first) holding attendance visible to the caller
+      description: |
+        Same role scoping as `GET /attendance`; archived rows ignored. Replaces
+        deriving the month list from a full attendance download.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: emp_id
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Month keys.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string, example: '2026-10' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { description: Database capacity temporarily exhausted; includes Retry-After. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /payroll/summary:
+    get:
+      operationId: getPayrollSummary
+      summary: Dashboard payroll aggregates over active (non-archived) records
+      description: |
+        Same visibility as `GET /payroll`: Payroll roles and Finance / Auditor see
+        all; Department Supervisor own department; everyone else own records.
+      tags: [compensation]
+      x-context: compensation
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Aggregates and the five most recent records.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [draft_count, released_count, released_net_total, recent]
+                properties:
+                  draft_count: { type: integer }
+                  released_count: { type: integer }
+                  released_net_total: { type: number }
+                  recent:
+                    type: array
+                    maxItems: 5
+                    items:
+                      type: object
+                      properties:
+                        payroll_id: { type: string }
+                        emp_id: { type: string }
+                        period_start: { type: string, format: date }
+                        period_end: { type: string, format: date }
+                        net_pay: { type: string, description: numeric as string }
+                        status: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '503': { description: Database capacity temporarily exhausted; includes Retry-After. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  # ── Access-restricted reads (AGENTS.md §5; audit 2026-10-30 C1-C3)
+
+  /deductions/employee/all:
+    get:
+      operationId: listAllEmployeeDeductions
+      summary: Active deductions of all employees (Payroll Generation input)
+      description: 'Roles: PAYROLL_ROLES (Super Administrator, HR Administrator, Payroll Officer).'
+      tags: [compensation]
+      x-context: compensation
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Deduction rows with type info. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /deductions/employee/{emp_id}:
+    get:
+      operationId: listEmployeeDeductions
+      summary: One employee's active deductions
+      description: |
+        Owner-or-HR (`canAccessEmployee`): the employee, HR, Payroll Officer,
+        Finance / Auditor, or a Department Supervisor of the same department.
+      tags: [compensation]
+      x-context: compensation
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: emp_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Deduction rows. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /earnings/employee/all:
+    get:
+      operationId: listAllEmployeeEarnings
+      summary: Active earnings of all employees (Payroll Generation input)
+      description: 'Roles: PAYROLL_ROLES.'
+      tags: [compensation]
+      x-context: compensation
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Earning rows with type info. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /earnings/employee/{emp_id}:
+    get:
+      operationId: listEmployeeEarnings
+      summary: One employee's active earnings
+      description: Owner-or-HR (`canAccessEmployee`), as for deductions.
+      tags: [compensation]
+      x-context: compensation
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: emp_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Earning rows. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /licenses:
+    get:
+      operationId: listLicenses
+      summary: License renewals (query emp_id, status, expiring_soon)
+      description: 'Roles: HR_ROLES (rows contain other employees'' license numbers).'
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: License rows with expiry classification. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /licenses/{id}:
+    get:
+      operationId: getLicense
+      summary: One license record
+      description: 'Roles: HR_ROLES.'
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: License record. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /reports/{report}:
+    get:
+      operationId: getSalaryGradeReport
+      summary: Salary-grade analytics
+      description: |
+        `report` is one of `salary-distribution`, `position-assignments`,
+        `payroll-cost`, `step-increment-eligibility` (each a separate route).
+        Roles: REPORT_ROLES (HR, Payroll Officer, Finance / Auditor, Department
+        Supervisor) — the Sidebar "Reports" set. A Department Supervisor is pinned to
+        the department on their employee record; a `department` query value is
+        ignored for them, and a supervisor without a department receives 403.
+      tags: [reporting]
+      x-context: reporting
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: report
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [salary-distribution, position-assignments, payroll-cost, step-increment-eligibility]
+        - { name: department, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Report payload (shape per report). }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/Internal' }
 
   # ── Archive workflow endpoints (AGENTS.md §5 — records are never hard-deleted)

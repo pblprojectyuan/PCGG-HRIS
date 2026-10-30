@@ -32,12 +32,24 @@ export function DataProvider({ children }) {
   }
 
   // ---- Attendance ----
+  // Prefer a bounded window (month, or from+to <= 31 days): open-ended
+  // queries are capped at 5000 rows server-side.
   const getAttendance = async (filters = {}) => {
     const params = new URLSearchParams()
     if (filters.emp_id) params.set('emp_id', filters.emp_id)
     if (filters.month) params.set('month', filters.month)
+    if (filters.from) params.set('from', filters.from)
+    if (filters.to) params.set('to', filters.to)
     const query = params.toString()
     return await apiGet(`/attendance${query ? `?${query}` : ''}`)
+  }
+
+  // Months (YYYY-MM, newest first) that hold attendance the user may see.
+  const getAttendanceMonths = async (filters = {}) => {
+    const params = new URLSearchParams()
+    if (filters.emp_id) params.set('emp_id', filters.emp_id)
+    const query = params.toString()
+    return await apiGet(`/attendance/months${query ? `?${query}` : ''}`)
   }
 
   // ---- Payroll ----
@@ -47,6 +59,12 @@ export function DataProvider({ children }) {
     if (filters.status) params.set('status', filters.status)
     const query = params.toString()
     return await apiGet(`/payroll${query ? `?${query}` : ''}`)
+  }
+
+  // { draft_count, released_count, released_net_total, recent[5] } — aggregated
+  // server-side so dashboards never download the full payroll history.
+  const getPayrollSummary = async () => {
+    return await apiGet('/payroll/summary')
   }
 
   const updatePayroll = async (id, data) => {
@@ -75,8 +93,8 @@ export function DataProvider({ children }) {
     <DataContext.Provider value={{
       tick,
       getEmployees, getEmployee, addEmployee, updateEmployee, deleteEmployee,
-      getAttendance,
-      getPayrollRecords, updatePayroll,
+      getAttendance, getAttendanceMonths,
+      getPayrollRecords, getPayrollSummary, updatePayroll,
       getAuditLogs, addAuditLog,
       getTrainingRecords,
     }}>

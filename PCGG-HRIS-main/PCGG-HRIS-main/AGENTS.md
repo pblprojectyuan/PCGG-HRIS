@@ -1262,3 +1262,97 @@ Notes:
 - Assume every database is dummy **until** the production database exists; once it
   does, never connect to it from an agent session unless the user explicitly asks,
   and then only read-only.
+
+---
+
+## 13. Quality and standards guidance
+
+These standards supplement the project-specific requirements above; they do not
+replace them. In particular, follow the module ownership and service-owned SQL rules
+in §§2–3 and the database and records-retention rules in §§5–6. Generic examples or
+architecture patterns that conflict with those rules do not apply to this project.
+
+### 13.1 Baseline targets
+
+| Area | Target |
+|---|---|
+| Product quality | ISO/IEC 25010:2023 |
+| Web security | OWASP ASVS 5.0.0, Level 1 baseline; Level 2 for authentication and personal information handled by this HRIS |
+| Accessibility | WCAG 2.2 Level AA |
+| Usability and design process | ISO 9241-11, ISO 9241-110 and ISO 9241-210 |
+
+Apply these targets while building and changing features, even when the prompt does
+not mention them. Use the existing security rules in §5 and UI/product expectations
+in `docs/PRODUCT.md`; for new UI, also ensure semantic controls, visible keyboard
+focus, programmatically associated labels, text-based validation feedback, and
+announced loading and status updates. Prefer the safer and more accessible option
+when requirements allow. If a request conflicts with a material security or
+accessibility requirement, explain the risk and propose the safer alternative.
+
+When a decision depends on a standard, name the standard and criterion only when
+certain. Do not invent clause numbers or claim certification/compliance: report the
+specific scope reviewed and any checks or manual testing still needed.
+
+### 13.2 Review modes
+
+When asked to review, audit or evaluate, choose the mode indicated by the request:
+
+- **Quality (ISO/IEC 25010):** assess applicable product-quality characteristics
+  (functional suitability, performance efficiency, compatibility, interaction
+  capability, reliability, security, maintainability, flexibility and safety)
+  using concrete repository evidence. Mark real-world performance, user
+  satisfaction, or other unsupported areas as not assessable and suggest how to
+  measure them.
+- **Security (OWASP ASVS):** default to Level 1; use Level 2 for authentication or
+  personal information. Review only the authorized code and configuration. Do not
+  test live systems or run attacks unless the user has authorized the specific
+  environment.
+- **Accessibility (WCAG 2.2 AA):** review Perceivable, Operable, Understandable and
+  Robust. Include relevant 2.2 topics such as focus not obscured, alternatives to
+  dragging, target size, consistent help, redundant entry and accessible
+  authentication. Identify criteria by number only when certain; automated checks
+  do not replace keyboard, screen-reader, zoom and reflow testing.
+- **Usability (ISO 9241):** state the assumed users, tasks and context; assess
+  effectiveness, efficiency and satisfaction, and the ISO 9241-110 principles:
+  suitability for the task, self-descriptiveness, conformity with expectations,
+  learnability, controllability, error tolerance and user engagement. Say when real
+  user testing is needed.
+- **Architecture or database:** use the project-specific rules in §§2–3 and §6;
+  do not introduce a generic repository layer or other structure that conflicts
+  with this file.
+- **Full review:** combine the applicable quality, security, accessibility and
+  usability findings into one report; avoid repeating the same issue.
+
+For build requests, apply the baseline as relevant and briefly note security,
+accessibility, usability, quality checks, and any important unverified follow-up in
+the completion summary.
+
+### 13.3 Review report
+
+Use this format for reviews:
+
+```markdown
+# Review: <scope>
+Standards and targets: <applicable standards and levels>
+
+## Summary
+<Overall state and the most important risks>
+
+## Findings
+| # | Standard / area | Severity | Location | Issue | Recommended fix |
+|---|---|---|---|---|---|
+
+## What looks good
+<Evidence-based strengths>
+
+## Needs manual verification
+<Checks code review or automation cannot establish>
+
+## Suggested next steps
+<Ordered by impact>
+```
+
+Use Critical, High, Medium, Low or Info for severity. Base findings on evidence
+actually reviewed; do not present speculation as fact or pad the report with
+unsupported concerns. Keep fixes concrete and scoped, and state what could not be
+verified.

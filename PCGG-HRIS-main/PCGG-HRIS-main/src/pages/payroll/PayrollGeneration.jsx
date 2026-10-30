@@ -73,7 +73,7 @@ export default function PayrollGeneration() {
     setGenerating(true)
 
     try {
-      const inputs = await loadPayrollInputs({ getEmployees, getAttendance, apiGet, periodStart })
+      const inputs = await loadPayrollInputs({ getEmployees, getAttendance, apiGet, periodStart, periodEnd })
       const payrollRecords = calculatePayrollPreview({ ...inputs, periodStart, periodEnd, filters }, generateBatchPayroll)
       setPreview(payrollRecords)
       setGenerating(false)

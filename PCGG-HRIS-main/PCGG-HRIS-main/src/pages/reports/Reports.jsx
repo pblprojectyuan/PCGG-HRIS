@@ -20,22 +20,24 @@ export default function Reports() {
   useEffect(() => {
     const load = async () => {
       try {
-        const [emp, pay] = await Promise.all([
-          getEmployees(), getPayrollRecords()
-        ])
+        const emp = await getEmployees()
         setEmployees(emp)
-        setPayrolls(pay)
 
-        // Load DTR data for active employees - use current month
+        // One org-wide read for the month (bounded window), grouped locally —
+        // not one request per employee, which at 400 staff meant 400
+        // sequential round trips and most of the office's shared rate budget.
         const currentMonth = new Date().toISOString().substring(0, 7) // e.g., "2026-04"
         const activeEmps = emp.filter(e => e.status === 'Active')
-        const dtrEntries = []
-        for (const e of activeEmps) {
-          const att = await getAttendance({ emp_id: e.emp_id, month: currentMonth })
-          dtrEntries.push({ emp: e, att })
-        }
-        setDtrData(dtrEntries)
+        const monthAttendance = await getAttendance({ month: currentMonth })
+        const byEmp = new Map(activeEmps.map(e => [e.emp_id, []]))
+        for (const a of monthAttendance) byEmp.get(a.emp_id)?.push(a)
+        setDtrData(activeEmps.map(e => ({ emp: e, att: byEmp.get(e.emp_id) })))
       } catch (err) { console.error('Load reports error:', err) }
+
+      // Loaded independently so a payroll failure cannot blank the DTR summary.
+      try {
+        setPayrolls(await getPayrollRecords())
+      } catch (err) { console.error('Load payroll register error:', err) }
     }
     load()
   }, [])

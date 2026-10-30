@@ -65,6 +65,14 @@ pool.on('error', () => console.error('[DB] An idle database connection failed.')
 // Idempotent migrations applied on every boot so feature tables always
 // exist in whichever database this server connects to (e.g. after a dump
 // re-import or when pointing at a fresh database).
+//
+// Deliberately NOT here (AGENTS.md §6 — one-off/destructive work is run
+// manually with `node server/run-migration.js <file>` after review):
+//   merge-duplicate-departments.sql — one-off data fix keyed on hard-coded
+//     department IDs (12/13/17); on any other database those IDs can be real,
+//     different departments that it would re-parent and delete.
+//   drop-cost-centers.sql — destructive table/column removal with no rollback;
+//     already applied where needed and absent from database/schema.sql.
 const STARTUP_MIGRATIONS = [
   'add-employment-types.sql',
   'add-license-lookups.sql',
@@ -74,14 +82,13 @@ const STARTUP_MIGRATIONS = [
   'add-pds-hotfix-relaxed-ids-and-ranges.sql',
   'add-sub-units-rename.sql',  // must run BEFORE add-org-structure.sql
   'add-org-structure.sql',
-  'merge-duplicate-departments.sql',  // must run AFTER add-org-structure.sql
   'seed-plantilla-from-legacy.sql',   // seats employees holding legacy position_id
   'seed-official-plantilla.sql',      // official 212-item PCGG plantilla from Employee-Plantilla.pdf
-  'drop-cost-centers.sql',            // retire legacy cost_centers — deployment fields cover it
   'add-crosschex-integration.sql',    // CrossChex Cloud (Anviz FaceDeep 3) punch tables
   'rename-biometric-punches-raw.sql', // punches -> biometric_punches_raw (§7.1 target schema)
   'add-domain-outbox.sql',            // transactional event persistence for modular modules
   'add-archive-columns.sql',          // records retention: archived_at/archived_by (§5)
+  'add-attendance-date-index.sql',    // date-window reads; must run AFTER add-archive-columns.sql
   'add-holiday-auto-calendar.sql',    // calendar_key / is_auto_generated for the generated PH holiday calendar
   'add-administrative-case-types.sql', // administrative_case_types lookup + administrative_cases.case_type_id
   'link-licenses-to-pds-eligibility.sql', // stable PDS eligibility IDs and renewal metadata link

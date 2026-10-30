@@ -49,6 +49,51 @@ describe('payroll record service', () => {
     expect(pool.query.mock.calls[0][1]).toEqual(['SUP-1', 'Draft']);
   });
 
+  describe('summary', () => {
+    const totalsRow = { draft_count: 3, released_count: 9600, released_net_total: '123456789.50' };
+    const recentRows = [{ payroll_id: 'PAY-9', emp_id: 'EMP-1', net_pay: '25000.00', status: 'Released' }];
+
+    beforeEach(() => {
+      pool.query.mockImplementation(sql => Promise.resolve(
+        /COUNT\(\*\)/.test(sql) ? { rows: [totalsRow] } : { rows: recentRows }
+      ));
+    });
+
+    test('aggregates in SQL for view-all roles without materialising rows', async () => {
+      const result = await service.summary({ emp_id: 'PAY-OFF', role: 'Payroll Officer' });
+
+      expect(result).toEqual({ draft_count: 3, released_count: 9600, released_net_total: 123456789.5, recent: recentRows });
+      const [totalsSql, totalsParams] = pool.query.mock.calls.find(([sql]) => /COUNT\(\*\)/.test(sql));
+      expect(totalsSql).toContain("COUNT(*) FILTER (WHERE pr.status = 'Draft')");
+      expect(totalsSql).toContain('pr.is_archived = FALSE');
+      expect(totalsParams).toEqual([]);
+      const [recentSql] = pool.query.mock.calls.find(([sql]) => !/COUNT\(\*\)/.test(sql));
+      expect(recentSql).toMatch(/ORDER BY pr\.payroll_id DESC LIMIT 5$/);
+    });
+
+    test('scopes regular employees to their own records', async () => {
+      await service.summary({ emp_id: 'EMP-1', role: 'Regular Employee' });
+      for (const [sql, params] of pool.query.mock.calls) {
+        expect(sql).toContain('pr.emp_id = $1');
+        expect(params).toEqual(['EMP-1']);
+      }
+    });
+
+    test('scopes supervisors to their department', async () => {
+      await service.summary({ emp_id: 'SUP-1', role: 'Department Supervisor' });
+      for (const [sql, params] of pool.query.mock.calls) {
+        expect(sql).toContain('e.department = (SELECT department FROM employees WHERE emp_id = $1)');
+        expect(params).toEqual(['SUP-1']);
+      }
+    });
+
+    test('returns zeros when nothing matches', async () => {
+      pool.query.mockResolvedValue({ rows: [] });
+      await expect(service.summary({ emp_id: 'HR-1', role: 'HR Administrator' }))
+        .resolves.toEqual({ draft_count: 0, released_count: 0, released_net_total: 0, recent: [] });
+    });
+  });
+
   test('returns archived records using optional employee/year filters', async () => {
     pool.query.mockResolvedValue({ rows: [{ payroll_id: 'PAY-2' }] });
 

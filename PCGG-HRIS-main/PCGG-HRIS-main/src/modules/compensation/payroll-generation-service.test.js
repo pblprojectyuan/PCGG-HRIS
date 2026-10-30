@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import {
+  attendanceWindows,
   loadPayrollInputs,
   calculatePayrollPreview,
   findDuplicatePayrollRecords,
@@ -7,6 +8,29 @@ import {
 } from './payroll-generation-service'
 
 describe('payroll generation service', () => {
+  test.each([
+    ['2026-10-01', '2026-10-15', [{ from: '2026-10-01', to: '2026-10-15' }]],
+    ['2026-10-01', '2026-10-31', [{ from: '2026-10-01', to: '2026-10-31' }]],
+    ['2026-01-01', '2026-03-05', [
+      { from: '2026-01-01', to: '2026-01-31' },
+      { from: '2026-02-01', to: '2026-03-03' },
+      { from: '2026-03-04', to: '2026-03-05' },
+    ]],
+    ['2026-10-05', '2026-10-05', [{ from: '2026-10-05', to: '2026-10-05' }]],
+  ])('splits %s..%s into contiguous <= 31-day attendance windows', (start, end, expected) => {
+    expect(attendanceWindows(start, end)).toEqual(expected)
+  })
+
+  test('loads a long period through several bounded attendance reads and concatenates them', async () => {
+    const getAttendance = vi.fn(async ({ from }) => [{ emp_id: 'EMP-1', date: from }])
+    const inputs = await loadPayrollInputs({
+      getEmployees: vi.fn().mockResolvedValue([]), getAttendance, apiGet: vi.fn().mockResolvedValue([]),
+      periodStart: '2026-01-01', periodEnd: '2026-02-15',
+    })
+    expect(getAttendance).toHaveBeenCalledTimes(2)
+    expect(inputs.allAttendance).toEqual([{ emp_id: 'EMP-1', date: '2026-01-01' }, { emp_id: 'EMP-1', date: '2026-02-01' }])
+  })
+
   test('loads shared and optional payroll inputs, defaulting failed integrations to empty arrays', async () => {
     const getEmployees = vi.fn().mockResolvedValue([{ emp_id: 'EMP-1' }])
     const getAttendance = vi.fn().mockResolvedValue([{ emp_id: 'EMP-1', date: '2026-10-01' }])
@@ -22,10 +46,11 @@ describe('payroll generation service', () => {
       return []
     })
 
-    const inputs = await loadPayrollInputs({ getEmployees, getAttendance, apiGet, periodStart: '2026-10-01' })
+    const inputs = await loadPayrollInputs({ getEmployees, getAttendance, apiGet, periodStart: '2026-10-01', periodEnd: '2026-10-15' })
 
     expect(getEmployees).toHaveBeenCalledOnce()
     expect(getAttendance).toHaveBeenCalledOnce()
+    expect(getAttendance).toHaveBeenCalledWith({ from: '2026-10-01', to: '2026-10-15' })
     expect(inputs).toEqual({
       employees: [{ emp_id: 'EMP-1' }],
       allAttendance: [{ emp_id: 'EMP-1', date: '2026-10-01' }],

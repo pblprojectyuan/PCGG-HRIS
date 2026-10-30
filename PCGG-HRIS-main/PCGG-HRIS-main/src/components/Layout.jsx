@@ -1,5 +1,5 @@
 import { Outlet, useLocation } from 'react-router-dom'
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import Sidebar from './Sidebar'
 import { useAuth } from '../context/AuthContext'
 import { MenuIcon } from './Icons'
@@ -48,7 +48,10 @@ export default function Layout() {
           </div>
         </header>
         <div className="page-content">
-          <Outlet />
+          {/* Pages are lazy chunks (App.jsx); the shell stays rendered while one loads. */}
+          <Suspense fallback={<div className="page-loading" role="status" aria-live="polite">Loading…</div>}>
+            <Outlet />
+          </Suspense>
         </div>
       </div>
     </div>

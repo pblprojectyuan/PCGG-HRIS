@@ -7,7 +7,7 @@ import PageGuide from '../../components/PageGuide'
 import Pagination from '../../components/Pagination'
 
 export default function AttendanceLog() {
-  const { getEmployees, getAttendance } = useData()
+  const { getEmployees, getAttendance, getAttendanceMonths } = useData()
   const { user, isHR } = useAuth()
   const navigate = useNavigate()
 
@@ -25,16 +25,13 @@ export default function AttendanceLog() {
   useEffect(() => {
     const load = async () => {
       try {
-        const [empData, allAttendance] = await Promise.all([
+        // The month index comes from the server; downloading every attendance
+        // row just to derive it fails once history exceeds the list budget.
+        const [empData, months] = await Promise.all([
           getEmployees(),
-          getAttendance({})
+          getAttendanceMonths()
         ])
         setEmployees(empData)
-        
-        // Extract unique months from attendance data
-        const months = [...new Set(allAttendance.map(a => a.date.substring(0, 7)))]
-          .sort()
-          .reverse() // Most recent first
         setAvailableMonths(months)
         
         // Set default to most recent month
@@ -47,6 +44,8 @@ export default function AttendanceLog() {
   }, [])
 
   useEffect(() => {
+    // Wait for a month: an unfiltered request would read the whole history.
+    if (!selectedMonth) return
     const load = async () => {
       try {
         const data = await getAttendance({

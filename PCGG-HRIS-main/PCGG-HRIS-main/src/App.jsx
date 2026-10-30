@@ -1,3 +1,4 @@
+import { lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { DataProvider } from './context/DataContext'
@@ -5,43 +6,47 @@ import Layout from './components/Layout'
 import Login from './pages/Login'
 import PasswordReset from './pages/PasswordReset'
 import VerifyEmail from './pages/VerifyEmail'
-import AccountSecurity from './pages/AccountSecurity'
-import Dashboard from './pages/Dashboard'
-import EmployeeList from './pages/employees/EmployeeList'
-import EmployeeDetail from './pages/employees/EmployeeDetail'
-import AttendanceLog from './pages/attendance/AttendanceLog'
-import DTRView from './pages/attendance/DTRView'
-import BiometricImport from './pages/attendance/BiometricImport'
-import PayrollList from './pages/payroll/PayrollList'
-import PayrollGeneration from './pages/payroll/PayrollGeneration'
-import Payslip from './pages/payroll/Payslip'
-import PayrollAdjustment from './pages/payroll/PayrollAdjustment'
-import Reports from './pages/reports/Reports'
-import AuditTrail from './pages/AuditTrail'
-import TrainingList from './pages/training/TrainingList'
-import TaxDistributionManager from './pages/tax/TaxDistributionManager'
-import DeductionTypeManager from './pages/deductions/DeductionTypeManager'
-import EmployeeDeductions from './pages/deductions/EmployeeDeductions'
-import EarningTypeManager from './pages/earnings/EarningTypeManager'
-import EmployeeEarnings from './pages/earnings/EmployeeEarnings'
-import DepartmentManager from './pages/settings/DepartmentManager'
-import SalaryGradeManager from './pages/settings/SalaryGradeManager'
-import OrgStructure from './pages/organization/OrgStructure'
-import PlantillaList from './pages/organization/PlantillaList'
-import EmploymentTypeManager from './pages/settings/EmploymentTypeManager'
-import DocumentRepository from './pages/documents/DocumentRepository'
-import HolidayManager from './pages/settings/HolidayManager'
-import LicenseManager from './pages/licenses/LicenseManager'
-import LicenseLookupManager from './pages/licenses/LicenseLookupManager'
-import AdministrativeCases from './pages/cases/AdministrativeCases'
-import SALNManager from './pages/saln/SALNManager'
-import ShiftManager from './pages/shifts/ShiftManager'
-import PassSlipManager from './pages/pass-slips/PassSlipManager'
-import OvertimeManager from './pages/overtime/OvertimeManager'
-import ShiftChangeRequest from './pages/shifts/ShiftChangeRequest'
-import DTRCorrection from './pages/attendance/DTRCorrection'
-import WfhTimeClock from './pages/attendance/WfhTimeClock'
-import AnnouncementBoard from './pages/communications/AnnouncementBoard'
+
+// Route-level code splitting: each page is its own chunk, fetched on first
+// navigation (Layout wraps <Outlet/> in <Suspense>). Login and the shell stay
+// in the entry chunk so the sign-in screen never waits on page code.
+const AccountSecurity = lazy(() => import('./pages/AccountSecurity'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const EmployeeList = lazy(() => import('./pages/employees/EmployeeList'))
+const EmployeeDetail = lazy(() => import('./pages/employees/EmployeeDetail'))
+const AttendanceLog = lazy(() => import('./pages/attendance/AttendanceLog'))
+const DTRView = lazy(() => import('./pages/attendance/DTRView'))
+const BiometricImport = lazy(() => import('./pages/attendance/BiometricImport'))
+const PayrollList = lazy(() => import('./pages/payroll/PayrollList'))
+const PayrollGeneration = lazy(() => import('./pages/payroll/PayrollGeneration'))
+const Payslip = lazy(() => import('./pages/payroll/Payslip'))
+const PayrollAdjustment = lazy(() => import('./pages/payroll/PayrollAdjustment'))
+const Reports = lazy(() => import('./pages/reports/Reports'))
+const AuditTrail = lazy(() => import('./pages/AuditTrail'))
+const TrainingList = lazy(() => import('./pages/training/TrainingList'))
+const TaxDistributionManager = lazy(() => import('./pages/tax/TaxDistributionManager'))
+const DeductionTypeManager = lazy(() => import('./pages/deductions/DeductionTypeManager'))
+const EmployeeDeductions = lazy(() => import('./pages/deductions/EmployeeDeductions'))
+const EarningTypeManager = lazy(() => import('./pages/earnings/EarningTypeManager'))
+const EmployeeEarnings = lazy(() => import('./pages/earnings/EmployeeEarnings'))
+const DepartmentManager = lazy(() => import('./pages/settings/DepartmentManager'))
+const SalaryGradeManager = lazy(() => import('./pages/settings/SalaryGradeManager'))
+const OrgStructure = lazy(() => import('./pages/organization/OrgStructure'))
+const PlantillaList = lazy(() => import('./pages/organization/PlantillaList'))
+const EmploymentTypeManager = lazy(() => import('./pages/settings/EmploymentTypeManager'))
+const DocumentRepository = lazy(() => import('./pages/documents/DocumentRepository'))
+const HolidayManager = lazy(() => import('./pages/settings/HolidayManager'))
+const LicenseManager = lazy(() => import('./pages/licenses/LicenseManager'))
+const LicenseLookupManager = lazy(() => import('./pages/licenses/LicenseLookupManager'))
+const AdministrativeCases = lazy(() => import('./pages/cases/AdministrativeCases'))
+const SALNManager = lazy(() => import('./pages/saln/SALNManager'))
+const ShiftManager = lazy(() => import('./pages/shifts/ShiftManager'))
+const PassSlipManager = lazy(() => import('./pages/pass-slips/PassSlipManager'))
+const OvertimeManager = lazy(() => import('./pages/overtime/OvertimeManager'))
+const ShiftChangeRequest = lazy(() => import('./pages/shifts/ShiftChangeRequest'))
+const DTRCorrection = lazy(() => import('./pages/attendance/DTRCorrection'))
+const WfhTimeClock = lazy(() => import('./pages/attendance/WfhTimeClock'))
+const AnnouncementBoard = lazy(() => import('./pages/communications/AnnouncementBoard'))
 
 
 function ProtectedRoute({ children }) {

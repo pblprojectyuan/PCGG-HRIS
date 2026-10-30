@@ -1,3 +1,5 @@
+const { canAccessEmployee } = require('../../middleware/access');
+
 function createDeductionService(pool) {
   async function audit(queryable, query, params) {
     try {
@@ -132,7 +134,10 @@ function createDeductionService(pool) {
     return result.rows;
   }
 
-  async function listEmployeeDeductions(empId) {
+  // AGENTS.md §5: employee-keyed reads need an owner-or-HR check (self, HR,
+  // Payroll, Finance, or the employee's own-department supervisor).
+  async function listEmployeeDeductions(user, empId) {
+    if (!(await canAccessEmployee(pool, user, empId))) throw createError('Access denied.', 403);
     const result = await pool.query(
       `SELECT ed.*, dt.name, dt.deduction_code, dt.calculation_method, dt.rate, dt.fixed_amount
        FROM employee_deductions ed
@@ -274,6 +279,12 @@ function createDeductionService(pool) {
     removeEmployeeDeduction,
     calculate,
   };
+}
+
+function createError(message, status = 400) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
 }
 
 module.exports = { createDeductionService };

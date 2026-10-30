@@ -8,6 +8,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { HR_ROLES } = require('../middleware/access');
 const { createLicenseService, classifyExpiry } = require('../modules/compliance-records/license-service');
 
 const licenseService = createLicenseService(pool);
@@ -22,7 +23,9 @@ function sendError(res, err, label) {
 }
 
 // GET /api/licenses — List licenses (query: emp_id, status, expiring_soon (days))
-router.get('/', authenticate, async (req, res) => {
+// HR only: rows carry other employees' license numbers (AGENTS.md §5; the
+// License Renewals page is an HROnlyRoute).
+router.get('/', authenticate, requireRole(...HR_ROLES), async (req, res) => {
   try {
     res.json(await licenseService.listLicenses(req.query));
   } catch (err) {
@@ -44,8 +47,8 @@ router.get(
   }
 );
 
-// GET /api/licenses/:id — Get single license
-router.get('/:id', authenticate, async (req, res) => {
+// GET /api/licenses/:id — Get single license (HR only, same reason as the list)
+router.get('/:id', authenticate, requireRole(...HR_ROLES), async (req, res) => {
   try {
     res.json(await licenseService.getLicense(req.params.id));
   } catch (err) {

@@ -1,4 +1,4 @@
-const { createEmployeeDirectoryService } = require('./employee-directory-service');
+const { createEmployeeDirectoryService, PDS_SUMMARY_KEYS } = require('./employee-directory-service');
 
 describe('employee directory service', () => {
   let pool;
@@ -67,5 +67,17 @@ describe('employee directory service', () => {
       deployed_division_name: 'Finance',
     });
     expect(pool.query.mock.calls[0][0]).toContain('LEFT JOIN salary_grades sg_current');
+  });
+
+  test('selects a PDS summary instead of the full PDS document', async () => {
+    pool.query.mockResolvedValue({ rows: [{ emp_id: 'EMP-1', pds: { sex: 'Female', civil_status: 'Single' } }] });
+
+    const result = await service.list({ emp_id: 'HR-1', role: 'HR Administrator' });
+    const sql = pool.query.mock.calls[0][0];
+
+    expect(sql).not.toMatch(/SELECT e\.\*/);
+    expect(sql).not.toMatch(/\be\.pds\b(?!->| IS NULL)/);
+    for (const key of PDS_SUMMARY_KEYS) expect(sql).toContain(`'${key}', e.pds->'${key}'`);
+    expect(result[0].pds).toEqual({ sex: 'Female', civil_status: 'Single' });
   });
 });

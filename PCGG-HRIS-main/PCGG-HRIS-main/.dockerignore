@@ -1,0 +1,46 @@
+# Keep the build context small and free of secrets / real data.
+
+# VCS, editors, CI
+.git
+.github
+.vscode
+**/.DS_Store
+
+# Dependencies and build output (rebuilt inside the image)
+node_modules
+**/node_modules
+dist
+
+# Secrets — never bake environment files into an image
+.env
+.env.*
+!.env.example
+
+# Database dumps — never ship data in the app image (AGENTS.md §6)
+database
+*.dump
+*.sql.gz
+
+# User uploads — live on a volume, not in the image
+server/uploads/**
+!server/uploads/**/.gitkeep
+
+# Dev-only, destructive seed/reset scripts (AGENTS.md §6) and tests
+server/seed*.js
+server/clean-and-reseed.js
+server/clear-legacy-salaries.js
+server/**/*.test.js
+src/**/*.test.js
+src/**/*.test.jsx
+coverage
+
+# Docs, deployment tooling, Windows launchers
+docs
+scripts
+*.md
+*.bat
+render.yaml
+vercel.json
+docker-compose*.yml
+Dockerfile
+.dockerignore

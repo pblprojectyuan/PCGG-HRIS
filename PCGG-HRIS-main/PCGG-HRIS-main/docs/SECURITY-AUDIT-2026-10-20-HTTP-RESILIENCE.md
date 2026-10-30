@@ -64,6 +64,12 @@ Implemented:
   CSV-export results instead of returning partial data. Legacy under-limit shapes
   remain unchanged. Employee lists cap at 1000; attendance/payroll at 5000;
   audit/export work at 10000. Audit pages retain default 100 with maximum 500.
+  *Amended 2026-10-30 (owner-approved):* attendance reads bounded to a date
+  window (`month`, `date`, or `from`/`to` of at most 31 days, validated) may
+  return up to 20000 rows, because an organisation-wide month is headcount ×
+  days; open-ended attendance reads keep the 5000 cap. Dashboards use the
+  aggregate `GET /payroll/summary` instead of the payroll list. Rationale and
+  measurements: `docs/PERFORMANCE-ARCHITECTURE.md` §3.4 and §4.2.
 - CrossChex process mutex plus a dedicated direct-session PostgreSQL advisory
   lock, maximum 31-day windows, 50 pages, 10000 records and a 120-second cycle.
   HTTP calls share that cycle deadline. Oversized/incomplete fetches do not

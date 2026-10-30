@@ -73,8 +73,28 @@ describe('compensation earning service', () => {
       .mockResolvedValueOnce({ rows: [{ id: 2, emp_id: 'EMP-2' }] });
 
     await expect(service.listAllEmployeeEarnings()).resolves.toEqual([{ id: 1, emp_id: 'EMP-1' }]);
-    await expect(service.listEmployeeEarnings('EMP-2')).resolves.toEqual([{ id: 2, emp_id: 'EMP-2' }]);
+    await expect(service.listEmployeeEarnings({ emp_id: 'HR-1', role: 'HR Administrator' }, 'EMP-2'))
+      .resolves.toEqual([{ id: 2, emp_id: 'EMP-2' }]);
     expect(pool.query.mock.calls[1][1]).toEqual(['EMP-2']);
+  });
+
+  test('scopes a department supervisor to their own department', async () => {
+    pool.query.mockImplementation((sql, params) => {
+      if (/SELECT department FROM employees/.test(sql)) {
+        return Promise.resolve({ rows: [{ department: params[0] === 'EMP-9' ? 'Legal' : 'Finance' }] });
+      }
+      return Promise.resolve({ rows: [{ id: 4, emp_id: params[0] }] });
+    });
+    const supervisor = { emp_id: 'SUP-1', role: 'Department Supervisor' };
+
+    await expect(service.listEmployeeEarnings(supervisor, 'EMP-2')).resolves.toEqual([{ id: 4, emp_id: 'EMP-2' }]);
+    await expect(service.listEmployeeEarnings(supervisor, 'EMP-9')).rejects.toMatchObject({ status: 403 });
+  });
+
+  test("rejects a regular employee reading another employee's earnings (IDOR)", async () => {
+    await expect(service.listEmployeeEarnings({ emp_id: 'EMP-1', role: 'Regular Employee' }, 'EMP-2'))
+      .rejects.toMatchObject({ status: 403, message: 'Access denied.' });
+    expect(pool.query).not.toHaveBeenCalled();
   });
 
   test('assigns an earning with empty end date and recurring default', async () => {

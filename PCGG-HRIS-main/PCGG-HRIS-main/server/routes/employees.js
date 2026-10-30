@@ -74,6 +74,11 @@ router.get('/', authenticate, async (req, res) => {
     if (err.status === 413 && err.code === 'RESOURCE_LIMIT') {
       return res.status(413).json({ error: err.message, code: 'RESOURCE_LIMIT' });
     }
+    // Pool/concurrency backpressure is a retryable 503, not a server fault.
+    if (err.status === 503) {
+      res.set('Retry-After', '5');
+      return res.status(503).json({ error: err.message, code: 'UNAVAILABLE' });
+    }
     console.error('GET /employees error:', err);
     res.status(500).json({ error: 'An internal server error occurred.' });
   }

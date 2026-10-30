@@ -73,8 +73,21 @@ describe('compensation deduction service', () => {
       .mockResolvedValueOnce({ rows: [{ id: 2, emp_id: 'EMP-2' }] });
 
     await expect(service.listAllEmployeeDeductions()).resolves.toEqual([{ id: 1, emp_id: 'EMP-1' }]);
-    await expect(service.listEmployeeDeductions('EMP-2')).resolves.toEqual([{ id: 2, emp_id: 'EMP-2' }]);
+    await expect(service.listEmployeeDeductions({ emp_id: 'PAY-1', role: 'Payroll Officer' }, 'EMP-2'))
+      .resolves.toEqual([{ id: 2, emp_id: 'EMP-2' }]);
     expect(pool.query.mock.calls[1][1]).toEqual(['EMP-2']);
+  });
+
+  test('lets an employee read their own deductions', async () => {
+    pool.query.mockResolvedValue({ rows: [{ id: 3, emp_id: 'EMP-1' }] });
+    await expect(service.listEmployeeDeductions({ emp_id: 'EMP-1', role: 'Regular Employee' }, 'EMP-1'))
+      .resolves.toEqual([{ id: 3, emp_id: 'EMP-1' }]);
+  });
+
+  test("rejects a regular employee reading another employee's deductions (IDOR)", async () => {
+    await expect(service.listEmployeeDeductions({ emp_id: 'EMP-1', role: 'Regular Employee' }, 'EMP-2'))
+      .rejects.toMatchObject({ status: 403, message: 'Access denied.' });
+    expect(pool.query).not.toHaveBeenCalled();
   });
 
   test('assigns an employee deduction with the existing recurring default behavior', async () => {

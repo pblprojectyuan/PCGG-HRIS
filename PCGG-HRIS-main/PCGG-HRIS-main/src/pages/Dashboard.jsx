@@ -294,25 +294,25 @@ function EmployeeDashboard({ user }) {
 }
 
 function HRDashboard({ user }) {
-  const { getEmployees, getPayrollRecords } = useData()
+  const { getEmployees, getPayrollSummary } = useData()
   const [employees, setEmployees] = useState([])
-  const [payrolls, setPayrolls] = useState([])
+  const [payrollSummary, setPayrollSummary] = useState({ draft_count: 0 })
 
   useEffect(() => {
     const load = async () => {
       try {
-        const [emp, pay] = await Promise.all([
-          getEmployees(), getPayrollRecords()
+        const [emp, summary] = await Promise.all([
+          getEmployees(), getPayrollSummary()
         ])
         setEmployees(emp)
-        setPayrolls(pay)
+        setPayrollSummary(summary)
       } catch (err) { console.error('HR Dashboard load error:', err) }
     }
     load()
   }, [])
 
   const active = employees.filter(e => e.status === 'Active')
-  const draft = payrolls.filter(p => p.status === 'Draft')
+  const draftCount = payrollSummary.draft_count
 
   // Gender Distribution
   const byGender = active.reduce((acc, e) => {
@@ -393,10 +393,10 @@ function HRDashboard({ user }) {
         />
         <MetricCard 
           icon={<ClipboardIcon />} 
-          value={draft.length} 
+          value={draftCount} 
           label="Draft Payrolls"
           subtitle="Awaiting approval"
-          status={draft.length > 0 ? "warning" : "success"}
+          status={draftCount > 0 ? "warning" : "success"}
         />
       </div>
 
@@ -1300,24 +1300,25 @@ function SupervisorDashboard({ user }) {
 }
 
 function PayrollDashboard({ user }) {
-  const { getPayrollRecords, getEmployees } = useData()
-  const [payrolls, setPayrolls] = useState([])
+  const { getPayrollSummary, getEmployees } = useData()
+  const [summary, setSummary] = useState({ draft_count: 0, released_count: 0, released_net_total: 0, recent: [] })
   const [employees, setEmployees] = useState([])
 
   useEffect(() => {
     const load = async () => {
       try {
-        const [pay, emp] = await Promise.all([getPayrollRecords(), getEmployees()])
-        setPayrolls(pay)
+        const [pay, emp] = await Promise.all([getPayrollSummary(), getEmployees()])
+        setSummary(pay)
         setEmployees(emp)
       } catch (err) { console.error('Payroll Dashboard load error:', err) }
     }
     load()
   }, [])
 
-  const released = payrolls.filter(p => p.status === 'Released')
-  const draft = payrolls.filter(p => p.status === 'Draft')
-  const totalNet = released.reduce((s, p) => s + parseFloat(p.net_pay || 0), 0)
+  const releasedCount = summary.released_count
+  const draftCount = summary.draft_count
+  const totalNet = summary.released_net_total
+  const recentPayrolls = summary.recent
   const activeEmployees = employees.filter(e => e.status === 'Active').length
 
   return (
@@ -1348,17 +1349,17 @@ function PayrollDashboard({ user }) {
         />
         <MetricCard 
           icon={<CheckIcon />} 
-          value={released.length} 
+          value={releasedCount} 
           label="Released Payslips"
           subtitle="Current period"
           status="success"
         />
         <MetricCard 
           icon={<ClipboardIcon />} 
-          value={draft.length} 
+          value={draftCount} 
           label="Draft Payrolls"
-          subtitle={draft.length > 0 ? "Awaiting approval" : "All processed"}
-          status={draft.length > 0 ? "warning" : "success"}
+          subtitle={draftCount > 0 ? "Awaiting approval" : "All processed"}
+          status={draftCount > 0 ? "warning" : "success"}
         />
         <MetricCard 
           icon={<MoneyIcon />} 
@@ -1397,7 +1398,7 @@ function PayrollDashboard({ user }) {
           </Link>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {payrolls.slice(0, 5).map(p => (
+          {recentPayrolls.map(p => (
             <div key={p.payroll_id} style={{
               background: 'rgba(255, 255, 255, 0.05)',
               borderRadius: 10,

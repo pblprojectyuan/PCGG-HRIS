@@ -2,6 +2,7 @@
  * Payroll Routes
  *
  * GET    /api/payroll                      — List active (non-archived) payroll records
+ * GET    /api/payroll/summary              — Dashboard aggregates (draft/released counts, net total, 5 recent)
  * POST   /api/payroll                      — Create / upsert payroll record
  * PUT    /api/payroll/:id                  — Update payroll record
  * DELETE /api/payroll/:id                  — Hard-delete a DRAFT record (Payroll Officer only)
@@ -36,6 +37,23 @@ router.get('/', authenticate, async (req, res) => {
     }
     console.error('GET /payroll error:', err);
     res.status(500).json({ error: 'An internal server error occurred.' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/payroll/summary — dashboard aggregates (role-scoped like GET /)
+// MUST be registered before /:id
+// ---------------------------------------------------------------------------
+router.get('/summary', authenticate, async (req, res) => {
+  try {
+    res.json(await payrollRecordService.summary(req.user));
+  } catch (err) {
+    if (err.status === 503) {
+      res.set('Retry-After', '5');
+      return res.status(503).json({ error: err.message, code: 'UNAVAILABLE' });
+    }
+    console.error('GET /payroll/summary error:', err);
+    res.status(500).json({ error: 'An internal server error occurred.', code: 'INTERNAL' });
   }
 });
 

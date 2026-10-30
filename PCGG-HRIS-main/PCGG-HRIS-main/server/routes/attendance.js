@@ -1,10 +1,11 @@
 /**
  * Attendance Routes
  * 
- * GET    /api/attendance            — Get attendance records (filters: emp_id, month, date)
+ * GET    /api/attendance            — Get attendance records (filters: emp_id, month, date, from+to)
+ * GET    /api/attendance/months     — Months that hold attendance (newest first)
  * POST   /api/attendance            — Add new attendance record
- * DELETE /api/attendance/:id        — Delete a single attendance record (HR only)
- * DELETE /api/attendance/bulk       — Delete all records for a date or month (HR only)
+ * PUT    /api/attendance/:id/archive  — Archive a single record + its DTR corrections (HR only)
+ * PUT    /api/attendance/bulk-archive — Archive all records for a date or month (HR only)
  */
 const express = require('express');
 const router = express.Router();
@@ -18,6 +19,7 @@ const attendanceService = createAttendanceService(pool, wfhAttendance);
 
 // GET /api/attendance?emp_id=PCGG-2024-001&month=2024-11
 // GET /api/attendance?emp_id=PCGG-2024-001&date=2026-04-30
+// GET /api/attendance?from=2026-10-01&to=2026-10-15   (window <= 31 days)
 router.get('/', authenticate, async (req, res) => {
   try {
     res.json(await attendanceService.listAttendance(req.user, req.query));
@@ -25,9 +27,31 @@ router.get('/', authenticate, async (req, res) => {
     if (err.status === 413 && err.code === 'RESOURCE_LIMIT') {
       return res.status(413).json({ error: err.message, code: 'RESOURCE_LIMIT' });
     }
+    if (err.status === 400) return res.status(400).json({ error: err.message, code: err.code });
     if (err.status === 403) return res.status(403).json({ error: err.message });
+    // Pool/concurrency backpressure (utils/resource-config capacityError): a
+    // retryable 503, not a server fault.
+    if (err.status === 503) {
+      res.set('Retry-After', '5');
+      return res.status(503).json({ error: err.message, code: 'UNAVAILABLE' });
+    }
     console.error('GET /attendance error:', err);
     res.status(500).json({ error: 'An internal server error occurred.' });
+  }
+});
+
+// GET /api/attendance/months[?emp_id=] — months that hold attendance, newest first
+router.get('/months', authenticate, async (req, res) => {
+  try {
+    res.json(await attendanceService.listMonths(req.user, req.query));
+  } catch (err) {
+    if (err.status === 403) return res.status(403).json({ error: err.message, code: 'FORBIDDEN' });
+    if (err.status === 503) {
+      res.set('Retry-After', '5');
+      return res.status(503).json({ error: err.message, code: 'UNAVAILABLE' });
+    }
+    console.error('GET /attendance/months error:', err);
+    res.status(500).json({ error: 'An internal server error occurred.', code: 'INTERNAL' });
   }
 });
 
@@ -41,15 +65,26 @@ router.get('/wfh/today', authenticate, async (req, res) => {
   }
 });
 
+// WFH policy rejections (outside the Friday window, already clocked in, …) are
+// client-safe 4xx messages; anything else is logged and returned generically
+// so database/internal error text never reaches the client (AGENTS.md §4).
+function sendWfhError(res, err, label) {
+  if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: err.message });
+  if (err.status === 503) {
+    res.set('Retry-After', '5');
+    return res.status(503).json({ error: err.message, code: 'UNAVAILABLE' });
+  }
+  console.error(`${label} error:`, err);
+  return res.status(500).json({ error: 'An internal server error occurred.' });
+}
+
 // POST /api/attendance/wfh/clock-in
 router.post('/wfh/clock-in', authenticate, async (req, res) => {
   try {
     const result = await attendanceService.clockIn(req.user.emp_id, new Date());
     res.status(201).json(result);
   } catch (err) {
-    console.error('POST /attendance/wfh/clock-in error:', err);
-    const code = err.status || 500;
-    res.status(code).json({ error: err.message });
+    sendWfhError(res, err, 'POST /attendance/wfh/clock-in');
   }
 });
 
@@ -58,9 +93,7 @@ router.post('/wfh/clock-out', authenticate, async (req, res) => {
   try {
     res.json(await attendanceService.clockOut(req.user.emp_id, new Date()));
   } catch (err) {
-    console.error('POST /attendance/wfh/clock-out error:', err);
-    const code = err.status || 500;
-    res.status(code).json({ error: err.message });
+    sendWfhError(res, err, 'POST /attendance/wfh/clock-out');
   }
 });
 
@@ -105,6 +138,7 @@ router.put(
     try {
       res.json(await attendanceService.bulkArchive({ date, month }, req.user.emp_id));
     } catch (err) {
+      if (err.status === 400) return res.status(400).json({ error: err.message, code: err.code });
       console.error('PUT /attendance/bulk-archive error:', err);
       res.status(500).json({ error: 'An internal server error occurred.' });
     }

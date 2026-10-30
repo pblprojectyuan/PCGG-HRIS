@@ -9,6 +9,27 @@ describe('reporting service', () => {
     service = createReportingService(pool);
   });
 
+  describe('scopeFilters', () => {
+    test('keeps caller filters for organisation-wide report roles', async () => {
+      await expect(service.scopeFilters({ emp_id: 'PAY-1', role: 'Payroll Officer' }, { department: 'Legal' }))
+        .resolves.toEqual({ department: 'Legal' });
+      expect(pool.query).not.toHaveBeenCalled();
+    });
+
+    test("forces a supervisor's own department from the employee record, ignoring the query", async () => {
+      pool.query.mockResolvedValue({ rows: [{ department: 'Finance' }] });
+      await expect(service.scopeFilters({ emp_id: 'SUP-1', role: 'Department Supervisor' }, { department: 'Legal', status: 'Active' }))
+        .resolves.toEqual({ department: 'Finance', status: 'Active' });
+      expect(pool.query.mock.calls[0][1]).toEqual(['SUP-1']);
+    });
+
+    test('refuses a supervisor without a department instead of widening to all departments', async () => {
+      pool.query.mockResolvedValue({ rows: [] });
+      await expect(service.scopeFilters({ emp_id: 'SUP-1', role: 'Department Supervisor' }, {}))
+        .rejects.toMatchObject({ status: 403 });
+    });
+  });
+
   test('salaryDistribution returns normalized aggregates and binds filters', async () => {
     pool.query
       .mockResolvedValueOnce({ rows: [{

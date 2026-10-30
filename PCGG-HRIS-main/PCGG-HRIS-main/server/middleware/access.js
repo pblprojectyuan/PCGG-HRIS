@@ -11,6 +11,9 @@ const EMPLOYEE_LIST_ROLES = [
   'Finance / Auditor',
 ];
 const LEAVE_APPROVER_ROLES = [...HR_ROLES, 'Department Supervisor'];
+// Salary-grade analytics (/api/reports/*). Mirrors the Sidebar "Reports" entry.
+// Supervisors are additionally limited to their own department by the service.
+const REPORT_ROLES = [...EMPLOYEE_LIST_ROLES];
 
 function hasRole(user, ...roles) {
   return Boolean(user && roles.includes(user.role));
@@ -135,6 +138,7 @@ module.exports = {
   FINANCE_ROLES,
   EMPLOYEE_LIST_ROLES,
   LEAVE_APPROVER_ROLES,
+  REPORT_ROLES,
   hasRole,
   isHR,
   isSuperAdmin,

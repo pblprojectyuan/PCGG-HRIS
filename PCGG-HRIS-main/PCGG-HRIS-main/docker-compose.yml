@@ -1,0 +1,301 @@
+# =============================================================================
+# PCGG HRIS — production stack for Converge Cloud (single VM, Docker Compose)
+#
+#   proxy  nginx: TLS termination, HTTP->HTTPS, slow-client bounds, asset cache
+#   app    Node 20 / Express API + built React SPA (Dockerfile)
+#   db     PostgreSQL 18 (schema from database/schema.sql on first start only)
+#   redis  shared rate-limit counters (mandatory when NODE_ENV=production)
+#
+# Networks:
+#   edge     proxy <-> app.  Only network with published ports (80/443).
+#   backend  app <-> db/redis. "internal": no route to the internet, no
+#            published ports — PostgreSQL and Redis are never reachable from
+#            outside the VM.
+#
+# Always run through scripts/deploy.sh, or pass the env file explicitly:
+#   docker compose --env-file .env.production up -d
+# See docs/DEPLOY-CONVERGE.md.
+# =============================================================================
+
+name: pcgg-hris
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  logging: *default-logging
+
+services:
+  # ---------------------------------------------------------------------------
+  proxy:
+    image: nginx:1.27-alpine
+    <<: *hardening
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "${HTTP_BIND_ADDR:-0.0.0.0}:80:80"
+      - "${HTTPS_BIND_ADDR:-0.0.0.0}:443:443"
+    environment:
+      # Substituted into templates/*.template by the nginx image entrypoint.
+      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN is required}
+      NGINX_ENVSUBST_FILTER: "^APP_DOMAIN$$"
+    volumes:
+      - ./scripts/docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./scripts/docker/nginx/snippets:/etc/nginx/snippets:ro
+      - ./scripts/docker/nginx/templates:/etc/nginx/templates:ro
+      - ${TLS_DIR:-/opt/pcgg-hris/tls}/live:/etc/nginx/tls:ro
+      - ${TLS_DIR:-/opt/pcgg-hris/tls}/acme:/var/www/acme:ro
+      - nginx_cache:/var/cache/nginx
+    networks:
+      - edge
+    healthcheck:
+      # Loopback-only endpoint on :80 (see templates/hris.conf.template).
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/nginx-health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # ---------------------------------------------------------------------------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+      args:
+        VITE_API_BASE: ""
+    image: ${APP_IMAGE:-pcgg-hris-app}:${APP_TAG:-latest}
+    <<: *hardening
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Read-only root filesystem; only uploads (volume) and /tmp are writable.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    stop_grace_period: 30s
+    # Explicit allow-list: only these variables reach the Node process, so DB
+    # superuser / Redis admin credentials never enter the app container.
+    # Empty values are treated as "unset" by the server's config readers.
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      TZ: ${TZ:-Asia/Manila}
+      # ---- Node runtime (docs/PERFORMANCE-ARCHITECTURE.md §4.4) ----
+      # libuv pool (default 4) runs bcrypt, fs, dns.lookup and zlib. The login
+      # gate allows 4 concurrent bcrypt(12) hashes, which alone would occupy
+      # all 4 threads during a morning login burst and stall static-file and
+      # upload I/O; 8 keeps headroom on a 2-4 vCPU VPS.
+      UV_THREADPOOL_SIZE: ${UV_THREADPOOL_SIZE:-8}
+      # Cap the V8 heap below the container limit (APP_MEMORY_LIMIT, 1g) so V8
+      # garbage-collects before the kernel OOM-kills the container.
+      NODE_OPTIONS: ${NODE_OPTIONS:---max-old-space-size=640}
+      # ---- Database (internal network; app role is NOT a superuser) ----
+      DATABASE_URL: postgresql://${POSTGRES_APP_USER:?}:${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD is required}@db:5432/${POSTGRES_DB:?}
+      # No pooler in this stack, so the "direct" URL is the same server; it
+      # carries the CrossChex sync session advisory lock (AGENTS.md §7.1).
+      DATABASE_URL_DIRECT: postgresql://${POSTGRES_APP_USER:?}:${POSTGRES_APP_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+      # Traffic never leaves the isolated "backend" bridge network.
+      DATABASE_SSL: "false"
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      DB_MAX_WAITING: ${DB_MAX_WAITING:-20}
+      DB_ACQUIRE_TIMEOUT_MS: ${DB_ACQUIRE_TIMEOUT_MS:-2000}
+      DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-15000}
+      DB_IDLE_TRANSACTION_TIMEOUT_MS: ${DB_IDLE_TRANSACTION_TIMEOUT_MS:-15000}
+      # ---- Auth / transport ----
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      APP_URL: https://${APP_DOMAIN:?}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      FORCE_HTTPS: "true"
+      MFA_ISSUER: ${MFA_ISSUER:-PCGG HRIS}
+      # ---- Shared rate limits ----
+      RATE_LIMIT_REDIS_URL: redis://default:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379/0
+      RATE_LIMIT_NAMESPACE: ${RATE_LIMIT_NAMESPACE:-pcgg-hris-production}
+      HTTP_REQUEST_TIMEOUT_MS: ${HTTP_REQUEST_TIMEOUT_MS:-60000}
+      HTTP_HEADERS_TIMEOUT_MS: ${HTTP_HEADERS_TIMEOUT_MS:-10000}
+      HTTP_MAX_CONNECTIONS: ${HTTP_MAX_CONNECTIONS:-200}
+      HTTP_MAX_ACTIVE_REQUESTS: ${HTTP_MAX_ACTIVE_REQUESTS:-32}
+      # ---- Email ----
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      # ---- HRDD integration ----
+      HRDD_API_KEY: ${HRDD_API_KEY:-}
+      # ---- Domain event outbox ----
+      DOMAIN_OUTBOX_RELAY_ENABLED: ${DOMAIN_OUTBOX_RELAY_ENABLED:-false}
+      DOMAIN_OUTBOX_POLL_INTERVAL_MS: ${DOMAIN_OUTBOX_POLL_INTERVAL_MS:-}
+      DOMAIN_OUTBOX_BATCH_SIZE: ${DOMAIN_OUTBOX_BATCH_SIZE:-}
+      DOMAIN_OUTBOX_LEASE_MS: ${DOMAIN_OUTBOX_LEASE_MS:-}
+      DOMAIN_OUTBOX_RETRY_BASE_MS: ${DOMAIN_OUTBOX_RETRY_BASE_MS:-}
+      DOMAIN_OUTBOX_RETRY_MAX_MS: ${DOMAIN_OUTBOX_RETRY_MAX_MS:-}
+      # ---- CrossChex Cloud / Anviz FaceDeep 3 ----
+      CROSSCHEX_ENABLED: ${CROSSCHEX_ENABLED:-false}
+      CROSSCHEX_API_BASE: ${CROSSCHEX_API_BASE:-}
+      CROSSCHEX_API_KEY: ${CROSSCHEX_API_KEY:-}
+      CROSSCHEX_API_SECRET: ${CROSSCHEX_API_SECRET:-}
+      CROSSCHEX_COMPANY_ID: ${CROSSCHEX_COMPANY_ID:-}
+      CROSSCHEX_WEBHOOK_SECRET: ${CROSSCHEX_WEBHOOK_SECRET:-}
+      CROSSCHEX_DEVICE_SERIALS: ${CROSSCHEX_DEVICE_SERIALS:-}
+      CROSSCHEX_SYNC_ENABLED: ${CROSSCHEX_SYNC_ENABLED:-}
+      CROSSCHEX_SYNC_INTERVAL_MINUTES: ${CROSSCHEX_SYNC_INTERVAL_MINUTES:-}
+      CROSSCHEX_SYNC_LOOKBACK_MINUTES: ${CROSSCHEX_SYNC_LOOKBACK_MINUTES:-}
+      CROSSCHEX_LOOKBACK_HOURS: ${CROSSCHEX_LOOKBACK_HOURS:-}
+      CROSSCHEX_SYNC_PAGE_SIZE: ${CROSSCHEX_SYNC_PAGE_SIZE:-}
+      CROSSCHEX_SYNC_MAX_PAGES: ${CROSSCHEX_SYNC_MAX_PAGES:-}
+      CROSSCHEX_BACKFILL_MAX_DAYS: ${CROSSCHEX_BACKFILL_MAX_DAYS:-}
+      CROSSCHEX_SYNC_TIMEOUT_MS: ${CROSSCHEX_SYNC_TIMEOUT_MS:-}
+      CROSSCHEX_SYNC_MAX_RECORDS: ${CROSSCHEX_SYNC_MAX_RECORDS:-}
+      CROSSCHEX_TIMEZONE: ${CROSSCHEX_TIMEZONE:-Asia/Manila}
+      CROSSCHEX_REQUEST_TIMEOUT_MS: ${CROSSCHEX_REQUEST_TIMEOUT_MS:-}
+    volumes:
+      - uploads:/app/server/uploads
+    networks:
+      - edge
+      - backend
+    deploy:
+      resources:
+        limits:
+          memory: ${APP_MEMORY_LIMIT:-1g}
+
+  # ---------------------------------------------------------------------------
+  db:
+    image: postgres:18-alpine
+    <<: *hardening
+    restart: unless-stopped
+    environment:
+      # Bootstrap superuser: used ONLY by init scripts, backups and operators.
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-pcgg_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?POSTGRES_SUPERUSER_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
+      # Least-privilege application role, created by db-init on first start.
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:?POSTGRES_APP_USER is required}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?}
+      TZ: ${TZ:-Asia/Manila}
+    # Sized for a 2 vCPU / 4 GB VPS shared with the app, NGINX and Redis; scale
+    # the PG_* values with RAM (docs/PERFORMANCE-ARCHITECTURE.md §4.5).
+    command:
+      - postgres
+      - -c
+      - password_encryption=scram-sha-256
+      # App pool (DB_POOL_MAX=10) + 1 migration + 1 CrossChex lock + backups and
+      # operators. Fewer slots = less per-connection memory reserved.
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-50}
+      # ~15-25% of RAM. The whole HRIS database (measured: 108 MB after two
+      # years at 400 staff) fits in shared_buffers, so reads stay in memory.
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-512MB}
+      # Planner hint only (no allocation): RAM PostgreSQL can expect the OS to cache.
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-2GB}
+      # Per sort/hash node; report and dashboard aggregates sort in memory.
+      - -c
+      - work_mem=${PG_WORK_MEM:-8MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-128MB}
+      # Cloud block storage is SSD-backed: random reads cost ~sequential reads,
+      # which lets the planner choose index scans for date-window reads.
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+      # Query statistics for monitoring (extension created by db-init).
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.track=top
+      - -c
+      - pg_stat_statements.max=5000
+      - -c
+      - track_io_timing=on
+      # Log statements slower than 500 ms (HR UI budget is ~1 s per page).
+      - -c
+      - log_min_duration_statement=500
+      - -c
+      - log_connections=on
+      - -c
+      - log_disconnections=on
+    volumes:
+      # PostgreSQL 18+ images keep PGDATA under /var/lib/postgresql/<major>/.
+      - pgdata:/var/lib/postgresql
+      # Runs ONLY when pgdata is empty (first spin-up).
+      - ./scripts/docker/db-init:/docker-entrypoint-initdb.d:ro
+      # Schema-only starting point. The dummy dump and full-backup.sql are
+      # deliberately NOT mounted (AGENTS.md §6).
+      - ./database/schema.sql:/opt/hris-db/schema.sql:ro
+      - ${REFERENCE_DATA_DIR:-./scripts/docker/reference-data}:/opt/hris-db/reference:ro
+    networks:
+      - backend
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7.4-alpine
+    <<: *hardening
+    restart: unless-stopped
+    # The image only drops root when its first arg is "redis-server"; the
+    # sh wrapper below would otherwise run Redis as root.
+    user: redis
+    cap_drop:
+      - ALL
+    environment:
+      # Read by redis-cli (healthcheck) and passed to --requirepass, so the
+      # password is not interpolated into the compose file / image config.
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
+    # Counters are ephemeral: no persistence. noeviction = fail closed (503)
+    # rather than silently dropping limiter state under memory pressure.
+    command:
+      - sh
+      - -c
+      - >-
+        exec redis-server
+        --requirepass "$$REDISCLI_AUTH"
+        --save ""
+        --appendonly no
+        --maxmemory 128mb
+        --maxmemory-policy noeviction
+        --protected-mode yes
+        --rename-command FLUSHALL ""
+        --rename-command FLUSHDB ""
+        --rename-command CONFIG ""
+        --rename-command DEBUG ""
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+networks:
+  edge:
+    driver: bridge
+  backend:
+    driver: bridge
+    internal: true
+
+volumes:
+  pgdata:
+    name: pcgg-hris-pgdata
+  uploads:
+    name: pcgg-hris-uploads
+  nginx_cache:
+    name: pcgg-hris-nginx-cache
