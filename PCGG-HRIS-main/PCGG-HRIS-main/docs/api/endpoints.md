@@ -157,14 +157,19 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 
 | Method | Path | Auth |
 |---|---|---|
+| GET | `/employees` | bearer+HR_ROLES |
+| GET | `/employees/:emp_id/folders` | bearer |
+| GET | `/employees/:emp_id/folders/:slot/documents` | bearer |
+| GET | `/subfolders` | bearer |
 | GET | `/` | bearer |
 | GET | `/employee/:emp_id` | bearer |
-| POST | `/upload` | bearer |
-| GET | `/:id/download` | bearer |
-| GET | `/:id` | bearer |
-| DELETE | `/:id` | bearer |
-| GET | `/:id/access-log` | bearer |
+| POST | `/upload` | bearer+HR_ROLES |
 | GET | `/types/all` | bearer |
+| GET | `/:id/download` | bearer |
+| GET | `/:id/access-log` | bearer+HR_ROLES |
+| GET | `/:id` | bearer |
+| PUT | `/:id/archive` | bearer+HR_ROLES |
+| PUT | `/:id` | bearer+HR_ROLES |
 
 ### `/api/dtr-corrections`  (`server/routes/dtr-corrections.js`)
 

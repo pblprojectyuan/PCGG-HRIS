@@ -3,11 +3,13 @@ import { useParams, Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
 import { generatePDSForm } from '../../utils/printTemplates'
-import { apiGet, apiPost, apiDelete, apiBlob } from '../../utils/api'
+import { apiGet, apiPost } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import PDSForm, { EMPTY_PDS, AddressBlock } from './PDSForm'
 import { sanitizePDSForm } from '../../utils/pdsValidation'
+import EmployeeDocumentFolders from '../documents/EmployeeDocumentFolders'
+import { documentsTabLabel } from '../../modules/compliance-records/document-rules'
 
 function exportPDS(emp) {
   const html = generatePDSForm(emp)
@@ -35,7 +37,7 @@ export default function EmployeeDetail() {
   const [form, setForm] = useState({})
   const [attendance, setAttendance] = useState([])
   const [payrolls, setPayrolls] = useState([])
-  const [documents, setDocuments] = useState([])
+  const [documentSummary, setDocumentSummary] = useState(null)
   const [employmentHistory, setEmploymentHistory] = useState([])
   const [departments, setDepartments] = useState([])
   const [positions, setPositions] = useState([])
@@ -62,7 +64,7 @@ export default function EmployeeDetail() {
           getEmployee(employeeId),
           getAttendance({emp_id: employeeId}),
           getPayrollRecords({emp_id: employeeId}),
-          apiGet(`/documents/employee/${employeeId}`).catch(() => []),
+          apiGet(`/documents/employees/${encodeURIComponent(employeeId)}/folders`).catch(() => null),
           apiGet(`/employment-history/${employeeId}`).catch(() => []),
           apiGet('/departments').catch(() => []),
           apiGet('/positions').catch(() => []),
@@ -75,7 +77,7 @@ export default function EmployeeDetail() {
         setForm(empData || {})
         setAttendance(att)
         setPayrolls(pay)
-        setDocuments(docs)
+        setDocumentSummary(docs)
         setEmploymentHistory(history || [])
         setDepartments(depts)
         setPositions(pos)
@@ -271,9 +273,17 @@ export default function EmployeeDetail() {
     })
   }
 
+  const reloadDocumentSummary = async () => {
+    try {
+      setDocumentSummary(await apiGet(`/documents/employees/${encodeURIComponent(employeeId)}/folders`))
+    } catch (err) {
+      console.error('Reload documents error:', err)
+    }
+  }
+
   const tabs = [
     {id:'201',label:'Basic Information'},
-    {id:'documents',label:`Documents (${documents.length})`},
+    {id:'documents',label:documentsTabLabel(documentSummary)},
     {id:'personal',label:'I. Personal Info'},
     {id:'family',label:'II. Family'},
     {id:'education',label:'III. Education'},
@@ -555,113 +565,14 @@ export default function EmployeeDetail() {
 
       {/* ===== TAB: DOCUMENTS ===== */}
       {activeTab==='documents' && (
-        <div className="card">
-          <div className="card-header">
-            <h3>Employee Documents</h3>
-            {isHR() && (
-              <button className="btn btn-primary btn-sm" onClick={async () => {
-                const input = document.createElement('input')
-                input.type = 'file'
-                input.accept = '.pdf,.doc,.docx,.jpg,.jpeg,.png'
-                input.onchange = async (e) => {
-                  const file = e.target.files[0]
-                  if (!file) return
-                  if (file.size > 10 * 1024 * 1024) {
-                    showAlert('File size must be less than 10MB.', 'File Too Large')
-                    return
-                  }
-                  const formData = new FormData()
-                  formData.append('file', file)
-                  formData.append('emp_id', employeeId)
-                  formData.append('document_type', 'OTHER')
-                  formData.append('title', file.name)
-                  formData.append('description', 'Quick upload from employee profile')
-                  formData.append('is_confidential', 'false')
-                  try {
-                    await apiPost('/documents/upload', formData)
-                    showSuccess('Document uploaded successfully!')
-                    const docs = await apiGet(`/documents/employee/${employeeId}`)
-                    setDocuments(docs)
-                  } catch (err) {
-                    showError(err.message, 'Upload Failed')
-                  }
-                }
-                input.click()
-              }}>
-                Quick Upload
-              </button>
-            )}
-          </div>
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Document Type</th>
-                  <th>File Name</th>
-                  <th>File Size</th>
-                  <th>Upload Date</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {documents.map(doc => (
-                  <tr key={doc.id}>
-                    <td><span className="badge badge-primary">{doc.document_type}</span></td>
-                    <td>{doc.title || doc.filename}</td>
-                    <td>{doc.file_size ? (doc.file_size / 1024).toFixed(2) + ' KB' : '—'}</td>
-                    <td>{new Date(doc.upload_date).toLocaleDateString()}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <button className="btn btn-secondary btn-sm" onClick={async () => {
-                          try {
-                            const blob = await apiBlob(`/documents/${doc.id}/download`)
-                            const url = window.URL.createObjectURL(blob)
-                            const a = document.createElement('a')
-                            a.href = url
-                            a.download = doc.filename
-                            a.click()
-                            window.URL.revokeObjectURL(url)
-                          } catch (err) {
-                            showError(err.message, 'Download Failed')
-                          }
-                        }}>
-                          Download
-                        </button>
-                        {isHR() && (
-                          <button className="btn btn-danger btn-sm" onClick={() => {
-                            showConfirm({
-                              title: 'Delete Document',
-                              message: 'Delete this document? This cannot be undone.',
-                              confirmLabel: 'Delete',
-                              onConfirm: async () => {
-                                try {
-                                  await apiDelete(`/documents/${doc.id}`)
-                                  const docs = await apiGet(`/documents/employee/${employeeId}`)
-                                  setDocuments(docs)
-                                } catch (err) {
-                                  showError(err.message, 'Error Deleting Document')
-                                }
-                              }
-                            })
-                          }}>
-                            Delete
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-                {documents.length === 0 && (
-                  <tr>
-                    <td colSpan="5" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
-                      No documents uploaded yet
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <EmployeeDocumentFolders
+          employeeId={employeeId}
+          employeeName={`${emp.first_name} ${emp.last_name}`}
+          summary={documentSummary}
+          canManage={isHR()}
+          onChanged={reloadDocumentSummary}
+          onRetry={reloadDocumentSummary}
+        />
       )}
 
       {/* ===== TAB: PERSONAL INFO ===== */}

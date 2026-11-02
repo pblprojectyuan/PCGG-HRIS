@@ -35,6 +35,8 @@ const { createIdentityService } = require('../modules/identity/identity-service'
 const { createLeaveBalanceService } = require('../modules/leave/leave-balance-service');
 const { createOutboxService } = require('../modules/outbox/outbox-service');
 const { createEmployeeCreatedEvent } = require('../modules/core-hr/employee-events');
+const { createDocumentStorage } = require('../modules/compliance-records/document-storage');
+const { createEmployeeDocumentFolderService } = require('../modules/compliance-records/employee-document-folder-service');
 
 const employeeProfileService = createEmployeeProfileService(pool);
 const employeeDirectoryService = createEmployeeDirectoryService(pool);
@@ -43,12 +45,17 @@ const employeeIdentityService = createIdentityService({
   hashPassword: (password, rounds) => bcrypt.hash(password, rounds),
 });
 const employeeLeaveBalanceService = createLeaveBalanceService();
+const employeeDocumentFolderService = createEmployeeDocumentFolderService({
+  pool,
+  storage: createDocumentStorage({ rootDir: require('path').join(__dirname, '..', 'uploads', 'documents') }),
+});
 const employeeOutboxService = createOutboxService();
 const employeeProvisioningService = createEmployeeProvisioningService({
   pool,
   resolveDeployment,
   identityService: employeeIdentityService,
   leaveBalanceService: employeeLeaveBalanceService,
+  documentFolderService: employeeDocumentFolderService,
   outboxService: employeeOutboxService,
   createEmployeeCreatedEvent,
   issueEmailVerification: (...args) => {

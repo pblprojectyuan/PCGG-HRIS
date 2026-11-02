@@ -118,9 +118,21 @@
         "name": "Uploading Employee Documents",
         "steps": [
           "Navigate to the 'Documents' tab",
-          "Click 'Quick Upload' button",
-          "Select the document file (PDF, DOC, JPG, PNG)",
-          "Document is automatically linked to the employee"
+          "Open the subfolder the document belongs in (or stay on the folder list)",
+          "Click 'Quick Upload' and choose the subfolder if it is not already selected",
+          "Select the document type, check the title, and choose the file (PDF, DOC, DOCX, JPG, PNG)",
+          "Click 'Upload'. The document is saved in that subfolder and the tab count updates"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Opening, Renaming and Archiving Documents",
+        "steps": [
+          "Open the 'Documents' tab and click a subfolder to list its files",
+          "Use 'Download' to retrieve a file, or 'Rename' to change its file name",
+          "Use 'View Log' to see who uploaded, downloaded, renamed or archived the file",
+          "Use 'Archive' to remove a file from the folder. It is kept in storage and logged",
+          "Use the breadcrumb or 'Back to folders' to return to the folder list"
         ],
         "requiredRole": "HR Administrator"
       }
@@ -132,7 +144,7 @@
       },
       {
         "name": "Documents Tab",
-        "description": "Manage employee documents with upload, download, and delete capabilities"
+        "description": "Browse the employee's document subfolders and manage files with upload, download, rename, view log and archive. The tab count is the total number of files in all subfolders"
       },
       {
         "name": "Personal Info Tab",
@@ -158,7 +170,7 @@
       },
       {
         "type": "info",
-        "message": "Regular employees have read-only access. Only HR Administrators can edit profiles, upload documents, or delete documents."
+        "message": "Regular employees have read-only access. Only HR Administrators can edit profiles, upload, rename or archive documents."
       }
     ],
     "notes": [
@@ -169,7 +181,7 @@
         "message": "All document access is logged for audit trail purposes"
       },
       {
-        "message": "The 'Edit Profile' button, 'Quick Upload' button, and document delete buttons are only visible to HR Administrators"
+        "message": "The 'Edit Profile' button, 'Quick Upload' button, and the Rename, View Log and Archive buttons are only visible to HR Administrators"
       }
     ]
   }
@@ -819,31 +831,34 @@
 ,
   "document-repository": {
     "title": "Document Repository",
-    "purpose": "Centralized storage and management of employee 201 files and organizational documents.",
+    "purpose": "Employee index for the 201 files. Each employee has one entry; their documents are kept in subfolders on the employee's Documents tab.",
     "workflows": [
+      {
+        "name": "Opening an Employee's Documents",
+        "steps": [
+          "Type a name or employee ID in the search box (or browse the list)",
+          "Click the employee's name. Their profile opens on the Documents tab",
+          "Click a subfolder to see its files"
+        ]
+      },
       {
         "name": "Uploading Documents",
         "steps": [
           "Click 'Upload Document' button",
-          "Select employee from dropdown",
+          "Select the employee and the subfolder",
           "Choose document type (Birth Certificate, Diploma, NBI Clearance, etc.)",
-          "Enter document title and description",
+          "Check the document title and add optional notes",
           "Drag and drop file or click to browse (max 10MB)",
           "Click 'Upload' to save document"
         ],
         "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Finding Documents",
-        "steps": [
-          "Use employee filter to view documents for specific employee",
-          "Use document type filter to find specific document categories",
-          "Click 'Download' to retrieve document file",
-          "Click 'View Log' to see access history (HR only)"
-        ]
       }
     ],
     "features": [
+      {
+        "name": "Employee Index",
+        "description": "One row per employee with employee ID, position and office, and the date their files were last updated"
+      },
       {
         "name": "Multi-Format Support",
         "description": "Upload PDF, DOC, DOCX, JPG, PNG files up to 10MB"
@@ -854,7 +869,7 @@
       },
       {
         "name": "Access Logging",
-        "description": "Complete audit trail of who accessed, downloaded, or deleted documents (HR only)",
+        "description": "Complete log of who uploaded, downloaded, renamed or archived each document (HR only)",
         "requiredRole": "HR Administrator"
       },
       {
@@ -863,18 +878,14 @@
         "requiredRole": "HR Administrator"
       },
       {
-        "name": "Search and Filter",
-        "description": "Filter by employee, document type, or upload date"
-      },
-      {
-        "name": "Document Download",
-        "description": "All users can download documents they have access to"
+        "name": "Search",
+        "description": "Search employees by name or employee ID. Use 'Clear Filters' to start over"
       }
     ],
     "warnings": [
       {
-        "type": "critical",
-        "message": "Document deletion is permanent and cannot be undone. Ensure you have backups before deleting."
+        "type": "important",
+        "message": "Documents are archived, never permanently deleted. An archived file leaves the employee's folders but is kept in storage and recorded in the log, as required for public records."
       },
       {
         "type": "important",
@@ -882,12 +893,12 @@
       },
       {
         "type": "info",
-        "message": "Role-based access: All users can download documents. Only HR Administrators can upload documents, view access logs, and delete documents."
+        "message": "Role-based access: Only HR Administrators and Super Administrators can open this page, upload, rename, archive and view access logs. Employees can download their own documents from their profile."
       }
     ],
     "notes": [
       {
-        "message": "Documents are stored securely with access control based on user roles"
+        "message": "Files are stored privately and can only be downloaded through the system"
       },
       {
         "message": "File size limit: 10MB per document"
@@ -899,7 +910,7 @@
         "message": "The 'Upload Document' button is only visible to HR Administrators"
       },
       {
-        "message": "The 'View Log' and 'Delete' buttons in the Actions column are only visible to HR Administrators"
+        "message": "Subfolder names are set by ICT and apply to every employee"
       }
     ]
   }

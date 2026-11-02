@@ -10,6 +10,8 @@
     "seed": "node seed.js",
     "setup": "node init-tables.js && node seed.js",
     "migrate": "node run-migration.js",
+    "migrate:documents": "node migrate-employee-documents.js",
+    "seed:documents": "node seed-employee-documents.js",
     "test": "jest",
     "test:availability": "jest --runInBand http-hardening.test.js rate-limits.test.js request-budgets.test.js identity-budgets.test.js database-pool.test.js resource-limits.test.js bounded-resource-routes.test.js salary-grade-service.test.js employee-directory-service.test.js attendance-service.test.js payroll-record-service.test.js audit-trail-service.test.js crosschex-integration-service.test.js"
   },

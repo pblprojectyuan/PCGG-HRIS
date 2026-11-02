@@ -92,6 +92,7 @@ const STARTUP_MIGRATIONS = [
   'add-holiday-auto-calendar.sql',    // calendar_key / is_auto_generated for the generated PH holiday calendar
   'add-administrative-case-types.sql', // administrative_case_types lookup + administrative_cases.case_type_id
   'link-licenses-to-pds-eligibility.sql', // stable PDS eligibility IDs and renewal metadata link
+  'add-employee-document-folders.sql',    // 201-file subfolders + document archive columns (§5)
 ];
 
 async function runStartupMigrations() {

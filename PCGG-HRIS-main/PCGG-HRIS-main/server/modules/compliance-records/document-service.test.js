@@ -1,114 +1,440 @@
 const { createDocumentService } = require('./document-service');
 
 const hr = { emp_id: 'HR-1', role: 'HR Administrator' };
+const superAdmin = { emp_id: 'SA-1', role: 'Super Administrator' };
 const employee = { emp_id: 'EMP-1', role: 'Regular Employee' };
+const supervisor = { emp_id: 'SUP-1', role: 'Department Supervisor' };
+
+const PDF_HEADER = Buffer.from('%PDF-1.7');
+
+function makeFixture() {
+  const client = {
+    query: jest.fn(async sql => {
+      if (/INSERT INTO employee_documents/.test(sql)) return { rows: [{ id: 5, emp_id: 'EMP-1', subfolder_slot: 2 }] };
+      return { rows: [] };
+    }),
+    release: jest.fn(),
+  };
+  const pool = {
+    query: jest.fn().mockResolvedValue({ rows: [] }),
+    connect: jest.fn().mockResolvedValue(client),
+  };
+  const storage = {
+    readHeader: jest.fn().mockResolvedValue(PDF_HEADER),
+    save: jest.fn().mockResolvedValue('employees/EMP-1/subfolder-2/abc-a.pdf'),
+    discard: jest.fn().mockResolvedValue(undefined),
+    discardStored: jest.fn().mockResolvedValue(undefined),
+    resolve: jest.fn(path => (path ? `/private/${path}` : null)),
+    exists: jest.fn().mockResolvedValue(true),
+  };
+  const folderService = {
+    listSubfolders: jest.fn().mockResolvedValue([{ slot: 1, name: 'Subfolder 1' }]),
+    getSubfolder: jest.fn(async slot => {
+      if (!Number.isInteger(Number(slot)) || Number(slot) < 1) {
+        throw Object.assign(new Error('Choose a valid subfolder.'), { status: 400, code: 'VALIDATION_FAILED' });
+      }
+      return { slot: Number(slot), name: `Subfolder ${slot}` };
+    }),
+    ensureEmployeeFolder: jest.fn().mockResolvedValue(undefined),
+  };
+  const service = createDocumentService({ pool, folderService, storage });
+  return { pool, client, storage, folderService, service };
+}
+
+const file = { originalname: 'a.pdf', path: '/tmp/incoming/x', size: 10, mimetype: 'application/pdf' };
+const uploadBody = { emp_id: 'EMP-1', subfolder: '2', document_type: 'NOSA', title: 'T', is_confidential: 'false' };
 
 describe('compliance-records document service', () => {
-  let pool;
-  let service;
+  let fixture;
 
   beforeEach(() => {
-    pool = { query: jest.fn() };
-    service = createDocumentService(pool);
+    fixture = makeFixture();
   });
 
-  test('listDocuments scopes non-HR users to their own documents', async () => {
-    pool.query.mockResolvedValue({ rows: [{ id: 1 }] });
+  describe('employee index', () => {
+    test('is limited to HR roles', async () => {
+      await expect(fixture.service.listEmployeeIndex(employee)).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+      await expect(fixture.service.listEmployeeIndex(supervisor)).rejects.toMatchObject({ status: 403 });
+      expect(fixture.pool.query).not.toHaveBeenCalled();
+    });
 
-    const rows = await service.listDocuments(employee);
+    test('returns one paginated row per employee with defaults', async () => {
+      fixture.pool.query
+        .mockResolvedValueOnce({ rows: [{ total: 30 }] })
+        .mockResolvedValueOnce({ rows: [{ emp_id: 'EMP-1', document_count: 2 }] });
 
-    expect(rows).toEqual([{ id: 1 }]);
-    expect(pool.query.mock.calls[0][0]).toContain('WHERE ed.emp_id = $1');
-    expect(pool.query.mock.calls[0][1]).toEqual(['EMP-1']);
+      const result = await fixture.service.listEmployeeIndex(superAdmin, {});
+
+      expect(result).toEqual({
+        data: [{ emp_id: 'EMP-1', document_count: 2 }],
+        page: 1, per_page: 25, total: 30, total_pages: 2,
+      });
+      const [sql, params] = fixture.pool.query.mock.calls[1];
+      // Aggregates are pre-grouped in a subquery, so employees cannot repeat.
+      expect(sql).toContain('GROUP BY emp_id');
+      expect(sql).toContain('ORDER BY e.last_name, e.first_name, e.emp_id');
+      expect(params).toEqual([25, 0]);
+    });
+
+    test('binds the search term, escapes wildcards and never interpolates it', async () => {
+      fixture.pool.query.mockResolvedValue({ rows: [{ total: 0 }] });
+
+      await fixture.service.listEmployeeIndex(hr, { search: "' OR 1=1 --", page: '3', per_page: '12' });
+
+      const [countSql, countParams] = fixture.pool.query.mock.calls[0];
+      const [rowSql, rowParams] = fixture.pool.query.mock.calls[1];
+      expect(countSql).toContain('ILIKE $1');
+      expect(countSql).not.toContain('OR 1=1');
+      expect(rowSql).not.toContain('OR 1=1');
+      expect(countParams).toEqual(["%' OR 1=1 --%"]);
+      expect(rowParams).toEqual(["%' OR 1=1 --%", 12, 24]);
+
+      fixture.pool.query.mockClear();
+      await fixture.service.listEmployeeIndex(hr, { search: '50%_off\\' });
+      expect(fixture.pool.query.mock.calls[0][1]).toEqual(['%50\\%\\_off\\\\%']);
+    });
+
+    test('bounds page size and page number', async () => {
+      fixture.pool.query.mockResolvedValue({ rows: [{ total: 0 }] });
+
+      await fixture.service.listEmployeeIndex(hr, { per_page: '5000', page: '999999999' });
+
+      expect(fixture.pool.query.mock.calls[1][1]).toEqual([200, 99999 * 200]);
+    });
   });
 
-  test('listDocuments returns everything for HR', async () => {
-    pool.query.mockResolvedValue({ rows: [] });
+  describe('folders', () => {
+    test('listEmployeeFolders allows HR and the owner only', async () => {
+      await expect(fixture.service.listEmployeeFolders(employee, 'EMP-2')).rejects.toMatchObject({ status: 403 });
+      await expect(fixture.service.listEmployeeFolders(supervisor, 'EMP-1')).rejects.toMatchObject({ status: 403 });
+      expect(fixture.pool.query).not.toHaveBeenCalled();
+    });
 
-    await service.listDocuments(hr);
+    test('listEmployeeFolders totals the file counts and rejects unknown employees', async () => {
+      fixture.pool.query.mockResolvedValueOnce({ rows: [] });
+      await expect(fixture.service.listEmployeeFolders(hr, 'EMP-9')).rejects.toMatchObject({ status: 404 });
 
-    expect(pool.query.mock.calls[0][0]).not.toContain('WHERE');
-    expect(pool.query.mock.calls[0][1]).toEqual([]);
+      fixture.pool.query
+        .mockResolvedValueOnce({ rows: [{ emp_id: 'EMP-1' }] })
+        .mockResolvedValueOnce({ rows: [
+          { slot: 1, name: 'Subfolder 1', document_count: 2 },
+          { slot: 2, name: 'Subfolder 2', document_count: 0 },
+          { slot: 3, name: 'Subfolder 3', document_count: 1 },
+          { slot: 4, name: 'Subfolder 4', document_count: 0 },
+        ] });
+
+      const result = await fixture.service.listEmployeeFolders(employee, 'EMP-1');
+
+      expect(result.total_documents).toBe(3);
+      expect(result.folders).toHaveLength(4);
+      expect(fixture.pool.query.mock.calls[2][0]).toContain('archived_at IS NULL');
+    });
+
+    test('rejects malformed employee ids before querying', async () => {
+      await expect(fixture.service.listEmployeeFolders(hr, '../etc')).rejects.toMatchObject({ status: 404 });
+      expect(fixture.pool.query).not.toHaveBeenCalled();
+    });
+
+    test('listFolderDocuments paginates active files and binds the type filter', async () => {
+      fixture.pool.query
+        .mockResolvedValueOnce({ rows: [{ emp_id: 'EMP-1' }] })
+        .mockResolvedValueOnce({ rows: [{ total: 1 }] })
+        .mockResolvedValueOnce({ rows: [{ id: 1, title: 'Med Cert' }] });
+
+      const result = await fixture.service.listFolderDocuments(hr, 'EMP-1', '1', { document_type: "' OR 1=1 --" });
+
+      expect(result).toMatchObject({
+        folder: { slot: 1, name: 'Subfolder 1' },
+        data: [{ id: 1, title: 'Med Cert' }],
+        page: 1, per_page: 25, total: 1, total_pages: 1,
+      });
+      const [countSql, countParams] = fixture.pool.query.mock.calls[1];
+      expect(countSql).toContain('ed.document_type = $3');
+      expect(countSql).toContain('ed.archived_at IS NULL');
+      expect(countParams).toEqual(['EMP-1', 1, "' OR 1=1 --"]);
+      const [rowSql, rowParams] = fixture.pool.query.mock.calls[2];
+      expect(rowSql).not.toContain('OR 1=1');
+      expect(rowSql).not.toContain('file_path');
+      expect(rowParams).toEqual(['EMP-1', 1, "' OR 1=1 --", 25, 0]);
+    });
+
+    test('listFolderDocuments denies other employees', async () => {
+      await expect(fixture.service.listFolderDocuments(employee, 'EMP-2', '1')).rejects.toMatchObject({ status: 403 });
+    });
   });
 
-  test('listEmployeeDocuments denies other employees and filters by type', async () => {
-    await expect(service.listEmployeeDocuments(employee, 'EMP-2')).rejects.toMatchObject({ status: 403, message: 'Access denied.' });
-    expect(pool.query).not.toHaveBeenCalled();
+  describe('legacy listings', () => {
+    test('listDocuments scopes non-HR users to their own active documents', async () => {
+      fixture.pool.query.mockResolvedValue({ rows: [{ id: 1 }] });
 
-    pool.query.mockResolvedValue({ rows: [] });
-    await service.listEmployeeDocuments(employee, 'EMP-1', { document_type: 'NOSA' });
-    expect(pool.query.mock.calls[0][0]).toContain('ed.document_type = $2');
-    expect(pool.query.mock.calls[0][1]).toEqual(['EMP-1', 'NOSA']);
+      const rows = await fixture.service.listDocuments(employee);
+
+      expect(rows).toEqual([{ id: 1 }]);
+      expect(fixture.pool.query.mock.calls[0][0]).toContain('ed.archived_at IS NULL');
+      expect(fixture.pool.query.mock.calls[0][0]).toContain('AND ed.emp_id = $1');
+      expect(fixture.pool.query.mock.calls[0][0]).not.toContain('file_path');
+      expect(fixture.pool.query.mock.calls[0][1]).toEqual(['EMP-1']);
+    });
+
+    test('listDocuments returns everything for HR', async () => {
+      await fixture.service.listDocuments(hr);
+
+      expect(fixture.pool.query.mock.calls[0][0]).not.toContain('ed.emp_id = $1');
+      expect(fixture.pool.query.mock.calls[0][1]).toEqual([]);
+    });
+
+    test('listEmployeeDocuments denies other employees and keeps the type filter bound', async () => {
+      await expect(fixture.service.listEmployeeDocuments(employee, 'EMP-2')).rejects.toMatchObject({ status: 403, message: 'Access denied.' });
+      expect(fixture.pool.query).not.toHaveBeenCalled();
+
+      await fixture.service.listEmployeeDocuments(employee, 'EMP-1', { document_type: "' OR 1=1 --" });
+      expect(fixture.pool.query.mock.calls[0][0]).toContain('ed.document_type = $2');
+      expect(fixture.pool.query.mock.calls[0][0]).not.toContain('OR 1=1');
+      expect(fixture.pool.query.mock.calls[0][1]).toEqual(['EMP-1', "' OR 1=1 --"]);
+    });
   });
 
-  const file = { originalname: 'a.pdf', filename: 'x-a.pdf', size: 10, mimetype: 'application/pdf' };
+  describe('uploadDocument', () => {
+    test('requires a file and an HR role, and always discards the temp file', async () => {
+      await expect(fixture.service.uploadDocument(hr, uploadBody, null, '::1')).rejects.toMatchObject({ status: 400 });
+      await expect(fixture.service.uploadDocument(employee, uploadBody, file, '::1')).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+      expect(fixture.storage.discard).toHaveBeenCalledWith(file.path);
+      expect(fixture.storage.save).not.toHaveBeenCalled();
+      expect(fixture.pool.connect).not.toHaveBeenCalled();
+    });
 
-  test('uploadDocument rejects missing file and cross-employee uploads by non-HR', async () => {
-    await expect(service.uploadDocument(employee, {}, null, '::1')).rejects.toMatchObject({ status: 400, message: 'No file uploaded.' });
-    await expect(service.uploadDocument(employee, { emp_id: 'EMP-2' }, file, '::1')).rejects.toMatchObject({ status: 403 });
-    expect(pool.query).not.toHaveBeenCalled();
+    test('validates document type, extension, size and content signature', async () => {
+      await expect(fixture.service.uploadDocument(hr, { ...uploadBody, document_type: ' ' }, file, 'ip'))
+        .rejects.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
+
+      await expect(fixture.service.uploadDocument(hr, uploadBody, { ...file, originalname: 'run.exe' }, 'ip'))
+        .rejects.toMatchObject({ status: 400, code: 'INVALID_FILE_TYPE' });
+
+      await expect(fixture.service.uploadDocument(hr, uploadBody, { ...file, size: 10 * 1024 * 1024 + 1 }, 'ip'))
+        .rejects.toMatchObject({ status: 413, code: 'FILE_TOO_LARGE' });
+
+      await expect(fixture.service.uploadDocument(hr, uploadBody, { ...file, size: 0 }, 'ip'))
+        .rejects.toMatchObject({ status: 400 });
+
+      fixture.storage.readHeader.mockResolvedValue(Buffer.from('MZ\x90\x00 not a pdf'));
+      await expect(fixture.service.uploadDocument(hr, uploadBody, file, 'ip'))
+        .rejects.toMatchObject({ status: 400, code: 'INVALID_FILE_TYPE' });
+
+      expect(fixture.storage.save).not.toHaveBeenCalled();
+      expect(fixture.storage.discard).toHaveBeenCalledTimes(5);
+    });
+
+    test('rejects a missing subfolder or unknown employee', async () => {
+      await expect(fixture.service.uploadDocument(hr, { ...uploadBody, subfolder: undefined }, file, 'ip'))
+        .rejects.toMatchObject({ status: 400 });
+      expect(fixture.folderService.getSubfolder).toHaveBeenCalledWith(undefined);
+
+      fixture.pool.query.mockResolvedValueOnce({ rows: [] });
+      await expect(fixture.service.uploadDocument(hr, uploadBody, file, 'ip')).rejects.toMatchObject({ status: 404 });
+      expect(fixture.storage.save).not.toHaveBeenCalled();
+    });
+
+    test('stores the file in the subfolder, inserts metadata, logs UPLOAD and audits', async () => {
+      fixture.pool.query.mockResolvedValue({ rows: [{ emp_id: 'EMP-1' }] });
+
+      const doc = await fixture.service.uploadDocument(
+        hr,
+        { ...uploadBody, title: '  Med   Cert\u0007 ', description: 'Sick leave' },
+        { ...file, originalname: '../../Med Cert.pdf' },
+        '1.1.1.1'
+      );
+
+      expect(doc).toEqual({ id: 5, emp_id: 'EMP-1', subfolder_slot: 2 });
+      expect(fixture.folderService.ensureEmployeeFolder).toHaveBeenCalledWith(fixture.client, 'EMP-1', 2);
+      const [tempPath, empId, slot, storedName] = fixture.storage.save.mock.calls[0];
+      expect([tempPath, empId, slot]).toEqual([file.path, 'EMP-1', 2]);
+      expect(storedName).toMatch(/^[0-9a-f]{12}-Med Cert\.pdf$/);
+
+      const insert = fixture.client.query.mock.calls.find(([sql]) => /INSERT INTO employee_documents/.test(sql));
+      expect(insert[1]).toEqual([
+        'EMP-1', 2, 'NOSA', 'Med Cert', 'Sick leave', 'Med Cert.pdf',
+        'employees/EMP-1/subfolder-2/abc-a.pdf', 10, 'application/pdf', 'HR-1', false,
+      ]);
+      const log = fixture.client.query.mock.calls.find(([sql]) => /INSERT INTO document_access_log/.test(sql));
+      expect(log[1]).toEqual([5, 'HR-1', 'UPLOAD', '1.1.1.1']);
+      const order = fixture.client.query.mock.calls.map(([sql]) => sql);
+      expect(order[0]).toBe('BEGIN');
+      expect(order[order.length - 1]).toBe('COMMIT');
+
+      const auditCall = fixture.pool.query.mock.calls.find(([sql]) => /INSERT INTO audit_trail/.test(sql));
+      expect(auditCall[1][1]).toBe('DOCUMENT_UPLOADED');
+      expect(JSON.parse(auditCall[1][4])).toMatchObject({ subfolder: 2, filename: 'Med Cert.pdf' });
+      expect(fixture.storage.discard).toHaveBeenCalledWith(file.path);
+      expect(fixture.storage.discardStored).not.toHaveBeenCalled();
+    });
+
+    test('uses the sanitised file name as the title when none is given', async () => {
+      fixture.pool.query.mockResolvedValue({ rows: [{ emp_id: 'EMP-1' }] });
+
+      await fixture.service.uploadDocument(hr, { ...uploadBody, title: '' }, file, 'ip');
+
+      const insert = fixture.client.query.mock.calls.find(([sql]) => /INSERT INTO employee_documents/.test(sql));
+      expect(insert[1][3]).toBe('a.pdf');
+    });
+
+    test('a database failure rolls back and removes the stored file', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      fixture.pool.query.mockResolvedValue({ rows: [{ emp_id: 'EMP-1' }] });
+      fixture.client.query.mockImplementation(async sql => {
+        if (/INSERT INTO employee_documents/.test(sql)) throw new Error('db down');
+        return { rows: [] };
+      });
+
+      await expect(fixture.service.uploadDocument(hr, uploadBody, file, 'ip')).rejects.toThrow('db down');
+
+      expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+      expect(fixture.storage.discardStored).toHaveBeenCalledWith('employees/EMP-1/subfolder-2/abc-a.pdf');
+      expect(fixture.client.release).toHaveBeenCalled();
+      console.error.mockRestore();
+    });
+
+    test('an access-log failure fails the upload', async () => {
+      fixture.pool.query.mockResolvedValue({ rows: [{ emp_id: 'EMP-1' }] });
+      fixture.client.query.mockImplementation(async sql => {
+        if (/INSERT INTO employee_documents/.test(sql)) return { rows: [{ id: 5 }] };
+        if (/INSERT INTO document_access_log/.test(sql)) throw new Error('log down');
+        return { rows: [] };
+      });
+
+      await expect(fixture.service.uploadDocument(hr, uploadBody, file, 'ip')).rejects.toThrow('log down');
+      expect(fixture.storage.discardStored).toHaveBeenCalled();
+    });
+
+    test('an audit-trail failure is swallowed', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      fixture.pool.query.mockImplementation(async sql => {
+        if (/INSERT INTO audit_trail/.test(sql)) throw new Error('audit down');
+        return { rows: [{ emp_id: 'EMP-1' }] };
+      });
+
+      await expect(fixture.service.uploadDocument(hr, uploadBody, file, 'ip')).resolves.toMatchObject({ id: 5 });
+      console.error.mockRestore();
+    });
   });
 
-  test('uploadDocument inserts, logs access and audits; audit failure is swallowed', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {});
-    pool.query
-      .mockResolvedValueOnce({ rows: [{ id: 5, emp_id: 'EMP-1' }] })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockRejectedValueOnce(new Error('audit down'));
+  describe('download and view', () => {
+    test('getDocumentForDownload handles 404, 403, missing file and logs a download', async () => {
+      await expect(fixture.service.getDocumentForDownload(hr, 'abc', 'ip')).rejects.toMatchObject({ status: 404 });
 
-    const doc = await service.uploadDocument(employee, { emp_id: 'EMP-1', document_type: 'NOSA', title: 'T', is_confidential: 'false' }, file, '1.1.1.1');
+      fixture.pool.query.mockResolvedValueOnce({ rows: [] });
+      await expect(fixture.service.getDocumentForDownload(hr, 1, 'ip')).rejects.toMatchObject({ status: 404 });
+      expect(fixture.pool.query.mock.calls[0][0]).toContain('archived_at IS NULL');
 
-    expect(doc).toEqual({ id: 5, emp_id: 'EMP-1' });
-    expect(pool.query.mock.calls[0][1][9]).toBe(false);
-    expect(pool.query.mock.calls[1][1]).toEqual([5, 'EMP-1', 'UPLOAD', '1.1.1.1']);
-    expect(pool.query.mock.calls[2][1][1]).toBe('DOCUMENT_UPLOADED');
-    console.error.mockRestore();
+      fixture.pool.query.mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-2', file_path: 'p' }] });
+      await expect(fixture.service.getDocumentForDownload(employee, 1, 'ip')).rejects.toMatchObject({ status: 403 });
+
+      fixture.storage.exists.mockResolvedValueOnce(false);
+      fixture.pool.query.mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-1', file_path: 'p' }] });
+      await expect(fixture.service.getDocumentForDownload(employee, 1, 'ip')).rejects.toMatchObject({ status: 404, code: 'FILE_MISSING' });
+      expect(fixture.pool.query.mock.calls.some(([sql]) => /document_access_log/.test(sql))).toBe(false);
+
+      fixture.pool.query.mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-1', file_path: 'employees/EMP-1/subfolder-1/x.pdf', filename: 'x.pdf' }] });
+      const result = await fixture.service.getDocumentForDownload(employee, 1, 'ip');
+      expect(result.filePath).toBe('/private/employees/EMP-1/subfolder-1/x.pdf');
+      expect(result.document.file_path).toBeUndefined();
+      const log = fixture.pool.query.mock.calls.find(([sql]) => /document_access_log/.test(sql));
+      expect(log[1]).toEqual([1, 'EMP-1', 'DOWNLOAD', 'ip']);
+    });
+
+    test('a traversal path stored in a row is refused', async () => {
+      fixture.storage.resolve.mockReturnValue(null);
+      fixture.pool.query.mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-1', file_path: '../../etc/passwd' }] });
+
+      await expect(fixture.service.getDocumentForDownload(hr, 1, 'ip')).rejects.toMatchObject({ status: 404 });
+    });
+
+    test('getDocument enforces owner/HR access and logs VIEW', async () => {
+      fixture.pool.query.mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-2' }] });
+      await expect(fixture.service.getDocument(employee, 1, 'ip')).rejects.toMatchObject({ status: 403 });
+
+      fixture.pool.query.mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-2' }] }).mockResolvedValueOnce({ rows: [] });
+      expect(await fixture.service.getDocument(hr, 1, 'ip')).toMatchObject({ id: 1 });
+      expect(fixture.pool.query.mock.calls[2][1][2]).toBe('VIEW');
+    });
   });
 
-  test('getDocumentForDownload handles 404, 403 and logs download', async () => {
-    pool.query.mockResolvedValueOnce({ rows: [] });
-    await expect(service.getDocumentForDownload(hr, 1, 'ip')).rejects.toMatchObject({ status: 404 });
+  describe('rename', () => {
+    const current = { id: 9, emp_id: 'EMP-1', title: 'Old', filename: 'Old.pdf' };
 
-    pool.query.mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-2' }] });
-    await expect(service.getDocumentForDownload(employee, 1, 'ip')).rejects.toMatchObject({ status: 403 });
+    test('is HR only and needs a name', async () => {
+      await expect(fixture.service.renameDocument(employee, 9, { title: 'New' }, 'ip')).rejects.toMatchObject({ status: 403 });
+      await expect(fixture.service.renameDocument(hr, 9, { title: ' \u0001 ' }, 'ip')).rejects.toMatchObject({ status: 400 });
+      expect(fixture.pool.connect).not.toHaveBeenCalled();
+    });
 
-    pool.query.mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-1' }] }).mockResolvedValueOnce({ rows: [] });
-    const doc = await service.getDocumentForDownload(employee, 1, 'ip');
-    expect(doc.id).toBe(1);
-    expect(pool.query.mock.calls[3][1]).toEqual([1, 'EMP-1', 'DOWNLOAD', 'ip']);
+    test('updates title and file name, keeps the extension, logs RENAME and audits', async () => {
+      fixture.client.query.mockImplementation(async sql => {
+        if (/SELECT \* FROM employee_documents/.test(sql)) return { rows: [current] };
+        if (/UPDATE employee_documents/.test(sql)) return { rows: [{ id: 9, emp_id: 'EMP-1', title: 'New name', filename: 'New name.pdf' }] };
+        return { rows: [] };
+      });
+
+      const updated = await fixture.service.renameDocument(hr, 9, { title: 'New   name' }, 'ip');
+
+      expect(updated.title).toBe('New name');
+      const select = fixture.client.query.mock.calls.find(([sql]) => /SELECT \* FROM employee_documents/.test(sql));
+      expect(select[0]).toContain('FOR UPDATE');
+      const update = fixture.client.query.mock.calls.find(([sql]) => /UPDATE employee_documents/.test(sql));
+      expect(update[1]).toEqual(['New name', 'New name.pdf', 9]);
+      const log = fixture.client.query.mock.calls.find(([sql]) => /document_access_log/.test(sql));
+      expect(log[1]).toEqual([9, 'HR-1', 'RENAME', 'ip']);
+      const auditCall = fixture.pool.query.mock.calls.find(([sql]) => /audit_trail/.test(sql));
+      expect(auditCall[1][1]).toBe('DOCUMENT_RENAMED');
+      expect(JSON.parse(auditCall[1][4])).toMatchObject({ old_title: 'Old', new_title: 'New name' });
+    });
+
+    test('404 for archived or unknown documents', async () => {
+      await expect(fixture.service.renameDocument(hr, 9, { title: 'X' }, 'ip')).rejects.toMatchObject({ status: 404 });
+      expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+    });
   });
 
-  test('getDocument enforces owner/HR access and logs VIEW', async () => {
-    pool.query.mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-2' }] });
-    await expect(service.getDocument(employee, 1, 'ip')).rejects.toMatchObject({ status: 403 });
+  describe('archive', () => {
+    test('is HR only', async () => {
+      await expect(fixture.service.archiveDocument(employee, 9, {}, 'ip')).rejects.toMatchObject({ status: 403 });
+    });
 
-    pool.query.mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-2' }] }).mockResolvedValueOnce({ rows: [] });
-    expect(await service.getDocument(hr, 1, 'ip')).toMatchObject({ id: 1 });
-    expect(pool.query.mock.calls[2][1][2]).toBe('VIEW');
+    test('archives instead of deleting, logs ARCHIVE and audits', async () => {
+      fixture.client.query.mockImplementation(async sql => {
+        if (/SELECT \* FROM employee_documents/.test(sql)) return { rows: [{ id: 9, emp_id: 'EMP-1' }] };
+        if (/UPDATE employee_documents/.test(sql)) {
+          return { rows: [{ id: 9, emp_id: 'EMP-1', document_type: 'NOSA', title: 'T', filename: 'a.pdf', subfolder_slot: 1 }] };
+        }
+        return { rows: [] };
+      });
+
+      const archived = await fixture.service.archiveDocument(superAdmin, 9, { reason: 'Uploaded to wrong folder' }, 'ip');
+
+      expect(archived.id).toBe(9);
+      const update = fixture.client.query.mock.calls.find(([sql]) => /UPDATE employee_documents/.test(sql));
+      expect(update[0]).toContain('archived_at = NOW()');
+      expect(update[1]).toEqual([9, 'SA-1', 'Uploaded to wrong folder']);
+      const everySql = [...fixture.client.query.mock.calls, ...fixture.pool.query.mock.calls].map(([sql]) => sql).join('\n');
+      expect(everySql).not.toMatch(/DELETE FROM/);
+      const log = fixture.client.query.mock.calls.find(([sql]) => /document_access_log/.test(sql));
+      expect(log[1]).toEqual([9, 'SA-1', 'ARCHIVE', 'ip']);
+      const auditCall = fixture.pool.query.mock.calls.find(([sql]) => /audit_trail/.test(sql));
+      expect(auditCall[1][1]).toBe('DOCUMENT_ARCHIVED');
+    });
+
+    test('404 when already archived or missing', async () => {
+      await expect(fixture.service.archiveDocument(hr, 9, {}, 'ip')).rejects.toMatchObject({ status: 404 });
+      expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+    });
   });
 
-  test('deleteDocument audits, logs and deletes the row, returning it', async () => {
-    const row = { id: 9, emp_id: 'EMP-1', document_type: 'NOSA', title: 'T', filename: 'a.pdf', file_path: 'x' };
-    pool.query
-      .mockResolvedValueOnce({ rows: [row] })
-      .mockResolvedValue({ rows: [] });
+  test('getAccessLog, listSubfolders and listDocumentTypes', async () => {
+    fixture.pool.query.mockResolvedValue({ rows: [{ id: 1 }] });
+    expect(await fixture.service.getAccessLog(3)).toEqual([{ id: 1 }]);
+    expect(fixture.pool.query.mock.calls[0][1]).toEqual([3]);
+    await expect(fixture.service.getAccessLog('x')).rejects.toMatchObject({ status: 404 });
 
-    const deleted = await service.deleteDocument(hr, 9, 'ip');
-
-    expect(deleted).toBe(row);
-    expect(pool.query.mock.calls[1][1][1]).toBe('DOCUMENT_DELETED');
-    expect(pool.query.mock.calls[2][1][2]).toBe('DELETE');
-    expect(pool.query.mock.calls[3][0]).toContain('DELETE FROM employee_documents');
-
-    pool.query.mockReset();
-    pool.query.mockResolvedValueOnce({ rows: [] });
-    await expect(service.deleteDocument(hr, 1, 'ip')).rejects.toMatchObject({ status: 404 });
-  });
-
-  test('getAccessLog and listDocumentTypes', async () => {
-    pool.query.mockResolvedValue({ rows: [{ id: 1 }] });
-    expect(await service.getAccessLog(3)).toEqual([{ id: 1 }]);
-    expect(pool.query.mock.calls[0][1]).toEqual([3]);
-    expect(service.listDocumentTypes()).toContainEqual({ value: 'NOSA', label: 'Notice of Salary Adjustment' });
+    expect(await fixture.service.listSubfolders()).toEqual([{ slot: 1, name: 'Subfolder 1' }]);
+    expect(fixture.service.listDocumentTypes()).toContainEqual({ value: 'NOSA', label: 'Notice of Salary Adjustment' });
   });
 });

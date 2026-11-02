@@ -1553,6 +1553,124 @@ textarea {
   font-size: 14px;
 }
 
+/* ===== Document folders (employee index, profile Documents tab, upload dialogs) ===== */
+.doc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--primary);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.doc-link:hover {
+  text-decoration: underline;
+}
+
+.doc-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.doc-folder-name {
+  font-weight: 600;
+}
+
+.doc-folder-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.doc-location {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-xl);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.doc-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.doc-breadcrumb [aria-current="page"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.doc-crumb-sep {
+  color: var(--text-muted);
+}
+
+.doc-muted {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.doc-empty-cell {
+  text-align: center;
+  padding: 40px;
+  color: var(--text-muted);
+}
+
+.doc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.doc-dropzone {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 32px;
+  text-align: center;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.doc-dropzone.active {
+  background: var(--surface2);
+  border-color: var(--primary);
+}
+
+.doc-dropzone:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.doc-dropzone-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+}
+
+/* Visually hidden but still focusable and announced */
+.doc-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .divider {
   border: none;
   border-top: 1px solid var(--border);

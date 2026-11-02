@@ -54,6 +54,9 @@ info:
       - RESOURCE_LIMIT     # 413, input/result exceeds the documented resource budget
       - RATE_LIMITED       # 429, shared client/resource request budget exceeded
       - UNAVAILABLE        # 503, temporary capacity or protection dependency failure
+      - INVALID_FILE_TYPE  # 400, uploaded file extension or content is not an allowed type
+      - FILE_TOO_LARGE     # 413, uploaded file is over the 10 MB document limit
+      - FILE_MISSING       # 404, the document row exists but its stored file is missing
 
 servers:
   - url: /api
@@ -762,6 +765,284 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Item is FILLED. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/employees:
+    get:
+      operationId: listDocumentEmployeeIndex
+      summary: Employee index for the Document Repository (one row per employee)
+      description: |
+        Roles: HR_ROLES. Each employee appears exactly once, ordered by last name,
+        first name, then `emp_id`. `search` matches name or employee ID
+        (case-insensitive; `%` and `_` are matched literally, max 100 characters).
+        `last_updated` is the latest document change in the employee's folders
+        (null when there are no files); `document_count` excludes archived files.
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/perPage' }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: 'PageResult; data rows are { emp_id, first_name, last_name, position, office, status, document_count, last_updated }.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PageResult' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/subfolders:
+    get:
+      operationId: listDocumentSubfolders
+      summary: Configured subfolder names
+      description: |
+        Roles: any authenticated user. Names come from the `document_subfolders`
+        table, so they can be renamed without a code change. Returns
+        `[{ slot, name }]` ordered by slot.
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: 'Array of { slot, name }.' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/employees/{emp_id}/folders:
+    get:
+      operationId: listEmployeeDocumentFolders
+      summary: An employee's subfolders with file counts
+      description: |
+        Roles: HR_ROLES, or the employee for their own record. Supervisors, payroll
+        and finance cannot open another employee's documents. Counts exclude
+        archived files.
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: emp_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'Object { emp_id, folders: [{ slot, name, document_count, last_updated }], total_documents }.' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/employees/{emp_id}/folders/{slot}/documents:
+    get:
+      operationId: listDocumentFolderFiles
+      summary: Files in one subfolder
+      description: |
+        Roles: HR_ROLES, or the employee for their own record. Archived files are
+        excluded; the stored path is never returned.
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: emp_id, in: path, required: true, schema: { type: string } }
+        - { name: slot, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/perPage' }
+        - { name: document_type, in: query, schema: { type: string, maxLength: 50 } }
+      responses:
+        '200': { description: 'Object { folder: { slot, name }, data, page, per_page, total, total_pages }.' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents:
+    get:
+      operationId: listDocuments
+      summary: Flat document list (legacy, bare array)
+      description: |
+        Roles: HR sees all documents, other users their own. Archived files are
+        excluded. Prefer the folder endpoints; this keeps its legacy shape.
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Document rows. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/employee/{emp_id}:
+    get:
+      operationId: listEmployeeDocuments
+      summary: An employee's documents as a flat list (legacy, bare array)
+      description: 'Roles: HR_ROLES or the employee. Archived files are excluded. Query: document_type.'
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: emp_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Document rows. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/types/all:
+    get:
+      operationId: listDocumentTypes
+      summary: Document type categories
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: 'Array of { value, label }.' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /documents/upload:
+    post:
+      operationId: uploadDocument
+      summary: Upload a file into an employee's subfolder
+      description: |
+        Roles: HR_ROLES only. `multipart/form-data` with one `file` (PDF, DOC, DOCX,
+        JPG, JPEG or PNG; at most 10 MB; the file content must match its extension)
+        and fields `emp_id`, `subfolder` (slot), `document_type`, `title`
+        (defaults to the file name), optional `description`.
+        The file is stored privately under
+        `employees/<emp_id>/subfolder-<slot>/`; the client's file name is sanitised.
+        Recorded in `document_access_log` (UPLOAD) and `audit_trail`
+        (DOCUMENT_UPLOADED). Counts against the multipart upload budgets.
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, emp_id, subfolder, document_type]
+              properties:
+                file: { type: string, format: binary }
+                emp_id: { type: string }
+                subfolder: { type: integer, minimum: 1 }
+                document_type: { type: string, maxLength: 50 }
+                title: { type: string, maxLength: 255 }
+                description: { type: string, maxLength: 1000 }
+      responses:
+        '201': { description: The created document row (without its storage path). }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { description: File is over 10 MB (code FILE_TOO_LARGE). }
+        '429': { description: Upload budget exceeded (code RATE_LIMITED). }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/{id}/download:
+    get:
+      operationId: downloadDocument
+      summary: Download a document (logged)
+      description: |
+        Roles: HR_ROLES or the owning employee. Streams the file as an attachment
+        with `Cache-Control: private, no-store`. Logged as DOWNLOAD only when the
+        file exists. Archived documents return 404.
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: File bytes. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Not found, archived, or the stored file is missing (code FILE_MISSING). }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/{id}/access-log:
+    get:
+      operationId: getDocumentAccessLog
+      summary: View Log for one document
+      description: 'Roles: HR_ROLES. Actions: UPLOAD, DOWNLOAD, VIEW, RENAME, ARCHIVE (legacy rows may show DELETE).'
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: 'Log rows, newest first: { id, document_id, accessed_by, action, ip_address, timestamp, first_name, last_name, position }.' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/{id}:
+    get:
+      operationId: getDocument
+      summary: Document metadata (logged as VIEW)
+      description: 'Roles: HR_ROLES or the owning employee. Archived documents return 404.'
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Document row. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+    put:
+      operationId: renameDocument
+      summary: Rename a document
+      description: |
+        Roles: HR_ROLES. Body `{ title }` (1-255 characters). Updates the display
+        title and the download file name; the original extension is kept.
+        Logged as RENAME and audited as DOCUMENT_RENAMED.
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 255 }
+      responses:
+        '200': { description: The updated document row. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/{id}/archive:
+    put:
+      operationId: archiveDocument
+      summary: Archive a document (replaces the former DELETE)
+      description: |
+        Roles: HR_ROLES. Sets `archived_at`, `archived_by` and optional
+        `archive_reason` (body `{ reason }`, max 255). The stored file is kept
+        (AGENTS.md §5 "Records retention"). Logged as ARCHIVE and audited as
+        DOCUMENT_ARCHIVED.
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 255 }
+      responses:
+        '200': { description: The archived document row. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Not found or already archived. }
         '500': { $ref: '#/components/responses/Internal' }
 
 components:

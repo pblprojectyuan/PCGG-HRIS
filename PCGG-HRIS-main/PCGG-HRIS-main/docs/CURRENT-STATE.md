@@ -6,6 +6,64 @@ lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
 
+## Employee document folders - 2026-11-02
+
+Document Repository is now an employee index; each employee's 201 file is split
+into configurable subfolders on the profile's Documents tab.
+- **Schema:** `server/migrations/add-employee-document-folders.sql` (startup
+  migration, idempotent, applied twice on the dev DB). Adds
+  `document_subfolders` (slot, name), `employee_document_folders` (one row per
+  employee per slot) and `employee_documents.subfolder_slot / updated_at /
+  archived_at / archived_by / archive_reason`. Existing documents were placed in
+  Subfolder 1. Rename a folder with one statement:
+  `UPDATE document_subfolders SET name = 'New name', updated_at = NOW() WHERE slot = 1;`
+  (no code change, files do not move).
+- **Storage:** private, never served statically:
+  `server/uploads/documents/employees/<emp_id>/subfolder-<slot>/<unique>-<sanitised name>`
+  (same git-ignored, persistent-disk root as before). Uploads are received into
+  `server/uploads/documents/.incoming/`, checked (extension allow-list, 10 MB,
+  leading-byte signature must match the extension, client MIME ignored) and then
+  moved. Legacy flat files stay resolvable until relocated with
+  `npm run migrate:documents --prefix server`, which also backfills folders for
+  every employee. It never deletes; a row whose file is absent is left
+  untouched and reported (the two pre-existing dev documents have no file on disk in
+  this checkout).
+- **Employee creation:** `employee-provisioning-service` calls
+  `documentFolderService.initializeEmployeeFolders` inside the creation
+  transaction (same pattern as leave balances); storage directories are
+  prepared after commit and are non-fatal.
+- **Roles (server-enforced, `HR_ROLES` = Super Administrator, HR Administrator):**
+  index, upload, rename, archive, View Log = HR only; folder list, file list and
+  download = HR or the employee for their own record. Supervisors, Payroll and
+  Finance cannot open another employee's documents. This tightens the previous
+  rule that let an employee upload to their own record through the API.
+- **Archive, not delete:** `DELETE /api/documents/:id` is removed; the UI button
+  reads "Archive" and calls `PUT /api/documents/:id/archive`. The stored file is
+  kept. No unarchive UI exists (gap 6). Archived documents return 404 from
+  download/view.
+- **Audit:** every upload, download, view, rename and archive writes
+  `document_access_log` inside the action (a logging failure fails the action);
+  mutations also write `audit_trail` (`DOCUMENT_UPLOADED`, `DOCUMENT_RENAMED`,
+  `DOCUMENT_ARCHIVED`). `file_path` is no longer returned to clients.
+- **SQL review (static, `compliance-records/document-service.js`):** 19 query
+  sites; every request value (ids, slot, search text, document type, title,
+  names, reason) is a bound `$n` parameter, search wildcards are escaped, and
+  sort/identifiers are fixed. Unit tests assert that `' OR 1=1 --` appears only
+  in parameter arrays for the search and document-type filters. Mocked
+  assertions check query construction only; nothing here was run against a
+  hostile database or load-tested. Not verified: behaviour on Render's disk,
+  antivirus scanning (none exists), and very large employee counts.
+- **Gap changes:** gap 2 no longer lists `documents`; gap 3 no longer lists
+  `documents.js` (the route has no SQL).
+- **Spec drift to resolve:** `docs/api/openapi.yaml` was updated here for the
+  document endpoints and three new error codes, so the canonical copy must
+  receive the same change before the next `scripts/sync-spec.sh`.
+  `docs/api/endpoints.md` was patched by hand for `/api/documents` because the
+  generator (`scripts/build-endpoints.sh`) currently drops other sections'
+  hand-written notes and the `/api/reports` section.
+- **Dev data:** `server/seed-employee-documents.js` (insert-only, localhost
+  databases only) adds synthetic "Sample …" files to the first three employees.
+
 ## AGENTS.md compliance audit - 2026-10-30
 
 Full-tree static audit plus manual tracing; report and refactoring blueprint in
@@ -177,13 +235,13 @@ Verification run 2026-10-10: Jest **37/37 suites, 278 tests**;
    approval. The live Neon database it came from holds real data — treat as
    production under AGENTS.md §6.
 2. **`DELETE` routes still exist on tables outside the archive set** —
-   `employees`, `documents`, `licenses`, `administrative_cases`,
+   `employees`, `licenses`, `administrative_cases`,
    `announcements`, `salary_grades`, `positions`, `deductions`/`earnings`,
    `employment_types`, `license_lookups`, `promotions`. Under §5 these are HR
    records too: archive semantics still required (add columns, convert
    endpoints, filter readers).
 3. **Routes-only contexts still hold SQL** — `dtr-corrections.js`,
-   `pass-slips.js`, `documents.js`, `saln.js`, `licenses.js`,
+   `pass-slips.js`, `saln.js`, `licenses.js`,
    `announcements.js`, `administrative-cases.js`, `employees.js`,
    `employment-history.js`, `employment-types.js`, `license-lookups.js`,
    `positions.js`, `promotions.js`, `salary-grades.js`, `audit*.js`,

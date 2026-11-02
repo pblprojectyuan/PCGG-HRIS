@@ -1,4 +1,4 @@
-function createEmployeeProvisioningService({ pool, resolveDeployment, identityService, leaveBalanceService, outboxService, createEmployeeCreatedEvent, issueEmailVerification }) {
+function createEmployeeProvisioningService({ pool, resolveDeployment, identityService, leaveBalanceService, documentFolderService, outboxService, createEmployeeCreatedEvent, issueEmailVerification }) {
   async function create(input, pdsChanges = []) {
     const {
       emp_id,
@@ -142,6 +142,8 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
 
       await identityService.createEmployeeUser(client, { emp_id, password, role });
       await leaveBalanceService.initializeEmployeeBalances(client, emp_id, leave_balances);
+      // Every employee starts with the standard 201-file subfolders.
+      await documentFolderService.initializeEmployeeFolders(client, emp_id);
       await outboxService.enqueue(client, createEmployeeCreatedEvent({
         emp_id,
         status: status || 'Active',
@@ -156,6 +158,14 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
         deployed_sub_unit_id: deployment.sub_unit_id,
       }));
       await client.query('COMMIT');
+
+      // The private storage directories are a convenience; uploads recreate
+      // them on demand, so a failure here must not fail the hire.
+      try {
+        await documentFolderService.prepareEmployeeStorage(emp_id);
+      } catch (storageErr) {
+        console.error('Employee document storage preparation error:', storageErr.message);
+      }
 
       try {
         await issueEmailVerification(emp_id, email, first_name);

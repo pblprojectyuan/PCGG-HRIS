@@ -24,6 +24,10 @@ function makeFixture({ emailRows = [], seatRows = [], gradeRows = [], employment
   const leaveBalanceService = {
     initializeEmployeeBalances: jest.fn((tx, empId, balances) => tx.query('INSERT INTO leave_balances', [empId, balances])),
   };
+  const documentFolderService = {
+    initializeEmployeeFolders: jest.fn((tx, empId) => tx.query('INSERT INTO employee_document_folders', [empId])),
+    prepareEmployeeStorage: jest.fn().mockResolvedValue(4),
+  };
   const outboxService = {
     enqueue: jest.fn((tx, event) => {
       if (outboxError) throw outboxError;
@@ -36,12 +40,13 @@ function makeFixture({ emailRows = [], seatRows = [], gradeRows = [], employment
     resolveDeployment,
     identityService,
     leaveBalanceService,
+    documentFolderService,
     outboxService,
     createEmployeeCreatedEvent,
     issueEmailVerification,
   });
 
-  return { client, pool, resolveDeployment, identityService, leaveBalanceService, outboxService, issueEmailVerification, service }; 
+  return { client, pool, resolveDeployment, identityService, leaveBalanceService, documentFolderService, outboxService, issueEmailVerification, service }; 
 }
 
 function basicInput(overrides = {}) {
@@ -112,6 +117,39 @@ describe('employee provisioning service', () => {
     expect(commitQueryIndex).toBeGreaterThan(-1);
     expect(fixture.issueEmailVerification).toHaveBeenCalledWith('EMP-001', 'ada@example.test', 'Ada');
     expect(fixture.client.release).toHaveBeenCalledTimes(1);
+  });
+
+  test('creates the 201-file subfolders inside the transaction and prepares storage after commit', async () => {
+    const fixture = makeFixture();
+
+    await fixture.service.create(basicInput());
+
+    expect(fixture.documentFolderService.initializeEmployeeFolders).toHaveBeenCalledWith(fixture.client, 'EMP-001');
+    const folderIndex = fixture.client.query.mock.calls.findIndex(([sql]) => sql === 'INSERT INTO employee_document_folders');
+    const commitIndex = fixture.client.query.mock.calls.findIndex(([sql]) => sql === 'COMMIT');
+    expect(folderIndex).toBeGreaterThan(-1);
+    expect(folderIndex).toBeLessThan(commitIndex);
+    expect(fixture.documentFolderService.prepareEmployeeStorage).toHaveBeenCalledWith('EMP-001');
+  });
+
+  test('a storage preparation failure does not fail employee creation', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const fixture = makeFixture();
+    fixture.documentFolderService.prepareEmployeeStorage.mockRejectedValue(new Error('disk unavailable'));
+
+    await expect(fixture.service.create(basicInput())).resolves.toMatchObject({ emp_id: 'EMP-001' });
+
+    console.error.mockRestore();
+  });
+
+  test('a folder creation failure rolls back the whole employee creation', async () => {
+    const fixture = makeFixture();
+    fixture.documentFolderService.initializeEmployeeFolders.mockRejectedValue(Object.assign(new Error('boom'), { status: 500 }));
+
+    await expect(fixture.service.create(basicInput())).rejects.toThrow('boom');
+
+    expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+    expect(fixture.outboxService.enqueue).not.toHaveBeenCalled();
   });
 
   test('rejects duplicate email and rolls back before any module side effects', async () => {
