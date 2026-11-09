@@ -113,7 +113,7 @@ export default function PassSlipManager() {
               {paginatedPassSlips.map(slip => (
                 <tr key={slip.id}>
                   <td>
-                    <span style={{ fontFamily: 'monospace', fontSize: 13 }}>{slip.pass_slip_id}</span>
+                    <span style={{ fontSize: 13 }}>{slip.pass_slip_id}</span>
                   </td>
                   {(isHR() || isSupervisor()) && (
                     <td>

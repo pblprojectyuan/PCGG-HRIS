@@ -75,7 +75,7 @@ export default function PasswordReset() {
       justifyContent: 'center',
       background: 'linear-gradient(180deg, #0A1F33 0%, #0F2F4F 100%)',
       padding: 20,
-      fontFamily: "'Inter', 'Segoe UI', sans-serif",
+      fontFamily: 'var(--font-family)',
     }}>
       <div className="card" style={{ width: '100%', maxWidth: 440, boxShadow: '0 10px 40px rgba(0,0,0,0.3)' }}>
 
@@ -172,7 +172,7 @@ export default function PasswordReset() {
                     placeholder="Paste the token from your email here"
                     rows={3}
                     required
-                    style={{ fontFamily: 'monospace', fontSize: 11 }}
+                    style={{ fontFamily: 'inherit', fontSize: 11 }}
                   />
                   <small style={{ color: 'var(--text-muted)', fontSize: 11 }}>
                     Check your email for the reset link, or paste the token directly.

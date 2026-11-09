@@ -12,51 +12,19 @@ const router = express.Router();
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { createDtrCorrectionService } = require('../modules/attendance/dtr-correction-service');
-const multer = require('multer');
+const { createAttachmentUpload } = require('../modules/compliance-records/attachment-upload');
+const { DTR_FILE_TYPES } = require('../modules/compliance-records/document-file-rules');
 const path = require('path');
 const fs = require('fs');
 
 const dtrCorrectionService = createDtrCorrectionService(pool);
 
-// Ensure uploads directory exists
 const uploadsDir = path.join(__dirname, '..', 'uploads', 'dtr-corrections');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
-
-// Strips path separators/traversal from a client-supplied filename so it can
-// never escape the uploads directory.
-function safeFilename(originalname) {
-  return path
-    .basename(String(originalname || ''))
-    .replace(/[^A-Za-z0-9._ -]/g, '_')
-    .replace(/^\.+/, '_')
-    .slice(-150) || 'file';
-}
-
-// Configure multer for DTR correction file uploads
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadsDir);
-  },
-  filename: (req, file, cb) => {
-    const uniqueName = `${Date.now()}-${Math.random().toString(36).substring(7)}-${safeFilename(file.originalname)}`;
-    cb(null, uniqueName);
-  },
-});
-
-const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
-
-const upload = multer({
-  storage,
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB limit
-  fileFilter: (req, file, cb) => {
-    if (ALLOWED_MIME_TYPES.includes(file.mimetype)) {
-      cb(null, true);
-    } else {
-      cb(new Error('Invalid file type. Only PDF, JPG, and PNG are allowed.'));
-    }
-  },
+const upload = createAttachmentUpload({
+  directory: uploadsDir,
+  maxFileSize: 5 * 1024 * 1024,
+  fileTypes: DTR_FILE_TYPES,
+  invalidTypeMessage: 'Invalid file type. Only PDF, JPG, and PNG are allowed.',
 });
 
 // Maps service errors (with a 4xx .status) to { error }; everything else is a generic 500.

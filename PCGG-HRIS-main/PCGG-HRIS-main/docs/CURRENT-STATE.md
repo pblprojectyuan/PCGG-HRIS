@@ -6,6 +6,192 @@ lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
 
+## Consolidated system documentation - 2026-11-09
+
+See the [Complete System Guide](SYSTEM-DOCUMENTATION.md) for a checkout-specific
+overview of users, requirements, technology, features, workflows, database,
+integrations, setup, operations, and production-readiness gaps. It is based on
+static repository review, not live-system acceptance. Older entries below retain
+their historical paths and status; the guide distinguishes those notes from
+current code and does not replace the canonical specifications.
+
+## Bottom Settings and browser-local appearance - 2026-11-09
+
+- Account Security is no longer in HR Management. The final Settings section,
+  above the sidebar user/logout footer, contains Account Security and Appearance
+  for all signed-in roles. Existing security URL and MFA/password behavior remain.
+- Appearance (`/settings/appearance`) provides Classic, Soft Navy and Deep Navy:
+  similar navy/gold palettes with light reading surfaces, not dark mode.
+- Selection uses browser-local `hris_appearance` storage, restores before app
+  rendering and synchronizes other tabs. This is a shared-browser preference,
+  not an account/server/device-synced setting. Blocked storage is logged and shown
+  on Appearance; selecting the theme again retries saving.
+- Color changes fade for 300ms with cleanup after 350ms. Reduced-motion requests
+  skip the fade; rapid switches/unmount clear pending cleanup. Screen-only
+  palette overrides leave print tokens and dashboard chart colors unchanged.
+- Native radio cards, keyboard focus, responsive previews, reset and the page
+  guide are included. Automated coverage checks initialization, invalid saved
+  values, persistence, reset, storage errors, cross-tab updates, motion cleanup
+  and bottom Settings placement.
+- Validation: 191 frontend tests passed; production build and available
+  conformance checks passed (canonical spec comparison skipped because that
+  checkout is unreachable). Existing print-CSS build warnings remain. Synthetic
+  browser checks confirmed real color changes, reload persistence, reduced-motion
+  behavior and no Appearance page overflow at 360px and 1366px; print media retained
+  the original color tokens with Deep Navy selected.
+
+## Cross-device / file portability baseline - 2026-11-09
+
+The browser UI now has a shared responsive baseline for phones, tablets,
+laptops and desktop displays. This is not certification of every device, OS,
+browser or screen-specific workflow.
+
+### Frontend quality baseline
+
+- At 1023 CSS pixels and below, navigation becomes an off-canvas drawer rather
+  than consuming the page's width. It closes on navigation, backdrop click,
+  close button or Escape, traps keyboard focus, restores the trigger's focus,
+  and makes closed navigation / background content inert as appropriate.
+- Content, headers, filters, cards and shared form/stat grids reflow; wide data
+  tables and profile tabs scroll within their own containers instead of forcing
+  the entire page sideways. Desktop space remains fully used.
+- Login no longer requires a 450px-wide column on phones. Shared modals account
+  for dynamic viewport height; short/landscape windows can scroll their contents.
+- Coarse-pointer controls have 44px minimum targets. Text-entry controls use
+  16px on touch devices to avoid iOS focus zoom; desktop typography is unchanged.
+  Keyboard focus indicators and reduced-motion preferences are respected.
+- Print-specific layouts/sizes remain separate from screen breakpoints. Actual
+  printer/PDF rendering across operating systems still requires acceptance tests.
+
+### Backend and file-transfer quality baseline
+
+- Existing authenticated access, ownership checks, file-size limits and private
+  storage are retained. No public links, new recipients or native OS sharing
+  service were added.
+- Document, announcement, DTR, salary CSV, report CSV and biometric-template
+  downloads share `src/utils/download.js`: attach the download link to the DOM,
+  remove it after activation, and delay object-URL revocation for mobile/Safari.
+  Portable suggested names strip either path separator and invalid/reserved
+  Windows filename characters/names while preserving usable Unicode.
+- DTR evidence downloads no longer depend on a popup opened after an async API
+  request (commonly blocked on mobile). Errors use the existing error modal.
+- Announcement/DTR frontend checks use allowed extensions, not browser-supplied
+  MIME. The backend checks extension plus content signature and stores canonical
+  MIME; empty/generic/misleading client MIME no longer rejects valid supported
+  files. Allowed formats and limits are unchanged; HEIC and other unsupported
+  formats still need conversion to a supported format.
+- Upload staging is created before receiving document bytes, including on clean
+  storage installations. File/directory errors remain visible, not silent success.
+- Salary CSV accepts uppercase `.CSV` names. Report CSV uses UTF-8 BOM, escaped
+  quotes and CRLF records for spreadsheet interoperability.
+- Content signatures are shallow format checks, not malware scanning or full
+  Office/PDF verification. Production needs writable persistent private storage,
+  backups and HTTPS. Deployment portability is not a tested Windows-to-Linux
+  migration of existing uploaded files.
+
+### Compatibility targets and evidence
+
+Target current/previous stable Chrome, Edge, Firefox and Safari on supported
+Windows, macOS, Linux, Android and iOS/iPadOS releases. Support follows browser
+capabilities, not OS-name detection. Do not label an OS/browser verified without
+testing it; obsolete browsers and embedded webviews are outside this baseline.
+
+- Synthetic browser measurements: Dashboard, Employee Profile, Salary Grade
+  Manager and Announcements at 360, 768, 1024, 1366 and 1920 CSS pixels: no
+  document-level horizontal overflow. Animations disabled during measurements
+  because the embedded browser can pause animations in a background tab.
+- Additional checks: PDS at 360px (four internal table scrollers), phone
+  communication upload modal (329px wide / 784px max height at 360x800), mobile
+  drawer focus/Escape behavior, uppercase PDF selection with empty client MIME,
+  and login at 320, 360, 768 and 1366px.
+- Automated coverage: layout/drawer behavior, delayed download cleanup and portable
+  names, supported uppercase file selection despite missing/misleading MIME,
+  signature mismatch rejection, fresh staging storage, size bounds, and salary
+  CSV extension handling. Real HTTP document upload/download regression uses
+  synthetic connection-local PostgreSQL tables and temporary private storage.
+- These checks run in the available Windows/browser environment. Physical
+  Android/iOS, macOS/Linux browser engines, software keyboards, OS file pickers,
+  actual download save/open behavior, orientation and 200% zoom need release
+  acceptance on those devices. Never equate viewport emulation with OS testing.
+- Validation: `npm test -- --run src` passed 183 tests; targeted server transfer,
+  communications, DTR, salary and biometric suites passed 208 tests; the isolated
+  PostgreSQL/HTTP proof-upload integration passed. Backend syntax checks,
+  production frontend build, conformance and whitespace checks passed.
+  Canonical-spec comparison was skipped because its checkout is inaccessible.
+  Existing print-CSS build warnings remain. The updated local API was restarted
+  and its health endpoint returned HTTP 200.
+
+The canonical specification checkout is unavailable here; this checkout-specific
+baseline is documented here and in the system guide rather than changing the
+shared `AGENTS.md`/`PRODUCT.md` rules without canonical synchronization.
+
+## Salary grade / plantilla display - 2026-11-09
+
+- Salary Grade Manager expands each grade into active Plantilla registry items
+  from the existing `/api/plantilla` endpoint, instead of legacy positions tied
+  to one salary-grade/step ID. Both filled and vacant items appear with item
+  number, office, appointment type and occupancy.
+- The expanded section shows each step's current monthly salary, shared by all
+  items in that grade. Rates use the same schedule state as the editable cells;
+  edits and CSV imports (including partial imports) refresh the displayed rates.
+  Missing steps are explicitly marked "Not configured"; SG 33 has two steps.
+- No duplicate salary is stored on plantilla items, and employee salary/step
+  assignments are not modified. Registry failures display a retryable error,
+  not an empty-list success message.
+
+## Application typography and dashboard palette - 2026-11-09
+
+- **Module layout:** pages fill the available workspace rather than stopping at
+  a 1280px centered cap. Responsive 16-32px side gutters leave more room for
+  cards and tables; profile fields use wider 280px minimum tracks that wrap on
+  narrow screens. Shared list-table rows and controls are roomier, without
+  globally enlarging fonts or using CSS/browser zoom. Extra list-cell padding
+  is screen-only; official print sizing remains unchanged.
+
+- The application bundles Mulish through `@fontsource-variable/mulish`, removing
+  the external Google Fonts import. Global controls, login/recovery pages, and
+  chart text use the same family. Official standalone print-template fonts are
+  unchanged to preserve prescribed layouts.
+- All role dashboards use navy `#002366` cards and gold `#E1AD01` accents.
+  Categorical charts use coordinated navy/gold tints for distinction on navy
+  surfaces; badges retain explicit status/risk labels with contrasting text.
+- Regression coverage: `src/pages/Dashboard.test.jsx` checks all six role views,
+  chart colors and data, badge contrast colors, and redraw after font loading.
+- **Retirement forecast (HR/Super Administrator dashboard):** estimates compulsory
+  retirement at age 65 from `pds.date_of_birth` (exact 65th birthday, not a
+  calendar-year difference) for active employees, from this calendar year through
+  the fifth year, and lists every such employee. Employees already past 65 are
+  flagged. Optional/early retirement and service extensions are deliberately
+  excluded, and employees without a valid birth date are counted but cannot be
+  estimated. Logic: `src/modules/core-hr/retirement-forecast.js`. This is an
+  estimate for succession planning, not a legal determination of separation dates.
+- **Forecast layout:** retirement and tenure charts use equal-height, aligned
+  cards. Retirement counts and the full employee list appear in a separate
+  full-width card immediately below both charts. The list stays in a
+  keyboard-focusable, bounded scroll region with semantic table headers that
+  remain opaque above scrolling rows; long values wrap within their columns.
+
+## System-wide readable UI scale - 2026-11-09
+
+- The whole web UI was enlarged for comfortable reading on laptops at 100%
+  browser zoom, with no `zoom`, CSS `transform`, or browser-zoom workarounds.
+- Shared screen typography in `src/index.css` was scaled up ~30% (body 14 to
+  18px; table header/cell 12/13 to 16/17px; buttons and inputs 14 to 18px), and
+  the spacing scale, control heights (search/filter/select 44 to 50px), button
+  and table-cell padding, and the content max-width (1280 to 1440px) were
+  enlarged to match. No blanket `!important` or hierarchy-changing rules were
+  added; the enlargement rides the existing design tokens and component rules.
+- Extensive JSX inline pixel `fontSize` values (which defeat root font scaling)
+  were scaled by the same factor across all pages, with a 12px readability floor.
+- Preserved: Mulish family and navy `#002366` / gold `#E1AD01`; the official
+  standalone print templates (`src/utils/printTemplates.js`) and the `@media
+  print` DTR/payslip rules keep their prescribed dimensions and compact fonts.
+  The on-screen DTR and payslip print previews (`DTRView.jsx`, `Payslip.jsx`)
+  intentionally keep their print-calibrated sizes and are excluded from scaling.
+- Regression coverage: `src/ui-scale.test.js` asserts the enlarged screen sizes,
+  taller control targets, enlarged spacing, the preserved print font sizes, and
+  that no inline `fontSize` on any page drops below 12px.
+
 ## Employee document folders - 2026-11-02
 
 Document Repository is now an employee index; each employee's 201 file is split
@@ -15,9 +201,10 @@ into configurable subfolders on the profile's Documents tab.
   `document_subfolders` (slot, name), `employee_document_folders` (one row per
   employee per slot) and `employee_documents.subfolder_slot / updated_at /
   archived_at / archived_by / archive_reason`. Existing documents were placed in
-  Subfolder 1. Rename a folder with one statement:
-  `UPDATE document_subfolders SET name = 'New name', updated_at = NOW() WHERE slot = 1;`
-  (no code change, files do not move).
+  Subfolder 1. The subsequent `add-pds-supporting-documents.sql` startup migration
+  names slots 1-4 Civil Service Eligibility, Work Experience, Learning and
+  Development (L&D) Interventions / Training Programs, and Voluntary Work or
+  Involvement in Civic / Non-Government Organizations. Files do not move.
 - **Storage:** private, never served statically:
   `server/uploads/documents/employees/<emp_id>/subfolder-<slot>/<unique>-<sanitised name>`
   (same git-ignored, persistent-disk root as before). Uploads are received into
@@ -33,10 +220,31 @@ into configurable subfolders on the profile's Documents tab.
   transaction (same pattern as leave balances); storage directories are
   prepared after commit and are non-fatal.
 - **Roles (server-enforced, `HR_ROLES` = Super Administrator, HR Administrator):**
-  index, upload, rename, archive, View Log = HR only; folder list, file list and
+  index, unlinked upload, rename, archive, View Log = HR only; folder list, file list and
   download = HR or the employee for their own record. Supervisors, Payroll and
   Finance cannot open another employee's documents. This tightens the previous
-  rule that let an employee upload to their own record through the API.
+  rule that let an employee upload unlinked files to their own record through the API.
+- **PDS supporting documents (2026-11-09):** employees can upload proof for their
+  own saved PDS entries; HR can upload for any employee. The four PDS sections
+  and Documents folder list display the same server-calculated Complete/Incomplete
+  status. Every entry requires its own active, available linked file; an empty
+  section requires a section supporting document. Unlinked legacy files remain
+  available but do not automatically prove an entry. Completeness is upload
+  presence, not HR verification. Archived or missing files do not count.
+  `employee_documents.pds_entry_key` links proof by a SHA-256 content key plus a
+  duplicate occurrence discriminator: row reordering retains proof, edited
+  content needs a new upload, and duplicate rows need separate uploads.
+  Uploads validate the current saved entry under a row lock; stale keys return
+  409. Save PDS edits before uploading. The API contract was updated with owner
+  approval; sync the canonical contract when that checkout becomes available.
+  New L&D selections omit Others in PDS and the training filter; previously
+  saved values are preserved rather than silently rewritten.
+  The opt-in `pds-proof.integration.test.js` runs the real document routes and
+  private storage against connection-local PostgreSQL temporary tables (never
+  real HR rows). From `server/`, set `PDS_PROOF_DB_TEST=1` and run
+  `npm test -- --runInBand modules/compliance-records`; it uses the local database
+  connection from `.env`. Verified upload, ownership denial, per-entry counts,
+  identical HR/employee status, download, archive, and idempotent migration.
 - **Archive, not delete:** `DELETE /api/documents/:id` is removed; the UI button
   reads "Archive" and calls `PUT /api/documents/:id/archive`. The stored file is
   kept. No unarchive UI exists (gap 6). Archived documents return 404 from
@@ -45,7 +253,7 @@ into configurable subfolders on the profile's Documents tab.
   `document_access_log` inside the action (a logging failure fails the action);
   mutations also write `audit_trail` (`DOCUMENT_UPLOADED`, `DOCUMENT_RENAMED`,
   `DOCUMENT_ARCHIVED`). `file_path` is no longer returned to clients.
-- **SQL review (static, `compliance-records/document-service.js`):** 19 query
+- **SQL review (static, `compliance-records/document-service.js`):** query
   sites; every request value (ids, slot, search text, document type, title,
   names, reason) is a bound `$n` parameter, search wildcards are escaped, and
   sort/identifiers are fixed. Unit tests assert that `' OR 1=1 --` appears only

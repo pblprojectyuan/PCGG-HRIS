@@ -4,7 +4,7 @@ import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 
-const LD_TYPES = ['Managerial', 'Supervisory', 'Technical', 'Foundation', 'Others']
+const LD_TYPES = ['Managerial', 'Supervisory', 'Technical', 'Foundation']
 
 const fullName = (r) => `${r.first_name} ${r.last_name}`
 
@@ -238,7 +238,7 @@ export default function TrainingList() {
                     </td>
                     <td>
                       <div style={{ fontWeight: 500 }}>{r.title || '—'}</div>
-                      {r.certificate_no && <div style={{ fontSize: 11, color: 'var(--text-muted)', fontFamily: 'monospace' }}>{r.certificate_no}</div>}
+                      {r.certificate_no && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{r.certificate_no}</div>}
                     </td>
                     <td>{r.provider || '—'}</td>
                     <td>{r.ld_type ? <span className="badge badge-default" style={{ borderRadius: 6 }}>{r.ld_type}</span> : '—'}</td>

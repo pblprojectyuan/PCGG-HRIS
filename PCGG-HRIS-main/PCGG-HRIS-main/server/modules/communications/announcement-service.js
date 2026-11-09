@@ -8,6 +8,7 @@ const ID_PREFIX_MAP = {
 };
 
 const { manilaToday, parseIsoDate: normalizeDate } = require('../../utils/manila-date');
+const { safeFilename } = require('../compliance-records/document-file-rules');
 
 const ANNOUNCEMENT_TYPES = Object.keys(ID_PREFIX_MAP);
 const PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'];
@@ -250,7 +251,7 @@ function createAnnouncementService(pool, { deleteStoredFile = () => {} } = {}) {
 
     attachments.push({
       filename: file.filename,
-      originalName: file.originalname,
+      originalName: safeFilename(file.originalname),
       size: file.size,
       mimetype: file.mimetype,
       uploadedAt: new Date().toISOString(),
@@ -284,7 +285,7 @@ function createAnnouncementService(pool, { deleteStoredFile = () => {} } = {}) {
       throw createError('Attachment not found.', 404);
     }
 
-    return attachments[idx];
+    return { ...attachments[idx], originalName: safeFilename(attachments[idx].originalName) };
   }
 
   return {

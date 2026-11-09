@@ -14,25 +14,12 @@ const router = express.Router();
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { createAnnouncementService } = require('../modules/communications/announcement-service');
-const multer = require('multer');
+const { createAttachmentUpload } = require('../modules/compliance-records/attachment-upload');
+const { ANNOUNCEMENT_FILE_TYPES } = require('../modules/compliance-records/document-file-rules');
 const path = require('path');
 const fs = require('fs');
 
-// Create uploads directory if it doesn't exist
 const uploadsDir = path.join(__dirname, '../uploads/announcements');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
-
-// Strips path separators/traversal from a client-supplied filename so it can
-// never escape the uploads directory.
-function safeFilename(originalname) {
-  return path
-    .basename(String(originalname || ''))
-    .replace(/[^A-Za-z0-9._ -]/g, '_')
-    .replace(/^\.+/, '_')
-    .slice(-150) || 'file';
-}
 
 // Resolves a stored attachment filename inside uploadsDir, or null if it
 // would escape the directory.
@@ -60,36 +47,11 @@ function sendError(res, err, label) {
   return res.status(500).json({ error: 'An internal server error occurred.' });
 }
 
-// Configure multer for file uploads
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadsDir);
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.random().toString(36).substring(2, 8);
-    cb(null, uniqueSuffix + '-' + safeFilename(file.originalname));
-  }
-});
-
-const upload = multer({
-  storage,
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
-  fileFilter: (req, file, cb) => {
-    const allowedTypes = [
-      'application/pdf',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'application/vnd.ms-excel',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'image/jpeg',
-      'image/png'
-    ];
-    if (allowedTypes.includes(file.mimetype)) {
-      cb(null, true);
-    } else {
-      cb(new Error('Invalid file type. Only PDF, Word, Excel, and images are allowed.'));
-    }
-  }
+const upload = createAttachmentUpload({
+  directory: uploadsDir,
+  maxFileSize: 10 * 1024 * 1024,
+  fileTypes: ANNOUNCEMENT_FILE_TYPES,
+  invalidTypeMessage: 'Invalid file type. Only PDF, Word, Excel, and images are allowed.',
 });
 
 // GET /api/announcements
@@ -179,8 +141,6 @@ router.post(
       if (!req.file) {
         return res.status(400).json({ error: 'No file uploaded.' });
       }
-
-      console.log('File uploaded:', req.file);
 
       const attachments = await announcementService.addAttachment(req.user, req.params.id, req.file);
 

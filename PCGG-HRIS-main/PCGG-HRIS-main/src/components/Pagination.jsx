@@ -66,7 +66,8 @@ export default function Pagination({
       <div style={{
         display: 'flex',
         alignItems: 'center',
-        gap: 'var(--space-xs)'
+        gap: 'var(--space-xs)',
+        flexWrap: 'wrap'
       }}>
         {/* Previous button */}
         <button

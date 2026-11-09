@@ -804,7 +804,7 @@ function ShiftTemplateModal({ template, onClose, onSuccess }) {
             {isFlexiMode ? (
               /* ── FLEXI FIELDS ── */
               <>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-grid" style={{ gap: 12 }}>
                   <div className="form-group">
                     <label>Window Start (Earliest Clock-In) *</label>
                     <input
@@ -830,7 +830,7 @@ function ShiftTemplateModal({ template, onClose, onSuccess }) {
                     </small>
                   </div>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-grid" style={{ gap: 12 }}>
                   <div className="form-group">
                     <label>Required Hours per Day *</label>
                     <input
@@ -863,7 +863,7 @@ function ShiftTemplateModal({ template, onClose, onSuccess }) {
             ) : (
               /* ── FIXED FIELDS ── */
               <>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-grid" style={{ gap: 12 }}>
                   <div className="form-group">
                     <label>Time In *</label>
                     <input
@@ -1030,7 +1030,7 @@ function ShiftAssignmentModal({ assignment, onClose, onSuccess }) {
               </select>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="form-grid" style={{ gap: 12 }}>
               <div className="form-group">
                 <label>Effective Date *</label>
                 <input
@@ -1392,7 +1392,7 @@ function BatchAssignModal({ templates, onClose, onSuccess }) {
                 </select>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="form-grid" style={{ gap: 12 }}>
                 <div className="form-group">
                   <label>Effective Date *</label>
                   <input

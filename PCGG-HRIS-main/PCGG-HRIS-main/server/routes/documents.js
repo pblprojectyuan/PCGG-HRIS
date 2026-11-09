@@ -9,7 +9,7 @@
  * GET  /api/documents/employees/:emp_id/folders              — subfolders + file counts
  * GET  /api/documents/employees/:emp_id/folders/:slot/documents — files in a subfolder
  * GET  /api/documents/subfolders                             — subfolder names
- * POST /api/documents/upload                                 — upload into a subfolder (HR)
+ * POST /api/documents/upload                                 — HR upload or own PDS proof
  * GET  /api/documents/:id/download                           — download (HR or owner)
  * PUT  /api/documents/:id                                    — rename (HR)
  * PUT  /api/documents/:id/archive                            — archive (HR); files are never deleted
@@ -37,7 +37,7 @@ const documentService = createDocumentService({ pool, folderService, storage });
 // content and moves the file into employees/<emp_id>/subfolder-<n>/.
 const upload = multer({
   storage: multer.diskStorage({
-    destination: storage.incomingDir(),
+    destination: (req, file, cb) => storage.ensureIncomingDir().then(directory => cb(null, directory), cb),
     filename: (req, file, cb) => cb(null, randomBytes(16).toString('hex')),
   }),
   limits: { fileSize: MAX_FILE_SIZE, files: 1, fields: 12, fieldSize: 8 * 1024, parts: 16 },
@@ -131,7 +131,7 @@ router.get('/employee/:emp_id', authenticate, async (req, res) => {
 });
 
 // POST /api/documents/upload - Upload a document into a subfolder
-router.post('/upload', authenticate, requireRole(...HR_ROLES), receiveUpload, async (req, res) => {
+router.post('/upload', authenticate, receiveUpload, async (req, res) => {
   try {
     const document = await documentService.uploadDocument(req.user, req.body, req.file, req.ip);
     res.status(201).json(document);

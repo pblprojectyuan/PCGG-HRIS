@@ -89,6 +89,24 @@ describe('bounded-resource HTTP contracts (mocked database)', () => {
     return client;
   }
 
+  test.each(['', 'application/octet-stream'])('accepts uppercase CSV extensions with browser MIME %j', async contentType => {
+    const client = prepareImport();
+    const response = await request(app).post('/api/salary-grades/import').attach('file', csv, {
+      filename: 'salary.CSV', contentType,
+    });
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ success: true, imported: 1, updated: 0, errors: [] });
+    expect(client.query).toHaveBeenCalledWith('COMMIT');
+  });
+
+  test('uppercase CSV files still pass through content validation', async () => {
+    const response = await request(app).post('/api/salary-grades/import').attach('file', Buffer.from('grade,step,monthly_salary\n"unterminated'), {
+      filename: 'salary.CSV', contentType: 'application/octet-stream',
+    });
+    expect(response.status).toBe(400);
+    expect(pool.connect).not.toHaveBeenCalled();
+  });
+
   test.each([1048576, 1048577])('enforces the inclusive multipart file byte limit (%i)', async bytes => {
     const buffer = Buffer.concat([csv, Buffer.alloc(bytes - csv.length, '\n')]);
     const client = prepareImport();

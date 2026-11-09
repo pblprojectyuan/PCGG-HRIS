@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react'
+import { Fragment, useState, useEffect, useRef } from 'react'
 import { apiGet, apiPut, apiPost, apiBlob } from '../../utils/api'
+import { saveBlob } from '../../utils/download'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 
@@ -9,14 +10,28 @@ export default function SalaryGradeManager() {
   const [editingCell, setEditingCell] = useState(null)
   const [editValue, setEditValue] = useState('')
   const [expandedGrades, setExpandedGrades] = useState({})
-  const [gradePositions, setGradePositions] = useState({})
+  const [plantillaPositions, setPlantillaPositions] = useState(null)
+  const [positionsError, setPositionsError] = useState('')
+  const savingCell = useRef(false)
   const [showImportModal, setShowImportModal] = useState(false)
   const [effectiveDate, setEffectiveDate] = useState(null)
   const { modal, showError } = useModal()
 
   useEffect(() => {
     loadSalaryGrades()
+    loadPlantillaPositions()
   }, [])
+
+  const loadPlantillaPositions = async () => {
+    setPositionsError('')
+    setPlantillaPositions(null)
+    try {
+      setPlantillaPositions(await apiGet('/plantilla'))
+    } catch (err) {
+      console.error('Error loading plantilla positions:', err)
+      setPositionsError(err.message)
+    }
+  }
 
   const loadSalaryGrades = async () => {
     try {
@@ -55,56 +70,38 @@ export default function SalaryGradeManager() {
   }
 
   const handleCellEdit = async (gradeId) => {
+    if (savingCell.current) return
     const newValue = parseFloat(editValue)
     
-    if (isNaN(newValue) || newValue <= 0) {
+    if (!Number.isFinite(newValue) || newValue <= 0) {
       showError('Please enter a valid positive number greater than zero for the monthly salary amount.', 'Invalid Value')
       setEditingCell(null)
       return
     }
 
+    savingCell.current = true
     try {
-      await apiPut(`/salary-grades/${gradeId}`, { monthly_salary: newValue })
-      await loadSalaryGrades()
+      const updated = await apiPut(`/salary-grades/${gradeId}`, { monthly_salary: newValue })
+      setSalaryGrades(previous => previous.map(sg => sg.id === updated.id ? updated : sg))
       setEditingCell(null)
     } catch (err) {
       showError(err.message, 'Error Updating Salary Grade')
+    } finally {
+      savingCell.current = false
     }
   }
 
   const handleExport = async () => {
     try {
       const blob = await apiBlob('/salary-grades/export')
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'salary-schedule.csv'
-      document.body.appendChild(a)
-      a.click()
-      window.URL.revokeObjectURL(url)
-      document.body.removeChild(a)
+      saveBlob(blob, 'salary-schedule.csv')
     } catch (err) {
       showError(err.message, 'Error Exporting Salary Grades')
     }
   }
 
-  const toggleGradeExpansion = async (grade) => {
-    const isExpanded = expandedGrades[grade]
-    
-    if (!isExpanded && !gradePositions[grade]) {
-      // Load positions for this grade
-      try {
-        const gradeData = salaryGrades.find(sg => sg.grade === grade)
-        if (gradeData) {
-          const positions = await apiGet(`/salary-grades/positions/${gradeData.id}`)
-          setGradePositions(prev => ({ ...prev, [grade]: positions }))
-        }
-      } catch (err) {
-        console.error('Error loading positions:', err)
-      }
-    }
-    
-    setExpandedGrades(prev => ({ ...prev, [grade]: !isExpanded }))
+  const toggleGradeExpansion = (grade) => {
+    setExpandedGrades(prev => ({ ...prev, [grade]: !prev[grade] }))
   }
 
   if (loading) {
@@ -168,8 +165,8 @@ export default function SalaryGradeManager() {
             </thead>
             <tbody>
               {grades.map(grade => (
-                <>
-                  <tr key={grade}>
+                <Fragment key={grade}>
+                  <tr>
                     <td style={{ 
                       position: 'sticky', 
                       left: 0, 
@@ -239,9 +236,12 @@ export default function SalaryGradeManager() {
                       <button
                         className="btn btn-secondary btn-sm"
                         onClick={() => toggleGradeExpansion(grade)}
+                        aria-expanded={!!expandedGrades[grade]}
+                        aria-controls={`plantilla-grade-${grade}`}
+                        aria-label={`Plantilla positions in SG ${grade}`}
                         style={{ fontSize: 11, padding: '4px 8px' }}
                       >
-                        {expandedGrades[grade] ? '▼' : '▶'} Positions
+                        {expandedGrades[grade] ? '▼' : '▶'} Plantilla
                       </button>
                     </td>
                   </tr>
@@ -249,47 +249,68 @@ export default function SalaryGradeManager() {
                   {expandedGrades[grade] && (
                     <tr>
                       <td colSpan="10" style={{ background: 'var(--bg-secondary)', padding: 16 }}>
-                        <div style={{ marginLeft: 20 }}>
+                        <div id={`plantilla-grade-${grade}`} style={{ marginLeft: 20 }}>
                           <h4 style={{ fontSize: 14, marginBottom: 12, color: 'var(--text-secondary)' }}>
-                            Positions in SG {grade}
+                            Plantilla Positions in SG {grade}
                           </h4>
-                          {gradePositions[grade] ? (
-                            gradePositions[grade].length > 0 ? (
+                          <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12 }}>
+                            Monthly salary by step (synced with the schedule above):
+                            {' '}{[1, 2, 3, 4, 5, 6, 7, 8].filter(step => grade !== 33 || step <= 2).map(step => (
+                              <span key={step} style={{ display: 'inline-block', marginRight: 16 }}>
+                                Step {step}: {grid[grade][step]
+                                  ? `₱${Number(grid[grade][step].monthly_salary).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                  : 'Not configured'}
+                              </span>
+                            ))}
+                          </p>
+                          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12 }}>
+                            These rates apply to every item below. An employee's step determines their applicable rate.
+                          </p>
+                          {positionsError ? (
+                            <div role="alert">
+                              <p>Unable to load plantilla positions: {positionsError}</p>
+                              <button className="btn btn-secondary btn-sm" onClick={loadPlantillaPositions}>Retry</button>
+                            </div>
+                          ) : plantillaPositions ? (
+                            plantillaPositions.some(pos => Number(pos.salary_grade) === grade) ? (
                               <div style={{ display: 'grid', gap: 8 }}>
-                                {gradePositions[grade].map(pos => (
+                                {plantillaPositions.filter(pos => Number(pos.salary_grade) === grade).map(pos => (
                                   <div 
                                     key={pos.id}
                                     style={{
-                                      display: 'flex',
-                                      justifyContent: 'space-between',
+                                      display: 'grid',
+                                      gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                                      gap: 8,
                                       padding: '8px 12px',
                                       background: 'var(--bg-primary)',
                                       borderRadius: 6,
                                       fontSize: 13
                                     }}
                                   >
-                                    <span style={{ fontWeight: 500 }}>{pos.title}</span>
+                                    <span style={{ fontWeight: 500 }}>{pos.position_title}</span>
+                                    <span>Item {pos.item_number}</span>
+                                    <span>{[pos.department_name, pos.division_name].filter(Boolean).join(' / ')}</span>
                                     <span style={{ color: 'var(--text-muted)' }}>
-                                      {pos.employee_count || 0} employee{pos.employee_count !== 1 ? 's' : ''}
+                                      {pos.occupancy_status} · {pos.appointment_status}
                                     </span>
                                   </div>
                                 ))}
                               </div>
                             ) : (
                               <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>
-                                No positions assigned to this salary grade yet.
+                                No active plantilla items assigned to this salary grade yet.
                               </p>
                             )
                           ) : (
                             <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>
-                              Loading positions...
+                              Loading plantilla positions...
                             </p>
                           )}
                         </div>
                       </td>
                     </tr>
                   )}
-                </>
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -299,8 +320,8 @@ export default function SalaryGradeManager() {
       {showImportModal && (
         <ImportModal
           onClose={() => setShowImportModal(false)}
+          onImported={loadSalaryGrades}
           onSuccess={() => {
-            loadSalaryGrades()
             setShowImportModal(false)
           }}
         />
@@ -309,7 +330,7 @@ export default function SalaryGradeManager() {
   )
 }
 
-function ImportModal({ onClose, onSuccess }) {
+function ImportModal({ onClose, onSuccess, onImported }) {
   const [file, setFile] = useState(null)
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState(null)
@@ -317,7 +338,7 @@ function ImportModal({ onClose, onSuccess }) {
 
   const handleFileChange = (e) => {
     const selectedFile = e.target.files[0]
-    if (selectedFile && !selectedFile.name.endsWith('.csv')) {
+    if (selectedFile && !selectedFile.name.toLowerCase().endsWith('.csv')) {
       showAlert('Only CSV files are supported for salary grade imports. Please select a .csv file.', 'Invalid File Type')
       return
     }
@@ -337,6 +358,7 @@ function ImportModal({ onClose, onSuccess }) {
       formData.append('file', file)
       const data = await apiPost('/salary-grades/import', formData)
       setResult(data)
+      await onImported()
       if (data.errors && data.errors.length === 0) setTimeout(() => onSuccess(), 2000)
     } catch (err) {
       showError(err.message, 'Error Importing Salary Grades')

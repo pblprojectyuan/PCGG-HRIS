@@ -32,6 +32,12 @@ function createDocumentStorage({ rootDir }) {
     return path.join(root, INCOMING_DIR);
   }
 
+  async function ensureIncomingDir() {
+    const directory = incomingDir();
+    await fs.promises.mkdir(directory, { recursive: true });
+    return directory;
+  }
+
   async function ensureFolder(empId, slot) {
     await fs.promises.mkdir(resolve(folderPath(empId, slot)), { recursive: true });
   }
@@ -108,6 +114,7 @@ function createDocumentStorage({ rootDir }) {
   return {
     rootDir: root,
     incomingDir,
+    ensureIncomingDir,
     folderPath,
     resolve,
     ensureFolder,

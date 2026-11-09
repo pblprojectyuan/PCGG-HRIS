@@ -21,11 +21,24 @@ const FILE_TYPES = {
 
 const ALLOWED_TYPES_LABEL = 'PDF, DOC, DOCX, JPG or PNG';
 
+const ANNOUNCEMENT_FILE_TYPES = {
+  ...FILE_TYPES,
+  '.xls': { ...FILE_TYPES['.doc'], mime: 'application/vnd.ms-excel' },
+  '.xlsx': {
+    ...FILE_TYPES['.docx'],
+    mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  },
+};
+
+const DTR_FILE_TYPES = Object.fromEntries(
+  ['.pdf', '.jpg', '.jpeg', '.png'].map(extension => [extension, FILE_TYPES[extension]])
+);
+
 // Strips path separators/traversal from a client-supplied filename so it can
 // never escape the storage directory (e.g. "../../x" or "C:\x" originals).
 function safeFilename(originalname) {
   return path
-    .basename(String(originalname || ''))
+    .basename(String(originalname || '').replace(/\\/g, '/'))
     .replace(/[^A-Za-z0-9._ -]/g, '_')
     .replace(/^\.+/, '_')
     .slice(-150) || 'file';
@@ -42,14 +55,14 @@ function sanitizeDisplayName(value, maxLength = 255) {
   return cleaned.slice(0, maxLength);
 }
 
-function getFileType(filename) {
+function getFileType(filename, fileTypes = FILE_TYPES) {
   const extension = path.extname(String(filename || '')).toLowerCase();
-  const type = FILE_TYPES[extension];
+  const type = fileTypes[extension];
   return type ? { extension, ...type } : null;
 }
 
-function matchesSignature(extension, header) {
-  const type = FILE_TYPES[extension];
+function matchesSignature(extension, header, fileTypes = FILE_TYPES) {
+  const type = fileTypes[extension];
   if (!type || !header) return false;
   return type.signatures.some(signature =>
     header.length >= signature.length && signature.every((byte, index) => header[index] === byte));
@@ -65,6 +78,8 @@ module.exports = {
   MAX_FILE_SIZE,
   SIGNATURE_BYTES,
   FILE_TYPES,
+  ANNOUNCEMENT_FILE_TYPES,
+  DTR_FILE_TYPES,
   ALLOWED_TYPES_LABEL,
   safeFilename,
   sanitizeDisplayName,

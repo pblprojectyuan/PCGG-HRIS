@@ -1,4 +1,23 @@
 {
+  "appearance": {
+    "title": "Appearance",
+    "purpose": "Choose a browser-local workspace palette while keeping the system's navy and gold branding.",
+    "workflows": [
+      {
+        "name": "Changing the workspace theme",
+        "steps": [
+          "Scroll to Settings at the bottom of the sidebar and select Appearance",
+          "Select Classic, Soft Navy or Deep Navy; the change applies immediately",
+          "Use Restore Classic theme to return to the original palette",
+          "If saving fails, allow browser storage and select the theme again to retry"
+        ]
+      }
+    ],
+    "notes": [
+      { "message": "Themes are saved only in this browser, not in your account. All options keep a light reading area; dashboard chart colors, printouts and record data are unchanged." },
+      { "message": "Theme changes fade smoothly unless your device requests reduced motion. Account Security is also available in the bottom Settings section; its existing address and MFA behavior are unchanged." }
+    ]
+  },
   "holiday-manager": {
     "title": "Holidays & Work Suspensions",
     "purpose": "Review annual holiday calendars and record official holidays and work suspensions.",

@@ -11,6 +11,7 @@ const {
   withExtension,
 } = require('./document-file-rules');
 const { EMP_ID_PATTERN } = require('./document-storage');
+const { proofEntries, proofSummary } = require('./pds-proof-rules');
 
 const DOCUMENT_TYPES = [
   { value: 'NOSA', label: 'Notice of Salary Adjustment' },
@@ -29,6 +30,7 @@ const PUBLIC_COLUMNS = [
   'id', 'emp_id', 'subfolder_slot', 'document_type', 'title', 'description',
   'filename', 'file_size', 'mime_type', 'uploaded_by', 'upload_date',
   'updated_at', 'is_confidential',
+  'pds_entry_key',
 ];
 const SELECT_COLUMNS = PUBLIC_COLUMNS.map(column => `ed.${column}`).join(', ');
 const RETURNING_COLUMNS = PUBLIC_COLUMNS.join(', ');
@@ -97,7 +99,7 @@ function createDocumentService({ pool, folderService, storage }) {
     if (!EMP_ID_PATTERN.test(String(empId || ''))) {
       throw createError('Employee not found.', 404, 'NOT_FOUND');
     }
-    const result = await db.query('SELECT emp_id FROM employees WHERE emp_id = $1', [empId]);
+    const result = await db.query('SELECT emp_id, pds FROM employees WHERE emp_id = $1', [empId]);
     if (result.rows.length === 0) throw createError('Employee not found.', 404, 'NOT_FOUND');
     return result.rows[0];
   }
@@ -174,7 +176,19 @@ function createDocumentService({ pool, folderService, storage }) {
       [empId]
     );
 
-    const folders = result.rows;
+    const proofDocuments = await pool.query(
+      `SELECT subfolder_slot, pds_entry_key, file_path FROM employee_documents
+       WHERE emp_id = $1 AND archived_at IS NULL AND pds_entry_key IS NOT NULL`,
+      [empId]
+    );
+    const available = [];
+    for (const document of proofDocuments.rows) {
+      if (await storage.exists(document.file_path)) available.push(document);
+    }
+    const folders = result.rows.map(folder => ({
+      ...folder,
+      proof: proofSummary(employee.pds, folder.slot, available),
+    }));
     return {
       emp_id: employee.emp_id,
       folders,
@@ -274,9 +288,13 @@ function createDocumentService({ pool, folderService, storage }) {
     let storedPath = null;
     try {
       if (!file) throw createError('Choose a file to upload.', 400, 'VALIDATION_FAILED');
-      requireHR(user);
-
       const empId = String(body.emp_id || '').trim();
+      const entryKey = body.pds_entry_key || null;
+      if (entryKey) requireReader(user, empId);
+      else requireHR(user);
+      if (entryKey && !/^[a-f0-9]{64}$/.test(entryKey)) {
+        throw createError('Choose a valid saved PDS entry.', 400, 'VALIDATION_FAILED');
+      }
       const documentType = sanitizeDisplayName(body.document_type, 50);
       if (!documentType) {
         throw createError('Select a document type before uploading.', 400, 'VALIDATION_FAILED');
@@ -307,17 +325,24 @@ function createDocumentService({ pool, folderService, storage }) {
       const storedName = `${randomBytes(6).toString('hex')}-${fileName}`;
 
       const document = await withTransaction(async client => {
+        if (entryKey) {
+          const current = await client.query('SELECT pds FROM employees WHERE emp_id = $1 FOR SHARE', [empId]);
+          if (!proofEntries(current.rows[0]?.pds, subfolder.slot).some(entry => entry.key === entryKey)) {
+            throw createError('This PDS entry has changed. Reload the profile and select a saved entry.', 409, 'CONFLICT');
+          }
+        }
         await folderService.ensureEmployeeFolder(client, empId, subfolder.slot);
         storedPath = await storage.save(file.path, empId, subfolder.slot, storedName);
         const result = await client.query(
           `INSERT INTO employee_documents
            (emp_id, subfolder_slot, document_type, title, description, filename, file_path,
-            file_size, mime_type, uploaded_by, is_confidential)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            file_size, mime_type, uploaded_by, is_confidential, pds_entry_key)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
            RETURNING ${RETURNING_COLUMNS}`,
           [
             empId, subfolder.slot, documentType, title, description, fileName, storedPath,
             file.size, type.mime, user.emp_id, body.is_confidential !== 'false',
+            entryKey,
           ]
         );
         await logAccess(client, result.rows[0].id, user, 'UPLOAD', ip);

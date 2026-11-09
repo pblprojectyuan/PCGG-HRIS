@@ -1,5 +1,7 @@
 const {
   MAX_FILE_SIZE,
+  ANNOUNCEMENT_FILE_TYPES,
+  DTR_FILE_TYPES,
   safeFilename,
   sanitizeDisplayName,
   getFileType,
@@ -34,7 +36,8 @@ describe('document file rules', () => {
 
   test('safeFilename strips directories, odd characters and leading dots', () => {
     expect(safeFilename('../../etc/passwd')).toBe('passwd');
-    expect(safeFilename('C:\\Windows\\win.ini')).toMatch(/^(C__Windows_win\.ini|win\.ini)$/);
+    expect(safeFilename('C:\\Windows\\win.ini')).toBe('win.ini');
+    expect(safeFilename('..\\folder/report\r\n\u0000.pdf')).toBe('report___.pdf');
     expect(safeFilename('.htaccess')).toBe('_htaccess');
     expect(safeFilename('Med Cert — 2026.pdf')).toBe('Med Cert _ 2026.pdf');
     expect(safeFilename('')).toBe('file');
@@ -58,5 +61,19 @@ describe('document file rules', () => {
 
   test('the size limit is 10 MB', () => {
     expect(MAX_FILE_SIZE).toBe(10 * 1024 * 1024);
+  });
+
+  test('attachment allowlists preserve their distinct file sets', () => {
+    expect(Object.keys(ANNOUNCEMENT_FILE_TYPES).sort())
+      .toEqual(['.doc', '.docx', '.jpeg', '.jpg', '.pdf', '.png', '.xls', '.xlsx']);
+    expect(Object.keys(DTR_FILE_TYPES).sort()).toEqual(['.jpeg', '.jpg', '.pdf', '.png']);
+    expect(getFileType('a.xls')).toBeNull();
+    expect(getFileType('a.xlsx')).toBeNull();
+    expect(getFileType('a.docx', DTR_FILE_TYPES)).toBeNull();
+    expect(getFileType('a.XLSX', ANNOUNCEMENT_FILE_TYPES).mime)
+      .toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    expect(matchesSignature('.xls', Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), ANNOUNCEMENT_FILE_TYPES)).toBe(true);
+    expect(matchesSignature('.xlsx', Buffer.from([0x50, 0x4b, 0x03, 0x04]), ANNOUNCEMENT_FILE_TYPES)).toBe(true);
+    expect(matchesSignature('.xlsx', Buffer.from('%PDF-1.7'), ANNOUNCEMENT_FILE_TYPES)).toBe(false);
   });
 });

@@ -11,6 +11,7 @@ import VerifyEmail from './pages/VerifyEmail'
 // navigation (Layout wraps <Outlet/> in <Suspense>). Login and the shell stay
 // in the entry chunk so the sign-in screen never waits on page code.
 const AccountSecurity = lazy(() => import('./pages/AccountSecurity'))
+const Appearance = lazy(() => import('./pages/settings/Appearance'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const EmployeeList = lazy(() => import('./pages/employees/EmployeeList'))
 const EmployeeDetail = lazy(() => import('./pages/employees/EmployeeDetail'))
@@ -82,6 +83,7 @@ function AppRoutes() {
         <Route path="employees/:id" element={<EmployeeDetail />} />
         <Route path="my-profile" element={<EmployeeDetail />} />
         <Route path="account/security" element={<AccountSecurity />} />
+        <Route path="settings/appearance" element={<Appearance />} />
         <Route path="attendance" element={<AttendanceLog />} />
         <Route path="attendance/wfh-clock" element={<WfhTimeClock />} />
         <Route path="attendance/simulator" element={<BiometricImport />} />

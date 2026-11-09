@@ -205,4 +205,25 @@ describe('communications announcement service', () => {
     pool.query.mockResolvedValueOnce({ rows: [{ attachments: [] }] });
     await expect(service.getAttachment(1, '0')).rejects.toMatchObject({ status: 404, message: 'Attachment not found.' });
   });
+
+  test('normalizes original display names on upload and legacy download without changing stored paths', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ attachments: [] }] })
+      .mockResolvedValueOnce({ rows: [] });
+    const attachments = await service.addAttachment(hr, 1, {
+      filename: 'stored-report.pdf', originalname: '..\\folder/report\r\n.pdf',
+      size: 12, mimetype: 'application/pdf',
+    });
+    expect(attachments[0]).toMatchObject({
+      filename: 'stored-report.pdf', originalName: 'report__.pdf', mimetype: 'application/pdf',
+    });
+    expect(JSON.parse(pool.query.mock.calls[1][1][0])[0].originalName).toBe('report__.pdf');
+
+    const legacy = { filename: 'old-report.pdf', originalName: 'C:\\folder\\report\u0000.pdf' };
+    pool.query.mockResolvedValueOnce({ rows: [{ attachments: [legacy] }] });
+    expect(await service.getAttachment(1, '0')).toEqual({
+      filename: 'old-report.pdf', originalName: 'report_.pdf',
+    });
+    expect(legacy.originalName).toBe('C:\\folder\\report\u0000.pdf');
+  });
 });

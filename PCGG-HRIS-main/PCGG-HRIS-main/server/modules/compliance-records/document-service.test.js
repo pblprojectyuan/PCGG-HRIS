@@ -1,4 +1,5 @@
 const { createDocumentService } = require('./document-service');
+const { proofEntries } = require('./pds-proof-rules');
 
 const hr = { emp_id: 'HR-1', role: 'HR Administrator' };
 const superAdmin = { emp_id: 'SA-1', role: 'Super Administrator' };
@@ -121,7 +122,8 @@ describe('compliance-records document service', () => {
           { slot: 2, name: 'Subfolder 2', document_count: 0 },
           { slot: 3, name: 'Subfolder 3', document_count: 1 },
           { slot: 4, name: 'Subfolder 4', document_count: 0 },
-        ] });
+        ] })
+        .mockResolvedValueOnce({ rows: [] });
 
       const result = await fixture.service.listEmployeeFolders(employee, 'EMP-1');
 
@@ -254,6 +256,7 @@ describe('compliance-records document service', () => {
       expect(insert[1]).toEqual([
         'EMP-1', 2, 'NOSA', 'Med Cert', 'Sick leave', 'Med Cert.pdf',
         'employees/EMP-1/subfolder-2/abc-a.pdf', 10, 'application/pdf', 'HR-1', false,
+        null,
       ]);
       const log = fixture.client.query.mock.calls.find(([sql]) => /INSERT INTO document_access_log/.test(sql));
       expect(log[1]).toEqual([5, 'HR-1', 'UPLOAD', '1.1.1.1']);
@@ -314,6 +317,65 @@ describe('compliance-records document service', () => {
 
       await expect(fixture.service.uploadDocument(hr, uploadBody, file, 'ip')).resolves.toMatchObject({ id: 5 });
       console.error.mockRestore();
+    });
+  });
+
+  describe('PDS supporting documents', () => {
+    const pds = { work_experience: [{ position_title: 'Analyst' }, { position_title: 'Officer' }] };
+    const entryKey = proofEntries(pds, 2)[0].key;
+
+    test('an employee can upload proof for their own saved entry', async () => {
+      fixture.pool.query.mockResolvedValue({ rows: [{ emp_id: 'EMP-1', pds }] });
+      fixture.client.query.mockImplementation(async sql => {
+        if (/SELECT pds FROM employees/.test(sql)) return { rows: [{ pds }] };
+        if (/INSERT INTO employee_documents/.test(sql)) return { rows: [{ id: 5, pds_entry_key: entryKey }] };
+        return { rows: [] };
+      });
+      const doc = await fixture.service.uploadDocument(employee, { ...uploadBody, pds_entry_key: entryKey }, file, 'ip');
+      expect(doc.pds_entry_key).toBe(entryKey);
+      const insert = fixture.client.query.mock.calls.find(([sql]) => /INSERT INTO employee_documents/.test(sql));
+      expect(insert[1][11]).toBe(entryKey);
+      expect(fixture.client.query.mock.calls.some(([sql]) => /FOR SHARE/.test(sql))).toBe(true);
+    });
+
+    test('employees cannot upload to someone else even with a valid proof key', async () => {
+      await expect(fixture.service.uploadDocument(employee, {
+        ...uploadBody, emp_id: 'EMP-2', pds_entry_key: entryKey,
+      }, file, 'ip')).rejects.toMatchObject({ status: 403 });
+      expect(fixture.storage.save).not.toHaveBeenCalled();
+      expect(fixture.storage.discard).toHaveBeenCalledWith(file.path);
+    });
+
+    test('stale, forged and wrong-folder keys are rejected without storing a file', async () => {
+      fixture.pool.query.mockResolvedValue({ rows: [{ emp_id: 'EMP-1' }] });
+      fixture.client.query.mockResolvedValue({ rows: [{ pds }] });
+      for (const key of ['0'.repeat(64), proofEntries(pds, 1)[0].key]) {
+        await expect(fixture.service.uploadDocument(hr, {
+          ...uploadBody, pds_entry_key: key,
+        }, file, 'ip')).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
+      }
+      await expect(fixture.service.uploadDocument(employee, {
+        ...uploadBody, pds_entry_key: 'not-a-key',
+      }, file, 'ip')).rejects.toMatchObject({ status: 400 });
+      expect(fixture.storage.save).not.toHaveBeenCalled();
+      expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+    });
+
+    test('summary checks available, active linked files; unrelated files do not complete entries', async () => {
+      const documents = [
+        { subfolder_slot: 2, pds_entry_key: entryKey, file_path: 'available.pdf' },
+        { subfolder_slot: 2, pds_entry_key: proofEntries(pds, 2)[1].key, file_path: 'missing.pdf' },
+      ];
+      fixture.storage.exists.mockImplementation(async path => path === 'available.pdf');
+      fixture.pool.query
+        .mockResolvedValueOnce({ rows: [{ emp_id: 'EMP-1', pds }] })
+        .mockResolvedValueOnce({ rows: [{ slot: 2, name: 'Work Experience', document_count: 7 }] })
+        .mockResolvedValueOnce({ rows: documents });
+      const result = await fixture.service.listEmployeeFolders(employee, 'EMP-1');
+      expect(result.folders[0].proof).toMatchObject({ required_count: 2, supported_count: 1, complete: false });
+      expect(result.folders[0].proof.entries[1].document_count).toBe(0);
+      expect(fixture.pool.query.mock.calls[2][0]).toContain('archived_at IS NULL');
+      expect(JSON.stringify(result)).not.toContain('available.pdf');
     });
   });
 

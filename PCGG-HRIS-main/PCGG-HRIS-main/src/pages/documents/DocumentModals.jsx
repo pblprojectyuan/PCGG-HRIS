@@ -86,7 +86,7 @@ function FieldError({ id, message }) {
  * - otherwise the employee is chosen from the list (Document Repository).
  * - defaultSlot: pre-selects the open subfolder; empty means "ask which one".
  */
-export function DocumentUploadModal({ fixedEmployee, subfolders, defaultSlot, defaultType = '', onClose, onUploaded }) {
+export function DocumentUploadModal({ fixedEmployee, subfolders, defaultSlot, defaultType = '', defaultEntryKey = '', proofRequired = false, onClose, onUploaded }) {
   const ids = useId()
   const fileInputRef = useRef(null)
   const [employees, setEmployees] = useState([])
@@ -97,13 +97,29 @@ export function DocumentUploadModal({ fixedEmployee, subfolders, defaultSlot, de
     document_type: defaultType,
     title: '',
     notes: '',
+    pds_entry_key: defaultEntryKey,
   })
+  const [employeeFolders, setEmployeeFolders] = useState(null)
+  const [proofError, setProofError] = useState('')
   const [titleEdited, setTitleEdited] = useState(false)
   const [file, setFile] = useState(null)
   const [dragActive, setDragActive] = useState(false)
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [uploading, setUploading] = useState(false)
+  const folders = fixedEmployee ? subfolders : employeeFolders || subfolders
+  const proofEntries = folders.find(folder => Number(folder.slot) === Number(form.subfolder))?.proof?.entries || []
+
+  useEffect(() => {
+    if (fixedEmployee || !form.emp_id) return undefined
+    let cancelled = false
+    setEmployeeFolders(null)
+    setProofError('')
+    apiGet(`/documents/employees/${encodeURIComponent(form.emp_id)}/folders`)
+      .then(summary => { if (!cancelled) setEmployeeFolders(summary.folders) })
+      .catch(err => { if (!cancelled) setProofError(err.message) })
+    return () => { cancelled = true }
+  }, [fixedEmployee, form.emp_id])
 
   useEffect(() => {
     if (fixedEmployee) return undefined
@@ -119,7 +135,7 @@ export function DocumentUploadModal({ fixedEmployee, subfolders, defaultSlot, de
   }, [fixedEmployee])
 
   const setField = (key, value) => {
-    setForm(current => ({ ...current, [key]: value }))
+    setForm(current => ({ ...current, [key]: value, ...(['emp_id', 'subfolder'].includes(key) ? { pds_entry_key: '' } : {}) }))
     setErrors(current => ({ ...current, [key]: '' }))
   }
 
@@ -154,6 +170,8 @@ export function DocumentUploadModal({ fixedEmployee, subfolders, defaultSlot, de
     if (!form.subfolder) found.subfolder = 'Select the subfolder to upload into.'
     if (!form.document_type) found.document_type = 'Select a document type.'
     if (!form.title.trim()) found.title = 'Enter a title for the document.'
+    if (proofRequired && !form.pds_entry_key) found.pds_entry_key = 'Select the saved PDS entry this document supports.'
+    if (proofError) found.pds_entry_key = proofError
     const fileProblem = validateUploadFile(file)
     if (fileProblem) found.file = fileProblem
     setErrors(found)
@@ -167,6 +185,7 @@ export function DocumentUploadModal({ fixedEmployee, subfolders, defaultSlot, de
     body.append('document_type', form.document_type)
     body.append('title', form.title.trim())
     body.append('description', form.notes)
+    if (form.pds_entry_key) body.append('pds_entry_key', form.pds_entry_key)
 
     setUploading(true)
     try {
@@ -229,11 +248,23 @@ export function DocumentUploadModal({ fixedEmployee, subfolders, defaultSlot, de
               aria-describedby={errors.subfolder ? fieldId('folder-error') : undefined}
             >
               <option value="">Select Subfolder</option>
-              {subfolders.map(folder => (
+              {folders.map(folder => (
                 <option key={folder.slot} value={folder.slot}>{folder.name}</option>
               ))}
             </select>
             <FieldError id={fieldId('folder-error')} message={errors.subfolder} />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor={fieldId('proof')}>Supporting PDS entry{proofRequired ? ' *' : ''}</label>
+            <select id={fieldId('proof')} value={form.pds_entry_key}
+              onChange={e => setField('pds_entry_key', e.target.value)}
+              aria-invalid={Boolean(errors.pds_entry_key)}
+              aria-describedby={errors.pds_entry_key ? fieldId('proof-error') : undefined}>
+              <option value="">{proofRequired ? 'Select saved PDS entry' : 'Unlinked document (does not complete PDS)'}</option>
+              {proofEntries.map(entry => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
+            </select>
+            <FieldError id={fieldId('proof-error')} message={errors.pds_entry_key || proofError} />
           </div>
 
           <div className="form-group">

@@ -193,7 +193,7 @@ export default function DTRView() {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20, padding: '12px 16px', background: 'var(--surface2)', borderRadius: 8 }}>
+          <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20, padding: '12px 16px', background: 'var(--surface2)', borderRadius: 8 }}>
             <div><div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Name</div><div style={{ fontWeight: 600 }}>{emp.last_name}, {emp.first_name}</div></div>
             <div><div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Employee ID</div><div style={{ fontWeight: 600 }}>{emp.emp_id}</div></div>
             <div><div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Department</div><div style={{ fontWeight: 500 }}>{emp.department}</div></div>
@@ -337,7 +337,7 @@ export default function DTRView() {
             </table>
           </div>
 
-          <div style={{ marginTop: 20, display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 12 }}>
+          <div className="responsive-grid" style={{ marginTop: 20, display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 12 }}>
             <div style={{ padding: '12px 16px', background: 'var(--success-bg)', borderRadius: 8 }}>
               <div style={{ fontSize: 11, color: 'var(--success)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>Days Present</div>
               <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--success)' }}>{totalPresent}</div>
@@ -367,7 +367,7 @@ export default function DTRView() {
             </div>
           </div>
 
-          <div style={{ marginTop: 32, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 32 }}>
+          <div className="responsive-grid" style={{ marginTop: 32, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 32 }}>
             <div>
               <div style={{ borderTop: '1px solid var(--text)', paddingTop: 8, marginTop: 40, textAlign: 'center' }}>
                 <p style={{ fontWeight: 600 }}>{emp.first_name} {emp.last_name}</p>

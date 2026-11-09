@@ -1,5 +1,4 @@
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { createDocumentStorage } = require('./document-storage');
 
@@ -9,7 +8,7 @@ describe('document storage', () => {
   let storage;
 
   beforeEach(async () => {
-    const base = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pcgg-doc-'));
+    const base = await fs.promises.mkdtemp(path.join(__dirname, '.pcgg-doc-test-'));
     root = path.join(base, 'documents');
     outside = path.join(base, 'outside.txt');
     await fs.promises.mkdir(root, { recursive: true });
@@ -109,5 +108,20 @@ describe('document storage', () => {
 
   test('incomingDir is private to the storage root', () => {
     expect(storage.incomingDir()).toBe(path.join(root, '.incoming'));
+  });
+
+  test('creates an incoming directory on a fresh root and recreates it if removed', async () => {
+    await fs.promises.rm(root, { recursive: true, force: true });
+    expect(await storage.ensureIncomingDir()).toBe(path.join(root, '.incoming'));
+    expect((await fs.promises.stat(storage.incomingDir())).isDirectory()).toBe(true);
+    await Promise.all([storage.ensureIncomingDir(), storage.ensureIncomingDir()]);
+    await fs.promises.rm(storage.incomingDir(), { recursive: true });
+    await storage.ensureIncomingDir();
+    expect((await fs.promises.stat(storage.incomingDir())).isDirectory()).toBe(true);
+  });
+
+  test('reports incoming directory creation errors', async () => {
+    await fs.promises.writeFile(storage.incomingDir(), 'not a directory');
+    await expect(storage.ensureIncomingDir()).rejects.toHaveProperty('code');
   });
 });

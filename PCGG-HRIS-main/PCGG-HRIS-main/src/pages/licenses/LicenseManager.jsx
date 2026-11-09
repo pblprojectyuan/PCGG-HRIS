@@ -525,7 +525,7 @@ function LicenseModal({ license, onClose, onSuccess }) {
               </select>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="form-grid" style={{ gap: 12 }}>
               <div className="form-group">
                 <label htmlFor="renewal-issue-date">Issue Date *</label>
                 <input

@@ -17,6 +17,7 @@
 import { useState, useEffect, useId } from 'react'
 import { NAME_EXTENSIONS, NAME_EXTENSION_LABELS, CITIZENSHIP_TYPES, fieldError, maxPossibleHours } from '../../utils/pdsValidation'
 import { apiGet } from '../../utils/api'
+import PDSProofPanel from '../documents/PDSProofPanel'
 
 export const EMPTY_PDS = {
   // I. Personal Information
@@ -201,6 +202,9 @@ function RepeatingTable({ rows, columns, editing, emptyText, onAdd, onChange, on
                       {editing ? (
                         c.type === 'select' ? (
                           <select style={{ width:'100%' }} value={row[c.key] || ''} onChange={e => onChange(i, c.key, e.target.value)}>
+                            {row[c.key] && !c.options.includes(row[c.key]) && (
+                              <option value={row[c.key]} disabled>{row[c.key]} (previously saved)</option>
+                            )}
                             {c.options.map(o => <option key={o} value={o}>{o}</option>)}
                           </select>
                         ) : (
@@ -302,7 +306,7 @@ function StringList({ items, editing, placeholder, emptyText, onAdd, onChange, o
   )
 }
 
-export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
+export default function PDSForm({ emp, form, setForm, editing, isHR = true, documentSummary, canUploadProof, onDocumentsChanged }) {
   const pds = form.pds || EMPTY_PDS
   // Items 1-5 are the official PDS identity record — lockable to HR only
   // (see the field-mutability note above the EMPTY_PDS export).
@@ -561,7 +565,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
           const childDobInvalid = childDobErrors[i]
           return (
             <div key={i}>
-              <div style={{ display:'grid', gridTemplateColumns:'1fr 180px auto', gap:10, marginBottom:childDobInvalid ? 2 : 8, alignItems:'start' }}>
+              <div className="responsive-grid" style={{ display:'grid', gridTemplateColumns:'1fr 180px auto', gap:10, marginBottom:childDobInvalid ? 2 : 8, alignItems:'start' }}>
                 {editing ? <>
                   <input placeholder="Full Name" value={c.name || ''} onChange={e => setChild(i,'name',e.target.value)} />
                   <input type="date" value={c.date_of_birth || ''}
@@ -701,6 +705,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
             { key:'license_validity', label:'Date of Validity', type:'date', width:140, min:pds.date_of_birth || undefined, validateOnBlur: validateLicenseValidity },
           ]}
         />
+        <PDSProofPanel employee={emp} slot={1} summary={documentSummary} editing={editing} canUpload={canUploadProof} onChanged={onDocumentsChanged} />
       </SectionCard>
 
       {/* ===== V. WORK EXPERIENCE ===== */}
@@ -723,6 +728,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
             { key:'govt_service',          label:'Gov\u2019t Service', type:'select', options:['No','Yes'], width:100 },
           ]}
         />
+        <PDSProofPanel employee={emp} slot={2} summary={documentSummary} editing={editing} canUpload={canUploadProof} onChanged={onDocumentsChanged} />
       </SectionCard>
 
       {/* ===== VI. LEARNING AND DEVELOPMENT ===== */}
@@ -745,10 +751,11 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
                 const max = maxPossibleHours(row.from_date, row.to_date)
                 return (isNaN(hours) || hours <= 0 || (max !== null && hours > max)) ? 'invalid hours' : null
               } },
-            { key:'ld_type',      label:'Type of L&D', type:'select', options:['','Managerial','Supervisory','Technical','Foundation','Others'], width:130 },
+            { key:'ld_type',      label:'Type of L&D', type:'select', options:['','Managerial','Supervisory','Technical','Foundation'], width:130 },
             { key:'conducted_by', label:'Conducted / Sponsored By', width:200 },
           ]}
         />
+        <PDSProofPanel employee={emp} slot={3} summary={documentSummary} editing={editing} canUpload={canUploadProof} onChanged={onDocumentsChanged} />
       </SectionCard>
 
       {/* ===== VII. VOLUNTARY WORK ===== */}
@@ -774,6 +781,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true }) {
             { key:'position_nature', label:'Position / Nature of Work', width:200 },
           ]}
         />
+        <PDSProofPanel employee={emp} slot={4} summary={documentSummary} editing={editing} canUpload={canUploadProof} onChanged={onDocumentsChanged} />
       </SectionCard>
 
       {/* ===== VIII. OTHER INFORMATION ===== */}

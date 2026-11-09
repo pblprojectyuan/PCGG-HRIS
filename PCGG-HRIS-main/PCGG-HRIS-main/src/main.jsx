@@ -1,6 +1,8 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
+import { initializeTheme, ThemeProvider } from './context/ThemeContext'
+import '@fontsource-variable/mulish'
 import './index.css'
 
 // Data is now served from PostgreSQL via the Express API.
@@ -18,8 +20,10 @@ window.addEventListener('vite:preloadError', (event) => {
   }
 })
 
+initializeTheme()
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <App />
+    <ThemeProvider><App /></ThemeProvider>
   </React.StrictMode>,
 )

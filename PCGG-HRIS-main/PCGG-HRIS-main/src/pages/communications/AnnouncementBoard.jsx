@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react'
+import { saveBlob } from '../../utils/download'
+import { fileExtension } from '../../modules/compliance-records/document-rules'
 import { apiGet, apiPost, apiPut, apiDelete, api, apiBlob } from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
@@ -153,9 +155,9 @@ export default function AnnouncementBoard() {
       {/* Filters */}
       <div className="card" style={{ marginBottom: 'var(--space-xl)' }}>
         <div className="card-body" style={{ padding: 'var(--space-md)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-md)' }}>
+          <div className="filter-bar" style={{ justifyContent: 'space-between', gap: 'var(--space-md)' }}>
             {/* Left side: Type and Status filters */}
-            <div style={{ display: 'flex', gap: 'var(--space-sm)', alignItems: 'center' }}>
+            <div className="filter-bar" style={{ flex: '1 1 260px', minWidth: 0 }}>
               <select className="filter-select" style={{ minWidth: 140 }} value={filterType} onChange={e => setFilterType(e.target.value)}>
                 <option value="">All Types</option>
                 <option value="Announcement">Announcements</option>
@@ -173,8 +175,8 @@ export default function AnnouncementBoard() {
             </div>
             
             {/* Right side: Search and New Communication button */}
-            <div style={{ display: 'flex', gap: 'var(--space-sm)', alignItems: 'center' }}>
-              <div className="search-input" style={{ width: 300 }}>
+            <div className="filter-bar" style={{ flex: '1 1 360px', minWidth: 0 }}>
+              <div className="search-input">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
                 <input
                   type="text"
@@ -448,11 +450,7 @@ function DetailModal({ ann, hrUser, onClose, onRefresh }) {
     apiBlob(`/announcements/${ann.id}/download/${idx}`)
       .then(blob => {
         const att = ann.attachments[idx]
-        const a = document.createElement('a')
-        a.href = URL.createObjectURL(blob)
-        a.download = att.originalName
-        a.click()
-        URL.revokeObjectURL(a.href)
+        saveBlob(blob, att.originalName)
       })
       .catch(() => showError('Failed to download file'))
   }
@@ -624,7 +622,7 @@ function DetailModal({ ann, hrUser, onClose, onRefresh }) {
               </div>
 
               {ann.attachments && ann.attachments.length > 0 ? (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 'var(--space-sm)' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: 'var(--space-sm)' }}>
                   {ann.attachments.map((att, idx) => {
                     const isPDF = att.originalName.toLowerCase().endsWith('.pdf')
                     const isExcel = att.originalName.toLowerCase().match(/\.(xlsx?|csv)$/)
@@ -776,12 +774,17 @@ function FormModal({ editing, departments, onClose, onSuccess }) {
     if (files.length === 0) return
 
     // Validate file types and sizes
-    const allowedTypes = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'image/jpeg', 'image/png']
+    const allowedExtensions = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.jpg', '.jpeg', '.png']
     const maxSize = 10 * 1024 * 1024 // 10MB
 
     for (const file of files) {
-      if (!allowedTypes.includes(file.type)) {
+      if (!allowedExtensions.includes(fileExtension(file.name))) {
         showError(`Invalid file type: ${file.name}. Only PDF, Word, Excel, and images are allowed.`)
+        e.target.value = ''
+        return
+      }
+      if (file.size === 0) {
+        showError(`File is empty: ${file.name}. Choose a file with content.`)
         e.target.value = ''
         return
       }

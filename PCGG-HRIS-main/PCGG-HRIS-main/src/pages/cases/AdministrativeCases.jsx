@@ -393,7 +393,7 @@ function CaseModal({ adminCase, onClose, onSuccess }) {
               </small>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="form-grid" style={{ gap: 12 }}>
               <div className="form-group">
                 <label>Severity *</label>
                 <select
@@ -464,7 +464,7 @@ function CaseModal({ adminCase, onClose, onSuccess }) {
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-grid" style={{ gap: 12 }}>
                   <div className="form-group">
                     <label>Resolution Date *</label>
                     <input

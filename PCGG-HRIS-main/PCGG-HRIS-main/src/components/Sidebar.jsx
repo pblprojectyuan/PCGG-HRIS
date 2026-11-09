@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 
 const Icon = ({ name }) => {
   const icons = {
+    palette: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.5-3.3 1.5 1.5 0 0 1 1.1-2.5H17a4 4 0 0 0 4-4c0-4.4-4-8.2-9-8.2Z"/><circle cx="7.5" cy="10" r=".7"/><circle cx="11" cy="7" r=".7"/><circle cx="15.5" cy="8" r=".7"/></svg>,
     // Overview
     dashboard: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>,
     
@@ -81,7 +82,6 @@ const navConfig = [
         ]
       },
       { to: '/my-profile', label: 'My Profile', icon: 'user', roles: 'all' },
-      { to: '/account/security', label: 'Account Security', icon: 'shield', roles: 'all' },
       { to: '/attendance', label: 'Attendance', icon: 'fingerprint', roles: 'all' },
       { to: '/attendance/wfh-clock', label: 'WFH Time Clock', icon: 'clock', roles: 'all' },
       { to: '/pass-slips', label: 'O.B. Slips', icon: 'ticket', roles: 'all' },
@@ -145,6 +145,13 @@ const navConfig = [
       { to: '/audit', label: 'Audit Trail', icon: 'shield', roles: ['Super Administrator', 'HR Administrator'] },
     ]
   },
+  {
+    label: 'Settings',
+    links: [
+      { to: '/account/security', label: 'Account Security', icon: 'shield', roles: 'all' },
+      { to: '/settings/appearance', label: 'Appearance', icon: 'palette', roles: 'all' },
+    ]
+  },
 ]
 
 function SidebarLink({ link, collapsed }) {
@@ -194,7 +201,7 @@ function SidebarLink({ link, collapsed }) {
   )
 }
 
-export default function Sidebar({ collapsed }) {
+export default function Sidebar({ collapsed, mobile = false, open = false, onClose }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   // Removed unread announcement count feature
@@ -213,7 +220,14 @@ export default function Sidebar({ collapsed }) {
   }
 
   return (
-    <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
+    <aside id="primary-navigation"
+      className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobile && open ? 'mobile-open' : ''}`}
+      role={mobile && open ? 'dialog' : undefined}
+      aria-modal={mobile && open ? 'true' : undefined}
+      aria-label="Primary navigation"
+      inert={mobile && !open ? '' : undefined}
+      onClick={event => { if (mobile && event.target.closest('a')) onClose() }}>
+      {mobile && <button className="sidebar-close-btn" onClick={onClose} aria-label="Close navigation">Close navigation</button>}
       <div className="sidebar-brand">
         <img src="/pcgg-logo.png" alt="PCGG Logo" className="sidebar-brand-logo-img" />
         <div className="sidebar-brand-text">
@@ -228,7 +242,7 @@ export default function Sidebar({ collapsed }) {
           .map(l => l.children ? { ...l, children: l.children.filter(c => canSee(c.roles)) } : l)
         if (!visibleLinks.length) return null
         return (
-          <div className="sidebar-section" key={section.label}>
+          <div className={`sidebar-section${section.label === 'Settings' ? ' sidebar-settings' : ''}`} key={section.label}>
             <div className="sidebar-section-label">{section.label}</div>
             {visibleLinks.map(link => (
               <SidebarLink key={link.to} link={link} collapsed={collapsed} />

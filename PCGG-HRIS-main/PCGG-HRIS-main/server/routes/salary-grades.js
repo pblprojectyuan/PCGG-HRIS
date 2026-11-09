@@ -25,7 +25,7 @@ const upload = multer({
     fieldSize: 0,
   },
   fileFilter: (req, file, cb) => {
-    if (file.mimetype === 'text/csv' || file.originalname.endsWith('.csv')) {
+    if (file.mimetype === 'text/csv' || file.originalname.toLowerCase().endsWith('.csv')) {
       cb(null, true);
     } else {
       const err = new Error('Only CSV files are allowed');

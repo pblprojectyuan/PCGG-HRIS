@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiGet, apiBlob } from '../../utils/api'
+import { saveBlob } from '../../utils/download'
 import { useModal } from '../../components/AppModals'
 import Pagination from '../../components/Pagination'
 import { FolderIcon } from '../../components/Icons'
@@ -26,7 +27,7 @@ const FILES_PER_PAGE = 10
  *              server enforces it regardless
  * onChanged  — reloads the summary after a change so the tab count stays correct
  */
-export default function EmployeeDocumentFolders({ employeeId, employeeName, summary, canManage, onChanged, onRetry }) {
+export default function EmployeeDocumentFolders({ employeeId, employeeName, summary, canManage, canUpload = canManage, onChanged, onRetry }) {
   const { modal, showError, showSuccess } = useModal()
   const [openSlot, setOpenSlot] = useState(null)
   const [page, setPage] = useState(1)
@@ -85,12 +86,7 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
   const handleDownload = async (doc) => {
     try {
       const blob = await apiBlob(`/documents/${doc.id}/download`)
-      const url = window.URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = doc.filename
-      link.click()
-      window.URL.revokeObjectURL(url)
+      saveBlob(blob, doc.filename)
     } catch (err) {
       showError(err.message, 'Download Failed')
     }
@@ -118,7 +114,7 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
       <div className="card">
         <div className="card-header">
           <h3>Employee Documents</h3>
-          {canManage && (
+          {canUpload && (
             <button type="button" className="btn btn-primary btn-sm" onClick={() => setUploadOpen(true)}>
               Quick Upload
             </button>
@@ -153,6 +149,7 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
                 <tr>
                   <th scope="col">Folder</th>
                   <th scope="col">Files</th>
+                  <th scope="col">Proof status</th>
                   <th scope="col">Last Updated</th>
                 </tr>
               </thead>
@@ -171,12 +168,18 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
                       </button>
                     </td>
                     <td>{folder.document_count}</td>
+                    <td>
+                      <span className={`badge ${folder.proof?.complete ? 'badge-success' : 'badge-warning'}`}>
+                        {folder.proof ? (folder.proof.complete ? 'Complete' : 'Incomplete') : 'Status unavailable'}
+                      </span>
+                      {folder.proof && <small style={{ display: 'block' }}>{folder.proof.supported_count} of {folder.proof.required_count} supported</small>}
+                    </td>
                     <td>{formatDocumentDate(folder.last_updated)}</td>
                   </tr>
                 ))}
                 {folders.length === 0 && (
                   <tr>
-                    <td colSpan="3" className="doc-empty-cell">No subfolders are set up yet. Contact ICT.</td>
+                    <td colSpan="4" className="doc-empty-cell">No subfolders are set up yet. Contact ICT.</td>
                   </tr>
                 )}
               </tbody>
@@ -245,7 +248,7 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
                   {files.status === 'ready' && files.data.length === 0 && (
                     <tr>
                       <td colSpan="5" className="doc-empty-cell">
-                        No documents in {openFolderName} yet.{canManage ? ' Use Quick Upload to add one.' : ''}
+                        No documents in {openFolderName} yet.{canUpload ? ' Use Quick Upload to add one.' : ''}
                       </td>
                     </tr>
                   )}
@@ -268,11 +271,12 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
           subfolders={folders}
           defaultSlot={openSlot || ''}
           defaultType="Other"
+          proofRequired
           onClose={() => setUploadOpen(false)}
           onUploaded={async (uploaded) => {
             setUploadOpen(false)
-            await refreshAfterChange()
-            showSuccess(`The document was uploaded to ${folderLabel(folders, uploaded.subfolder_slot)}.`, 'Document Uploaded')
+            const refreshed = await refreshAfterChange()
+            if (refreshed !== false) showSuccess(`The document was uploaded to ${folderLabel(folders, uploaded.subfolder_slot)}.`, 'Document Uploaded')
           }}
         />
       )}
@@ -283,8 +287,8 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
           onClose={() => setRenaming(null)}
           onRenamed={async () => {
             setRenaming(null)
-            await refreshAfterChange()
-            showSuccess('The file was renamed.', 'File Renamed')
+            const refreshed = await refreshAfterChange()
+            if (refreshed !== false) showSuccess('The file was renamed.', 'File Renamed')
           }}
         />
       )}
@@ -295,8 +299,8 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
           onClose={() => setArchiving(null)}
           onArchived={async (doc) => {
             setArchiving(null)
-            await refreshAfterChange()
-            showSuccess(`${doc.title || doc.filename} was archived.`, 'Document Archived')
+            const refreshed = await refreshAfterChange()
+            if (refreshed !== false) showSuccess(`${doc.title || doc.filename} was archived.`, 'Document Archived')
           }}
         />
       )}

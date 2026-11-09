@@ -233,7 +233,8 @@ export default function EmployeeDetail() {
       setEmp(updated)
       setForm(updated)
       setEmploymentHistory(history || [])
-      showSuccess('Employee record saved successfully.', 'Saved')
+      const documentsRefreshed = await reloadDocumentSummary()
+      if (documentsRefreshed) showSuccess('Employee record saved successfully.', 'Saved')
     } catch (err) {
       showError(err.message || 'Failed to save changes.', 'Save Failed')
     }
@@ -276,8 +277,11 @@ export default function EmployeeDetail() {
   const reloadDocumentSummary = async () => {
     try {
       setDocumentSummary(await apiGet(`/documents/employees/${encodeURIComponent(employeeId)}/folders`))
+      return true
     } catch (err) {
-      console.error('Reload documents error:', err)
+      setDocumentSummary(null)
+      showError(err.message || 'Supporting document status could not be loaded.', 'Documents Unavailable')
+      return false
     }
   }
 
@@ -342,7 +346,7 @@ export default function EmployeeDetail() {
       </div>
 
       {/* Tab nav */}
-      <div style={{display:'flex',gap:2,marginBottom:16,borderBottom:'2px solid var(--border)'}}>
+      <div className="tab-nav" style={{gap:2,marginBottom:16,borderBottom:'2px solid var(--border)'}}>
         {tabs.map(t=>(
           <button key={t.id} onClick={()=>setActiveTab(t.id)} style={{
             padding:'10px 18px',border:'none',background:activeTab===t.id?'var(--primary)':'transparent',
@@ -570,6 +574,7 @@ export default function EmployeeDetail() {
           employeeName={`${emp.first_name} ${emp.last_name}`}
           summary={documentSummary}
           canManage={isHR()}
+          canUpload={isHR() || user?.emp_id === employeeId}
           onChanged={reloadDocumentSummary}
           onRetry={reloadDocumentSummary}
         />
@@ -669,7 +674,7 @@ export default function EmployeeDetail() {
             {canEditPds&&<button className="btn btn-secondary btn-sm" style={{marginBottom:10}} onClick={addChild}>+ Add Child</button>}
             {(pds.children||[]).length===0&&!canEditPds&&<p style={{color:'var(--text-muted)',fontSize:13}}>No children recorded.</p>}
             {(pds.children||[]).map((c,i)=>(
-              <div key={i} style={{display:'grid',gridTemplateColumns:'1fr 180px auto',gap:10,marginBottom:8,alignItems:'center'}}>
+              <div key={i} className="responsive-grid" style={{display:'grid',gridTemplateColumns:'1fr 180px auto',gap:10,marginBottom:8,alignItems:'center'}}>
                 {canEditPds?<>
                   <input placeholder="Full Name" value={c.name} onChange={e=>setChild(i,'name',e.target.value)}/>
                   <input type="date" value={c.date_of_birth} onChange={e=>setChild(i,'date_of_birth',e.target.value)}/>
@@ -898,7 +903,9 @@ export default function EmployeeDetail() {
 
       {/* ===== TAB: PDS (CS FORM 212) ===== */}
       {activeTab==='pds' && (
-        <PDSForm emp={emp} form={form} setForm={setForm} editing={editing} isHR={isHR()} />
+        <PDSForm emp={emp} form={form} setForm={setForm} editing={editing} isHR={isHR()}
+          documentSummary={documentSummary} canUploadProof={isHR() || user?.emp_id === employeeId}
+          onDocumentsChanged={reloadDocumentSummary} />
       )}
 
       {/* ── Password Modal ── */}

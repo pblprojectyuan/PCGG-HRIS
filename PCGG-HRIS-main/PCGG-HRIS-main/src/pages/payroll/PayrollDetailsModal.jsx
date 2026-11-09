@@ -42,7 +42,7 @@ export default function PayrollDetailsModal({ payroll, empName, onClose, formatD
           {/* Attendance Summary */}
           <div style={{ marginBottom: 20 }}>
             <h4 style={{ fontSize: 14, fontWeight: 600, marginBottom: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Attendance Summary</h4>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+            <div className="form-grid" style={{ gap: 12 }}>
               <div style={{ padding: 12, background: 'var(--success-bg)', borderRadius: 6 }}>
                 <div style={{ fontSize: 11, color: 'var(--success)', fontWeight: 600 }}>Working Days Present</div>
                 <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--success)' }}>{details.working_days_present}</div>
@@ -122,7 +122,7 @@ export default function PayrollDetailsModal({ payroll, empName, onClose, formatD
           {/* Deductions Breakdown */}
           <div style={{ marginBottom: 20 }}>
             <h4 style={{ fontSize: 14, fontWeight: 600, marginBottom: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Standard Deductions</h4>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, fontSize: 13 }}>
+            <div className="form-grid" style={{ gap: 8, fontSize: 13 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
                 <span>SSS:</span>
                 <span style={{ fontWeight: 600 }}>₱{payroll.deductions.sss.toLocaleString()}</span>

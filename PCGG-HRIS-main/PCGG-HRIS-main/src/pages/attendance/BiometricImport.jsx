@@ -7,6 +7,7 @@
 import { useState, useRef } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { apiPut, apiPost, apiBlob } from '../../utils/api'
+import { saveBlob } from '../../utils/download'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 
@@ -104,19 +105,13 @@ export default function BiometricImport() {
   }
 
   const handleDownloadTemplate = async () => {
-    let blob
     try {
-      blob = await apiBlob('/biometric-import/template')
+      const blob = await apiBlob('/biometric-import/template')
+      saveBlob(blob, 'zkteco_template.xlsx')
     } catch {
       showError('Failed to download template')
       return
     }
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'zkteco_template.xlsx'
-    a.click()
-    URL.revokeObjectURL(url)
   }
 
   // ── Clear attendance ───────────────────────────────────────────────────────
@@ -278,7 +273,7 @@ export default function BiometricImport() {
               </div>
               <div className="card-body">
                 {/* Summary stats */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
+                <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
                   {[
                     { label: 'Rows Parsed', value: result.summary.parsed, color: 'var(--primary)' },
                     { label: 'Inserted', value: result.summary.inserted, color: 'var(--success)' },

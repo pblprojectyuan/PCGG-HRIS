@@ -118,7 +118,7 @@ export default function OvertimeManager() {
               {paginatedOvertimeList.map(req => (
                 <tr key={req.id}>
                   <td>
-                    <span style={{ fontFamily: 'monospace', fontSize: 13 }}>{req.overtime_id}</span>
+                    <span style={{ fontSize: 13 }}>{req.overtime_id}</span>
                   </td>
                   {showEmployeeCol && (
                     <td>

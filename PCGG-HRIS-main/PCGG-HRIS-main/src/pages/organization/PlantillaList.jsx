@@ -68,7 +68,7 @@ function PlantillaFormModal({ departments, divisions, subUnits, item, onClose, o
           <button className="close-btn" onClick={onClose}>✕</button>
         </div>
         <div className="modal-body">
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'0 12px' }}>
+        <div className="form-grid" style={{ gap:'0 12px' }}>
           <Field label="Item Number *">
             <input value={form.item_number} onChange={e => set('item_number', e.target.value)} placeholder="e.g., PL-2026-001" />
           </Field>
@@ -79,7 +79,7 @@ function PlantillaFormModal({ departments, divisions, subUnits, item, onClose, o
         <Field label="Position Title *">
           <input value={form.position_title} onChange={e => set('position_title', e.target.value)} placeholder="e.g., Attorney IV" />
         </Field>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'0 12px' }}>
+        <div className="form-grid" style={{ gap:'0 12px' }}>
           <Field label="Salary Grade (1-33) *">
             <input type="number" min="1" max="33" value={form.salary_grade} onChange={e => set('salary_grade', e.target.value)} />
           </Field>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useData } from '../../context/DataContext'
 import { apiGet } from '../../utils/api'
+import { saveBlob } from '../../utils/download'
 import PageGuide from '../../components/PageGuide'
 import { generateFormalReport } from '../../utils/printTemplates'
 
@@ -56,15 +57,10 @@ export default function Reports() {
   const exportCSV = (data, filename) => {
     if (!data || data.length === 0) return
     const headers = Object.keys(data[0])
-    const rows = data.map(row => headers.map(h => `"${row[h] ?? ''}"`).join(','))
-    const csv = [headers.join(','), ...rows].join('\n')
-    const blob = new Blob([csv], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename
-    a.click()
-    URL.revokeObjectURL(url)
+    const quote = value => `"${String(value ?? '').replace(/"/g, '""')}"`
+    const rows = data.map(row => headers.map(h => quote(row[h])).join(','))
+    const csv = [headers.map(quote).join(','), ...rows].join('\r\n')
+    saveBlob(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }), filename)
   }
 
   const printReport = () => {

@@ -23,6 +23,8 @@ info:
       Identity endpoints accept at most 32 KiB before password/MFA work.
     - Salary-grade CSV imports accept one file, at most 1 MiB, 1000 data rows
       and 16 KiB per CSV record. Oversized input is rejected, never truncated.
+      The `.csv` extension check is case-insensitive, including with empty or
+      generic browser MIME values; CSV parsing and validation remain mandatory.
     - Legacy list responses retain their existing shapes. Oversized result sets are
       rejected with a request to narrow filters, never silently truncated.
       Employee lists are bounded at 1000 rows; payroll lists and open-ended
@@ -818,6 +820,11 @@ paths:
         Roles: HR_ROLES, or the employee for their own record. Supervisors, payroll
         and finance cannot open another employee's documents. Counts exclude
         archived files.
+        Each folder also includes `proof` with `entries` ({ key, index, label,
+        document_count }), `required_count`, `supported_count`, and `complete`.
+        Proof requires an active, available file linked to every saved PDS entry.
+        Empty sections require a section supporting document. Content keys survive
+        row reordering; editing an entry requires proof for its new content.
       tags: [compliance-records]
       x-context: compliance-records
       security: [{ bearerAuth: [] }]
@@ -895,19 +902,111 @@ paths:
         '200': { description: 'Array of { value, label }.' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
 
+  /announcements/{id}/upload:
+    post:
+      operationId: uploadAnnouncementAttachment
+      summary: Upload an attachment to an existing announcement
+      description: |
+        Roles: Super Administrator or HR Administrator.
+        One multipart `file`, at most 10 MB: PDF, DOC, DOCX, XLS, XLSX,
+        JPG, JPEG or PNG. Extension and leading-byte signature must match;
+        empty or generic browser MIME values are accepted for valid content.
+        Stored MIME is normalized from the validated extension. Original display
+        filenames are sanitized, including path separators and control characters.
+      tags: [communications]
+      x-context: communications
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200': { description: 'Existing response shape: { message, attachments }.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /announcements/{id}/download/{idx}:
+    get:
+      operationId: downloadAnnouncementAttachment
+      summary: Download an announcement attachment
+      description: |
+        Authenticated download. Streams attachment bytes using the sanitized
+        original display filename in Content-Disposition, including for legacy
+        metadata. The stored attachment path is unchanged.
+      tags: [communications]
+      x-context: communications
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: idx, in: path, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200': { description: File bytes as an attachment. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /dtr-corrections/{id}/upload:
+    post:
+      operationId: uploadDtrCorrectionDocument
+      summary: Upload a supporting document to an existing DTR correction
+      description: |
+        Roles: the owning employee, Super Administrator or HR Administrator.
+        One multipart `file`, at most 5 MB: PDF, JPG, JPEG or PNG.
+        Extension and leading-byte signature must match; empty or generic browser
+        MIME values are accepted for valid content. Upload MIME is normalized
+        from the validated extension; the existing record stores only a filename.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200': { description: 'Existing response shape: { message, filename, correction }.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
   /documents/upload:
     post:
       operationId: uploadDocument
       summary: Upload a file into an employee's subfolder
       description: |
-        Roles: HR_ROLES only. `multipart/form-data` with one `file` (PDF, DOC, DOCX,
+        Roles: HR_ROLES, or the owning employee when `pds_entry_key` is provided
+        for a saved PDS entry in the selected folder. Employees cannot upload
+        unlinked documents or upload to another employee's record.
+        `multipart/form-data` with one `file` (PDF, DOC, DOCX,
         JPG, JPEG or PNG; at most 10 MB; the file content must match its extension)
         and fields `emp_id`, `subfolder` (slot), `document_type`, `title`
         (defaults to the file name), optional `description`.
         The file is stored privately under
         `employees/<emp_id>/subfolder-<slot>/`; the client's file name is sanitised.
+        Private incoming storage is created before receiving the file, including
+        on a fresh storage root.
         Recorded in `document_access_log` (UPLOAD) and `audit_trail`
         (DOCUMENT_UPLOADED). Counts against the multipart upload budgets.
+        Optional `pds_entry_key` links proof to a current entry returned by the
+        employee folder summary. Changed or removed entries return 409.
       tags: [compliance-records]
       x-context: compliance-records
       security: [{ bearerAuth: [] }]
@@ -925,6 +1024,7 @@ paths:
                 document_type: { type: string, maxLength: 50 }
                 title: { type: string, maxLength: 255 }
                 description: { type: string, maxLength: 1000 }
+                pds_entry_key: { type: string, pattern: '^[a-f0-9]{64}$' }
       responses:
         '201': { description: The created document row (without its storage path). }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -932,6 +1032,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '413': { description: File is over 10 MB (code FILE_TOO_LARGE). }
+        '409': { description: Saved PDS entry changed or no longer exists (code CONFLICT). }
         '429': { description: Upload budget exceeded (code RATE_LIMITED). }
         '500': { $ref: '#/components/responses/Internal' }
 

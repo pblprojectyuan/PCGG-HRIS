@@ -128,25 +128,18 @@ export default function Login() {
   }
 
   return (
-    <div style={{
+    <div className="login-page" style={{
       display: 'flex',
-      height: '100vh',
-      width: '100vw',
-      overflow: 'hidden',
-      fontFamily: "'Inter', 'Segoe UI', system-ui, sans-serif",
+      fontFamily: 'var(--font-family)',
       background: '#0A1F33',
     }}>
 
       {/* Left — login column (reference layout) */}
-      <div style={{
-        width: '50%',
-        minWidth: 450,
-        maxWidth: 550,
+      <div className="login-panel" style={{
         background: 'linear-gradient(to right, #0A1F33 0%, #0F2F4F 100%)',
         display: 'flex',
         flexDirection: 'column',
         flexShrink: 0,
-        padding: '48px 52px 28px',
         overflowY: 'auto',
       }}>
         <div style={{ width: '100%', maxWidth: 400, flex: 1, display: 'flex', flexDirection: 'column' }}>
@@ -396,7 +389,7 @@ export default function Login() {
       </div>
 
       {/* Right — building */}
-      <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
+      <div className="login-art" style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
         <img
           src="/building.jpg"
           alt="PCGG Building"
