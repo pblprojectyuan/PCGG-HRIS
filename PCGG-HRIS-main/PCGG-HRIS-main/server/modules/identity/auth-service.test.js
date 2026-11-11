@@ -1,4 +1,5 @@
 const { createAuthService, RESET_REQUEST_RESPONSE } = require('./auth-service');
+const bcrypt = require('bcrypt');
 
 function build(overrides = {}) {
   const pool = { query: jest.fn() };
@@ -20,6 +21,42 @@ const activeUser = {
   emp_id: 'E1', password_hash: 'hash', role: 'Regular Employee', is_active: true,
   status: 'Active', mfa_enabled: false, mfa_secret: null, email: 'e1@example.test',
 };
+
+test('login verifies an actual bcrypt hash and does not return the password or hash', async () => {
+  const password = 'Synthetic-Login-Only!42';
+  const passwordHash = await bcrypt.hash(password, 12);
+  const { service, pool, deps } = build({ comparePassword: bcrypt.compare });
+  pool.query.mockResolvedValue({ rows: [{ ...activeUser, password_hash: passwordHash }] });
+  deps.fetchUserProfile.mockResolvedValue({ emp_id: 'E1', email_verified: true });
+  const result = await service.login({ emp_id: 'E1', password });
+  expect(result.token).toBe('session-token');
+  expect(JSON.stringify(result)).not.toContain(password);
+  expect(JSON.stringify(result)).not.toContain(passwordHash);
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    await expect(service.login({ emp_id: 'E1', password: 'wrong-password' })).rejects.toMatchObject({ status: 401 });
+  } finally { warn.mockRestore(); }
+});
+
+test.each(['reset', 'change'])('%s password stores a real cost-12 bcrypt hash', async flow => {
+  const password = 'Synthetic-New-Password!42';
+  const oldPassword = 'Synthetic-Old-Password!42';
+  const oldHash = await bcrypt.hash(oldPassword, 12);
+  const { service, pool, deps } = build({ comparePassword: bcrypt.compare, hashPassword: bcrypt.hash });
+  pool.query.mockResolvedValue({ rows: [{ emp_id: 'E1', password_hash: oldHash }] });
+  if (flow === 'reset') {
+    deps.jwt.verify.mockReturnValue({ emp_id: 'E1', purpose: 'password_reset' });
+    await service.resetPassword({ token: 'test-reset-token', new_password: password });
+  } else {
+    await service.changePassword('E1', { current_password: oldPassword, new_password: password });
+  }
+  const update = pool.query.mock.calls.find(([sql]) => sql.startsWith('UPDATE users SET password_hash'));
+  const hash = update[1][0];
+  expect(bcrypt.getRounds(hash)).toBe(12);
+  expect(await bcrypt.compare(password, hash)).toBe(true);
+  expect(await bcrypt.compare(oldPassword, hash)).toBe(false);
+  expect(JSON.stringify(pool.query.mock.calls)).not.toContain(password);
+});
 
 describe('login', () => {
   let warn;

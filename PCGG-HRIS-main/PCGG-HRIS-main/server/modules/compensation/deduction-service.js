@@ -31,14 +31,18 @@ function createDeductionService(pool) {
       deduction_code, name, description, calculation_method, rate, fixed_amount,
       formula, applies_to, is_mandatory, effective_from, effective_to,
     } = data;
+    const catalog = catalogFields(data);
     const result = await pool.query(
       `INSERT INTO deduction_types
        (deduction_code, name, description, calculation_method, rate, fixed_amount, formula,
-        applies_to, is_mandatory, effective_from, effective_to, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        applies_to, is_mandatory, effective_from, effective_to, created_by,
+        category, lender, max_amount, max_note, frequency)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        RETURNING *`,
       [deduction_code, name, description, calculation_method, rate, fixed_amount, formula,
-        applies_to || 'ALL', is_mandatory || false, effective_from, effective_to, performedBy]
+        applies_to || 'ALL', is_mandatory || false, effective_from, effective_to, performedBy,
+        catalog.category || 'OTHER', catalog.lender ?? null, catalog.max_amount ?? null,
+        catalog.max_note ?? null, catalog.frequency || 'PER_PERIOD']
     );
     const deductionType = result.rows[0];
 
@@ -48,7 +52,7 @@ function createDeductionService(pool) {
        (emp_id, action, entity_type, entity_id, details, performed_by, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
       [null, 'DEDUCTION_TYPE_CREATED', 'deduction_type', deductionType.id.toString(),
-        JSON.stringify({ deduction_code, name, calculation_method }), performedBy]
+        JSON.stringify({ deduction_code, name, calculation_method, category: deductionType.category }), performedBy]
     );
     return deductionType;
   }
@@ -58,11 +62,14 @@ function createDeductionService(pool) {
       name, description, calculation_method, rate, fixed_amount, formula,
       applies_to, is_mandatory, is_active, effective_from, effective_to,
     } = data;
+    const catalog = catalogFields(data);
     // Get old values before update
     const oldResult = await pool.query('SELECT * FROM deduction_types WHERE id = $1', [id]);
     if (oldResult.rows.length === 0) return null;
     const oldValue = oldResult.rows[0];
 
+    // lender, max_amount and max_note can be cleared, so they are only left
+    // untouched when the request does not mention them at all.
     const result = await pool.query(
       `UPDATE deduction_types
        SET name = COALESCE($2, name),
@@ -76,11 +83,20 @@ function createDeductionService(pool) {
            is_active = COALESCE($10, is_active),
            effective_from = COALESCE($11, effective_from),
            effective_to = COALESCE($12, effective_to),
+           category = COALESCE($13, category),
+           frequency = COALESCE($14, frequency),
+           lender = CASE WHEN $15::boolean THEN $16::varchar ELSE lender END,
+           max_amount = CASE WHEN $17::boolean THEN $18::numeric ELSE max_amount END,
+           max_note = CASE WHEN $19::boolean THEN $20::varchar ELSE max_note END,
            updated_at = NOW()
        WHERE id = $1
        RETURNING *`,
       [id, name, description, calculation_method, rate, fixed_amount, formula,
-        applies_to, is_mandatory, is_active, effective_from, effective_to]
+        applies_to, is_mandatory, is_active, effective_from, effective_to,
+        catalog.category ?? null, catalog.frequency ?? null,
+        'lender' in catalog, catalog.lender ?? null,
+        'max_amount' in catalog, catalog.max_amount ?? null,
+        'max_note' in catalog, catalog.max_note ?? null]
     );
     const updated = result.rows[0];
 
@@ -121,11 +137,12 @@ function createDeductionService(pool) {
 
   async function listAllEmployeeDeductions() {
     const result = await pool.query(
-      `SELECT ed.id, ed.emp_id, ed.deduction_type_id, ed.custom_amount,
+      `SELECT ed.id, ed.emp_id, ed.deduction_type_id, ed.custom_amount, ed.principal_amount,
               ed.start_date, ed.end_date, ed.status, ed.is_recurring, ed.notes,
               ed.created_at, ed.updated_at,
               dt.name, dt.deduction_code, dt.calculation_method,
-              dt.rate, dt.fixed_amount, dt.formula
+              dt.rate, dt.fixed_amount, dt.formula,
+              dt.category, dt.frequency, dt.lender, dt.max_amount, dt.max_note
        FROM employee_deductions ed
        JOIN deduction_types dt ON ed.deduction_type_id = dt.id
        WHERE ed.status = 'Active'
@@ -139,7 +156,8 @@ function createDeductionService(pool) {
   async function listEmployeeDeductions(user, empId) {
     if (!(await canAccessEmployee(pool, user, empId))) throw createError('Access denied.', 403);
     const result = await pool.query(
-      `SELECT ed.*, dt.name, dt.deduction_code, dt.calculation_method, dt.rate, dt.fixed_amount
+      `SELECT ed.*, dt.name, dt.deduction_code, dt.calculation_method, dt.rate, dt.fixed_amount,
+              dt.category, dt.frequency, dt.lender, dt.max_amount, dt.max_note
        FROM employee_deductions ed
        JOIN deduction_types dt ON ed.deduction_type_id = dt.id
        WHERE ed.emp_id = $1 AND ed.status = 'Active'
@@ -149,16 +167,31 @@ function createDeductionService(pool) {
     return result.rows;
   }
 
+  // Loan duration: the end date can not precede the start date, and a
+  // one-time deduction ends on the day it starts.
+  function loanWindow(startDate, endDate, frequency) {
+    const start = dayOf(startDate);
+    if (!start) throw createError('Enter the date the deduction starts.');
+    let end = endDate === '' || endDate == null ? null : dayOf(endDate);
+    if (frequency === 'ONE_TIME' && !end) end = start;
+    if (end && end < start) throw createError('The end date can not be before the start date.');
+    return { start, end };
+  }
+
   async function assignEmployeeDeduction(data, performedBy) {
     const { emp_id, deduction_type_id, custom_amount, start_date, end_date, is_recurring, notes } = data;
-    // Convert empty strings to null for optional date fields
-    const endDateValue = end_date === '' ? null : end_date;
+    const principal = blankToNull(data.principal_amount);
+    const typeResult = await pool.query('SELECT frequency FROM deduction_types WHERE id = $1', [deduction_type_id]);
+    if (typeResult.rows.length === 0) throw createError('Choose a deduction type.');
+    const { start, end } = loanWindow(start_date, end_date, typeResult.rows[0].frequency);
+    if (custom_amount != null && custom_amount !== '') nonNegativeNumber(custom_amount, 'The amount to deduct');
+    if (principal !== null) nonNegativeNumber(principal, 'The loan amount');
     const result = await pool.query(
       `INSERT INTO employee_deductions
-       (emp_id, deduction_type_id, custom_amount, start_date, end_date, is_recurring, notes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       (emp_id, deduction_type_id, custom_amount, start_date, end_date, is_recurring, notes, principal_amount)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *`,
-      [emp_id, deduction_type_id, custom_amount, start_date, endDateValue, is_recurring || true, notes]
+      [emp_id, deduction_type_id, custom_amount, start, end, is_recurring || true, notes, principal]
     );
     const deduction = result.rows[0];
 
@@ -168,7 +201,7 @@ function createDeductionService(pool) {
        (emp_id, action, entity_type, entity_id, details, performed_by, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
       [emp_id, 'EMPLOYEE_DEDUCTION_ASSIGNED', 'employee_deduction', deduction.id.toString(),
-        JSON.stringify({ deduction_type_id, custom_amount, start_date }), performedBy]
+        JSON.stringify({ deduction_type_id, custom_amount, start_date, end_date: end, principal_amount: principal }), performedBy]
     );
     return deduction;
   }
@@ -181,17 +214,28 @@ function createDeductionService(pool) {
     const oldValue = oldResult.rows[0];
     // Convert empty strings to null for optional date fields
     const endDateValue = end_date === '' ? null : end_date;
+    const startDateValue = blankToNull(data.start_date);
+    const principal = blankToNull(data.principal_amount);
+    if (custom_amount != null && custom_amount !== '') nonNegativeNumber(custom_amount, 'The amount to deduct');
+    if (principal !== null) nonNegativeNumber(principal, 'The loan amount');
+    const nextStart = startDateValue ?? oldValue.start_date;
+    const endProvided = 'end_date' in data;
+    const nextEnd = endProvided ? endDateValue : oldValue.end_date;
+    if (nextEnd && dayOf(nextEnd) < dayOf(nextStart)) throw createError('The end date can not be before the start date.');
 
+    // end_date is only cleared when the request explicitly sends an empty one.
     const result = await pool.query(
       `UPDATE employee_deductions
        SET custom_amount = COALESCE($2, custom_amount),
-           end_date = COALESCE($3, end_date),
+           end_date = CASE WHEN $8::boolean THEN $3::date ELSE end_date END,
            status = COALESCE($4, status),
            notes = COALESCE($5, notes),
+           start_date = COALESCE($6, start_date),
+           principal_amount = COALESCE($7, principal_amount),
            updated_at = NOW()
        WHERE id = $1
        RETURNING *`,
-      [id, custom_amount, endDateValue, status, notes]
+      [id, custom_amount, endDateValue ?? null, status, notes, startDateValue, principal, endProvided]
     );
     const updated = result.rows[0];
 
@@ -286,5 +330,38 @@ function createError(message, status = 400) {
   err.status = status;
   return err;
 }
+
+const CATEGORIES = ['STATUTORY', 'LOAN', 'DUES', 'OTHER'];
+const FREQUENCIES = ['PER_PERIOD', 'MONTHLY', 'ONE_TIME'];
+
+const blankToNull = value => (value === '' || value === undefined ? null : value);
+
+function nonNegativeNumber(value, label) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) throw createError(`${label} must be zero or more.`);
+  return number;
+}
+
+// Validates the loan-catalog fields. Only keys present in the request are
+// returned, so an update can tell "leave alone" apart from "clear".
+function catalogFields(data = {}) {
+  const fields = {};
+  if (data.category !== undefined && data.category !== null && data.category !== '') {
+    if (!CATEGORIES.includes(data.category)) throw createError('Choose a valid deduction category.');
+    fields.category = data.category;
+  }
+  if (data.frequency !== undefined && data.frequency !== null && data.frequency !== '') {
+    if (!FREQUENCIES.includes(data.frequency)) throw createError('Choose when this deduction is taken.');
+    fields.frequency = data.frequency;
+  }
+  if ('lender' in data) fields.lender = blankToNull(data.lender)?.toString().trim().slice(0, 80) || null;
+  if ('max_note' in data) fields.max_note = blankToNull(data.max_note)?.toString().trim().slice(0, 200) || null;
+  if ('max_amount' in data) {
+    fields.max_amount = blankToNull(data.max_amount) === null ? null : nonNegativeNumber(data.max_amount, 'Maximum amount');
+  }
+  return fields;
+}
+
+const dayOf = value => (value instanceof Date ? value.toISOString() : String(value || '')).slice(0, 10);
 
 module.exports = { createDeductionService };

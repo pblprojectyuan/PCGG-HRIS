@@ -3,6 +3,7 @@ import {
   getEmployeeDeductions,
   getEmployeeName,
 } from '../../modules/compensation/payroll-display-functions'
+import EmployeeTable from '../../components/EmployeeTable'
 
 export default function PayrollPreviewSection({ preview, employees, onCancel, onGenerate, onViewDetails }) {
   return (
@@ -25,14 +26,16 @@ export default function PayrollPreviewSection({ preview, employees, onCancel, on
       </div>
 
       <div className="card">
-        <div className="table-wrapper">
+        <EmployeeTable rows={preview.map(row => ({ ...row, employee_name: getEmployeeName(employees, row.emp_id) }))}
+          label="payroll preview" dateKey="period_start" dateLabel="period start">
+          {rows => (
           <table>
             <thead>
               <tr>
                 <th style={{ width: '120px', fontSize: '12px' }}>Employee</th>
                 <th style={{ width: '75px', fontSize: '12px' }}>Basic Pay</th>
                 <th style={{ width: '75px', fontSize: '12px' }}>Allow.</th>
-                <th style={{ width: '75px', fontSize: '12px', color: '#7c3aed' }}>OT Pay</th>
+                <th style={{ width: '75px', fontSize: '12px', color: '#ddd6fe' }}>OT Pay</th>
                 <th style={{ width: '60px', fontSize: '12px' }}>Late</th>
                 <th style={{ width: '70px', fontSize: '12px' }}>U.Time</th>
                 <th style={{ width: '60px', fontSize: '12px' }}>LWOP</th>
@@ -44,9 +47,9 @@ export default function PayrollPreviewSection({ preview, employees, onCancel, on
               </tr>
             </thead>
             <tbody>
-              {preview.map(payroll => {
+              {rows.map(payroll => {
                 const totalAllow = Object.values(payroll.allowances).reduce((sum, amount) => sum + amount, 0)
-                const govtDed = (payroll.deductions.sss || 0) + (payroll.deductions.philhealth || 0) + (payroll.deductions.pagibig || 0)
+                const govtDed = (payroll.deductions.gsis || 0) + (payroll.deductions.sss || 0) + (payroll.deductions.philhealth || 0) + (payroll.deductions.pagibig || 0)
                 const empDeductions = getEmployeeDeductions(payroll.deductions)
                 const totalEmpDed = Object.values(empDeductions).reduce((sum, amount) => sum + amount, 0)
                 const hasTaxDist = payroll.deductions.tax_distribution && payroll.deductions.tax_distribution > 0
@@ -96,14 +99,14 @@ export default function PayrollPreviewSection({ preview, employees, onCancel, on
             </tbody>
             <tfoot>
               <tr style={{ background: 'var(--surface2)', fontWeight: 700, fontSize: '11px' }}>
-                <td style={{ fontSize: '12px' }}>TOTAL</td>
+                <td style={{ fontSize: '12px' }}>TOTAL (entire batch)</td>
                 <td>₱{preview.reduce((sum, payroll) => sum + payroll.basic_pay, 0).toLocaleString()}</td>
                 <td style={{ color: 'var(--success)' }}>+₱{preview.reduce((sum, payroll) => sum + Object.values(payroll.allowances).reduce((total, amount) => total + amount, 0), 0).toLocaleString()}</td>
                 <td style={{ color: '#7c3aed' }}>+₱{preview.reduce((sum, payroll) => sum + (payroll.holiday_pay || 0), 0).toLocaleString()}</td>
                 <td style={{ color: 'var(--danger)' }}>-₱{preview.reduce((sum, payroll) => sum + (payroll.deductions.late || 0), 0).toLocaleString()}</td>
                 <td style={{ color: 'var(--danger)' }}>-₱{preview.reduce((sum, payroll) => sum + (payroll.deductions.undertime || 0), 0).toLocaleString()}</td>
                 <td style={{ color: 'var(--danger)' }}>-₱{preview.reduce((sum, payroll) => sum + (payroll.deductions.lwop || 0), 0).toLocaleString()}</td>
-                <td style={{ color: 'var(--warning)' }}>-₱{preview.reduce((sum, payroll) => sum + (payroll.deductions.sss || 0) + (payroll.deductions.philhealth || 0) + (payroll.deductions.pagibig || 0), 0).toLocaleString()}</td>
+                <td style={{ color: 'var(--warning)' }}>-₱{preview.reduce((sum, payroll) => sum + (payroll.deductions.gsis || 0) + (payroll.deductions.sss || 0) + (payroll.deductions.philhealth || 0) + (payroll.deductions.pagibig || 0), 0).toLocaleString()}</td>
                 <td style={{ color: 'var(--warning)' }}>-₱{preview.reduce((sum, payroll) => sum + (payroll.deductions.tax || 0), 0).toLocaleString()}</td>
                 <td style={{ color: 'var(--danger)' }}>-₱{preview.reduce((sum, payroll) => {
                   const empDed = getEmployeeDeductions(payroll.deductions)
@@ -116,7 +119,8 @@ export default function PayrollPreviewSection({ preview, employees, onCancel, on
               </tr>
             </tfoot>
           </table>
-        </div>
+          )}
+        </EmployeeTable>
       </div>
     </>
   )

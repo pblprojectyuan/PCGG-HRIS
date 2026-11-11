@@ -1,8 +1,11 @@
 // Payroll Details Modal Component
-export default function PayrollDetailsModal({ payroll, empName, onClose, formatDeductionName, getEmployeeDeductions }) {
+import { buildPayrollStatement } from '../../modules/compensation/payroll-statement'
+
+export default function PayrollDetailsModal({ payroll, empName, onClose, formatDeductionName, getEmployeeDeductions, deductionLabels = {} }) {
   const details = payroll.computation_details
   const empDeductions = getEmployeeDeductions(payroll.deductions)
   const hasTaxDist = payroll.deductions.tax_distribution && payroll.deductions.tax_distribution > 0
+  const statement = buildPayrollStatement(payroll)
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -119,38 +122,24 @@ export default function PayrollDetailsModal({ payroll, empName, onClose, formatD
             </div>
           )}
 
-          {/* Deductions Breakdown */}
+          {/* Deductions Breakdown (LWOP is on the income side in the summary below) */}
           <div style={{ marginBottom: 20 }}>
             <h4 style={{ fontSize: 14, fontWeight: 600, marginBottom: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Standard Deductions</h4>
             <div className="form-grid" style={{ gap: 8, fontSize: 13 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-                <span>SSS:</span>
-                <span style={{ fontWeight: 600 }}>₱{payroll.deductions.sss.toLocaleString()}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-                <span>PhilHealth:</span>
-                <span style={{ fontWeight: 600 }}>₱{payroll.deductions.philhealth.toLocaleString()}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-                <span>Pag-IBIG:</span>
-                <span style={{ fontWeight: 600 }}>₱{payroll.deductions.pagibig.toLocaleString()}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-                <span>Tax:</span>
-                <span style={{ fontWeight: 600 }}>₱{payroll.deductions.tax.toLocaleString()}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-                <span>Late:</span>
-                <span style={{ fontWeight: 600, color: 'var(--danger)' }}>₱{payroll.deductions.late.toLocaleString()}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-                <span>Undertime:</span>
-                <span style={{ fontWeight: 600, color: 'var(--danger)' }}>₱{payroll.deductions.undertime.toLocaleString()}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)', gridColumn: 'span 2' }}>
-                <span>LWOP:</span>
-                <span style={{ fontWeight: 600, color: 'var(--danger)' }}>₱{payroll.deductions.lwop.toLocaleString()}</span>
-              </div>
+              {[
+                ['GSIS', payroll.deductions.gsis, false],
+                ['SSS', payroll.deductions.sss, false],
+                ['PhilHealth', payroll.deductions.philhealth, false],
+                ['Pag-IBIG', payroll.deductions.pagibig, false],
+                ['Tax', payroll.deductions.tax, false],
+                ['Late', payroll.deductions.late, true],
+                ['Undertime', payroll.deductions.undertime, true],
+              ].filter(([label, amount]) => (amount || 0) > 0 || !['GSIS', 'SSS'].includes(label)).map(([label, amount, warn]) => (
+                <div key={label} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
+                  <span>{label}:</span>
+                  <span style={{ fontWeight: 600, color: warn ? 'var(--danger)' : undefined }}>₱{(amount || 0).toLocaleString()}</span>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -161,7 +150,7 @@ export default function PayrollDetailsModal({ payroll, empName, onClose, formatD
               <div style={{ fontSize: 13 }}>
                 {Object.keys(empDeductions).map(key => (
                   <div key={key} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-                    <span>{formatDeductionName(key)}:</span>
+                    <span>{deductionLabels[key] || formatDeductionName(key)}:</span>
                     <span style={{ fontWeight: 600, color: 'var(--danger)' }}>₱{empDeductions[key].toLocaleString()}</span>
                   </div>
                 ))}
@@ -175,29 +164,27 @@ export default function PayrollDetailsModal({ payroll, empName, onClose, formatD
             </div>
           )}
 
-          {/* Summary */}
+          {/* Summary: income (LWOP negative) − deductions + allowances */}
           <div style={{ background: 'var(--primary-bg)', padding: 16, borderRadius: 8 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-              <span style={{ fontWeight: 600 }}>Basic Pay:</span>
-              <span style={{ fontWeight: 700, fontSize: 15 }}>₱{payroll.basic_pay.toLocaleString()}</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-              <span style={{ fontWeight: 600 }}>Allowances:</span>
-              <span style={{ fontWeight: 600, color: 'var(--success)' }}>+₱{Object.values(payroll.allowances).reduce((a, b) => a + b, 0).toLocaleString()}</span>
-            </div>
-            {(payroll.overtime_pay || 0) > 0 && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                <span style={{ fontWeight: 600 }}>Overtime Pay:</span>
-                <span style={{ fontWeight: 600, color: '#7c3aed' }}>+₱{payroll.overtime_pay.toLocaleString()}</span>
+            {statement.income.map(line => (
+              <div key={line.key} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                <span style={{ fontWeight: 600 }}>{line.label}:</span>
+                <span style={{ fontWeight: line.key === 'basic' ? 700 : 600, fontSize: line.key === 'basic' ? 15 : undefined, color: line.amount < 0 ? 'var(--danger)' : line.key === 'overtime' ? '#7c3aed' : undefined }}>
+                  {line.amount < 0 ? '-' : line.key === 'basic' ? '' : '+'}₱{Math.abs(line.amount).toLocaleString()}
+                </span>
               </div>
-            )}
+            ))}
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-              <span style={{ fontWeight: 600 }}>Gross Pay:</span>
-              <span style={{ fontWeight: 700, fontSize: 16 }}>₱{payroll.gross_pay.toLocaleString()}</span>
+              <span style={{ fontWeight: 600 }}>Total Income:</span>
+              <span style={{ fontWeight: 700, fontSize: 16 }}>₱{statement.incomeTotal.toLocaleString()}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
               <span style={{ fontWeight: 600 }}>Total Deductions:</span>
-              <span style={{ fontWeight: 700, fontSize: 16, color: 'var(--danger)' }}>-₱{Object.values(payroll.deductions).reduce((a, b) => a + b, 0).toLocaleString()}</span>
+              <span style={{ fontWeight: 700, fontSize: 16, color: 'var(--danger)' }}>-₱{statement.deductionsTotal.toLocaleString()}</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+              <span style={{ fontWeight: 600 }}>Allowances:</span>
+              <span style={{ fontWeight: 600, color: 'var(--success)' }}>+₱{statement.allowancesTotal.toLocaleString()}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 12, borderTop: '2px solid var(--primary)' }}>
               <span style={{ fontWeight: 700, fontSize: 15 }}>Net Pay:</span>

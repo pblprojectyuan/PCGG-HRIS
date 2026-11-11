@@ -39,6 +39,12 @@
   --border-color: var(--border);
   --primary-color: var(--primary);
   --text-secondary: var(--text-muted);
+  --doc-icon-color: #9ca3af;
+  --doc-icon-color-hover: #6b7280;
+  /* Table header scheme (screen only; printouts keep a light header). */
+  --table-head-bg: var(--primary);
+  --table-head-text: #ffffff;
+  --table-head-border: rgba(255, 255, 255, 0.14);
   
   /* Notion-inspired spacing scale */
   --space-xs: 8px;
@@ -86,6 +92,63 @@
     --border: #becbde;
     --text: #102442;
     --text-muted: #4a5e79;
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --primary: #24598d;
+    --primary-light: #3476b6;
+    --primary-dark: #091a2b;
+    --accent: #e6c45f;
+    --accent-light: #f0d889;
+    --bg: #0d1117;
+    --surface: #161d27;
+    --surface2: #202a37;
+    --border: #344253;
+    --text: #e6edf5;
+    --text-muted: #a7b4c5;
+    --text-light: #8493a6;
+    --success: #4ade80;
+    --success-bg: #123a2a;
+    --warning: #fbbf24;
+    --warning-bg: #43320d;
+    --danger: #fb7185;
+    --danger-bg: #451c24;
+    --info: #7dd3fc;
+    --info-bg: #123649;
+    --bg-primary: var(--surface);
+    --bg-secondary: var(--surface2);
+    --bg-hover: var(--surface2);
+    --border-color: var(--border);
+    --primary-color: var(--primary);
+    --text-secondary: var(--text-muted);
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.24);
+    --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.32), 0 2px 4px rgba(0, 0, 0, 0.24);
+    --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.4), 0 4px 6px rgba(0, 0, 0, 0.28);
+  }
+
+  :root[data-theme="dark"] .breadcrumb a,
+  :root[data-theme="dark"] .demo-cred-id {
+    color: #9dc7f2;
+  }
+
+  :root[data-theme="dark"] .page-guide-modal {
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  :root[data-theme="dark"] .page-guide-modal-header {
+    background: linear-gradient(135deg, #172b3b 0%, #1b3045 100%);
+  }
+
+  :root[data-theme="dark"] .page-guide-modal-header h2,
+  :root[data-theme="dark"] .guide-section h3 {
+    color: var(--text);
+  }
+
+  :root[data-theme="dark"] .page-guide-modal-close {
+    background: var(--surface2);
+    color: var(--text);
   }
 
   :root.theme-changing body,
@@ -761,6 +824,23 @@ tbody tr:hover {
   background: rgba(217, 177, 46, 0.08);
 }
 
+/* Blue header with white text on screen. Printouts keep the light header
+   above, since browsers drop background colors when printing by default. */
+@media screen {
+  thead tr {
+    background: var(--table-head-bg);
+  }
+
+  thead th {
+    color: var(--table-head-text);
+    border-bottom-color: var(--table-head-border);
+  }
+
+  thead th :is(a, button:not(.btn)) {
+    color: inherit;
+  }
+}
+
 /* ===== Badges ===== */
 .badge {
   display: inline-flex;
@@ -898,6 +978,12 @@ tbody tr:hover {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/* A button that sits in a form row beside labelled inputs matches their height. */
+.form-grid > .form-group > .btn {
+  min-height: 47px;
+  justify-content: center;
 }
 
 .form-group.full-width {
@@ -1669,7 +1755,13 @@ textarea {
   width: 20px;
   height: 20px;
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--doc-icon-color);
+  transition: color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+tbody tr:hover .doc-folder-icon,
+.doc-link:focus-visible .doc-folder-icon {
+  color: var(--doc-icon-color-hover);
 }
 
 .doc-location {

@@ -1,10 +1,17 @@
 import { calculateEmployeeDeduction } from './pay-components'
+import { STATUTORY_DEDUCTION_CODES } from './statutory-deductions'
+
+const STATUTORY_CODES = Object.values(STATUTORY_DEDUCTION_CODES)
 
 export function calculateEmployeeDeductions(employeeDeductions, basicPay, grossPay, periodStart, periodEnd) {
   // Filter active employee deductions for this payroll period
   const activeDeductions = employeeDeductions.filter(ded => {
     // Must be Active status
     if (ded.status !== 'Active') return false
+
+    // GSIS, PhilHealth and Pag-IBIG are computed automatically from the
+    // statutory rules; an assigned copy would deduct them twice.
+    if (STATUTORY_CODES.includes(ded.deduction_code)) return false
 
     // Check date range: deduction must be active during this period
     const startDate = ded.start_date

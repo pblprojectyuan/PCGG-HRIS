@@ -48,7 +48,7 @@ export default function Appearance() {
       <div className="card appearance-notes">
         <div className="card-body">
           <h3>Same system, your preferred finish</h3>
-          <p>All themes keep a light reading area and navy/gold branding. Dashboard chart colors, official forms, printouts and record data stay unchanged.</p>
+          <p>Classic, Soft Navy, and Deep Navy use light reading areas; Dark uses a low-glare dark workspace. Dashboard chart colors, official forms, printouts and record data stay unchanged.</p>
           <p>Switching uses a gentle color fade. If your device requests reduced motion, changes are instant.</p>
           <button type="button" className="btn btn-secondary" onClick={() => setTheme('classic')}>Restore Classic theme</button>
         </div>

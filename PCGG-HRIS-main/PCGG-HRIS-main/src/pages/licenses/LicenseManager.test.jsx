@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import LicenseManager from './LicenseManager'
@@ -95,6 +95,12 @@ describe('PDS-backed license overview', () => {
     expect(apiPost).not.toHaveBeenCalled()
   })
 
+  test('marks genuinely expired licenses with an overdue warning', async () => {
+    apiGet.mockResolvedValueOnce([{ ...pdsLicense, expiry_status: 'Expired', days_until_expiry: -1 }])
+    renderManager()
+    expect((await screen.findByRole('img', { name: 'Overdue license renewal' })).textContent).toBe('!')
+  })
+
   test('saves renewal metadata for a PDS-only row through POST with the existing eligibility ID', async () => {
     apiPost.mockResolvedValueOnce({ id: 7 })
     renderManager()
@@ -142,6 +148,27 @@ describe('PDS-backed license overview', () => {
     fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'Untracked' } })
 
     await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/licenses?status=Untracked'))
+  })
+
+  test('keeps search mounted while filtering and ignores older filter responses', async () => {
+    renderManager()
+    await screen.findByText('PDS License')
+    fireEvent.click(screen.getByRole('button', { name: 'Search license renewals', exact: true }))
+    const search = screen.getByRole('combobox', { name: 'Search license renewals by name or ID' })
+    fireEvent.change(search, { target: { value: 'Test' } })
+    const pending = {}
+    apiGet.mockImplementation(path => new Promise(resolve => { pending[path] = resolve }))
+    const status = screen.getAllByRole('combobox')[0]
+    fireEvent.change(status, { target: { value: 'Untracked' } })
+    fireEvent.change(status, { target: { value: 'Active' } })
+    expect(screen.getByRole('combobox', { name: 'Search license renewals by name or ID' })).toBe(search)
+    expect(search.value).toBe('Test')
+
+    await act(async () => pending['/licenses?status=Active']([{ ...pdsLicense, pds_license_type: 'Latest License' }]))
+    await screen.findByText('Latest License')
+    await act(async () => pending['/licenses?status=Untracked']([{ ...pdsLicense, pds_license_type: 'Stale License' }]))
+    expect(screen.queryByText('Stale License')).toBeNull()
+    expect(screen.getByText('Latest License')).toBeTruthy()
   })
 
   test('does not offer renewal changes to non-HR users', async () => {

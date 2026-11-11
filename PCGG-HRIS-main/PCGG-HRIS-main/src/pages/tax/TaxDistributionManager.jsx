@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { apiGet, apiPost, apiDelete } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
+import EmployeeTable from '../../components/EmployeeTable'
 
 export default function TaxDistributionManager() {
   const [distributions, setDistributions] = useState([])
@@ -77,7 +78,8 @@ export default function TaxDistributionManager() {
         <div className="card-header">
           <h3>Active Distributions</h3>
         </div>
-        <div className="table-wrapper">
+        <EmployeeTable rows={distributions.filter(d => d.status === 'Active')} label="tax distributions" dateLabel="record created">
+          {rows => (
           <table>
             <thead>
               <tr>
@@ -91,7 +93,7 @@ export default function TaxDistributionManager() {
               </tr>
             </thead>
             <tbody>
-              {distributions.filter(d => d.status === 'Active').map(dist => (
+              {rows.map(dist => (
                 <tr key={dist.id}>
                   <td>
                     <div style={{ fontWeight: 500 }}>{dist.first_name} {dist.last_name}</div>
@@ -130,7 +132,7 @@ export default function TaxDistributionManager() {
                   </td>
                 </tr>
               ))}
-              {distributions.filter(d => d.status === 'Active').length === 0 && (
+              {rows.length === 0 && (
                 <tr>
                   <td colSpan="7" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
                     No active tax distributions
@@ -139,7 +141,8 @@ export default function TaxDistributionManager() {
               )}
             </tbody>
           </table>
-        </div>
+          )}
+        </EmployeeTable>
       </div>
 
       {/* Bonus Type Settings */}

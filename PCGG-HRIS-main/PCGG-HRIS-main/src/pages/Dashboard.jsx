@@ -4,12 +4,18 @@ import { useData } from '../context/DataContext'
 import { Link } from 'react-router-dom'
 import { formatDate } from '../utils/api'
 import PageGuide from '../components/PageGuide'
-import { Chart as ChartJS, ArcElement, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js'
-import { Pie, Bar } from 'react-chartjs-2'
+import { Chart as ChartJS, ArcElement, CategoryScale, LinearScale, Title, Tooltip, Legend } from 'chart.js'
+import { Line } from 'react-chartjs-2'
 import { buildRetirementForecast, formatRetirementDate, COMPULSORY_RETIREMENT_AGE } from '../modules/core-hr/retirement-forecast'
 import './Dashboard.css'
+import DashboardRequests from './DashboardRequests'
+import EmployeeTable from '../components/EmployeeTable'
+import DashboardMetricDetails from './DashboardMetricDetails'
+import WorkforceDemographics from './WorkforceDemographics'
+import AttendanceAnalytics from './AttendanceAnalytics'
+import { buildAnalyticsDemoEmployees } from '../modules/core-hr/analytics-demo'
 
-ChartJS.register(ArcElement, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend)
+ChartJS.register(ArcElement, CategoryScale, LinearScale, Title, Tooltip, Legend)
 ChartJS.defaults.font.family = "'Mulish Variable', 'Mulish', system-ui, sans-serif"
 
 function currentAttendanceMonth() {
@@ -25,12 +31,6 @@ const CHART_COLORS = {
   navyLight: '#B3BDD1',
   goldLight: '#F6E6B3',
 }
-
-// Tints keep multi-category charts distinct and visible on the navy cards.
-const CHART_SERIES = [
-  CHART_COLORS.gold, CHART_COLORS.navyTint, CHART_COLORS.goldTint,
-  CHART_COLORS.navyLight, '#C7A23C', '#99A7C2', CHART_COLORS.goldLight, '#CCD3E0'
-]
 
 // Icon Components
 const UsersIcon = () => (
@@ -87,9 +87,9 @@ const BuildingIcon = () => (
   </svg>
 )
 
-function MetricCard({ icon, value, label, subtitle, trend, status }) {
+function MetricCard({ icon, value, label, subtitle, trend, status, detailTrigger }) {
   return (
-    <div style={{
+    <div {...detailTrigger} style={{
       background: CHART_COLORS.navy,
       borderRadius: 16,
       padding: 16,
@@ -192,7 +192,7 @@ function EmployeeDashboard({ user }) {
       
       <div className="page-header">
         <div className="page-header-left">
-          <h1>My Dashboard</h1>
+          <h1>My Updates</h1>
         </div>
       </div>
 
@@ -202,21 +202,21 @@ function EmployeeDashboard({ user }) {
         gap: 20, 
         marginBottom: 32 
       }}>
-        <MetricCard 
+        <MetricCard
           icon={<BriefcaseIcon />} 
           value={user.position} 
           label="Current Position"
           subtitle={user.department}
           status="info"
         />
-        <MetricCard 
+        <MetricCard
           icon={<CalendarIcon />} 
           value={presentDays} 
           label="Days Present (Nov)"
           subtitle={`${lateDays} late arrivals`}
           status="success"
         />
-        <MetricCard 
+        <MetricCard
           icon={<CalendarIcon />} 
           value={user.leave_balances?.vacation_leave ?? 0} 
           label="Vacation Leave Balance"
@@ -289,9 +289,9 @@ function EmployeeDashboard({ user }) {
 
 function RetirementStat({ label, value }) {
   return (
-    <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: 12, padding: '10px 16px', minWidth: 140 }}>
-      <div style={{ fontSize: 24, fontWeight: 700, color: CHART_COLORS.gold, lineHeight: 1.1 }}>{value}</div>
-      <div style={{ fontSize: 11, opacity: 0.7, marginTop: 4 }}>{label}</div>
+    <div className="retirement-stat">
+      <div className="retirement-stat-value">{value}</div>
+      <div className="retirement-stat-label">{label}</div>
     </div>
   )
 }
@@ -300,28 +300,35 @@ function RetirementForecastChart({ forecast }) {
   const { byYear, upcomingCount, lastYear } = forecast
   return (
         <div className="dashboard-forecast-chart">
-          <Bar
+          <Line role="img" aria-label={`Retirement Forecast: ${byYear.map(item => `${item.year}: ${item.count} employees`).join(', ')}`}
             data={{
               labels: byYear.map(item => String(item.year)),
               datasets: [{
                 label: 'Retiring Employees',
                 data: byYear.map(item => item.count),
-                backgroundColor: CHART_SERIES,
-                borderRadius: 8,
-                barThickness: 40
+                borderColor: '#3181b9',
+                backgroundColor: '#3181b9',
+                pointBackgroundColor: '#fff',
+                pointBorderWidth: 2,
+                borderWidth: 3,
+                pointRadius: 4,
+                pointHoverRadius: 6,
+                tension: 0,
+                fill: false,
               }]
             }}
             options={{
               responsive: true,
               maintainAspectRatio: false,
+              animation: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? false : { duration: 250 },
               plugins: {
                 legend: { display: false },
                 tooltip: {
-                  backgroundColor: 'rgba(0,0,0,0.8)',
+                  backgroundColor: '#232a36',
                   padding: 12,
                   titleColor: '#fff',
                   bodyColor: '#fff',
-                  borderColor: 'rgba(225, 173, 1, 0.3)',
+                  borderColor: '#e4e7ec',
                   borderWidth: 1,
                   callbacks: {
                     afterBody: () => [`Total: ${upcomingCount} employees retiring by ${lastYear}`]
@@ -329,11 +336,15 @@ function RetirementForecastChart({ forecast }) {
                 }
               },
               scales: {
-                x: { grid: { display: false }, ticks: { color: '#fff', font: { size: 11 } } },
+                x: { grid: { display: false }, border: { color: '#e4e7ec' },
+                  ticks: { color: '#69717e', font: { size: 11 } },
+                  title: { display: true, text: 'Year', color: '#69717e' } },
                 y: {
-                  grid: { color: 'rgba(255,255,255,0.1)' },
-                  ticks: { color: '#fff', font: { size: 11 }, stepSize: 1 },
-                  beginAtZero: true
+                  grid: { color: '#e5e9ef' },
+                  border: { display: false },
+                  ticks: { color: '#69717e', font: { size: 11 }, stepSize: 1 },
+                  beginAtZero: true,
+                  title: { display: true, text: 'Retiring employees', color: '#69717e' }
                 }
               }
             }}
@@ -352,7 +363,9 @@ function RetirementForecastBody({ forecast }) {
         <RetirementStat label={`Already reached ${COMPULSORY_RETIREMENT_AGE}`} value={reachedCount} />
       </div>
       {entries.length > 0 ? (
-        <div className="retirement-list" role="region" aria-label="Employees in retirement forecast" tabIndex={0}>
+        <div role="region" aria-label="Employees in retirement forecast" tabIndex={0}>
+          <EmployeeTable rows={entries} label="retirement forecast" dateKey="retirementDate" dateLabel="retirement date" defaultSort="oldest">
+            {rows => (
           <table className="retirement-table" aria-label="Compulsory retirement forecast">
             <thead>
               <tr>
@@ -362,7 +375,7 @@ function RetirementForecastBody({ forecast }) {
               </tr>
             </thead>
             <tbody>
-              {entries.map(entry => (
+              {rows.map(entry => (
                 <tr key={entry.emp_id}>
                   <td>
                     <div style={{ fontWeight: 600 }}>{entry.name}</div>
@@ -372,10 +385,7 @@ function RetirementForecastBody({ forecast }) {
                   <td>
                     <div style={{ fontWeight: 600 }}>{formatRetirementDate(entry.retirementDate)}</div>
                     {entry.reached && (
-                      <span style={{
-                        background: CHART_COLORS.gold, color: CHART_COLORS.navy, borderRadius: 8,
-                        padding: '1px 8px', fontSize: 10, fontWeight: 700, display: 'inline-block', marginTop: 3
-                      }}>
+                      <span className="retirement-status">
                         PAST {COMPULSORY_RETIREMENT_AGE}
                       </span>
                     )}
@@ -384,6 +394,8 @@ function RetirementForecastBody({ forecast }) {
               ))}
             </tbody>
           </table>
+            )}
+          </EmployeeTable>
         </div>
       ) : (
         <div style={{ textAlign: 'center', opacity: 0.6, padding: '40px 0' }}>
@@ -401,26 +413,41 @@ function RetirementForecastBody({ forecast }) {
   )
 }
 
-function HRDashboard({ user }) {
+function HRDashboard({ user, view = 'updates' }) {
   const { getEmployees, getPayrollSummary } = useData()
   const [employees, setEmployees] = useState([])
   const [payrollSummary, setPayrollSummary] = useState({ draft_count: 0 })
+  const [detailsLoading, setDetailsLoading] = useState(true)
+  const [detailsError, setDetailsError] = useState('')
+  const [demo, setDemo] = useState(true)
+  const [demoEmployees] = useState(() => buildAnalyticsDemoEmployees())
 
   useEffect(() => {
+    if (view === 'analytics' && demo) return
+    let cancelled = false
     const load = async () => {
+      setDetailsLoading(true)
+      setDetailsError('')
       try {
         const [emp, summary] = await Promise.all([
           getEmployees(), getPayrollSummary()
         ])
+        if (cancelled) return
         setEmployees(emp)
         setPayrollSummary(summary)
-      } catch (err) { console.error('HR Dashboard load error:', err) }
+      } catch (err) {
+        if (cancelled) return
+        console.error('HR Dashboard load error:', err)
+        setDetailsError('Workforce details could not be loaded. Reload the dashboard to try again.')
+      } finally { if (!cancelled) setDetailsLoading(false) }
     }
     load()
-  }, [])
+    return () => { cancelled = true }
+  }, [view, demo])
 
-  const active = employees.filter(e => e.status === 'Active')
-  const retirementForecast = buildRetirementForecast(employees)
+  const analyticsEmployees = demo && view === 'analytics' ? demoEmployees : employees
+  const active = analyticsEmployees.filter(e => e.status === 'Active')
+  const retirementForecast = buildRetirementForecast(analyticsEmployees)
   const draftCount = payrollSummary.draft_count
 
   // Gender Distribution
@@ -437,36 +464,10 @@ function HRDashboard({ user }) {
     return acc
   }, {})
 
-  // Department Distribution
-  const byDept = active.reduce((acc, e) => {
-    acc[e.department] = (acc[e.department] || 0) + 1
-    return acc
-  }, {})
-
   // Plantilla Distribution — by the seat's official department
   const byPlantilla = active.reduce((acc, e) => {
     const key = e.plantilla_id ? (e.official_department_name || 'Unassigned Office') : 'No Plantilla Item'
     acc[key] = (acc[key] || 0) + 1
-    return acc
-  }, {})
-
-  // Age Distribution
-  const byAge = active.reduce((acc, e) => {
-    if (e.pds?.date_of_birth) {
-      const age = new Date().getFullYear() - new Date(e.pds.date_of_birth).getFullYear()
-      if (age < 30) acc['20-29'] = (acc['20-29'] || 0) + 1
-      else if (age < 40) acc['30-39'] = (acc['30-39'] || 0) + 1
-      else if (age < 50) acc['40-49'] = (acc['40-49'] || 0) + 1
-      else if (age < 60) acc['50-59'] = (acc['50-59'] || 0) + 1
-      else acc['60+'] = (acc['60+'] || 0) + 1
-    }
-    return acc
-  }, {})
-
-  // Civil Status Distribution
-  const byCivilStatus = active.reduce((acc, e) => {
-    const status = e.pds?.civil_status || 'Not Specified'
-    acc[status] = (acc[status] || 0) + 1
     return acc
   }, {})
 
@@ -476,465 +477,67 @@ function HRDashboard({ user }) {
       
       <div className="page-header">
         <div className="page-header-left">
-          <h1>Workforce Dashboard</h1>
+          <h1>{view === 'analytics' ? 'Workforce Analytics' : 'Workforce Updates'}</h1>
+          <p>{view === 'analytics'
+            ? 'Demographics, forecasts and workforce trends'
+            : 'Workforce status, pending approvals and documentation follow-up'}</p>
         </div>
       </div>
 
-      <div style={{ 
-        display: 'grid', 
-        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
-        gap: 20, 
-        marginBottom: 32 
-      }}>
-        <MetricCard 
-          icon={<UsersIcon />} 
-          value={employees.length} 
-          label="Total Headcount"
-          subtitle={`${active.length} active`}
-          trend="+4.2%"
-        />
-        <MetricCard 
-          icon={<CheckIcon />} 
-          value={active.length} 
-          label="Active Employees"
-          subtitle={`${((active.length / employees.length) * 100).toFixed(1)}% of total`}
-          status="success"
-        />
-        <MetricCard 
-          icon={<ClipboardIcon />} 
-          value={draftCount} 
-          label="Draft Payrolls"
-          subtitle="Awaiting approval"
-          status={draftCount > 0 ? "warning" : "success"}
-        />
-      </div>
+      {view === 'updates' && (
+        <div className="dashboard-updates-layout">
+          <div className="dashboard-updates-grid">
+            <DashboardMetricDetails label="Total Headcount" employees={employees} loading={detailsLoading} error={detailsError}>
+            {detailTrigger => <MetricCard detailTrigger={detailTrigger}
+              icon={<UsersIcon />}
+              value={employees.length}
+              label="Total Headcount"
+              subtitle={`${active.length} active`}
+              trend="+4.2%"
+            />}
+            </DashboardMetricDetails>
+            <DashboardMetricDetails label="Active Employees" employees={active} loading={detailsLoading} error={detailsError}>
+            {detailTrigger => <MetricCard detailTrigger={detailTrigger}
+              icon={<CheckIcon />}
+              value={active.length}
+              label="Active Employees"
+              subtitle={employees.length ? `${((active.length / employees.length) * 100).toFixed(1)}% of total` : 'No employees yet'}
+              status="success"
+            />}
+            </DashboardMetricDetails>
+            <DashboardMetricDetails label="Draft Payrolls" employees={employees} drafts loading={detailsLoading} error={detailsError}>
+            {detailTrigger => <MetricCard detailTrigger={detailTrigger}
+              icon={<ClipboardIcon />}
+              value={draftCount}
+              label="Draft Payrolls"
+              subtitle="Awaiting approval"
+              status={draftCount > 0 ? "warning" : "success"}
+            />}
+            </DashboardMetricDetails>
+          </div>
+          <DashboardRequests />
+        </div>
+      )}
 
+      {view === 'analytics' && (<>
+      <div className="analytics-demo-banner">
+        <div><strong>{demo ? 'DEMO PREVIEW — fictional data across all Analytics' : 'RECORDED WORKFORCE DATA'}</strong>
+          <p>{demo ? 'Charts, retirement list, and attendance trends use synthetic browser-only data. Nothing is saved to the HR system.'
+            : 'Showing authorized HR records. Missing attendance is never treated as absence.'}</p></div>
+        <label className="analytics-demo-toggle">
+          <input type="checkbox" checked={demo} onChange={event => setDemo(event.target.checked)} />
+          Demo data
+        </label>
+      </div>
+      {!demo && detailsLoading && <p role="status">Loading workforce analytics...</p>}
+      {!demo && detailsError && <p role="alert">{detailsError}</p>}
       <div style={{ marginBottom: 24 }}>
         <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 16, color: CHART_COLORS.navy }}>
           WORKFORCE DEMOGRAPHICS
         </h2>
       </div>
 
-      {/* Demographics: 3 cards per row */}
-      <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 20, marginBottom: 32 }}>
-        <div style={{
-          background: CHART_COLORS.navy,
-          borderRadius: 24,
-          padding: 18,
-          color: 'white',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <div>
-              <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Gender Distribution</h3>
-              <p style={{ fontSize: 12, opacity: 0.6 }}>Male vs Female — Total: {active.length}</p>
-            </div>
-            <div style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              background: 'rgba(225, 173, 1, 0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: CHART_COLORS.gold
-            }}>
-              <UsersIcon />
-            </div>
-          </div>
-          <div style={{ height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Pie
-              data={{
-                labels: Object.keys(byGender),
-                datasets: [{
-                  data: Object.values(byGender),
-                  backgroundColor: CHART_SERIES,
-                  borderWidth: 0
-                }]
-              }}
-              options={{
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                  legend: {
-                    position: 'bottom',
-                    labels: {
-                      color: '#fff',
-                      padding: 15,
-                      font: { size: 12 },
-                      usePointStyle: true,
-                      pointStyle: 'circle'
-                    }
-                  },
-                  tooltip: {
-                    backgroundColor: 'rgba(0,0,0,0.8)',
-                    padding: 12,
-                    titleColor: '#fff',
-                    bodyColor: '#fff',
-                    borderColor: 'rgba(225, 173, 1, 0.3)',
-                    borderWidth: 1,
-                    callbacks: {
-                      label: function(context) {
-                        const total = context.dataset.data.reduce((a, b) => a + b, 0)
-                        const percentage = ((context.parsed / total) * 100).toFixed(1)
-                        return `${context.label}: ${context.parsed} (${percentage}%)`
-                      }
-                    }
-                  }
-                }
-              }}
-            />
-          </div>
-        </div>
-
-        <div style={{
-          background: CHART_COLORS.navy,
-          borderRadius: 24,
-          padding: 18,
-          color: 'white',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <div>
-              <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Employment Status</h3>
-              <p style={{ fontSize: 12, opacity: 0.6 }}>Permanent, Contractual, Casual, etc.</p>
-            </div>
-            <div style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              background: 'rgba(225, 173, 1, 0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: CHART_COLORS.gold
-            }}>
-              <BriefcaseIcon />
-            </div>
-          </div>
-          <div style={{ height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Bar
-              data={{
-                labels: Object.keys(byType),
-                datasets: [{
-                  label: 'Employees',
-                  data: Object.values(byType),
-                  backgroundColor: CHART_SERIES,
-                  borderRadius: 8,
-                  barThickness: 50
-                }]
-              }}
-              options={{
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                  legend: { display: false },
-                  tooltip: {
-                    backgroundColor: 'rgba(0,0,0,0.8)',
-                    padding: 12,
-                    titleColor: '#fff',
-                    bodyColor: '#fff',
-                    borderColor: 'rgba(225, 173, 1, 0.3)',
-                    borderWidth: 1
-                  }
-                },
-                scales: {
-                  x: {
-                    grid: { display: false },
-                    ticks: { color: '#fff', font: { size: 11 } }
-                  },
-                  y: {
-                    grid: { color: 'rgba(255,255,255,0.1)' },
-                    ticks: { color: '#fff', font: { size: 11 } },
-                    beginAtZero: true
-                  }
-                }
-              }}
-            />
-          </div>
-        </div>
-      {/* Row 2: Department & Cost Centers — continued in same grid */}
-        <div style={{
-          background: CHART_COLORS.navy,
-          borderRadius: 24,
-          padding: 18,
-          color: 'white',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <div>
-              <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Headcount by Department</h3>
-              <p style={{ fontSize: 12, opacity: 0.6 }}>Active employees per department</p>
-            </div>
-            <div style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              background: 'rgba(225, 173, 1, 0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: CHART_COLORS.gold
-            }}>
-              <BuildingIcon />
-            </div>
-          </div>
-          <div style={{ height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Pie
-              data={{
-                labels: Object.keys(byDept).slice(0, 8),
-                datasets: [{
-                  data: Object.values(byDept).slice(0, 8),
-                  backgroundColor: CHART_SERIES,
-                  borderWidth: 0
-                }]
-              }}
-              options={{
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                  legend: {
-                    position: 'bottom',
-                    labels: {
-                      color: '#fff',
-                      padding: 12,
-                      font: { size: 10 },
-                      usePointStyle: true,
-                      pointStyle: 'circle'
-                    }
-                  },
-                  tooltip: {
-                    backgroundColor: 'rgba(0,0,0,0.8)',
-                    padding: 12,
-                    titleColor: '#fff',
-                    bodyColor: '#fff',
-                    borderColor: 'rgba(225, 173, 1, 0.3)',
-                    borderWidth: 1,
-                    callbacks: {
-                      label: function(context) {
-                        const total = context.dataset.data.reduce((a, b) => a + b, 0)
-                        const percentage = ((context.parsed / total) * 100).toFixed(1)
-                        return `${context.label}: ${context.parsed} (${percentage}%)`
-                      }
-                    }
-                  }
-                }
-              }}
-            />
-          </div>
-        </div>
-
-        <div style={{
-          background: CHART_COLORS.navy,
-          borderRadius: 24,
-          padding: 18,
-          color: 'white',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <div>
-              <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Plantilla Distribution</h3>
-              <p style={{ fontSize: 12, opacity: 0.6 }}>Employees by plantilla office</p>
-            </div>
-            <div style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              background: 'rgba(225, 173, 1, 0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: CHART_COLORS.gold
-            }}>
-              <MoneyIcon />
-            </div>
-          </div>
-          <div style={{ height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Bar
-              data={{
-                labels: Object.keys(byPlantilla).slice(0, 7),
-                datasets: [{
-                  label: 'Employees',
-                  data: Object.values(byPlantilla).slice(0, 7),
-                  backgroundColor: CHART_SERIES,
-                  borderRadius: 8,
-                  barThickness: 20
-                }]
-              }}
-              options={{
-                indexAxis: 'y',
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                  legend: { display: false },
-                  tooltip: {
-                    backgroundColor: 'rgba(0,0,0,0.8)',
-                    padding: 12,
-                    titleColor: '#fff',
-                    bodyColor: '#fff',
-                    borderColor: 'rgba(225, 173, 1, 0.3)',
-                    borderWidth: 1
-                  }
-                },
-                scales: {
-                  x: {
-                    grid: { color: 'rgba(255,255,255,0.1)' },
-                    ticks: { color: '#fff', font: { size: 11 }, precision: 0 },
-                    beginAtZero: true
-                  },
-                  y: {
-                    grid: { display: false },
-                    ticks: { color: '#fff', font: { size: 11 } }
-                  }
-                }
-              }}
-            />
-          </div>
-        </div>
-      {/* Row 3: Age Distribution & Civil Status — continued in same grid */}
-        <div style={{
-          background: CHART_COLORS.navy,
-          borderRadius: 24,
-          padding: 18,
-          color: 'white',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <div>
-              <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Age Group Distribution</h3>
-              <p style={{ fontSize: 12, opacity: 0.6 }}>20-30, 31-40, 41-50, 51-60, 60+</p>
-            </div>
-            <div style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              background: 'rgba(225, 173, 1, 0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: CHART_COLORS.gold
-            }}>
-              <CalendarIcon />
-            </div>
-          </div>
-          <div style={{ height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Bar
-              data={{
-                labels: ['20-29', '30-39', '40-49', '50-59', '60+'],
-                datasets: [{
-                  label: 'Employees',
-                  data: [
-                    byAge['20-29'] || 0,
-                    byAge['30-39'] || 0,
-                    byAge['40-49'] || 0,
-                    byAge['50-59'] || 0,
-                    byAge['60+'] || 0
-                  ],
-                  backgroundColor: CHART_SERIES,
-                  borderRadius: 8,
-                  barThickness: 50
-                }]
-              }}
-              options={{
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                  legend: { display: false },
-                  tooltip: {
-                    backgroundColor: 'rgba(0,0,0,0.8)',
-                    padding: 12,
-                    titleColor: '#fff',
-                    bodyColor: '#fff',
-                    borderColor: 'rgba(225, 173, 1, 0.3)',
-                    borderWidth: 1
-                  }
-                },
-                scales: {
-                  x: {
-                    grid: { display: false },
-                    ticks: { color: '#fff', font: { size: 11 } }
-                  },
-                  y: {
-                    grid: { color: 'rgba(255,255,255,0.1)' },
-                    ticks: { color: '#fff', font: { size: 11 } },
-                    beginAtZero: true
-                  }
-                }
-              }}
-            />
-          </div>
-        </div>
-
-        <div style={{
-          background: CHART_COLORS.navy,
-          borderRadius: 24,
-          padding: 18,
-          color: 'white',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <div>
-              <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Civil Status</h3>
-              <p style={{ fontSize: 12, opacity: 0.6 }}>Single, Married, Widowed, Separated</p>
-            </div>
-            <div style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              background: 'rgba(225, 173, 1, 0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: CHART_COLORS.gold
-            }}>
-              <HeartIcon />
-            </div>
-          </div>
-          <div style={{ height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Pie
-              data={{
-                labels: Object.keys(byCivilStatus),
-                datasets: [{
-                  data: Object.values(byCivilStatus),
-                  backgroundColor: CHART_SERIES,
-                  borderWidth: 0
-                }]
-              }}
-              options={{
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                  legend: {
-                    position: 'bottom',
-                    labels: {
-                      color: '#fff',
-                      padding: 15,
-                      font: { size: 11 },
-                      usePointStyle: true,
-                      pointStyle: 'circle'
-                    }
-                  },
-                  tooltip: {
-                    backgroundColor: 'rgba(0,0,0,0.8)',
-                    padding: 12,
-                    titleColor: '#fff',
-                    bodyColor: '#fff',
-                    borderColor: 'rgba(225, 173, 1, 0.3)',
-                    borderWidth: 1,
-                    callbacks: {
-                      label: function(context) {
-                        const total = context.dataset.data.reduce((a, b) => a + b, 0)
-                        const percentage = ((context.parsed / total) * 100).toFixed(1)
-                        return `${context.label}: ${context.parsed} (${percentage}%)`
-                      }
-                    }
-                  }
-                }
-              }}
-            />
-          </div>
-        </div>
-      </div>
+      <WorkforceDemographics key={demo ? 'demo' : 'recorded'} gender={byGender} employment={byType} plantilla={byPlantilla} employees={active} />
 
       <div style={{ marginBottom: 24, marginTop: 32 }}>
         <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 16, color: CHART_COLORS.navy }}>
@@ -942,336 +545,32 @@ function HRDashboard({ user }) {
         </h2>
       </div>
 
-      {/* Row 4: Retirement Forecast & Tenure Distribution */}
       <div className="dashboard-forecast-grid">
-        <div style={{
-          background: CHART_COLORS.navy,
-          borderRadius: 24,
-          padding: 28,
-          color: 'white',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+        <div className="workforce-chart dashboard-retirement-card">
+          <div className="dashboard-retirement-header">
             <div>
-              <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Retirement Forecast (Next 5 Years)</h3>
-              <p style={{ fontSize: 12, opacity: 0.6 }}>Compulsory retirement at age {COMPULSORY_RETIREMENT_AGE} (Civil Service Commission) - Succession Planning</p>
+              <h3>Retirement Forecast (Next 5 Years)</h3>
+              <p>Compulsory retirement at age {COMPULSORY_RETIREMENT_AGE} (Civil Service Commission) - Succession Planning</p>
             </div>
-            <div style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              background: 'rgba(225, 173, 1, 0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: CHART_COLORS.gold
-            }}>
+            <div className="dashboard-retirement-icon" aria-hidden="true">
               <CalendarIcon />
             </div>
           </div>
           <RetirementForecastChart forecast={retirementForecast} />
         </div>
 
-        <div style={{
-          background: CHART_COLORS.navy,
-          borderRadius: 24,
-          padding: 28,
-          color: 'white',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-            <div>
-              <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Tenure Distribution</h3>
-              <p style={{ fontSize: 12, opacity: 0.6 }}>Years of service — Retention insights</p>
-            </div>
-            <div style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              background: 'rgba(225, 173, 1, 0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: CHART_COLORS.gold
-            }}>
-              <BriefcaseIcon />
-            </div>
-          </div>
-          <div className="dashboard-forecast-chart">
-            {(() => {
-              const tenureData = active.reduce((acc, e) => {
-                if (e.date_hired) {
-                  const years = Math.floor((new Date() - new Date(e.date_hired)) / (365.25 * 24 * 60 * 60 * 1000))
-                  if (years < 1) acc['< 1 year'] = (acc['< 1 year'] || 0) + 1
-                  else if (years < 3) acc['1-2 years'] = (acc['1-2 years'] || 0) + 1
-                  else if (years < 5) acc['3-4 years'] = (acc['3-4 years'] || 0) + 1
-                  else if (years < 10) acc['5-9 years'] = (acc['5-9 years'] || 0) + 1
-                  else acc['10+ years'] = (acc['10+ years'] || 0) + 1
-                }
-                return acc
-              }, {})
-              
-              const labels = ['< 1 year', '1-2 years', '3-4 years', '5-9 years', '10+ years']
-              const data = labels.map(l => tenureData[l] || 0)
-              
-              return (
-                <Bar
-                  data={{
-                    labels,
-                    datasets: [{
-                      label: 'Employees',
-                      data,
-                      backgroundColor: CHART_SERIES,
-                      borderRadius: 8,
-                      barThickness: 45
-                    }]
-                  }}
-                  options={{
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                      legend: { display: false },
-                      tooltip: {
-                        backgroundColor: 'rgba(0,0,0,0.8)',
-                        padding: 12,
-                        titleColor: '#fff',
-                        bodyColor: '#fff',
-                        borderColor: 'rgba(225, 173, 1, 0.3)',
-                        borderWidth: 1,
-                        callbacks: {
-                          afterBody: (items) => {
-                            const newHires = tenureData['< 1 year'] || 0
-                            const atRisk = tenureData['1-2 years'] || 0
-                            return newHires > 5 ? [`⚠ ${newHires} new hires in first year of service`] :
-                                   atRisk > 10 ? [`⚠ ${atRisk} employees in critical retention period`] : []
-                          }
-                        }
-                      }
-                    },
-                    scales: {
-                      x: {
-                        grid: { display: false },
-                        ticks: { color: '#fff', font: { size: 10 } }
-                      },
-                      y: {
-                        grid: { color: 'rgba(255,255,255,0.1)' },
-                        ticks: { color: '#fff', font: { size: 11 } },
-                        beginAtZero: true
-                      }
-                    }
-                  }}
-                />
-              )
-            })()}
-          </div>
-        </div>
       </div>
 
-      <section className="dashboard-retirement-details" aria-labelledby="retirement-employees-heading">
+      <section className="workforce-chart dashboard-retirement-details" aria-labelledby="retirement-employees-heading">
         <h3 id="retirement-employees-heading" style={{ fontSize: 16, fontWeight: 600, marginBottom: 16 }}>
           Compulsory Retirement Employee List
         </h3>
-        <RetirementForecastBody forecast={retirementForecast} />
+        <RetirementForecastBody key={demo ? 'demo' : 'recorded'} forecast={retirementForecast} />
       </section>
 
-      {/* Row 5: Leave Utilization & Attrition Risk */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 400px), 1fr))', gap: 20, marginBottom: 32 }}>
-        <div style={{
-          background: CHART_COLORS.navy,
-          borderRadius: 24,
-          padding: 28,
-          color: 'white',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-            <div>
-              <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Leave Utilization Rate</h3>
-              <p style={{ fontSize: 12, opacity: 0.6 }}>Average leave balance by department</p>
-            </div>
-            <div style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              background: 'rgba(225, 173, 1, 0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: CHART_COLORS.gold
-            }}>
-              <HeartIcon />
-            </div>
-          </div>
-          <div style={{ height: 280, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            {(() => {
-              const leaveByDept = active.reduce((acc, e) => {
-                if (e.leave_balances) {
-                  if (!acc[e.department]) acc[e.department] = { total: 0, count: 0 }
-                  const totalLeave = (e.leave_balances.vacation_leave || 0) + (e.leave_balances.sick_leave || 0)
-                  acc[e.department].total += totalLeave
-                  acc[e.department].count += 1
-                }
-                return acc
-              }, {})
-              
-              const deptData = Object.entries(leaveByDept)
-                .map(([dept, data]) => ({ dept, avg: data.total / data.count }))
-                .sort((a, b) => b.avg - a.avg)
-                .slice(0, 6)
-              
-              return deptData.length > 0 ? (
-                <Bar
-                  data={{
-                    labels: deptData.map(d => d.dept),
-                    datasets: [{
-                      label: 'Avg Leave Days',
-                      data: deptData.map(d => d.avg.toFixed(1)),
-                      backgroundColor: deptData.map(d => 
-                        d.avg > 30 ? CHART_COLORS.navyLight : d.avg > 20 ? CHART_COLORS.goldTint : CHART_COLORS.gold
-                      ),
-                      borderRadius: 8,
-                      barThickness: 40
-                    }]
-                  }}
-                  options={{
-                    indexAxis: 'y',
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                      legend: { display: false },
-                      tooltip: {
-                        backgroundColor: 'rgba(0,0,0,0.8)',
-                        padding: 12,
-                        titleColor: '#fff',
-                        bodyColor: '#fff',
-                        borderColor: 'rgba(225, 173, 1, 0.3)',
-                        borderWidth: 1,
-                        callbacks: {
-                          label: (context) => `${context.parsed.x} days average`,
-                          afterBody: (items) => {
-                            const val = parseFloat(items[0].parsed.x)
-                            return val < 15 ? ['⚠ Low leave balance - burnout risk'] :
-                                   val > 35 ? ['✓ Healthy work-life balance'] : []
-                          }
-                        }
-                      }
-                    },
-                    scales: {
-                      x: {
-                        grid: { color: 'rgba(255,255,255,0.1)' },
-                        ticks: { color: '#fff', font: { size: 11 } },
-                        beginAtZero: true,
-                        max: 40
-                      },
-                      y: {
-                        grid: { display: false },
-                        ticks: { color: '#fff', font: { size: 10 } }
-                      }
-                    }
-                  }}
-                />
-              ) : (
-                <div style={{ textAlign: 'center', opacity: 0.6 }}>
-                  <p style={{ fontSize: 14 }}>No leave balance data available</p>
-                </div>
-              )
-            })()}
-          </div>
-        </div>
+      <AttendanceAnalytics demo={demo} employees={analyticsEmployees} />
 
-        <div style={{
-          background: CHART_COLORS.navy,
-          borderRadius: 24,
-          padding: 28,
-          color: 'white',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-            <div>
-              <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Attrition Risk Indicators</h3>
-              <p style={{ fontSize: 12, opacity: 0.6 }}>Departments with high turnover potential</p>
-            </div>
-            <div style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              background: 'rgba(225, 173, 1, 0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: CHART_COLORS.gold
-            }}>
-              <UsersIcon />
-            </div>
-          </div>
-          <div style={{ height: 280, display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto' }}>
-            {(() => {
-              const riskFactors = Object.entries(byDept).map(([dept, count]) => {
-                const deptEmployees = active.filter(e => e.department === dept)
-                const avgTenure = deptEmployees.reduce((sum, e) => {
-                  if (e.date_hired) {
-                    return sum + Math.floor((new Date() - new Date(e.date_hired)) / (365.25 * 24 * 60 * 60 * 1000))
-                  }
-                  return sum
-                }, 0) / deptEmployees.length
-                
-                const newHires = deptEmployees.filter(e => {
-                  if (e.date_hired) {
-                    const years = Math.floor((new Date() - new Date(e.date_hired)) / (365.25 * 24 * 60 * 60 * 1000))
-                    return years < 2
-                  }
-                  return false
-                }).length
-                
-                const riskScore = (newHires / count) * 100 + (avgTenure < 3 ? 30 : 0)
-                
-                return { dept, count, avgTenure: avgTenure.toFixed(1), newHires, riskScore }
-              }).sort((a, b) => b.riskScore - a.riskScore).slice(0, 5)
-              
-              return riskFactors.map(r => (
-                <div key={r.dept} style={{
-                  background: 'rgba(255,255,255,0.06)',
-                  borderRadius: 12,
-                  padding: 16,
-                  border: `2px solid ${r.riskScore > 50 ? CHART_COLORS.gold : r.riskScore > 30 ? CHART_COLORS.goldTint : CHART_COLORS.navyLight}`
-                }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <h4 style={{ fontSize: 14, fontWeight: 600 }}>{r.dept}</h4>
-                    <span style={{
-                      background: r.riskScore > 50 ? CHART_COLORS.gold : r.riskScore > 30 ? CHART_COLORS.goldTint : CHART_COLORS.navyLight,
-                      color: CHART_COLORS.navy,
-                      padding: '4px 10px',
-                      borderRadius: 12,
-                      fontSize: 10,
-                      fontWeight: 700
-                    }}>
-                      {r.riskScore > 50 ? 'HIGH RISK' : r.riskScore > 30 ? 'MEDIUM' : 'LOW RISK'}
-                    </span>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, fontSize: 11, opacity: 0.8 }}>
-                    <div>
-                      <div style={{ opacity: 0.6 }}>Headcount</div>
-                      <div style={{ fontWeight: 600, fontSize: 13 }}>{r.count}</div>
-                    </div>
-                    <div>
-                      <div style={{ opacity: 0.6 }}>Avg Tenure</div>
-                      <div style={{ fontWeight: 600, fontSize: 13 }}>{r.avgTenure}y</div>
-                    </div>
-                    <div>
-                      <div style={{ opacity: 0.6 }}>New Hires</div>
-                      <div style={{ fontWeight: 600, fontSize: 13 }}>{r.newHires}</div>
-                    </div>
-                  </div>
-                  {r.riskScore > 50 && (
-                    <div style={{ marginTop: 8, fontSize: 11, color: CHART_COLORS.gold, fontWeight: 600 }}>
-                      ⚠ Action needed: Review retention strategies
-                    </div>
-                  )}
-                </div>
-              ))
-            })()}
-          </div>
-        </div>
-      </div>
+      </>)}
 
     </>
   )
@@ -1306,7 +605,7 @@ function SupervisorDashboard({ user }) {
       
       <div style={{ marginBottom: 32 }}>
         <h1 style={{ fontSize: 32, fontWeight: 700, marginBottom: 8, color: CHART_COLORS.navy }}>
-          Team Dashboard
+          Team Updates
         </h1>
         <p style={{ color: '#64748b', fontSize: 14 }}>
           {user.department} — PRESIDENTIAL COMMISSION ON GOOD GOVERNMENT
@@ -1374,7 +673,7 @@ function PayrollDashboard({ user }) {
       
       <div style={{ marginBottom: 32 }}>
         <h1 style={{ fontSize: 32, fontWeight: 700, marginBottom: 8, color: CHART_COLORS.navy }}>
-          Payroll Dashboard
+          Payroll Updates
         </h1>
         <p style={{ color: '#64748b', fontSize: 14 }}>
           PRESIDENTIAL COMMISSION ON GOOD GOVERNMENT
@@ -1518,20 +817,57 @@ function StatusBadge({ status }) {
   )
 }
 
-export default function Dashboard() {
-  const { user } = useAuth()
+const isWorkforceRole = role => role === 'HR Administrator' || role === 'Super Administrator'
+
+// Canvas text needs a redraw if the bundled font finishes loading after a chart.
+function useChartFontRedraw() {
   useEffect(() => {
     let active = true
-    // Canvas text needs a redraw if the bundled font finishes loading after a chart.
     document.fonts?.ready.then(() => {
       if (active) Object.values(ChartJS.instances).forEach(chart => chart.update('none'))
     })
     return () => { active = false }
   }, [])
+}
+
+function AnalyticsUnavailable() {
+  return (
+    <>
+      <PageGuide pageId="dashboard" />
+      <div className="page-header">
+        <div className="page-header-left">
+          <h1>Analytics</h1>
+          <p>Charts and trends for your role</p>
+        </div>
+      </div>
+      <div className="card">
+        <div className="card-body dashboard-analytics-empty">
+          <ChartIcon />
+          <h2>No analytics for your role yet</h2>
+          <p>Workforce charts are currently available to HR and Super Administrators. Your latest figures are on the <Link to="/dashboard">Updates</Link> page.</p>
+        </div>
+      </div>
+    </>
+  )
+}
+
+// Dashboard module 1 (/dashboard): current figures and recent items for each role.
+export default function Dashboard() {
+  const { user } = useAuth()
+  useChartFontRedraw()
   if (!user) return null
   const role = user.role
-  if (role === 'HR Administrator' || role === 'Super Administrator') return <HRDashboard user={user} />
+  if (isWorkforceRole(role)) return <HRDashboard user={user} view="updates" />
   if (role === 'Department Supervisor') return <SupervisorDashboard user={user} />
   if (role === 'Payroll Officer' || role === 'Finance / Auditor') return <PayrollDashboard user={user} />
   return <EmployeeDashboard user={user} />
+}
+
+// Dashboard module 2 (/dashboard/analytics): the charts.
+export function DashboardAnalytics() {
+  const { user } = useAuth()
+  useChartFontRedraw()
+  if (!user) return null
+  if (isWorkforceRole(user.role)) return <HRDashboard user={user} view="analytics" />
+  return <AnalyticsUnavailable />
 }

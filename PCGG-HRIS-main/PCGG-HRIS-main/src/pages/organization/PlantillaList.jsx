@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { apiGet, apiPost, apiPut } from '../../utils/api'
 import { useModal } from '../../components/AppModals'
 import EmployeeSelect from '../../components/EmployeeSelect'
+import './Organization.css'
 
 const STATUSES = ['PERMANENT', 'CO-TERMINUS', 'CONTRACTUAL', 'CASUAL']
 
@@ -332,7 +333,7 @@ export default function PlantillaList() {
       </div>
 
       <div className="card" style={{ marginBottom:16, padding:'12px 16px' }}>
-        <div style={{ display:'flex', gap:20, alignItems:'center', flexWrap:'wrap' }}>
+        <div style={{ display:'flex', gap:20, alignItems:'center', flexWrap:'wrap' }} className="plantilla-filters">
           <span style={{ fontSize:13, fontWeight:600 }}>Appointment Status:</span>
           {STATUSES.map(s => (
             <label key={s} style={{ display:'flex', gap:6, alignItems:'center', fontSize:13, cursor:'pointer' }}>
@@ -351,7 +352,19 @@ export default function PlantillaList() {
 
       <div className="card">
         <div className="table-wrapper">
-          <table>
+          <table className="plantilla-table">
+            <colgroup>
+              <col style={{ width:'8%' }} />
+              <col style={{ width:'12%' }} />
+              <col style={{ width:'7%' }} />
+              <col style={{ width:'4%' }} />
+              <col style={{ width:'11%' }} />
+              <col style={{ width:'13%' }} />
+              <col style={{ width:'10%' }} />
+              <col style={{ width:'10%' }} />
+              <col style={{ width:'11%' }} />
+              <col style={{ width:'14%' }} />
+            </colgroup>
             <thead>
               <tr>
                 <th>Item Number</th>
@@ -379,7 +392,7 @@ export default function PlantillaList() {
                   <td><code>{it.item_code || '—'}</code></td>
                   <td style={{ textAlign:'center' }}>{it.salary_grade}</td>
                   <td>{it.appointment_status}</td>
-                  <td style={{ fontSize:13 }}>
+                  <td>
                     {[it.department_name, it.division_name, it.sub_unit_desc || it.sub_unit_name]
                       .filter(Boolean).join(' › ')}
                   </td>
@@ -388,8 +401,8 @@ export default function PlantillaList() {
                       {it.occupancy_status}
                     </span>
                   </td>
-                  <td style={{ fontSize:13 }}>{it.occupant_name || '—'}</td>
-                  <td style={{ fontSize:13 }}>
+                  <td>{it.occupant_name || '—'}</td>
+                  <td>
                     {it.occupant_emp_id ? (
                       <>
                         {[it.deployed_division_name || it.deployed_department_name,
@@ -401,16 +414,14 @@ export default function PlantillaList() {
                       </>
                     ) : '—'}
                   </td>
-                  <td style={{ textAlign:'center', whiteSpace:'nowrap' }}>
-                    <button className="btn btn-secondary btn-sm" onClick={() => setDetailsFor(it)}>View Details</button>
-                    {' '}
-                    <button className="btn btn-primary btn-sm" onClick={() => setAssignFor(it)}>Edit Deployment</button>
-                    {it.occupancy_status !== 'FILLED' && (
-                      <>
-                        {' '}
+                  <td style={{ textAlign:'center' }}>
+                    <div className="plantilla-actions">
+                      <button className="btn btn-secondary btn-sm" onClick={() => setDetailsFor(it)}>View Details</button>
+                      <button className="btn btn-primary btn-sm" onClick={() => setAssignFor(it)}>Edit Deployment</button>
+                      {it.occupancy_status !== 'FILLED' && (
                         <button className="btn btn-danger btn-sm" onClick={() => handleDelete(it)}>Delete</button>
-                      </>
-                    )}
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

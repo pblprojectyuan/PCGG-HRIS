@@ -1,4 +1,32 @@
 const { createIdentityService } = require('./identity-service');
+const bcrypt = require('bcrypt');
+
+test('real bcrypt stores salted cost-12 hashes rather than plaintext and rejects the wrong password', async () => {
+  const service = createIdentityService({ hashPassword: bcrypt.hash });
+  const client = { query: jest.fn().mockResolvedValue({ rows: [] }) };
+  const password = 'Synthetic-Test-Password-Only!42';
+  await service.createEmployeeUser(client, { emp_id: 'TEST-1', password });
+  await service.createEmployeeUser(client, { emp_id: 'TEST-2', password });
+  const first = client.query.mock.calls[0][1][1];
+  const second = client.query.mock.calls[1][1][1];
+  expect(first).not.toBe(password);
+  expect(second).not.toBe(first);
+  expect(bcrypt.getRounds(first)).toBe(12);
+  expect(await bcrypt.compare(password, first)).toBe(true);
+  expect(await bcrypt.compare('incorrect-password', first)).toBe(false);
+  expect(client.query.mock.calls.every(([, params]) => !params.includes(password))).toBe(true);
+});
+
+test('HR reset writes a real cost-12 hash, never the supplied plaintext', async () => {
+  const service = createIdentityService({ hashPassword: bcrypt.hash });
+  const pool = { query: jest.fn().mockResolvedValue({ rows: [{ emp_id: 'TEST-1' }] }) };
+  const password = 'Synthetic-Reset-Only!42';
+  await service.setEmployeePassword(pool, 'TEST-1', password, 'TEST-HR');
+  const hash = pool.query.mock.calls[1][1][0];
+  expect(bcrypt.getRounds(hash)).toBe(12);
+  expect(await bcrypt.compare(password, hash)).toBe(true);
+  expect(JSON.stringify(pool.query.mock.calls)).not.toContain(password);
+});
 
 test('creates employee credentials using a generated hash and existing defaults', async () => {
   const hashPassword = jest.fn().mockResolvedValue('hashed-default');

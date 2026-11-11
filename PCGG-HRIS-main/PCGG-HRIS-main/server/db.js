@@ -94,6 +94,7 @@ const STARTUP_MIGRATIONS = [
   'link-licenses-to-pds-eligibility.sql', // stable PDS eligibility IDs and renewal metadata link
   'add-employee-document-folders.sql',    // 201-file subfolders + document archive columns (§5)
   'add-pds-supporting-documents.sql',
+  'add-loan-catalog.sql',             // deduction categories, loan maximums/frequency, statutory + loan + dues seed rows
 ];
 
 async function runStartupMigrations() {

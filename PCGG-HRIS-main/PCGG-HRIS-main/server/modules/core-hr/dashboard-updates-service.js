@@ -1,0 +1,110 @@
+const { isHR } = require('../../middleware/access');
+const { proofSummary } = require('../compliance-records/pds-proof-rules');
+const { resourceLimitError } = require('../../utils/resource-limits');
+
+const QUEUES = [
+  { key: 'pass-slips', table: 'pass_slips', date: 'date', detail: 'purpose', archived: false },
+  { key: 'overtime', table: 'overtime_requests', date: 'overtime_date', detail: 'reason', archived: false },
+  { key: 'shift-changes', table: 'shift_change_requests', date: 'effective_date', detail: 'reason', archived: true },
+  { key: 'dtr-corrections', table: 'dtr_corrections', date: 'correction_date', detail: 'reason', archived: true },
+];
+const PAGE_SIZE = 5;
+
+function createDashboardUpdatesService(pool) {
+  async function getUpdates(user, query = {}) {
+    if (!isHR(user)) {
+      throw Object.assign(new Error('Only HR staff can view workforce updates.'), { status: 403 });
+    }
+    const requestedPage = query.pds_page === undefined ? 1 : Number(query.pds_page);
+    if (!Number.isInteger(requestedPage) || requestedPage < 1 || requestedPage > 100000) {
+      throw Object.assign(new Error('pds_page must be a positive integer no greater than 100000.'), { status: 400 });
+    }
+    if (query.pds_search !== undefined && (typeof query.pds_search !== 'string' || query.pds_search.length > 100)) {
+      throw Object.assign(new Error('pds_search must be text no longer than 100 characters.'), { status: 400 });
+    }
+    const search = (query.pds_search || '').trim().toLowerCase();
+    if (query.all_rows !== undefined && !['true', 'false'].includes(query.all_rows)) {
+      throw Object.assign(new Error('all_rows must be true or false.'), { status: 400 });
+    }
+    const allRows = query.all_rows === 'true';
+
+    const queues = await Promise.all(QUEUES.map(async queue => {
+      // Identifiers come only from the compile-time queue definitions above.
+      const { rows } = await pool.query(
+        `SELECT r.id, r.emp_id, r.created_at, e.first_name || ' ' || e.last_name AS employee_name,
+                e.department, r.${queue.date} AS request_date, r.${queue.detail} AS detail,
+                COUNT(*) OVER()::int AS total
+         FROM ${queue.table} r JOIN employees e ON e.emp_id = r.emp_id
+         WHERE r.status = $1 ${queue.archived ? 'AND r.archived_at IS NULL' : ''}
+         ORDER BY r.created_at ASC, r.id ASC LIMIT $2`,
+        ['Pending', allRows ? 1000 : PAGE_SIZE]
+      );
+      if (allRows && rows[0]?.total > 1000) {
+        throw resourceLimitError('A dashboard approval queue exceeds 1000 requests. Open its module to narrow the results.');
+      }
+      return {
+        key: queue.key,
+        total: rows[0]?.total || 0,
+        rows: rows.map(({ total, ...row }) => row),
+      };
+    }));
+
+    const { rows: employees } = await pool.query(
+      `SELECT e.emp_id, e.first_name || ' ' || e.last_name AS employee_name,
+              e.department, e.updated_at, jsonb_build_object(
+                'eligibility', e.pds->'eligibility',
+                'learning_development', e.pds->'learning_development'
+              ) AS pds,
+              COALESCE(d.documents, '[]'::json) AS documents
+       FROM employees e
+       LEFT JOIN (
+         SELECT emp_id, json_agg(json_build_object(
+           'subfolder_slot', subfolder_slot, 'pds_entry_key', pds_entry_key
+         )) AS documents
+         FROM employee_documents
+         WHERE archived_at IS NULL AND subfolder_slot IN (1, 3)
+         GROUP BY emp_id
+       ) d ON d.emp_id = e.emp_id
+       ORDER BY e.last_name, e.first_name, e.emp_id LIMIT 1001`
+    );
+    if (employees.length > 1000) {
+      throw resourceLimitError('PDS dashboard follow-up supports up to 1000 employees. Use the Document Repository to review a larger workforce.');
+    }
+    const incomplete = employees.flatMap(employee => {
+      const sections = [
+        { slot: 1, label: 'Eligibility' },
+        { slot: 3, label: 'Learning and development' },
+      ].map(section => ({
+        ...section,
+        missing: proofSummary(employee.pds, section.slot, employee.documents)
+          .entries.filter(entry => entry.document_count === 0).length,
+      })).filter(section => section.missing > 0);
+      if (!sections.length) return [];
+      return [{
+        emp_id: employee.emp_id,
+        employee_name: employee.employee_name,
+        department: employee.department,
+        updated_at: employee.updated_at,
+        missing_count: sections.reduce((sum, section) => sum + section.missing, 0),
+        detail: sections.map(section => `${section.label}: ${section.missing} missing`).join('; '),
+      }];
+    });
+    const filtered = incomplete.filter(employee => !search ||
+      employee.employee_name.toLowerCase().includes(search) ||
+      employee.emp_id.toLowerCase().includes(search));
+    const page = Math.min(requestedPage, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
+    return {
+      pending_total: queues.reduce((sum, queue) => sum + queue.total, 0),
+      queues,
+      incomplete_proofs: {
+        total: filtered.length, overall_total: incomplete.length, page: allRows ? 1 : page,
+        per_page: allRows ? 1000 : PAGE_SIZE,
+        rows: allRows ? filtered : filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+      },
+    };
+  }
+
+  return { getUpdates };
+}
+
+module.exports = { createDashboardUpdatesService };

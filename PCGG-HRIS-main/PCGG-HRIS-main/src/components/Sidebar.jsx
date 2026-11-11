@@ -62,7 +62,8 @@ const navConfig = [
   {
     label: 'Overview',
     links: [
-      { to: '/dashboard', label: 'Dashboard', icon: 'dashboard', roles: 'all' },
+      { to: '/dashboard', label: 'Updates', icon: 'dashboard', roles: 'all', end: true },
+      { to: '/dashboard/analytics', label: 'Analytics', icon: 'chartBar', roles: 'all' },
     ]
   },
   {
@@ -162,7 +163,7 @@ function SidebarLink({ link, collapsed }) {
 
   if (!link.children?.length) {
     return (
-      <NavLink to={link.to} className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`} title={collapsed ? link.label : ''}>
+      <NavLink end={link.end} to={link.to} className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`} title={collapsed ? link.label : ''}>
         <Icon name={link.icon} />
         <span className="sidebar-link-text">{link.label}</span>
       </NavLink>

@@ -71,6 +71,12 @@
   --preview-sidebar: #061632;
 }
 
+.appearance-preview--dark {
+  --preview-navy: #24598d;
+  --preview-bg: #0d1117;
+  --preview-sidebar: #091a2b;
+}
+
 .appearance-preview-sidebar {
   width: 22%;
   background: var(--preview-sidebar);
@@ -96,6 +102,11 @@
   border: 1px solid #d5deeb;
   background: #fff;
   border-radius: 5px;
+}
+
+.appearance-preview--dark .appearance-preview-card {
+  border-color: #344253;
+  background: #202a37;
 }
 
 .appearance-preview-line {

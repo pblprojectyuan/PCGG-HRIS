@@ -5,6 +5,7 @@ import { fileExtension } from '../../modules/compliance-records/document-rules'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
+import EmployeeTable, { RecordWarning } from '../../components/EmployeeTable'
 
 const FIELD_OPTIONS = [
   { value: 'time_in', label: 'Time In' },
@@ -92,7 +93,8 @@ export default function DTRCorrection() {
 
       {/* Correction History Table */}
       <div className="card">
-        <div className="table-wrapper">
+        <EmployeeTable rows={corrections} label="DTR correction requests" dateLabel="request filed" defaultSort="newest">
+          {rows => (
           <table>
             <thead>
               <tr>
@@ -110,7 +112,7 @@ export default function DTRCorrection() {
               </tr>
             </thead>
             <tbody>
-              {corrections.map(corr => (
+              {rows.map(corr => (
                 <tr key={corr.id}>
                   <td>
                     <span style={{ fontSize: 13 }}>{corr.correction_id}</span>
@@ -150,7 +152,7 @@ export default function DTRCorrection() {
                         📎
                       </button>
                     ) : (
-                      <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>—</span>
+                      <RecordWarning label="Missing supporting document" />
                     )}
                   </td>
                   <td style={{ textAlign: 'center' }}>
@@ -186,7 +188,7 @@ export default function DTRCorrection() {
                   )}
                 </tr>
               ))}
-              {corrections.length === 0 && (
+              {rows.length === 0 && (
                 <tr>
                   <td
                     colSpan={colCount()}
@@ -198,7 +200,8 @@ export default function DTRCorrection() {
               )}
             </tbody>
           </table>
-        </div>
+          )}
+        </EmployeeTable>
       </div>
 
       {showModal && (

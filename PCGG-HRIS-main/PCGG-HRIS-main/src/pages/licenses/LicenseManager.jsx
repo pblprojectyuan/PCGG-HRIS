@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import { useAuth } from '../../context/AuthContext'
 import { LICENSE_STATUSES, minimumLicenseExpiry, validateLicenseDates } from '../../modules/compliance-records/license-validation'
+import EmployeeTable, { RecordWarning } from '../../components/EmployeeTable'
 
 // Pure function: classify expiry status based on expiration date
 export function classifyExpiry(expirationDate, today = new Date()) {
@@ -50,12 +51,14 @@ export default function LicenseManager() {
   const [filterExpiring, setFilterExpiring] = useState('')
   const { modal, showError, showConfirm } = useModal()
   const { isHR } = useAuth()
+  const loadSequence = useRef(0)
 
   useEffect(() => {
     loadLicenses()
   }, [filterStatus, filterExpiring])
 
   const loadLicenses = async () => {
+    const sequence = ++loadSequence.current
     setLoading(true)
     try {
       const params = new URLSearchParams()
@@ -63,11 +66,11 @@ export default function LicenseManager() {
       if (filterExpiring) params.append('expiring_soon', filterExpiring)
       const query = params.toString() ? `?${params.toString()}` : ''
       const data = await apiGet(`/licenses${query}`)
-      setLicenses(data)
+      if (sequence === loadSequence.current) setLicenses(data)
     } catch (err) {
-      showError(err.message)
+      if (sequence === loadSequence.current) showError(err.message)
     } finally {
-      setLoading(false)
+      if (sequence === loadSequence.current) setLoading(false)
     }
   }
 
@@ -86,8 +89,6 @@ export default function LicenseManager() {
       }
     })
   }
-
-  if (loading) return <div className="page-content"><p>Loading...</p></div>
 
   return (
     <>
@@ -148,7 +149,8 @@ export default function LicenseManager() {
       </div>
 
       <div className="card" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
-        <div className="table-wrapper">
+        <EmployeeTable rows={licenses} label="license renewals" dateKey="issue_date" dateLabel="issue date" loading={loading}>
+          {rows => (
           <table>
             <thead>
               <tr>
@@ -165,13 +167,14 @@ export default function LicenseManager() {
               </tr>
             </thead>
             <tbody>
-              {licenses.map(lic => {
+              {rows.map(lic => {
                 const expiryStatus = lic.expiry_status || 'No validity date'
                 const daysUntil = lic.days_until_expiry
                 return (
                   <tr key={lic.id != null ? `renewal-${lic.id}` : `pds-${lic.emp_id}-${lic.pds_eligibility_id}`}>
                     <td>
                       <div style={{ fontWeight: 500, lineHeight: 1.4, fontSize: '13px' }}>
+                        {lic.expiry_status === 'Expired' && <RecordWarning overdue label="Overdue license renewal" />}
                         {lic.first_name} {lic.last_name}
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.4 }}>
@@ -181,7 +184,7 @@ export default function LicenseManager() {
                     <td style={{ fontSize: '13px' }}>
                       {lic.pds_license_type || lic.license_type}
                       {lic.pds_eligibility_id && !lic.pds_linked && (
-                        <div className="badge badge-danger" style={{ marginTop: 4 }}>PDS entry missing</div>
+                        <div className="badge badge-warning" style={{ marginTop: 4 }}><RecordWarning label="Missing PDS entry" />PDS entry missing</div>
                       )}
                       {lic.pds_linked && (
                         <div style={{ marginTop: 4 }}>
@@ -234,7 +237,7 @@ export default function LicenseManager() {
                   </tr>
                 )
               })}
-              {licenses.length === 0 && (
+              {rows.length === 0 && (
                 <tr>
                   <td colSpan="10" style={{ textAlign: 'center', padding: 'var(--space-xxl)', color: 'var(--text-muted)' }}>
                     No license records found. Add an eligibility or license in the employee's PDS Section IV.
@@ -243,7 +246,8 @@ export default function LicenseManager() {
               )}
             </tbody>
           </table>
-        </div>
+          )}
+        </EmployeeTable>
       </div>
 
       {showModal && (

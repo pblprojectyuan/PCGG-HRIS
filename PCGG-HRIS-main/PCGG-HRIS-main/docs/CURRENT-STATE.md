@@ -6,6 +6,48 @@ lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
 
+## Password, HTTPS and credential rotation checks - 2026-11-11
+
+- Automated Identity tests use real bcrypt, not just mocked hash functions:
+  creation, HR reset, self-service change/reset, salt uniqueness, cost 12,
+  successful login and wrong-password rejection. These are synthetic tests;
+  they do not audit existing database passwords.
+- With `FORCE_HTTPS=true`, plaintext GET/HEAD redirects use 308; plaintext
+  POST and other write methods return 426 before authentication/body parsing.
+  Configure the browser/API base URL as HTTPS from the outset: rejecting HTTP
+  cannot undo disclosure if a client already sent credentials over plaintext.
+  HSTS is sent on HTTPS responses. The backend trusts one proxy hop; only the
+  trusted TLS terminator may reach the backend, and it must overwrite forwarded
+  protocol headers. Localhost HTTP development remains unchanged and is NOT
+  encrypted. Proxy-header tests do not certify a deployed site's certificate.
+- A separate synthetic TLS test creates a one-day local certificate in a temporary
+  directory, uses certificate verification (never `rejectUnauthorized:false`),
+  verifies actual GET/POST TLS sockets on both ends, rejects an untrusted
+  certificate, and removes its key/certificate afterward. Requires OpenSSL on
+  PATH on Unix, Git for Windows' OpenSSL, or `OPENSSL_BIN` pointing to OpenSSL.
+  This verifies the test server, not the running localhost or production site.
+- JWT rotation: securely generate a replacement signing secret outside source
+  control. Deploy it as `JWT_SECRET` on every instance; put the former value in
+  `JWT_PREVIOUS_SECRET` and set `JWT_PREVIOUS_SECRET_VALID_UNTIL` to an absolute
+  ISO timestamp with timezone, at most 24 hours ahead. New tokens use only the
+  current secret; old session, MFA, reset and email tokens work until their own
+  expiry or the overlap deadline, whichever comes first. Identity rate-limit
+  subject verification uses the same verifier. Remove both previous settings
+  after expiry. For a compromised key, do not enable overlap: revoke immediately.
+  Coordinate an all-instance deployment/restart; this is operator-controlled
+  rotation, not automatic key issuance or an unauthenticated rotation endpoint.
+- CrossChex webhook rotation similarly accepts the previous header secret only
+  until `CROSSCHEX_WEBHOOK_PREVIOUS_SECRET_VALID_UNTIL`, alongside
+  `CROSSCHEX_WEBHOOK_PREVIOUS_SECRET`. Invalid/incomplete configuration fails
+  closed. Query/body secrets remain disallowed.
+- For outbound CrossChex Cloud, obtain a replacement pair from the provider,
+  replace `CROSSCHEX_API_KEY` and `CROSSCHEX_API_SECRET` together, restart all
+  backend instances, test synchronization, then revoke the old pair at the
+  provider. A changed pair or API base invalidates the in-memory token cache.
+  Old keys are not retried on authentication failure. Only HTTPS API URLs are
+  accepted and redirects are disabled to prevent credential forwarding.
+  Provider-side issuance/revocation is not automated or live-tested here.
+
 ## Consolidated system documentation - 2026-11-09
 
 See the [Complete System Guide](SYSTEM-DOCUMENTATION.md) for a checkout-specific

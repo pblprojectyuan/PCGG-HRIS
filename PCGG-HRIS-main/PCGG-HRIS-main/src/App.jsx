@@ -13,6 +13,7 @@ import VerifyEmail from './pages/VerifyEmail'
 const AccountSecurity = lazy(() => import('./pages/AccountSecurity'))
 const Appearance = lazy(() => import('./pages/settings/Appearance'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
+const DashboardAnalytics = lazy(() => import('./pages/Dashboard').then(module => ({ default: module.DashboardAnalytics })))
 const EmployeeList = lazy(() => import('./pages/employees/EmployeeList'))
 const EmployeeDetail = lazy(() => import('./pages/employees/EmployeeDetail'))
 const AttendanceLog = lazy(() => import('./pages/attendance/AttendanceLog'))
@@ -20,6 +21,7 @@ const DTRView = lazy(() => import('./pages/attendance/DTRView'))
 const BiometricImport = lazy(() => import('./pages/attendance/BiometricImport'))
 const PayrollList = lazy(() => import('./pages/payroll/PayrollList'))
 const PayrollGeneration = lazy(() => import('./pages/payroll/PayrollGeneration'))
+const PayrollRegister = lazy(() => import('./pages/payroll/PayrollRegister'))
 const Payslip = lazy(() => import('./pages/payroll/Payslip'))
 const PayrollAdjustment = lazy(() => import('./pages/payroll/PayrollAdjustment'))
 const Reports = lazy(() => import('./pages/reports/Reports'))
@@ -79,6 +81,7 @@ function AppRoutes() {
       <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<Dashboard />} />
+        <Route path="dashboard/analytics" element={<DashboardAnalytics />} />
         <Route path="employees" element={<EmployeeList />} />
         <Route path="employees/:id" element={<EmployeeDetail />} />
         <Route path="my-profile" element={<EmployeeDetail />} />
@@ -90,6 +93,7 @@ function AppRoutes() {
         <Route path="attendance/dtr/:empId/:month" element={<DTRView />} />
         <Route path="payroll" element={<PayrollList />} />
         <Route path="payroll/generate" element={<PayrollGeneration />} />
+        <Route path="payroll/register" element={<PayrollRegister />} />
         <Route path="payroll/payslip/:payrollId" element={<Payslip />} />
         <Route path="payroll/adjust/:payrollId" element={<PayrollAdjustment />} />
         <Route path="reports" element={<Reports />} />

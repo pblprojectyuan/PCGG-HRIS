@@ -1,0 +1,180 @@
+/* Document Repository: employee rows act as expandable file folders. */
+.doc-repository {
+  --doc-motion-fast: 150ms;
+  --doc-motion: 250ms;
+  --doc-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+.doc-repository .doc-folder-row {
+  cursor: pointer;
+  transition: background-color var(--doc-motion-fast) var(--doc-ease);
+}
+
+.doc-repository .doc-folder-row.is-open {
+  background: var(--surface2);
+}
+
+.doc-repository .doc-folder-row.is-open > td {
+  border-bottom-color: transparent;
+}
+
+.doc-folder-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--primary);
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--doc-motion-fast) var(--doc-ease);
+}
+
+.doc-folder-toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.doc-folder-chevron {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--doc-icon-color);
+  transition: transform var(--doc-motion) var(--doc-ease), color var(--doc-motion-fast) var(--doc-ease);
+}
+
+.doc-folder-row.is-open .doc-folder-chevron {
+  transform: rotate(90deg);
+}
+
+.doc-repository .doc-folder-icon,
+.doc-file-icon {
+  color: var(--doc-icon-color);
+  transition: color var(--doc-motion-fast) var(--doc-ease);
+}
+
+.doc-file-icon svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.doc-folder-row:hover .doc-folder-icon,
+.doc-folder-row:hover .doc-folder-chevron,
+.doc-folder-toggle:focus-visible .doc-folder-icon,
+.doc-folder-toggle:focus-visible .doc-folder-chevron,
+.doc-file-item:hover .doc-file-icon {
+  color: var(--doc-icon-color-hover);
+}
+
+/* Height animates with the 0fr -> 1fr grid technique; no fixed max-height. */
+.doc-repository .doc-files-row,
+.doc-repository .doc-files-row:hover {
+  background: var(--surface2);
+}
+
+.card.doc-repository > .table-wrapper > table > tbody > tr.doc-files-row > td {
+  padding: 0;
+  border-bottom-width: 0;
+}
+
+.card.doc-repository > .table-wrapper > table > tbody > tr.doc-files-row.is-open > td {
+  border-bottom-width: 1px;
+}
+
+.doc-files-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--doc-motion) var(--doc-ease),
+    opacity var(--doc-motion) var(--doc-ease),
+    visibility 0s linear var(--doc-motion);
+}
+
+.doc-files-row.is-open .doc-files-panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows var(--doc-motion) var(--doc-ease),
+    opacity var(--doc-motion) var(--doc-ease),
+    visibility 0s linear 0s;
+}
+
+.doc-files-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.doc-files-content {
+  padding: 0 18px 14px 66px;
+}
+
+.doc-file-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doc-file-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--doc-motion-fast) var(--doc-ease);
+}
+
+.doc-file-item:hover {
+  background: var(--surface);
+}
+
+.doc-file-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.doc-file-type {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.doc-file-date {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.doc-files-message {
+  padding: 8px 10px;
+  color: var(--text-muted);
+}
+
+.doc-files-open {
+  margin: 6px 10px 0;
+  font-size: 12px;
+  transition: color var(--doc-motion-fast) var(--doc-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-repository *,
+  .doc-repository *::before,
+  .doc-repository *::after {
+    transition: none !important;
+  }
+}

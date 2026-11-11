@@ -1,0 +1,24 @@
+.attendance-analytics { min-width: 0; margin: 32px 0; }
+.attendance-section-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 24px; }
+.attendance-section-heading h2 { font-size: 20px; font-weight: 600; color: #002366; margin-bottom: 8px; }
+.attendance-section-heading p, .attendance-method { font-size: 12px; color: var(--text-muted); line-height: 1.6; }
+.attendance-month { display: grid; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.attendance-month :is(input, select) { min-height: 42px; width: 100%; background: #f3f5f8; border: 1px solid #dce1e8; border-radius: 8px; padding: 8px 12px; color: #252b35; color-scheme: light; }
+.attendance-filters { display: flex; flex-wrap: wrap; align-items: end; justify-content: flex-end; gap: 12px; width: 100%; }
+.attendance-shown-by { display: flex; align-items: center; gap: 14px; min-height: 42px; padding: 8px 14px; border: 1px solid #dce1e8; border-radius: 4px; background: #f3f5f8; color: #252b35; font-size: 14px; }
+.attendance-shown-by > span { color: #69717e; }
+.attendance-metric-filter select { background: #f3f5f8; color: #252b35; border-color: #dce1e8; border-radius: 4px; color-scheme: light; }
+.attendance-bars .workforce-line-canvas { min-width: 460px; }
+.attendance-averages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.attendance-averages .workforce-chart { display: grid; gap: 8px; }
+.attendance-averages span, .attendance-averages small { font-size: 12px; color: #69717e; }
+.attendance-averages strong { font-size: 30px; color: #252b35; }
+.attendance-analytics .attendance-attendees { color: #2874a5; }
+.attendance-analytics .attendance-absentees { color: #ae405c; }
+.attendance-method { margin: 14px 0 20px; }
+.attendance-error { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; }
+.analytics-demo-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; padding: 18px 22px; background: #f3f5f8; color: #252b35; border: 1px solid #dce1e8; border-radius: 14px; }
+.analytics-demo-banner p { font-size: 12px; color: #59616d; margin: 6px 0 0; }
+.analytics-demo-toggle { display: flex; gap: 10px; align-items: center; font-size: 13px; font-weight: 700; cursor: pointer; }
+.analytics-demo-toggle input { width: 18px; height: 18px; accent-color: #3181b9; }
+@media (max-width: 600px) { .attendance-averages { grid-template-columns: minmax(0, 1fr); } }

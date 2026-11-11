@@ -25,14 +25,7 @@ const rateLimits = getRateLimitRegistry();
 app.set('trust proxy', 1);
 
 // Phase 2: enforce HTTPS in production when behind TLS terminator
-if (process.env.FORCE_HTTPS === 'true') {
-  app.use((req, res, next) => {
-    const proto = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http');
-    if (proto === 'https') return next();
-    return res.redirect(301, `https://${req.headers.host}${req.originalUrl}`);
-  });
-  app.use(helmet.hsts({ maxAge: 31536000, includeSubDomains: true }));
-}
+require('./middleware/https-only').configureHttps(app);
 
 // ---- Middleware ----
 // Production origins (e.g. https://your-app.onrender.com). Comma-separated.
@@ -201,6 +194,7 @@ app.use('/api/holidays', holidaysRoutes);
 app.use('/api/shifts', shiftsRoutes);
 app.use('/api/payroll-adjustments', payrollAdjustmentsRoutes);
 app.use('/api/pass-slips', passSlipsRoutes);
+app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/overtime', overtimeRoutes);
 app.use('/api/shift-changes', shiftChangesRoutes);
 app.use('/api/dtr-corrections', dtrCorrectionsRoutes);

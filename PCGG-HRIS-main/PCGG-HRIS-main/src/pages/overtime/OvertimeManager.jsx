@@ -3,7 +3,7 @@ import { apiGet, apiPost, apiPut } from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
-import Pagination from '../../components/Pagination'
+import EmployeeTable from '../../components/EmployeeTable'
 
 function getStatusBadgeClass(status) {
   switch (status) {
@@ -37,8 +37,6 @@ export default function OvertimeManager() {
   const [approveModal, setApproveModal] = useState(null)   // { request, action: 'Approved'|'Rejected' }
   const [actualHoursModal, setActualHoursModal] = useState(null) // request
   const { modal, showError } = useModal()
-  const [currentPage, setCurrentPage] = useState(1)
-  const [itemsPerPage] = useState(15)
 
   const canApprove = isHR() || isSupervisor()
   const showEmployeeCol = isHR() || isSupervisor()
@@ -62,12 +60,6 @@ export default function OvertimeManager() {
   const handleApproveReject = (request, action) => {
     setApproveModal({ request, action })
   }
-
-  // Pagination
-  const totalItems = overtimeList.length
-  const startIndex = (currentPage - 1) * itemsPerPage
-  const endIndex = startIndex + itemsPerPage
-  const paginatedOvertimeList = overtimeList.slice(startIndex, endIndex)
 
   // Column count helper for empty-row colspan
   const colCount = () => {
@@ -99,7 +91,8 @@ export default function OvertimeManager() {
 
       {/* Overtime History Table */}
       <div className="card">
-        <div className="table-wrapper">
+        <EmployeeTable rows={overtimeList} label="overtime requests" dateLabel="request filed" defaultSort="newest">
+          {rows => (
           <table>
             <thead>
               <tr>
@@ -115,7 +108,7 @@ export default function OvertimeManager() {
               </tr>
             </thead>
             <tbody>
-              {paginatedOvertimeList.map(req => (
+              {rows.map(req => (
                 <tr key={req.id}>
                   <td>
                     <span style={{ fontSize: 13 }}>{req.overtime_id}</span>
@@ -185,7 +178,7 @@ export default function OvertimeManager() {
                   )}
                 </tr>
               ))}
-              {paginatedOvertimeList.length === 0 && (
+              {rows.length === 0 && (
                 <tr>
                   <td
                     colSpan={colCount()}
@@ -197,13 +190,8 @@ export default function OvertimeManager() {
               )}
             </tbody>
           </table>
-        </div>
-        <Pagination
-          currentPage={currentPage}
-          totalItems={totalItems}
-          itemsPerPage={itemsPerPage}
-          onPageChange={setCurrentPage}
-        />
+          )}
+        </EmployeeTable>
       </div>
 
       {showModal && (

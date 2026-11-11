@@ -20,7 +20,7 @@ export default function PayrollPeriodForm({
           <ul style={{ marginTop: 8, marginBottom: 0, paddingLeft: 20 }}>
             <li>Late and undertime deductions from biometric attendance</li>
             <li>Leave Without Pay (LWOP) from approved leave requests</li>
-            <li>Government contributions (SSS, PhilHealth, Pag-IBIG)</li>
+            <li>Government contributions (GSIS, PhilHealth, Pag-IBIG; SSS for Contract of Service)</li>
             <li>Withholding tax based on 2024 TRAIN Law</li>
             <li>Employee-specific deductions (loans, advances, etc.)</li>
             <li>Tax distributions (13th/14th month pay tax spreading)</li>

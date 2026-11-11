@@ -32,7 +32,7 @@ describe('compensation deduction service', () => {
     expect(result).toEqual({ id: 5, deduction_code: 'loan', name: 'Loan' });
     expect(pool.query.mock.calls[0][1]).toEqual([
       'loan', 'Loan', undefined, undefined, undefined, undefined, undefined, 'ALL', false,
-      undefined, undefined, 'HR-1',
+      undefined, undefined, 'HR-1', 'OTHER', null, null, null, 'PER_PERIOD',
     ]);
     expect(pool.query.mock.calls[1][1][1]).toBe('DEDUCTION_TYPE_CREATED');
   });
@@ -91,15 +91,73 @@ describe('compensation deduction service', () => {
   });
 
   test('assigns an employee deduction with the existing recurring default behavior', async () => {
-    pool.query.mockResolvedValueOnce({ rows: [{ id: 8, emp_id: 'EMP-1' }] })
+    pool.query.mockResolvedValueOnce({ rows: [{ frequency: 'PER_PERIOD' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 8, emp_id: 'EMP-1' }] })
       .mockResolvedValueOnce({ rows: [] });
 
     await expect(service.assignEmployeeDeduction({
-      emp_id: 'EMP-1', deduction_type_id: 2, end_date: '', is_recurring: false,
+      emp_id: 'EMP-1', deduction_type_id: 2, start_date: '2026-10-01', end_date: '', is_recurring: false,
     }, 'PAY-1')).resolves.toEqual({ id: 8, emp_id: 'EMP-1' });
 
-    expect(pool.query.mock.calls[0][1]).toEqual(['EMP-1', 2, undefined, undefined, null, true, undefined]);
-    expect(pool.query.mock.calls[1][1][1]).toBe('EMPLOYEE_DEDUCTION_ASSIGNED');
+    expect(pool.query.mock.calls[1][1]).toEqual(['EMP-1', 2, undefined, '2026-10-01', null, true, undefined, null]);
+    expect(pool.query.mock.calls[2][1][1]).toBe('EMPLOYEE_DEDUCTION_ASSIGNED');
+  });
+
+  test('stores a loan principal and duration, and ends one-time deductions on their start date', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [{ frequency: 'MONTHLY' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 9, emp_id: 'EMP-1' }] }).mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ frequency: 'ONE_TIME' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 10, emp_id: 'EMP-1' }] }).mockResolvedValueOnce({ rows: [] });
+
+    await service.assignEmployeeDeduction({
+      emp_id: 'EMP-1', deduction_type_id: 3, custom_amount: 2500, principal_amount: '20000',
+      start_date: '2026-10-01', end_date: '2027-03-31',
+    }, 'HR-1');
+    expect(pool.query.mock.calls[1][1]).toEqual(['EMP-1', 3, 2500, '2026-10-01', '2027-03-31', true, undefined, '20000']);
+
+    await service.assignEmployeeDeduction({ emp_id: 'EMP-1', deduction_type_id: 4, custom_amount: 500, start_date: '2026-10-01' }, 'HR-1');
+    expect(pool.query.mock.calls[4][1].slice(3, 5)).toEqual(['2026-10-01', '2026-10-01']);
+  });
+
+  test('rejects an end date before the start date, a missing start date and negative amounts', async () => {
+    pool.query.mockResolvedValue({ rows: [{ frequency: 'MONTHLY' }] });
+
+    await expect(service.assignEmployeeDeduction({
+      emp_id: 'EMP-1', deduction_type_id: 3, start_date: '2026-10-01', end_date: '2026-09-01',
+    }, 'HR-1')).rejects.toMatchObject({ status: 400, message: 'The end date can not be before the start date.' });
+    await expect(service.assignEmployeeDeduction({ emp_id: 'EMP-1', deduction_type_id: 3 }, 'HR-1'))
+      .rejects.toMatchObject({ status: 400 });
+    await expect(service.assignEmployeeDeduction({
+      emp_id: 'EMP-1', deduction_type_id: 3, start_date: '2026-10-01', custom_amount: -5,
+    }, 'HR-1')).rejects.toMatchObject({ status: 400 });
+    expect(pool.query.mock.calls.every(([sql]) => !/INSERT INTO employee_deductions/.test(sql))).toBe(true);
+  });
+
+  test('validates the loan catalog fields on a deduction type', async () => {
+    await expect(service.createType({ deduction_code: 'X', name: 'X', category: 'BOGUS' }, 'HR-1'))
+      .rejects.toMatchObject({ status: 400 });
+    await expect(service.createType({ deduction_code: 'X', name: 'X', frequency: 'DAILY' }, 'HR-1'))
+      .rejects.toMatchObject({ status: 400 });
+    await expect(service.createType({ deduction_code: 'X', name: 'X', max_amount: -1 }, 'HR-1'))
+      .rejects.toMatchObject({ status: 400 });
+    expect(pool.query).not.toHaveBeenCalled();
+  });
+
+  test('stores loan catalog fields and lets an update clear a maximum amount', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [{ id: 6, category: 'LOAN' }] }).mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: 6, name: 'Loan', calculation_method: 'FIXED', is_active: true }] })
+      .mockResolvedValueOnce({ rows: [{ id: 6, name: 'Loan', calculation_method: 'FIXED', is_active: true }] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    await service.createType({
+      deduction_code: 'EMERG', name: 'Emergency Loan', category: 'LOAN', lender: ' Ginhawa ',
+      max_amount: '20000', max_note: '', frequency: 'MONTHLY',
+    }, 'HR-1');
+    expect(pool.query.mock.calls[0][1].slice(12)).toEqual(['LOAN', 'Ginhawa', 20000, null, 'MONTHLY']);
+
+    await service.updateType('6', { max_amount: '' }, 'HR-1');
+    const params = pool.query.mock.calls[3][1];
+    expect(params.slice(12)).toEqual([null, null, false, null, true, null, false, null]);
   });
 
   test('updates an employee deduction and returns null when missing', async () => {

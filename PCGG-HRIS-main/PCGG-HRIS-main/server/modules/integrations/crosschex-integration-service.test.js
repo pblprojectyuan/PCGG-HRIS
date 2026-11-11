@@ -89,6 +89,44 @@ describe('isEnabled', () => {
     process.env.CROSSCHEX_API_SECRET = 's';
     expect(service.isEnabled()).toBe(true);
   });
+
+  describe('credential rotation and encrypted outbound transport policy', () => {
+    function makeService() {
+      mockQuery.mockResolvedValue({ rows: [] });
+      return createCrosschexIntegrationService({ pool: mockPool, punchIngestion: mockIngestion });
+    }
+
+    test('refreshes the cached token when either provider credential changes', async () => {
+      process.env.CROSSCHEX_API_KEY = 'test-key-one';
+      process.env.CROSSCHEX_API_SECRET = 'test-secret-one';
+      axios.post.mockResolvedValue({ data: { payload: { token: 'test-token' } } });
+      const instance = makeService();
+      await instance.getToken();
+      await instance.getToken();
+      expect(axios.post).toHaveBeenCalledTimes(1);
+      process.env.CROSSCHEX_API_KEY = 'test-key-two';
+      await instance.getToken();
+      process.env.CROSSCHEX_API_SECRET = 'test-secret-two';
+      await instance.getToken();
+      expect(axios.post).toHaveBeenCalledTimes(3);
+      expect(axios.post.mock.calls[2][1].payload).toEqual({ api_key: 'test-key-two', api_secret: 'test-secret-two' });
+      expect(axios.post.mock.calls[2][2].maxRedirects).toBe(0);
+    });
+
+    test.each(['http://example.test', 'invalid-url', 'https://user:password@example.test'])('rejects unsafe API base %s before sending credentials', async base => {
+      process.env.CROSSCHEX_API_BASE = base;
+      await expect(makeService().getToken()).rejects.toMatchObject({ code: 'CROSSCHEX_INVALID_URL' });
+      expect(axios.post).not.toHaveBeenCalled();
+    });
+
+    test('does not fall back to a revoked old credential after provider rejection', async () => {
+      const instance = makeService();
+      process.env.CROSSCHEX_API_KEY = 'replacement-test-key';
+      axios.post.mockRejectedValue(new Error('synthetic provider rejection'));
+      await expect(instance.getToken()).rejects.toThrow('synthetic provider rejection');
+      expect(axios.post).toHaveBeenCalledTimes(1);
+    });
+  });
 });
 
 describe('extractRecords', () => {

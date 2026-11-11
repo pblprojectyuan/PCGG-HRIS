@@ -19,6 +19,7 @@
  * (AGENTS.md §7.1): query secrets land in proxy/server access logs.
  */
 const crypto = require('crypto');
+const { previousSecret } = require('../utils/secret-rotation');
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
 function extractProvidedSecret(req) {
@@ -37,6 +38,13 @@ function verifyCrosschexWebhook(req, res, next) {
     return res.status(503).json({ error: 'CrossChex integration is not configured.' });
   }
 
+  let previous;
+  try {
+    previous = previousSecret('CROSSCHEX_WEBHOOK');
+  } catch {
+    console.error('[CrossChex Integration] Invalid webhook secret rotation configuration.');
+    return res.status(503).json({ error: 'CrossChex integration is not configured.' });
+  }
   const provided = extractProvidedSecret(req);
   if (!provided) {
     return res.status(401).json({ error: 'Missing CrossChex webhook secret.' });
@@ -46,10 +54,10 @@ function verifyCrosschexWebhook(req, res, next) {
   // differences. Buffers must match in length before comparing, since
   // timingSafeEqual throws on mismatched lengths.
   const providedBuf = Buffer.from(String(provided));
-  const expectedBuf = Buffer.from(expected);
-  const valid =
-    providedBuf.length === expectedBuf.length &&
-    crypto.timingSafeEqual(providedBuf, expectedBuf);
+  const valid = [expected, previous].filter(Boolean).map(secret => {
+    const expectedBuf = Buffer.from(secret);
+    return providedBuf.length === expectedBuf.length && crypto.timingSafeEqual(providedBuf, expectedBuf);
+  }).some(Boolean);
 
   if (!valid) {
     return res.status(401).json({ error: 'Invalid webhook secret.' });

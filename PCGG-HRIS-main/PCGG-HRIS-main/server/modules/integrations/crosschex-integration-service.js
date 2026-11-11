@@ -130,9 +130,16 @@ function createCrosschexIntegrationService({
   }
 
   async function post(context, envelope) {
+    let target;
+    try { target = new URL(context.cfg.apiBase); } catch {
+      throw syncError(503, 'CROSSCHEX_INVALID_URL', 'CrossChex requires a valid HTTPS API URL.');
+    }
+    if (target.protocol !== 'https:' || target.username || target.password) {
+      throw syncError(503, 'CROSSCHEX_INVALID_URL', 'CrossChex requires a valid HTTPS API URL.');
+    }
     const timeout = Math.min(context.cfg.requestTimeoutMs, context.check());
     const response = await request(context.cfg.apiBase, envelope, {
-      timeout, signal: context.controller.signal,
+      timeout, signal: context.controller.signal, maxRedirects: 0,
     });
     context.check();
     return response;
@@ -175,7 +182,9 @@ function createCrosschexIntegrationService({
   async function getToken(context = createContext()) {
     const { cfg } = context;
     context.check();
-    if (cachedToken && now() < cachedToken.expiresAt - TOKEN_REFRESH_MARGIN_MS) {
+    const credentials = crypto.createHash('sha256')
+      .update(JSON.stringify([cfg.apiBase, cfg.apiKey, cfg.apiSecret])).digest('hex');
+    if (cachedToken && cachedToken.credentials === credentials && now() < cachedToken.expiresAt - TOKEN_REFRESH_MARGIN_MS) {
       return cachedToken.token;
     }
 
@@ -193,7 +202,7 @@ function createCrosschexIntegrationService({
 
     const expiresAt = payload.expires ? new Date(payload.expires).getTime() : now() + DAY_MS;
     if (!Number.isFinite(expiresAt)) throw unavailable('CROSSCHEX_TOKEN_FAILED');
-    cachedToken = { token: payload.token, expiresAt };
+    cachedToken = { token: payload.token, expiresAt, credentials };
 
     await pool.query(
       `UPDATE integration_sync_state SET token_cached_until = $1, updated_at = NOW()

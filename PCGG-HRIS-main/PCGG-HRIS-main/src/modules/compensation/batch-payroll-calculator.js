@@ -32,7 +32,7 @@ export function createBatchPayrollCalculator(computePayroll) {
    * @param {Object} holidayMap - Map of date string (YYYY-MM-DD) → { holiday_type, holiday_name } (defaults to empty object)
    * @returns {Array} Array of payroll records for all active employees
    */
-  return function generateBatchPayroll(employees, allAttendance, allLeaves, periodStart, periodEnd, allEmployeeDeductions = [], allTaxDistributions = [], shiftsByEmpId = {}, holidayMap = {}, allOvertimeRecords = [], allEmployeeEarnings = [], earningTypes = []) {
+  return function generateBatchPayroll(employees, allAttendance, allLeaves, periodStart, periodEnd, allEmployeeDeductions = [], allTaxDistributions = [], shiftsByEmpId = {}, holidayMap = {}, allOvertimeRecords = [], allEmployeeEarnings = [], earningTypes = [], statutoryRules = undefined) {
     const payrollRecords = []
 
     employees.filter(emp => emp.status === 'Active').forEach(employee => {
@@ -111,7 +111,7 @@ export function createBatchPayrollCalculator(computePayroll) {
         }))
 
       const empEarnings = [...defaults, ...assigned]
-      const payroll = computePayroll(employee, fullAttendance, empLeaves, periodStart, periodEnd, empDeductions, empTaxDist, empShift, holidayMap, empOvertime, empEarnings)
+      const payroll = computePayroll(employee, fullAttendance, empLeaves, periodStart, periodEnd, empDeductions, empTaxDist, empShift, holidayMap, empOvertime, empEarnings, statutoryRules)
       const periodCode = periodStart.substring(0, 7)
       const cutoff = parseInt(periodStart.split('-')[2]) <= 15 ? 'A' : 'B'
       const payrollId = `PAY-${periodCode}-${cutoff}-${employee.emp_id.split('-').pop()}`

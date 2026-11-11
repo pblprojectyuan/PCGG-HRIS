@@ -1,3 +1,5 @@
+import { resolveStatutoryRules } from './statutory-deductions'
+
 const MAX_ATTENDANCE_WINDOW_DAYS = 31
 const DAY_MS = 86400000
 
@@ -22,7 +24,7 @@ async function loadPeriodAttendance(getAttendance, periodStart, periodEnd) {
 }
 
 export async function loadPayrollInputs({ getEmployees, getAttendance, apiGet, periodStart, periodEnd }) {
-  const [employees, allAttendance, allLeaves, employeeDeductions, employeeEarnings, earningTypes, taxDistributions, shiftAssignments, holidays, overtimeRecords] = await Promise.all([
+  const [employees, allAttendance, allLeaves, employeeDeductions, employeeEarnings, earningTypes, taxDistributions, shiftAssignments, holidays, overtimeRecords, deductionTypes] = await Promise.all([
     getEmployees(),
     loadPeriodAttendance(getAttendance, periodStart, periodEnd),
     // Leave filing/approval now happens in HRDD's separate system; this
@@ -37,6 +39,8 @@ export async function loadPayrollInputs({ getEmployees, getAttendance, apiGet, p
     apiGet('/shifts/assignments').catch(() => []),
     apiGet(`/holidays?year=${periodStart.substring(0, 4)}`).catch(() => []),
     apiGet('/overtime').catch(() => []),
+    // null (not []) on failure so the default statutory rates still apply.
+    apiGet('/deductions/types').catch(() => null),
   ])
 
   return {
@@ -50,6 +54,7 @@ export async function loadPayrollInputs({ getEmployees, getAttendance, apiGet, p
     shiftAssignments,
     holidays,
     overtimeRecords,
+    deductionTypes,
   }
 }
 
@@ -65,6 +70,7 @@ export function calculatePayrollPreview(inputs, generateBatchPayroll) {
     shiftAssignments,
     holidays,
     overtimeRecords,
+    deductionTypes,
     periodStart,
     periodEnd,
     filters,
@@ -129,7 +135,8 @@ export function calculatePayrollPreview(inputs, generateBatchPayroll) {
     holidayMap,
     overtimeRecords,
     employeeEarnings,
-    earningTypes
+    earningTypes,
+    resolveStatutoryRules(deductionTypes)
   )
 }
 

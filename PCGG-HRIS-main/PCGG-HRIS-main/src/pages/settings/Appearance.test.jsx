@@ -53,12 +53,27 @@ test('reduced motion applies colors immediately without fade', () => {
 })
 
 test('initializes the saved palette before React renders and ignores invalid stored options', () => {
+  localStorage.setItem(THEME_STORAGE_KEY, 'dark')
+  initializeTheme()
+  expect(document.documentElement.dataset.theme).toBe('dark')
   localStorage.setItem(THEME_STORAGE_KEY, 'deep')
   initializeTheme()
   expect(document.documentElement.dataset.theme).toBe('deep')
   localStorage.setItem(THEME_STORAGE_KEY, 'unsupported')
   initializeTheme()
   expect(document.documentElement.dataset.theme).toBe('classic')
+})
+
+test('selects and persists Dark and restores the Classic palette', () => {
+  open()
+  fireEvent.click(screen.getByRole('radio', { name: 'Dark' }))
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark')
+  expect(screen.getByRole('status').textContent).toBe('Dark theme is active.')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Restore Classic theme' }))
+  expect(document.documentElement.dataset.theme).toBe('classic')
+  expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('classic')
 })
 
 test('blocked storage applies a temporary theme with an explicit error and supports retry', () => {

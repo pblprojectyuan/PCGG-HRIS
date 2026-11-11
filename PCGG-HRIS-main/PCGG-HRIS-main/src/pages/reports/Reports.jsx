@@ -4,6 +4,7 @@ import { apiGet } from '../../utils/api'
 import { saveBlob } from '../../utils/download'
 import PageGuide from '../../components/PageGuide'
 import { generateFormalReport } from '../../utils/printTemplates'
+import EmployeeTable from '../../components/EmployeeTable'
 
 export default function Reports() {
   const { getEmployees, getPayrollRecords, getAttendance } = useData()
@@ -48,6 +49,7 @@ export default function Reports() {
 
   const released = payrolls.filter(p => p.status === 'Released')
   const remittances = {
+    gsis: released.reduce((s, p) => s + (p.deductions?.gsis || 0), 0),
     sss: released.reduce((s, p) => s + (p.deductions?.sss || 0), 0),
     philhealth: released.reduce((s, p) => s + (p.deductions?.philhealth || 0), 0),
     pagibig: released.reduce((s, p) => s + (p.deductions?.pagibig || 0), 0),
@@ -127,6 +129,7 @@ export default function Reports() {
         const remitData = released.reduce((acc, p) => {
           const prev = acc.find(a => a.emp_id === p.emp_id)
           if (prev) {
+            prev.gsis += p.deductions.gsis || 0
             prev.sss += p.deductions.sss || 0
             prev.philhealth += p.deductions.philhealth || 0
             prev.pagibig += p.deductions.pagibig || 0
@@ -135,6 +138,7 @@ export default function Reports() {
             acc.push({
               emp_id: p.emp_id,
               name: getEmpName(p.emp_id),
+              gsis: p.deductions.gsis || 0,
               sss: p.deductions.sss || 0,
               philhealth: p.deductions.philhealth || 0,
               pagibig: p.deductions.pagibig || 0,
@@ -146,23 +150,25 @@ export default function Reports() {
         
         html = generateFormalReport({
           title: 'Government Remittances Report',
-          subtitle: 'SSS, PhilHealth, Pag-IBIG, and BIR Withholding Tax',
+          subtitle: 'GSIS, SSS, PhilHealth, Pag-IBIG, and BIR Withholding Tax',
           data: remitData,
           columns: [
             { key: 'emp_id', label: 'Employee ID' },
             { key: 'name', label: 'Employee Name' },
+            { key: 'gsis', label: 'GSIS', format: (v) => `₱${v.toLocaleString()}` },
             { key: 'sss', label: 'SSS', format: (v) => `₱${v.toLocaleString()}` },
             { key: 'philhealth', label: 'PhilHealth', format: (v) => `₱${v.toLocaleString()}` },
             { key: 'pagibig', label: 'Pag-IBIG', format: (v) => `₱${v.toLocaleString()}` },
             { key: 'tax', label: 'Withholding Tax', format: (v) => `₱${v.toLocaleString()}` },
-            { key: 'total', label: 'Total', format: (v, row) => `₱${(row.sss + row.philhealth + row.pagibig + row.tax).toLocaleString()}` }
+            { key: 'total', label: 'Total', format: (v, row) => `₱${(row.gsis + row.sss + row.philhealth + row.pagibig + row.tax).toLocaleString()}` }
           ],
           summary: {
+            'Total GSIS Contributions': `₱${remittances.gsis.toLocaleString()}`,
             'Total SSS Contributions': `₱${remittances.sss.toLocaleString()}`,
             'Total PhilHealth Contributions': `₱${remittances.philhealth.toLocaleString()}`,
             'Total Pag-IBIG Contributions': `₱${remittances.pagibig.toLocaleString()}`,
             'Total BIR Withholding Tax': `₱${remittances.tax.toLocaleString()}`,
-            'Grand Total Remittances': `₱${(remittances.sss + remittances.philhealth + remittances.pagibig + remittances.tax).toLocaleString()}`
+            'Grand Total Remittances': `₱${(remittances.gsis + remittances.sss + remittances.philhealth + remittances.pagibig + remittances.tax).toLocaleString()}`
           }
         })
         break
@@ -392,11 +398,13 @@ export default function Reports() {
       {activeTab === 'payroll-register' && (
         <div className="card">
           <div className="card-header"><h3>Payroll Register — All Periods</h3></div>
-          <div className="table-wrapper">
+          <EmployeeTable rows={payrolls.map(row => ({ ...row, employee_name: getEmpName(row.emp_id) }))}
+            label="payroll report" dateKey="period_start" dateLabel="period start">
+            {rows => (
             <table>
               <thead><tr><th>Payroll ID</th><th>Employee</th><th>Department</th><th>Period</th><th>Basic Pay</th><th>Allowances</th><th>Deductions</th><th>Net Pay</th><th>Status</th></tr></thead>
               <tbody>
-                {payrolls.map(p => {
+                {rows.map(p => {
                   const totalAllow = Object.values(p.allowances || {}).reduce((s, v) => s + v, 0)
                   const totalDed = Object.values(p.deductions || {}).reduce((s, v) => s + v, 0)
                   return (
@@ -416,24 +424,27 @@ export default function Reports() {
               </tbody>
               <tfoot>
                 <tr style={{ background: 'var(--surface2)', fontWeight: 700 }}>
-                  <td colSpan="7" style={{ textAlign: 'right', padding: '12px 14px' }}>Grand Total Net Pay:</td>
+                  <td colSpan="7" style={{ textAlign: 'right', padding: '12px 14px' }}>Grand Total Net Pay (all records):</td>
                   <td style={{ padding: '12px 14px', color: 'var(--primary)', fontSize: 15 }}>₱{payrolls.reduce((s, p) => s + parseFloat(p.net_pay || 0), 0).toLocaleString()}</td>
                   <td></td>
                 </tr>
               </tfoot>
             </table>
-          </div>
+            )}
+          </EmployeeTable>
         </div>
       )}
 
       {activeTab === 'dtr-summary' && (
         <div className="card">
           <div className="card-header"><h3>DTR Summary — {new Date().toLocaleString('default', { month: 'long', year: 'numeric' })}</h3></div>
-          <div className="table-wrapper">
+          <EmployeeTable rows={dtrData.map(row => ({ ...row, ...row.emp }))}
+            label="DTR summary" dateKey="date_hired" dateLabel="hire date">
+            {rows => (
             <table>
               <thead><tr><th>Employee</th><th>Department</th><th>Days Present</th><th>Late</th><th>Absent</th><th>DTR Link</th></tr></thead>
               <tbody>
-                {dtrData.map(({ emp: e, att }) => (
+                {rows.map(({ emp: e, att }) => (
                   <tr key={e.emp_id}>
                     <td><div style={{ fontWeight: 500 }}>{e.first_name} {e.last_name}</div><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{e.emp_id}</div></td>
                     <td>{e.department}</td>
@@ -445,7 +456,8 @@ export default function Reports() {
                 ))}
               </tbody>
             </table>
-          </div>
+            )}
+          </EmployeeTable>
         </div>
       )}
 
@@ -454,6 +466,7 @@ export default function Reports() {
           <div className="card-header"><h3>Government Remittances Summary</h3></div>
           <div className="card-body">
             <div className="stat-grid">
+              <div className="stat-card"><div className="stat-card-header"><div className="stat-card-label">GSIS Contributions</div></div><div className="stat-card-value">{'₱'}{remittances.gsis.toLocaleString()}</div></div>
               <div className="stat-card"><div className="stat-card-header"><div className="stat-card-label">SSS Total Contributions</div></div><div className="stat-card-value">{'₱'}{remittances.sss.toLocaleString()}</div></div>
               <div className="stat-card"><div className="stat-card-header"><div className="stat-card-label">PhilHealth Contributions</div></div><div className="stat-card-value">{'₱'}{remittances.philhealth.toLocaleString()}</div></div>
               <div className="stat-card"><div className="stat-card-header"><div className="stat-card-label">Pag-IBIG Contributions</div></div><div className="stat-card-value">{'₱'}{remittances.pagibig.toLocaleString()}</div></div>
@@ -462,34 +475,39 @@ export default function Reports() {
 
             <div className="card mt-16">
               <div className="card-header"><h3>Per-Employee Remittance Breakdown</h3></div>
-              <div className="table-wrapper">
-                <table>
-                  <thead><tr><th>Employee</th><th>SSS</th><th>PhilHealth</th><th>Pag-IBIG</th><th>Withholding Tax</th><th>Total</th></tr></thead>
-                  <tbody>
-                    {released.reduce((acc, p) => {
+              <EmployeeTable rows={released.reduce((acc, p) => {
                       const prev = acc.find(a => a.emp_id === p.emp_id)
                       if (prev) {
+                        prev.gsis += p.deductions.gsis || 0
                         prev.sss += p.deductions.sss || 0
                         prev.ph += p.deductions.philhealth || 0
                         prev.pi += p.deductions.pagibig || 0
                         prev.tax += p.deductions.tax || 0
                       } else {
-                        acc.push({ emp_id: p.emp_id, sss: p.deductions.sss || 0, ph: p.deductions.philhealth || 0, pi: p.deductions.pagibig || 0, tax: p.deductions.tax || 0 })
+                        acc.push({ emp_id: p.emp_id, gsis: p.deductions.gsis || 0, sss: p.deductions.sss || 0, ph: p.deductions.philhealth || 0, pi: p.deductions.pagibig || 0, tax: p.deductions.tax || 0 })
                       }
                       return acc
-                    }, []).map((r, index) => (
+                    }, []).map(row => ({ ...row, employee_name: getEmpName(row.emp_id) }))}
+                label="employee remittances" dateLabel="record date when recorded">
+                {rows => (
+                <table>
+                  <thead><tr><th>Employee</th><th>GSIS</th><th>SSS</th><th>PhilHealth</th><th>Pag-IBIG</th><th>Withholding Tax</th><th>Total</th></tr></thead>
+                  <tbody>
+                    {rows.map((r, index) => (
                       <tr key={`remit-${r.emp_id}-${index}`}>
                         <td><div style={{ fontWeight: 500 }}>{getEmpName(r.emp_id)}</div><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{r.emp_id}</div></td>
+                        <td>₱{r.gsis.toLocaleString()}</td>
                         <td>₱{r.sss.toLocaleString()}</td>
                         <td>₱{r.ph.toLocaleString()}</td>
                         <td>₱{r.pi.toLocaleString()}</td>
                         <td>₱{r.tax.toLocaleString()}</td>
-                        <td style={{ fontWeight: 700 }}>₱{(r.sss + r.ph + r.pi + r.tax).toLocaleString()}</td>
+                        <td style={{ fontWeight: 700 }}>₱{(r.gsis + r.sss + r.ph + r.pi + r.tax).toLocaleString()}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </div>
+                )}
+              </EmployeeTable>
             </div>
           </div>
         </div>
@@ -648,11 +666,12 @@ export default function Reports() {
             </div>
           </div>
           {stepReport && (
-            <div className="table-wrapper">
+            <EmployeeTable rows={stepReport} label="step eligibility" dateKey="last_increment_date" dateLabel="last increment date">
+              {rows => (
               <table>
                 <thead><tr><th>Employee</th><th>Department</th><th>Position</th><th>SG</th><th>Current Step</th><th>Max Step</th><th>Steps Left</th><th>Last Increment</th></tr></thead>
                 <tbody>
-                  {stepReport.map((r, index) => (
+                  {rows.map((r, index) => (
                     <tr key={`step-${r.emp_id}-${index}`}>
                       <td><div style={{ fontWeight: 500 }}>{r.first_name} {r.last_name}</div><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{r.emp_id}</div></td>
                       <td>{r.department}</td>
@@ -664,10 +683,11 @@ export default function Reports() {
                       <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{r.last_increment_date ? new Date(r.last_increment_date).toLocaleDateString() : '—'}</td>
                     </tr>
                   ))}
-                  {stepReport.length === 0 && <tr><td colSpan="8" style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>All employees are at maximum step.</td></tr>}
+                  {rows.length === 0 && <tr><td colSpan="8" style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>No eligible employees match.</td></tr>}
                 </tbody>
               </table>
-            </div>
+              )}
+            </EmployeeTable>
           )}
           {!stepReport && <div className="card-body" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>Click "Generate" to load the report.</div>}
         </div>

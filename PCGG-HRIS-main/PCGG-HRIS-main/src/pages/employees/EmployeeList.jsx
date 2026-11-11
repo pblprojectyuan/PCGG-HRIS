@@ -4,7 +4,7 @@ import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
 import { apiGet, apiPost } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
-import Pagination from '../../components/Pagination'
+import EmployeeTable from '../../components/EmployeeTable'
 import { useModal } from '../../components/AppModals'
 import { NAME_EXTENSIONS, NAME_EXTENSION_LABELS } from '../../utils/pdsValidation'
 
@@ -336,11 +336,12 @@ function BatchIncrementModal({ onClose, employees }) {
                 <button className="btn btn-secondary btn-sm" onClick={() => setSelected(eligibleEmps.map(e => e.emp_id))}>Select All</button>
                 <button className="btn btn-secondary btn-sm" onClick={() => setSelected([])}>Deselect All</button>
               </div>
-              <div className="table-wrapper" style={{maxHeight:350,overflowY:'auto'}}>
+              <EmployeeTable rows={[...eligibleEmps, ...maxStepEmps]} label="step increment employees" dateKey="date_hired" dateLabel="hire date">
+                {rows => (
                 <table>
                   <thead><tr><th></th><th>Name</th><th>Position</th><th>SG</th><th>Step</th><th>Next</th></tr></thead>
                   <tbody>
-                    {eligibleEmps.map(e => (
+                    {rows.filter(e => eligibleEmps.some(item => item.emp_id === e.emp_id)).map(e => (
                       <tr key={e.emp_id}>
                         <td><input type="checkbox" checked={selected.includes(e.emp_id)} onChange={() => toggleSelect(e.emp_id)}/></td>
                         <td>{e.first_name} {e.last_name}</td>
@@ -350,7 +351,7 @@ function BatchIncrementModal({ onClose, employees }) {
                         <td style={{color:'var(--success)',fontWeight:500}}>Step {(e.step || 1) + 1}</td>
                       </tr>
                     ))}
-                    {maxStepEmps.map(e => (
+                    {rows.filter(e => maxStepEmps.some(item => item.emp_id === e.emp_id)).map(e => (
                       <tr key={e.emp_id} style={{opacity:0.5}}>
                         <td><input type="checkbox" disabled/></td>
                         <td>{e.first_name} {e.last_name}</td>
@@ -360,12 +361,13 @@ function BatchIncrementModal({ onClose, employees }) {
                         <td><span className="badge badge-default">Max Step</span></td>
                       </tr>
                     ))}
-                    {eligibleEmps.length === 0 && maxStepEmps.length === 0 && (
+                    {rows.length === 0 && (
                       <tr><td colSpan="6" style={{textAlign:'center',padding:'var(--space-lg)',color:'var(--text-muted)'}}>No employees with salary grades found.</td></tr>
                     )}
                   </tbody>
                 </table>
-              </div>
+                )}
+              </EmployeeTable>
             </>
           )}
         </div>
@@ -386,15 +388,12 @@ export default function EmployeeList() {
   const { getEmployees, addEmployee, deleteEmployee } = useData()
   const { isHR } = useAuth()
   const navigate = useNavigate()
-  const [search, setSearch] = useState('')
   const [deptFilter, setDeptFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [showModal, setShowModal] = useState(false)
   const [employees, setEmployees] = useState([])
   const [departments, setDepartments] = useState([])
   const [positions, setPositions] = useState([])
-  const [currentPage, setCurrentPage] = useState(1)
-  const [itemsPerPage] = useState(10)
   const { modal, showConfirm } = useModal()
 
   const loadEmployees = async () => {
@@ -420,26 +419,12 @@ export default function EmployeeList() {
   const uniqueSalaryGrades = [...new Set(employees.map(e => e.grade).filter(Boolean))].sort((a, b) => a - b)
 
   const filtered = employees.filter(e => {
-    const q = search.toLowerCase()
-    const matchSearch = !q || e.first_name.toLowerCase().includes(q) || e.last_name.toLowerCase().includes(q) || e.emp_id.toLowerCase().includes(q) || e.email.toLowerCase().includes(q)
     const matchDept = !deptFilter || (e.deployed_department_name || e.department) === deptFilter
     const matchStatus = !statusFilter || e.status === statusFilter
     const matchPosition = !positionFilter || e.position_title === positionFilter
     const matchSalaryGrade = !salaryGradeFilter || e.grade === parseInt(salaryGradeFilter)
-    return matchSearch && matchDept && matchStatus && matchPosition && matchSalaryGrade
+    return matchDept && matchStatus && matchPosition && matchSalaryGrade
   })
-
-  // Pagination
-  const totalItems = filtered.length
-  const totalPages = Math.ceil(totalItems / itemsPerPage)
-  const startIndex = (currentPage - 1) * itemsPerPage
-  const endIndex = startIndex + itemsPerPage
-  const paginatedEmployees = filtered.slice(startIndex, endIndex)
-
-  // Reset to page 1 when filters change
-  useEffect(() => {
-    setCurrentPage(1)
-  }, [search, deptFilter, statusFilter, positionFilter, salaryGradeFilter])
 
   const handleAdd = async (data) => {
     await addEmployee(data)
@@ -541,10 +526,6 @@ export default function EmployeeList() {
       <div className="card">
         <div className="card-body" style={{ paddingBottom: 'var(--space-xs)' }}>
           <div style={{ display: 'flex', gap: 'var(--space-sm)', alignItems: 'center' }}>
-            <div className="search-input" style={{ width: '280px' }}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input placeholder="Search by name, ID, or email..." value={search} onChange={e => setSearch(e.target.value)} />
-            </div>
             <select className="filter-select" value={deptFilter} onChange={e => setDeptFilter(e.target.value)}>
               <option value="">All Departments</option>
               {departments.map(d => <option key={d.id} value={d.name}>{d.name}</option>)}
@@ -564,7 +545,8 @@ export default function EmployeeList() {
             </select>
           </div>
         </div>
-        <div className="table-wrapper">
+        <EmployeeTable rows={filtered} label="employees" dateKey="date_hired" dateLabel="hire date" extraFields={['email']}>
+          {rows => (
           <table>
             <thead>
               <tr>
@@ -572,7 +554,7 @@ export default function EmployeeList() {
               </tr>
             </thead>
             <tbody>
-              {paginatedEmployees.map(e => {
+              {rows.map(e => {
                 // Format salary grade display
                 const salaryGradeDisplay = e.grade && e.step 
                   ? `SG ${e.grade} - Step ${e.step}`
@@ -620,18 +602,11 @@ export default function EmployeeList() {
                   )}
                 </tr>
               )})}
-              {paginatedEmployees.length === 0 && <tr><td colSpan="8" style={{ textAlign: 'center', padding: 'var(--space-xxl)', color: 'var(--text-muted)' }}>No employees found.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan="8" style={{ textAlign: 'center', padding: 'var(--space-xxl)', color: 'var(--text-muted)' }}>No employees found.</td></tr>}
             </tbody>
           </table>
-        </div>
-        
-        {/* Pagination */}
-        <Pagination
-          currentPage={currentPage}
-          totalItems={totalItems}
-          itemsPerPage={itemsPerPage}
-          onPageChange={setCurrentPage}
-        />
+          )}
+        </EmployeeTable>
       </div>
 
       {showModal && <Modal onClose={() => setShowModal(false)} onSave={handleAdd} departments={departments} positions={positions} existingEmails={employees.map(e => e.email.toLowerCase())} />}

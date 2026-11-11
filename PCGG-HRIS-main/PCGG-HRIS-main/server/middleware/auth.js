@@ -4,9 +4,10 @@
  * Verifies the JWT token from the Authorization header.
  * Attach to any route that requires a logged-in user.
  */
-const jwt = require('jsonwebtoken');
+const jwt = require('../utils/rotating-jwt');
 const { createAuthenticatedBudgets } = require('./request-budgets');
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
+require('../utils/secret-rotation').previousSecret('JWT');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 

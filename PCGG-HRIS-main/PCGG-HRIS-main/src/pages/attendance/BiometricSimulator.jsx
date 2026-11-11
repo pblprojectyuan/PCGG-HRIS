@@ -303,12 +303,12 @@ export default function BiometricSimulator() {
               <label>Select Date</label>
               <input type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)} />
             </div>
-            <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
+            <div className="form-group" style={{ justifyContent: 'flex-end' }}>
               <button className="btn btn-primary" onClick={handleGenerate} disabled={generating} style={{ width: '100%' }}>
                 {generating ? 'Generating...' : 'Generate Single Day'}
               </button>
             </div>
-            <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
+            <div className="form-group" style={{ justifyContent: 'flex-end' }}>
               <button className="btn btn-secondary" onClick={handleBulkGenerate} disabled={generating} style={{ width: '100%' }}>
                 {generating ? 'Generating...' : 'Generate Entire Month'}
               </button>

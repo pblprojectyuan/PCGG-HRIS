@@ -1,0 +1,22 @@
+const router = require('express').Router();
+const pool = require('../db');
+const { authenticate, requireRole } = require('../middleware/auth');
+const { HR_ROLES } = require('../middleware/access');
+const { createDashboardUpdatesService } = require('../modules/core-hr/dashboard-updates-service');
+
+const service = createDashboardUpdatesService(pool);
+
+router.get('/updates', authenticate, requireRole(...HR_ROLES), async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(await service.getUpdates(req.user, req.query));
+  } catch (err) {
+    if (err.status && err.status < 500) {
+      return res.status(err.status).json({ error: err.message });
+    }
+    console.error('GET /dashboard/updates error:', err);
+    res.status(500).json({ error: 'Unable to load workforce requests.' });
+  }
+});
+
+module.exports = router;

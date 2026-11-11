@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
-import Pagination from '../../components/Pagination'
+import EmployeeTable, { RecordWarning } from '../../components/EmployeeTable'
 
 function getSALNStatusBadgeClass(status) {
   switch (status) {
@@ -43,14 +43,8 @@ export default function SALNManager() {
 
   const hrUser = isHR()
   const { modal, showError, showConfirm } = useModal()
-
-  // Pagination for Records table
-  const [currentPageRecords, setCurrentPageRecords] = useState(1)
-  const [itemsPerPageRecords] = useState(15)
-
-  // Pagination for Compliance table
-  const [currentPageCompliance, setCurrentPageCompliance] = useState(1)
-  const [itemsPerPageCompliance] = useState(15)
+  const recordsSequence = useRef(0)
+  const complianceSequence = useRef(0)
 
   useEffect(() => {
     if (activeTab === 'records') {
@@ -64,16 +58,8 @@ export default function SALNManager() {
     }
   }, [activeTab, complianceYear])
 
-  // Reset to page 1 when filters change
-  useEffect(() => {
-    setCurrentPageRecords(1)
-  }, [filterYear, filterStatus])
-
-  useEffect(() => {
-    setCurrentPageCompliance(1)
-  }, [complianceYear])
-
   const loadRecords = async () => {
+    const sequence = ++recordsSequence.current
     setLoading(true)
     try {
       const params = new URLSearchParams()
@@ -81,23 +67,24 @@ export default function SALNManager() {
       if (filterStatus) params.append('status', filterStatus)
       const query = params.toString() ? `?${params.toString()}` : ''
       const data = await apiGet(`/saln${query}`)
-      setRecords(data)
+      if (sequence === recordsSequence.current) setRecords(data)
     } catch (err) {
-      showError(err.message)
+      if (sequence === recordsSequence.current) showError(err.message)
     } finally {
-      setLoading(false)
+      if (sequence === recordsSequence.current) setLoading(false)
     }
   }
 
   const loadCompliance = async () => {
+    const sequence = ++complianceSequence.current
     setComplianceLoading(true)
     try {
       const data = await apiGet(`/saln/compliance/${complianceYear}`)
-      setComplianceData(data)
+      if (sequence === complianceSequence.current) setComplianceData(data)
     } catch (err) {
-      showError(err.message)
+      if (sequence === complianceSequence.current) showError(err.message)
     } finally {
-      setComplianceLoading(false)
+      if (sequence === complianceSequence.current) setComplianceLoading(false)
     }
   }
 
@@ -123,20 +110,6 @@ export default function SALNManager() {
     // Employees can only edit their own records in Draft/Pending or Returned status
     return rec.status === 'Pending' || rec.status === 'Returned for Revision'
   }
-
-  // Pagination for Records table
-  const totalItemsRecords = records.length
-  const startIndexRecords = (currentPageRecords - 1) * itemsPerPageRecords
-  const endIndexRecords = startIndexRecords + itemsPerPageRecords
-  const paginatedRecords = records.slice(startIndexRecords, endIndexRecords)
-
-  // Pagination for Compliance table
-  const totalItemsCompliance = complianceData.length
-  const startIndexCompliance = (currentPageCompliance - 1) * itemsPerPageCompliance
-  const endIndexCompliance = startIndexCompliance + itemsPerPageCompliance
-  const paginatedCompliance = complianceData.slice(startIndexCompliance, endIndexCompliance)
-
-  if (loading && activeTab === 'records') return <div className="page-content"><p>Loading...</p></div>
 
   return (
     <>
@@ -220,7 +193,8 @@ export default function SALNManager() {
           </div>
 
           <div className="card" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
-            <div className="table-wrapper">
+            <EmployeeTable rows={records} label="SALN records" dateKey="submission_date" dateLabel="submission date" loading={loading}>
+              {rows => (
               <table>
                 <thead>
                   <tr>
@@ -234,7 +208,7 @@ export default function SALNManager() {
                   </tr>
                 </thead>
                 <tbody>
-                  {paginatedRecords.map(rec => (
+                  {rows.map(rec => (
                     <tr key={rec.id}>
                       <td>
                         <div style={{ fontWeight: 500, lineHeight: 1.4, fontSize: '13px' }}>
@@ -292,7 +266,7 @@ export default function SALNManager() {
                       </td>
                     </tr>
                   ))}
-                  {paginatedRecords.length === 0 && (
+                  {rows.length === 0 && (
                     <tr>
                       <td colSpan="7" style={{ textAlign: 'center', padding: 'var(--space-xxl)', color: 'var(--text-muted)' }}>
                         No SALN records found for the selected filters.
@@ -301,13 +275,8 @@ export default function SALNManager() {
                   )}
                 </tbody>
               </table>
-            </div>
-            <Pagination
-              currentPage={currentPageRecords}
-              totalItems={totalItemsRecords}
-              itemsPerPage={itemsPerPageRecords}
-              onPageChange={setCurrentPageRecords}
-            />
+              )}
+            </EmployeeTable>
           </div>
         </>
       )}
@@ -333,11 +302,9 @@ export default function SALNManager() {
           </div>
 
           <div className="card" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
-            {complianceLoading ? (
-              <p style={{ padding: 24, color: 'var(--text-muted)' }}>Loading compliance data...</p>
-            ) : (
-              <>
-                <div className="table-wrapper">
+                <EmployeeTable rows={complianceData} label="SALN compliance" dateKey="submission_date"
+                  dateLabel="submission date" loading={complianceLoading}>
+                  {rows => (
                   <table>
                     <thead>
                       <tr>
@@ -349,7 +316,7 @@ export default function SALNManager() {
                       </tr>
                     </thead>
                     <tbody>
-                      {paginatedCompliance.map(row => (
+                      {rows.map(row => (
                         <tr key={row.emp_id}>
                           <td>
                             <div style={{ fontWeight: 500 }}>
@@ -368,7 +335,7 @@ export default function SALNManager() {
                                 {row.saln_status}
                               </span>
                             ) : (
-                              <span className="badge badge-danger">Not Submitted</span>
+                              <span className="badge badge-warning"><RecordWarning label="Missing SALN submission" />Not Submitted</span>
                             )}
                           </td>
                           <td>
@@ -383,7 +350,7 @@ export default function SALNManager() {
                           </td>
                         </tr>
                       ))}
-                      {paginatedCompliance.length === 0 && (
+                      {rows.length === 0 && (
                         <tr>
                           <td colSpan="5" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
                             No compliance data found for {complianceYear}.
@@ -392,15 +359,8 @@ export default function SALNManager() {
                       )}
                     </tbody>
                   </table>
-                </div>
-                <Pagination
-                  currentPage={currentPageCompliance}
-                  totalItems={totalItemsCompliance}
-                  itemsPerPage={itemsPerPageCompliance}
-                  onPageChange={setCurrentPageCompliance}
-                />
-              </>
-            )}
+                  )}
+                </EmployeeTable>
           </div>
         </>
       )}

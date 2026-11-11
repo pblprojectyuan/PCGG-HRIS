@@ -53,9 +53,22 @@ describe('payroll calculation modules', () => {
     expect(result).toMatchObject({
       basic_pay: 11000,
       gross_pay: 11000,
-      net_pay: 10225,
-      deductions: { sss: 450, philhealth: 275, pagibig: 50, tax: 0 },
+      net_pay: 9685,
+      deductions: { gsis: 990, sss: 0, philhealth: 275, pagibig: 50, tax: 0 },
     });
+  })
+
+  test('Contract of Service payroll deducts SSS instead of GSIS', () => {
+    const result = computePayroll({
+      emp_id: 'EMP-2',
+      monthly_salary: 22000,
+      salary_grade_id: 3,
+      employee_type: 'Contract of Service',
+    }, [{
+      emp_id: 'EMP-2', date: '2026-10-01', time_in: '08:00', time_out: '17:00', status: 'Present',
+    }], [], '2026-10-01', '2026-10-15');
+
+    expect(result.deductions).toMatchObject({ gsis: 0, sss: 450, philhealth: 275, pagibig: 50 });
   })
 
   test('batch calculator supplies absent working days and preserves the public facade', () => {
@@ -79,7 +92,8 @@ describe('payroll calculation modules', () => {
       null,
       {},
       [],
-      []
+      [],
+      undefined
     );
     expect(batch[0]).toMatchObject({ payroll_id: 'PAY-2026-10-A-001', emp_id: 'EMP-001', status: 'Draft' });
     expect(generateBatchPayroll).toBeTypeOf('function');

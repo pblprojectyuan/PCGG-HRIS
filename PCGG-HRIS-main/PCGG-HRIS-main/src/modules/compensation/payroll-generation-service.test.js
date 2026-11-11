@@ -43,6 +43,7 @@ describe('payroll generation service', () => {
       if (path === '/shifts/assignments') return [{ emp_id: 'EMP-1' }]
       if (path === '/holidays?year=2026') return [{ holiday_date: '2026-10-05' }]
       if (path === '/overtime') return [{ emp_id: 'EMP-1' }]
+      if (path === '/deductions/types') return [{ deduction_code: 'GSIS' }]
       return []
     })
 
@@ -62,7 +63,20 @@ describe('payroll generation service', () => {
       shiftAssignments: [{ emp_id: 'EMP-1' }],
       holidays: [{ holiday_date: '2026-10-05' }],
       overtimeRecords: [{ emp_id: 'EMP-1' }],
+      deductionTypes: [{ deduction_code: 'GSIS' }],
     })
+  })
+
+  test('a failed deduction-type load yields null so default statutory rates still apply', async () => {
+    const apiGet = vi.fn(async path => {
+      if (path === '/deductions/types') throw new Error('offline')
+      return []
+    })
+    const inputs = await loadPayrollInputs({
+      getEmployees: vi.fn().mockResolvedValue([]), getAttendance: vi.fn().mockResolvedValue([]),
+      apiGet, periodStart: '2026-10-01', periodEnd: '2026-10-15',
+    })
+    expect(inputs.deductionTypes).toBeNull()
   })
 
   test('filters employees and selects the latest active shift for the period', () => {
@@ -111,6 +125,7 @@ describe('payroll generation service', () => {
       inputs.overtimeRecords,
       inputs.employeeEarnings,
       inputs.earningTypes,
+      expect.objectContaining({ gsis: expect.objectContaining({ rate: 9 }), philhealth: expect.objectContaining({ rate: 2.5 }) }),
     )
   })
 

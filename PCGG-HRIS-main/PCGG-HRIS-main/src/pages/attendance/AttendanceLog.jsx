@@ -4,7 +4,7 @@ import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
 import { CheckCircleIcon, ClockIcon, CalendarIcon } from '../../components/Icons'
 import PageGuide from '../../components/PageGuide'
-import Pagination from '../../components/Pagination'
+import EmployeeTable from '../../components/EmployeeTable'
 
 export default function AttendanceLog() {
   const { getEmployees, getAttendance, getAttendanceMonths } = useData()
@@ -18,8 +18,6 @@ export default function AttendanceLog() {
   const [selectedMonth, setSelectedMonth] = useState('')
   const [empSearch, setEmpSearch] = useState('')
   const [showSuggestions, setShowSuggestions] = useState(false)
-  const [currentPage, setCurrentPage] = useState(1)
-  const [itemsPerPage] = useState(20)
   const searchRef = useRef(null)
 
   useEffect(() => {
@@ -56,11 +54,6 @@ export default function AttendanceLog() {
       } catch (err) { console.error('Load attendance records error:', err) }
     }
     load()
-  }, [selectedEmpId, selectedMonth])
-
-  // Reset to page 1 when filters change
-  useEffect(() => {
-    setCurrentPage(1)
   }, [selectedEmpId, selectedMonth])
 
   // Close suggestions when clicking outside
@@ -103,12 +96,6 @@ export default function AttendanceLog() {
   const present = records.filter(r => r.status === 'Present').length
   const late = records.filter(r => r.status === 'Late').length
   const absent = records.filter(r => r.status === 'Absent').length
-
-  // Pagination
-  const totalItems = records.length
-  const startIndex = (currentPage - 1) * itemsPerPage
-  const endIndex = startIndex + itemsPerPage
-  const paginatedRecords = records.slice(startIndex, endIndex)
 
   const getEmpName = (id) => {
     const e = employees.find(e => e.emp_id === id)
@@ -268,7 +255,9 @@ export default function AttendanceLog() {
             </select>
           </div>
         </div>
-        <div className="table-wrapper">
+        <EmployeeTable rows={records.map(row => ({ ...row, employee_name: getEmpName(row.emp_id) }))}
+          label="attendance records" dateKey="date" dateLabel="attendance date" defaultSort="newest">
+          {rows => (
           <table>
             <thead>
               <tr>
@@ -277,7 +266,7 @@ export default function AttendanceLog() {
               </tr>
             </thead>
             <tbody>
-              {paginatedRecords.map(r => (
+              {rows.map(r => (
                 <tr key={r.log_id}>
                   {isHR() && <td><div style={{ fontWeight: 500 }}>{getEmpName(r.emp_id)}</div><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{r.emp_id}</div></td>}
                   <td>{r.date}</td>
@@ -287,21 +276,15 @@ export default function AttendanceLog() {
                   <td><span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{r.source}</span></td>
                 </tr>
               ))}
-              {paginatedRecords.length === 0 && (
+              {rows.length === 0 && (
                 <tr><td colSpan={isHR() ? 6 : 5} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
                   No attendance records for this selection.
                 </td></tr>
               )}
             </tbody>
           </table>
-        </div>
-        
-        <Pagination
-          currentPage={currentPage}
-          totalItems={totalItems}
-          itemsPerPage={itemsPerPage}
-          onPageChange={setCurrentPage}
-        />
+          )}
+        </EmployeeTable>
       </div>
     </>
   )

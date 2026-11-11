@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import EmployeeSelect from '../../components/EmployeeSelect'
 import { todayManila } from '../../utils/dates'
+import EmployeeTable from '../../components/EmployeeTable'
 
 function getSeverityBadgeClass(severity) {
   switch (severity) {
@@ -39,6 +40,7 @@ export default function AdministrativeCases() {
   const [filterDateTo, setFilterDateTo] = useState('')
   const [allEmployees, setAllEmployees] = useState([])
   const { modal, showError, showConfirm } = useModal()
+  const loadSequence = useRef(0)
 
   useEffect(() => {
     apiGet('/employees').then(d => setAllEmployees(d || [])).catch(() => {})
@@ -49,6 +51,7 @@ export default function AdministrativeCases() {
   }, [filterEmployee, filterStatus, filterSeverity, filterDateFrom, filterDateTo])
 
   const loadCases = async () => {
+    const sequence = ++loadSequence.current
     setLoading(true)
     try {
       const params = new URLSearchParams()
@@ -59,11 +62,11 @@ export default function AdministrativeCases() {
       if (filterDateTo)   params.append('date_to', filterDateTo)
       const query = params.toString() ? `?${params.toString()}` : ''
       const data = await apiGet(`/administrative-cases${query}`)
-      setCases(data)
+      if (sequence === loadSequence.current) setCases(data)
     } catch (err) {
-      showError(err.message)
+      if (sequence === loadSequence.current) showError(err.message)
     } finally {
-      setLoading(false)
+      if (sequence === loadSequence.current) setLoading(false)
     }
   }
 
@@ -84,8 +87,6 @@ export default function AdministrativeCases() {
   }
 
   const hasFilters = filterEmployee || filterStatus || filterSeverity || filterDateFrom || filterDateTo
-
-  if (loading) return <div className="page-content"><p>Loading...</p></div>
 
   return (
     <>
@@ -186,7 +187,8 @@ export default function AdministrativeCases() {
       </div>
 
       <div className="card" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
-        <div className="table-wrapper">
+        <EmployeeTable rows={cases} label="administrative cases" dateKey="filed_date" dateLabel="date filed" loading={loading}>
+          {rows => (
           <table>
             <thead>
               <tr>
@@ -200,7 +202,7 @@ export default function AdministrativeCases() {
               </tr>
             </thead>
             <tbody>
-              {cases.map(c => (
+              {rows.map(c => (
                 <tr key={c.id}>
                   <td><code style={{ fontSize: 12 }}>{c.case_number}</code></td>
                   <td>
@@ -241,7 +243,7 @@ export default function AdministrativeCases() {
                   </td>
                 </tr>
               ))}
-              {cases.length === 0 && (
+              {rows.length === 0 && (
                 <tr>
                   <td colSpan="7" style={{ textAlign: 'center', padding: 'var(--space-xxl)', color: 'var(--text-muted)' }}>
                     No administrative cases found. Add the first case to get started.
@@ -250,7 +252,8 @@ export default function AdministrativeCases() {
               )}
             </tbody>
           </table>
-        </div>
+          )}
+        </EmployeeTable>
       </div>
 
       {showModal && (

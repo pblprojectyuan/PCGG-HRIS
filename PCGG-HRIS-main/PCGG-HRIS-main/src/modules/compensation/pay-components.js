@@ -56,9 +56,14 @@ export function calculateHolidayPay(monthlySalary, holidayDaysWorked) {
  * @returns {number} Calculated deduction amount rounded to 2 decimal places
  */
 export function calculateEmployeeDeduction(deduction, basicPay, grossPay) {
+  // MONTHLY types (loan amortizations, association dues) hold a monthly amount
+  // that is taken evenly across the two semi-monthly cut-offs. ONE_TIME types
+  // are deducted in full in the single period their dates fall in.
+  const splitMonthly = amount => (deduction.frequency === 'MONTHLY' ? amount / 2 : amount)
+
   // If custom_amount is specified, use it instead of calculated amount
   if (deduction.custom_amount != null && deduction.custom_amount !== '') {
-    const amount = parseFloat(deduction.custom_amount)
+    const amount = splitMonthly(parseFloat(deduction.custom_amount))
     return Math.round(amount * 100) / 100
   }
 
@@ -67,7 +72,7 @@ export function calculateEmployeeDeduction(deduction, basicPay, grossPay) {
   switch (deduction.calculation_method) {
     case 'FIXED':
       // Use fixed_amount for FIXED calculation method
-      amount = parseFloat(deduction.fixed_amount || 0)
+      amount = splitMonthly(parseFloat(deduction.fixed_amount || 0))
       break
 
     case 'PERCENTAGE_BASIC':

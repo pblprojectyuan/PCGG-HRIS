@@ -70,6 +70,56 @@ tags:
   - name: integrations
 
 paths:
+  /dashboard/updates:
+    get:
+      operationId: getDashboardUpdates
+      summary: HR workforce approval queues and missing PDS certification proof
+      x-context: core-hr
+      description: |
+        HR Administrator and Super Administrator only. Counts Pending O.B.,
+        overtime, shift-change and DTR correction requests, excluding archived
+        requests. Each queue returns the five oldest requests by default;
+        all_rows=true returns all rows within the declared budget for local search.
+        Missing PDS proof uses the existing content-key matching rules for
+        eligibility (slot 1) and learning/development (slot 3), including empty
+        sections. Missing-proof employees are separate from pending approvals.
+        Only non-archived documents satisfy proof. No document paths are returned.
+        Response budget: at most 20 request previews and 5 proof employees by
+        default, or at most 1000 per queue and 1000 proof employees with all_rows.
+        The proof scan shares the employee-directory ceiling of 1000 employees;
+        larger workforces fail explicitly rather than returning partial counts.
+        Uses the authenticated account rate class and existing database checkout,
+        statement and lock deadlines. GET accepts no file or request body.
+      parameters:
+        - in: query
+          name: pds_page
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - in: query
+          name: pds_search
+          description: Case-insensitive literal substring of employee name or ID, applied before pagination to incomplete employees only.
+          schema: { type: string, maxLength: 100 }
+        - in: query
+          name: all_rows
+          description: Return bounded complete queues and proof rows for live client-side search/sort without pagination.
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: |
+            Object { pending_total, queues, incomplete_proofs }.
+            queues contains { key, total, rows } for pass-slips, overtime,
+            shift-changes and dtr-corrections. Rows contain id, emp_id,
+            employee_name, department, created_at, request_date and detail.
+            incomplete_proofs contains total (filtered), overall_total (unfiltered),
+            page, per_page (5, or 1000 with all_rows), and rows
+            with emp_id, employee_name, department, missing_count, detail and
+            updated_at (employee record timestamp, not PDS-specific).
+            Out-of-range pages are clamped to the last available page.
+        '400': { description: Invalid page, search text or all_rows flag. }
+        '401': { description: Authentication required. }
+        '403': { description: HR role required. }
+        '413': { description: Workforce or complete approval queue exceeds its 1000-record budget. }
+        '500': { description: Workforce requests could not be loaded. }
+
   /health:
     get:
       operationId: getHealth

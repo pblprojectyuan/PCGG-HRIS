@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
+import EmployeeTable from '../../components/EmployeeTable'
 
 const LD_TYPES = ['Managerial', 'Supervisory', 'Technical', 'Foundation']
 
@@ -21,7 +22,6 @@ export default function TrainingList() {
   const [records, setRecords] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [search, setSearch] = useState('')
   const [empFilter, setEmpFilter] = useState('')
   const [deptFilter, setDeptFilter] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
@@ -56,12 +56,6 @@ export default function TrainingList() {
   )
 
   const filtered = records.filter(r => {
-    const q = search.trim().toLowerCase()
-    if (q) {
-      const haystack = [r.title, r.provider, r.certificate_no, fullName(r), r.emp_id]
-        .filter(Boolean).join(' ').toLowerCase()
-      if (!haystack.includes(q)) return false
-    }
     if (empFilter && r.emp_id !== empFilter) return false
     if (deptFilter && r.department !== deptFilter) return false
     if (typeFilter && r.ld_type !== typeFilter) return false
@@ -107,9 +101,9 @@ export default function TrainingList() {
   }
 
   const clearFilters = () => {
-    setSearch(''); setEmpFilter(''); setDeptFilter(''); setTypeFilter(''); setDateFrom(''); setDateTo('')
+    setEmpFilter(''); setDeptFilter(''); setTypeFilter(''); setDateFrom(''); setDateTo('')
   }
-  const hasFilters = search || empFilter || deptFilter || typeFilter || dateFrom || dateTo
+  const hasFilters = empFilter || deptFilter || typeFilter || dateFrom || dateTo
 
   const currentYear = String(new Date().getFullYear())
   const totalHours = records.reduce((sum, r) => sum + (r.hours || 0), 0)
@@ -181,10 +175,6 @@ export default function TrainingList() {
       <div className="card">
         <div className="card-body" style={{ paddingBottom: 8 }}>
           <div className="filter-bar" style={{ flexWrap: 'wrap' }}>
-            <div className="search-input">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-              <input placeholder="Search by title, provider, employee, or cert number..." value={search} onChange={e => setSearch(e.target.value)} />
-            </div>
             {!ownOnly && (
               <>
                 <select className="filter-select" value={empFilter} onChange={e => setEmpFilter(e.target.value)} style={{ width: 190, flexShrink: 0 }}>
@@ -213,7 +203,9 @@ export default function TrainingList() {
           </div>
         </div>
 
-        <div className="table-wrapper">
+        <EmployeeTable rows={sorted} label="learning and development" dateKey="to_date" dateLabel="training end date"
+          defaultSort="original" extraFields={['title', 'provider', 'certificate_no']} loading={loading}>
+          {rows => (
           <table>
             <thead>
               <tr>
@@ -227,7 +219,7 @@ export default function TrainingList() {
               </tr>
             </thead>
             <tbody>
-              {sorted.map(r => {
+              {rows.map(r => {
                 const link = pdsLink(r)
                 return (
                   <tr key={`${r.emp_id}-${r.entry_index}`}>
@@ -248,7 +240,7 @@ export default function TrainingList() {
                   </tr>
                 )
               })}
-              {!loading && sorted.length === 0 && (
+              {!loading && rows.length === 0 && (
                 <tr><td colSpan="7" style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>
                   {records.length === 0 ? 'No Learning and Development entries found in PDS records.' : 'No entries match the current filters.'}
                 </td></tr>
@@ -258,7 +250,8 @@ export default function TrainingList() {
               )}
             </tbody>
           </table>
-        </div>
+          )}
+        </EmployeeTable>
       </div>
     </>
   )

@@ -55,7 +55,7 @@
   },
   "employee-list": {
     "title": "Employee Management",
-    "purpose": "View, search, filter, and manage employee records in the system.",
+    "purpose": "View, search, filter, and manage employee records. Click the search icon to reveal live name/ID search with keyboard-accessible suggestions. Sort A-Z or by hire date, and scroll inside the table instead of changing pages. Filtering does not reload the page.",
     "workflows": [
       {
         "name": "Adding a New Employee",
@@ -317,7 +317,7 @@
 ,
   "payroll-list": {
     "title": "Payroll Records",
-    "purpose": "View, filter, and manage semi-monthly payroll records for all employees.",
+    "purpose": "View, filter, and manage semi-monthly payroll records. Click a table's search icon for live name/ID suggestions; sort A-Z or by payroll period, and scroll through all matching records inside the table. Filters keep the page in place.",
     "workflows": [
       {
         "name": "Releasing Payroll",
@@ -850,7 +850,7 @@
 ,
   "document-repository": {
     "title": "Document Repository",
-    "purpose": "Employee index for the 201 files. Each employee has one entry; their documents are kept in subfolders on the employee's Documents tab.",
+    "purpose": "Employee index for the 201 files. Click the search icon for live name/ID suggestions; sort A-Z or by the latest document change. Scroll within the table; filtering does not refetch the index or close folders. Documents are managed in the employee's Documents tab.",
     "workflows": [
       {
         "name": "Opening an Employee's Documents",
@@ -1059,7 +1059,7 @@
 ,
   "tax-distribution-manager": {
     "title": "Tax Distribution Manager",
-    "purpose": "Manage 13th/14th month pay tax distributions with automatic monthly deduction calculation.",
+    "purpose": "Manage 13th/14th month pay tax distributions with automatic monthly deduction calculation. Employee tables have an expandable search icon, live name/ID suggestions, A-Z/date sorting and internal scrolling without page changes.",
     "workflows": [
       {
         "name": "Creating Tax Distribution",
@@ -1132,7 +1132,7 @@
 ,
   "reports": {
     "title": "Reports Center",
-    "purpose": "Generate and export comprehensive HR reports including payroll register, DTR summary, government remittances, and leave utilization.",
+    "purpose": "Generate and export comprehensive HR reports including payroll register, DTR summary and government remittances. Employee tables support expandable live name/ID search, A-Z/date sorting and internal scrolling. Search filters only the displayed table; report exports and explicitly labeled grand totals retain the full report.",
     "workflows": [
       {
         "name": "Generating Reports",
@@ -1184,7 +1184,7 @@
   },
   "training-list": {
     "title": "Training & Development",
-    "purpose": "Read-only overview of the Learning and Development (L&D) entries recorded in each employee's PDS (CS Form 212, Section VI). Use it to search and filter training across employees, departments, types, and dates.",
+    "purpose": "Read-only overview of Learning and Development entries in each employee's PDS. Expand the search icon for live name/ID, title, provider or certificate suggestions. Sort A-Z, by training date, or use existing column sorting. Department, type and date filters remain available without reloading.",
     "workflows": [
       {
         "name": "Finding Training Entries",
@@ -1250,7 +1250,7 @@
 ,
   "audit-trail": {
     "title": "Audit Trail",
-    "purpose": "Immutable log of all system actions for compliance, security, and Data Privacy Act 2012 requirements.",
+    "purpose": "Immutable log of all system actions for compliance, security, and Data Privacy Act 2012 requirements. Click the search icon to find subjects or performers by name/ID, sort A-Z or by action timestamp, and scroll inside the table.",
     "workflows": [
       {
         "name": "Reviewing Audit Logs",
@@ -1363,24 +1363,32 @@
   },
   "dashboard": {
     "title": "Dashboard Overview",
-    "purpose": "View key metrics and statistics about employees, attendance, payroll, and system activity. Dashboard content varies based on your role.",
+    "purpose": "The dashboard is split into two pages. HR Updates shows total headcount, active employees and draft payrolls, alongside pending approvals and missing PDS certification proof. Analytics uses light gray/white asymmetric cards with layered gender and plantilla pies. Age, Headcount and Employment each have an independent top-right department selector listing every active department and All departments. Selection filters locally without reloading and softly fades the results in; reduced-motion preferences disable animations. Department and Employment charts have one horizontal decorative wave per category and only a visible Y-axis: each peak equals its active employee total. Wave shapes are not time trends or measurements between peaks; legends and tooltips always show actual totals. Department totals include staff without birth dates. Employment filtering shows only employment types within the selected department and recalculates mean/median and the most common type. The age chart has horizontal waves centered on each department's median, with age in years on X and Y hidden. Markers show exact median and mode ages; all tied modes are retained, and no mode is reported when no age repeats. Wave height and width are decorative, not employee counts, spread or an age-frequency distribution. Tooltips and expandable statistics show department summaries, not employee identities. Age filtering preserves colors and axis limits. Ages reflect birthdays; missing/invalid birth dates and ages outside 0-120 are excluded with a visible count. Civil Status has been retired from analytics. Predictive Analytics & Insights retains only Retirement Forecast, a straight-segment line chart of compulsory retirements by year over the next five years, with the employee list below. Other predictive panels are removed; the age-65 forecast calculation is unchanged. Content varies based on your role.",
     "workflows": [],
     "features": [
       {
         "name": "Employee Statistics",
-        "description": "View total active employees, new hires, and department distribution"
+        "description": "Hover over a workforce card for a lift/highlight animation. Click, tap or press Enter/Space to open a centered detail popup: Total Headcount includes every employee, while Active Employees includes active employees only. Search by name/ID, sort and scroll inside the table, or open a profile. Close with Escape, Close or the shaded backdrop. Focus stays inside the popup and returns to the card afterward. Reduced-motion preferences disable animations."
       },
       {
         "name": "Attendance Summary",
-        "description": "See today's attendance status and recent trends"
+        "description": "Below the retirement list, Attendance & Absentees shows slim, grouped vertical bars: blue Attendance and rose Absence side by side for each date, with shared employee-count axes and subtle dashed gridlines. Long ranges scroll inside the chart to keep bars readable; missing days and weekends remain gaps, not zero attendance. The compact date-range button shows Mon DD, YYYY to Mon DD, YYYY with an arrow and calendar icon. Click to open a gray-white popup matching the analytics cards, with blue selected dates, a pale-blue range, a scrollable preset sidebar, month/year navigation and Done. The filter bar uses matching light-gray controls and muted text. Choose start and end dates, or Last 7/30/90/365 days, a year, recent month, 1-15 or 16-end. Done applies the draft; Escape or clicking outside cancels and restores focus. Dates and relative presets use Philippine time (Asia/Manila, UTC+08:00); there are no hour or AM/PM controls. Ranges can cross months, up to 366 inclusive days. Recorded mode requests the needed bounded months, at most three concurrently; changing dates within the same loaded months or the Show filter does not refetch. The daily chart and averages include both range endpoints. Show both series, Attendance only or Absence only. There is no calendar grid below the chart. Present and Late count as attendees; only explicit Absent records count as absences. Count each employee once per day; attendance wins over duplicate absent records. Averages use recorded weekdays only; missing days are not absences and weekends are excluded. Unsupported records are counted in an exclusion notice. Loading, empty and failed requests are explicit, with Retry attendance for failures. Invalid or oversized date ranges show a validation message. Reduced-motion preferences disable animations."
+      },
+      {
+        "name": "Analytics Demo Preview",
+        "description": "Analytics opens with Demo data enabled, showing a fictional workforce across gender, employment, department, plantilla, age, retirement and attendance charts, including the retirement list. The banner clearly identifies synthetic data. Switch Demo data off to read authorized HR and attendance records; sample records are never mixed with recorded data. Preview data is generated only in the browser, is never saved to the database, and does not change Updates or any other module. Department filters and retirement search reset when changing data source. Demo attendance includes weekdays only through today in Philippine time; future dates remain empty and do not affect averages."
       },
       {
         "name": "Payroll Overview",
-        "description": "View current month payroll status and pending actions"
+        "description": "Click, tap or press Enter/Space on Draft Payrolls to open an animated popup with all non-archived Draft records, employee names, IDs, payroll periods and links to Payroll. Records load only when the popup opens; failures display a retry action."
       },
       {
         "name": "Quick Actions",
-        "description": "Access frequently used features directly from the dashboard"
+        "description": "HR can open separate O.B., overtime, shift change and DTR correction queues. Expand each search icon for live name/ID suggestions, choose A-Z or filed-date sorting at the right, and see the record count below the filter. Scroll inside the table without pagination or refetching on every keystroke. View all opens the module for approval. Counts and tables update automatically every 15 seconds while this tab is visible and immediately when returning to the tab. Searches and scroll positions stay in place; update failures show a warning while retaining the last loaded data."
+      },
+      {
+        "name": "PDS Proof Follow-up",
+        "description": "Click the magnifier to smoothly expand live name/ID search. Suggestions appear as you type; use arrows and Enter or click to select an employee. Clear search restores all rows. Sort A-Z or by employee record last-updated date (not PDS-specific). Scroll inside the table with its header fixed; no page buttons or filter reloads. Yellow ? means missing proof; no overdue status is inferred without a deadline. Empty eligibility and learning/development sections also require proof. The overall action-center count is unaffected by local filtering."
       }
     ],
     "warnings": [
@@ -1495,7 +1503,7 @@
   },
   "attendance-log": {
     "title": "Attendance Log",
-    "purpose": "View and manage daily attendance records captured from biometric devices.",
+    "purpose": "View and manage daily attendance records captured from biometric devices. The expandable table search offers live employee name/ID suggestions, A-Z or attendance-date sorting, and internal scrolling. Changing table search or sorting does not refetch attendance records.",
     "workflows": [
       {
         "name": "Viewing Attendance Records",

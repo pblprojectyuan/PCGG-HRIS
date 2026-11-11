@@ -7,7 +7,7 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
-const jwt = require('jsonwebtoken');
+const jwt = require('../utils/rotating-jwt');
 const pool = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { sendPasswordResetEmail } = require('../utils/email');

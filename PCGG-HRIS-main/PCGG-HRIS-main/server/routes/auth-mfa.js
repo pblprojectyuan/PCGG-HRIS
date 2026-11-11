@@ -2,7 +2,7 @@
  * MFA + Email verification routes (mounted on /api/auth)
  */
 const bcrypt = require('bcrypt');
-const jwt = require('jsonwebtoken');
+const jwt = require('../utils/rotating-jwt');
 const { getIdentityBudgets } = require('../middleware/identity-budgets');
 const { passwordWork } = require('../middleware/request-budgets');
 const pool = require('../db');

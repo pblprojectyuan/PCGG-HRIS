@@ -130,6 +130,8 @@ export default function Login() {
   return (
     <div className="login-page" style={{
       display: 'flex',
+      alignItems: 'stretch',
+      padding: 0,
       fontFamily: 'var(--font-family)',
       background: '#0A1F33',
     }}>

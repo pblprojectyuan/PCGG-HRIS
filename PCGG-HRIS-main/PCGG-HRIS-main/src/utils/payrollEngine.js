@@ -11,6 +11,7 @@ import { createBatchPayrollCalculator } from '../modules/compensation/batch-payr
 
 export {
   calculateSSS,
+  calculateGSIS,
   calculatePhilHealth,
   calculatePagIBIG,
   calculateWithholdingTax,

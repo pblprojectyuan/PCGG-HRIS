@@ -5,6 +5,7 @@ export const THEMES = [
   { id: 'classic', name: 'Classic', description: 'The original light workspace with navy and gold accents.' },
   { id: 'soft', name: 'Soft Navy', description: 'A softer blue-tinted workspace with the same navy and gold identity.' },
   { id: 'deep', name: 'Deep Navy', description: 'A deeper navy navigation and crisp light workspace with stronger gold accents.' },
+  { id: 'dark', name: 'Dark', description: 'A low-glare dark workspace with readable text and navy/gold accents.' },
 ]
 const ThemeContext = createContext(null)
 const isTheme = value => THEMES.some(theme => theme.id === value)

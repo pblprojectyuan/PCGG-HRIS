@@ -12,6 +12,15 @@ const { createDeductionService } = require('../modules/compensation/deduction-se
 
 const deductionService = createDeductionService(pool);
 
+// Validation errors from the service (status < 500) reach the user as-is.
+function sendError(res, err, label) {
+  if (Number.isInteger(err.status) && err.status < 500) {
+    return res.status(err.status).json({ error: err.message });
+  }
+  console.error(`${label} error:`, err);
+  return res.status(500).json({ error: 'An internal server error occurred.' });
+}
+
 // ============================================
 // DEDUCTION TYPES MANAGEMENT
 // ============================================
@@ -44,8 +53,7 @@ router.post('/types', authenticate, requireRole('Super Administrator', 'HR Admin
     const deductionType = await deductionService.createType(req.body, req.user.emp_id);
     res.status(201).json(deductionType);
   } catch (err) {
-    console.error('POST /deductions/types error:', err);
-    res.status(500).json({ error: 'An internal server error occurred.' });
+    sendError(res, err, 'POST /deductions/types');
   }
 });
 
@@ -56,8 +64,7 @@ router.put('/types/:id', authenticate, requireRole('Super Administrator', 'HR Ad
     if (!deductionType) return res.status(404).json({ error: 'Deduction type not found.' });
     res.json(deductionType);
   } catch (err) {
-    console.error('PUT /deductions/types/:id error:', err);
-    res.status(500).json({ error: 'An internal server error occurred.' });
+    sendError(res, err, 'PUT /deductions/types/:id');
   }
 });
 
@@ -105,8 +112,7 @@ router.post('/employee', authenticate, requireRole('Super Administrator', 'HR Ad
     const deduction = await deductionService.assignEmployeeDeduction(req.body, req.user.emp_id);
     res.status(201).json(deduction);
   } catch (err) {
-    console.error('POST /deductions/employee error:', err);
-    res.status(500).json({ error: 'An internal server error occurred.' });
+    sendError(res, err, 'POST /deductions/employee');
   }
 });
 
@@ -117,8 +123,7 @@ router.put('/employee/:id', authenticate, requireRole('Super Administrator', 'HR
     if (!deduction) return res.status(404).json({ error: 'Employee deduction not found.' });
     res.json(deduction);
   } catch (err) {
-    console.error('PUT /deductions/employee/:id error:', err);
-    res.status(500).json({ error: 'An internal server error occurred.' });
+    sendError(res, err, 'PUT /deductions/employee/:id');
   }
 });
 

@@ -154,7 +154,7 @@ export default function SalaryGradeManager() {
           <table style={{ minWidth: 900 }}>
             <thead>
               <tr>
-                <th style={{ position: 'sticky', left: 0, background: 'var(--bg-primary)', zIndex: 2 }}>
+                <th style={{ position: 'sticky', left: 0, background: 'var(--table-head-bg)', zIndex: 2 }}>
                   Grade
                 </th>
                 {[1, 2, 3, 4, 5, 6, 7, 8].map(step => (
