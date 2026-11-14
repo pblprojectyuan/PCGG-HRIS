@@ -1,6 +1,8 @@
 import { lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
+import { ProfilePhotoProvider } from './context/ProfilePhotoContext'
+import { PdsComplianceProvider } from './context/PdsComplianceContext'
 import { DataProvider } from './context/DataContext'
 import Layout from './components/Layout'
 import Login from './pages/Login'
@@ -11,6 +13,7 @@ import VerifyEmail from './pages/VerifyEmail'
 // navigation (Layout wraps <Outlet/> in <Suspense>). Login and the shell stay
 // in the entry chunk so the sign-in screen never waits on page code.
 const AccountSecurity = lazy(() => import('./pages/AccountSecurity'))
+const Settings = lazy(() => import('./pages/settings/Settings'))
 const Appearance = lazy(() => import('./pages/settings/Appearance'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const DashboardAnalytics = lazy(() => import('./pages/Dashboard').then(module => ({ default: module.DashboardAnalytics })))
@@ -86,6 +89,7 @@ function AppRoutes() {
         <Route path="employees/:id" element={<EmployeeDetail />} />
         <Route path="my-profile" element={<EmployeeDetail />} />
         <Route path="account/security" element={<AccountSecurity />} />
+        <Route path="settings" element={<Settings />} />
         <Route path="settings/appearance" element={<Appearance />} />
         <Route path="attendance" element={<AttendanceLog />} />
         <Route path="attendance/wfh-clock" element={<WfhTimeClock />} />
@@ -131,9 +135,13 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <ProfilePhotoProvider>
+        <PdsComplianceProvider>
         <DataProvider>
           <AppRoutes />
         </DataProvider>
+        </PdsComplianceProvider>
+        </ProfilePhotoProvider>
       </AuthProvider>
     </BrowserRouter>
   )

@@ -37,6 +37,7 @@ const { createOutboxService } = require('../modules/outbox/outbox-service');
 const { createEmployeeCreatedEvent } = require('../modules/core-hr/employee-events');
 const { createDocumentStorage } = require('../modules/compliance-records/document-storage');
 const { createEmployeeDocumentFolderService } = require('../modules/compliance-records/employee-document-folder-service');
+const { createPdsComplianceService } = require('../modules/compliance-records/pds-compliance-service');
 
 const employeeProfileService = createEmployeeProfileService(pool);
 const employeeDirectoryService = createEmployeeDirectoryService(pool);
@@ -56,6 +57,7 @@ const employeeProvisioningService = createEmployeeProvisioningService({
   identityService: employeeIdentityService,
   leaveBalanceService: employeeLeaveBalanceService,
   documentFolderService: employeeDocumentFolderService,
+  complianceService: createPdsComplianceService({ pool }),
   outboxService: employeeOutboxService,
   createEmployeeCreatedEvent,
   issueEmailVerification: (...args) => {
@@ -151,7 +153,7 @@ router.get('/:id', authenticate, async (req, res) => {
 // POST /api/employees
 router.post('/', authenticate, requireRole(...HR_ROLES), validateEmployee, async (req, res) => {
   try {
-    const result = await employeeProvisioningService.create(req.body, req.pdsChanges);
+    const result = await employeeProvisioningService.create(req.body, req.pdsChanges, req.user.emp_id);
     res.status(201).json(result);
   } catch (err) {
     if (err.log) console.error('POST /employees error:', err);

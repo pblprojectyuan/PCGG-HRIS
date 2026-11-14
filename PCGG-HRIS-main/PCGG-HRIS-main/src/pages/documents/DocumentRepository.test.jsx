@@ -8,6 +8,7 @@ import DocumentRepository from './DocumentRepository'
 vi.mock('../../utils/api', () => ({ apiGet: vi.fn() }))
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ isHR: () => true }) }))
 vi.mock('../../components/PageGuide', () => ({ default: () => null }))
+vi.mock('../../components/PdsOverduePanel', () => ({ default: () => null }))
 vi.mock('../../components/AppModals', () => ({ useModal: () => ({ modal: null, showSuccess: vi.fn() }) }))
 vi.mock('./DocumentModals', () => ({ DocumentUploadModal: () => null }))
 

@@ -1,10 +1,109 @@
 # Current state — this checkout (3.3/3.5, branch `backup-3.4`)
 
 Per-checkout facts only. The **spec** (`AGENTS.md`, `docs/PRODUCT.md`,
-`docs/api/openapi.yaml`) is byte-identical in every checkout; its canonical copy
+`docs/api/openapi.yaml`) normally stays byte-identical in every checkout; its canonical copy
 lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh`
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
+
+## PDS supporting-document deadlines - 2026-11-14
+
+- The owner approved a local API-contract update for this feature while the
+  canonical checkout is unavailable. Canonical synchronization remains pending.
+- `add-pds-compliance-deadlines.sql` initializes existing employee accounts with
+  source `legacy` and a fresh **3-working-day** grace period at first rollout.
+  Re-running it does not replace existing start dates, deadlines or origins.
+- New employee provisioning initializes the reminder and audit entry in the
+  account transaction. `creation_source` defaults to `manual`; a future CSV
+  import client must send `csv_import`. Invalid origins are rejected; origin
+  cannot be changed through employee updates. There is no employee CSV importer
+  in this checkout, and no historical origin is guessed for existing accounts.
+- Deadlines are persisted in `employee_compliance_deadlines`. The creation day
+  does not count; the third following Monday-Friday ends at the same time of day
+  in Asia/Manila. Weekends are excluded, not holidays. API times retain UTC
+  offsets explicitly despite the legacy global database timestamp parser.
+- The regular employee dashboard prompts manual users to complete/save their
+  PDS and upload proof; CSV-origin and existing users see missing repository
+  proof and the due date there. There is no header notification link or
+  page-wide reminder. HR and Super Administrators retain a separate overdue
+  follow-up panel on Updates and Document Repository.
+- Missing/complete follows the existing per-entry proof rules in all four
+  repository sections, including the existing empty-section proof requirement.
+  An unrelated file, outdated key, archived file or missing private file does
+  not fulfill an entry. This adds no new mandatory-field validation or HR
+  certification of the whole PDS; the existing PDS sanitizer is unchanged.
+- HR and Super Administrator Updates and Document Repository display a separate,
+  paginated overdue list for active employees. It does not inflate approval
+  queue totals. Other roles cannot retrieve other employees' overdue details.
+- Reads, logins, edits and late uploads never reset the deadline. New or archived
+  proof requirements use the original account deadline. Late uploads remain
+  allowed, and accounts are never blocked for an overdue requirement.
+- The employee dashboard reminder refreshes after relevant record mutations,
+  dashboard navigation and focus, and at the deadline using server time. Errors
+  are visible/retryable.
+  Overdue reads are bounded at 1000 candidates and 10000 supporting documents.
+
+## Account profile photos and Settings spacing - 2026-11-14
+
+- The user explicitly approved adding a profile-photo API and updating the local
+  API contract while the canonical checkout is unavailable. This is a temporary
+  exception to the normal byte-identical spec policy above; sync the approved
+  `docs/api/openapi.yaml` changes with the canonical checkout when it is available.
+- Settings has separate, spaced contact fields and a right-aligned action group
+  below a divider, rather than buttons touching the last input.
+- **Change profile photo** accepts a JPEG/PNG of up to 2 MiB inclusive, with a
+  preview, Cancel and explicit Save. Photos belong to the signed-in account and
+  appear in Settings, the header and sidebar; they persist across sessions/devices.
+- The new authenticated `/api/profile-photo` GET/PUT and
+  `/api/profile-photo/image` GET do not accept a target account ID. The server
+  validates real image content, caps decoded inputs at 16 million pixels,
+  applies orientation, strips metadata and stores a JPEG of at most 512 x 512.
+- `add-profile-photos.sql` runs at startup. Metadata is in `profile_photos`;
+  private files are under `server/uploads/profile-photos`. Back up that directory
+  with the database and put `server/uploads` on persistent storage in production.
+  Replacement versions are archived, not deleted, and changes are audited.
+- Image reads use the authenticated API helper and browser object URLs, never
+  public file URLs. Failed reads are visible and retryable; a committed upload
+  with a failed display is not reported as a failed write. Object URLs are
+  released on replacement/unmount, and stale account reads are ignored.
+
+## Personal Settings and profile management - 2026-11-14
+
+- `/settings` is available to every signed-in role through **Settings >
+  Profile Management**. It shows only the signed-in employee's profile, with
+  editable PDS contact email, mobile number and telephone/landline.
+- Contact edits use the existing authenticated employee GET/PUT API. The latest
+  full PDS is read before saving so other sections are retained; an existing
+  PDS that would trigger sanitizer corrections blocks the contact-only save
+  with an explicit review message instead of silently clearing unrelated values.
+- Name, role, employment details and registered account email are read-only.
+  PDS contact email does not change account email or email verification.
+- Full PDS, Account Security and Appearance remain on their existing routes,
+  linked from Settings. Existing permissions and security behavior are unchanged.
+- Validation preserves drafts; loading and saving failures are explicit and
+  retryable. If a write succeeds but its reload fails, editing is disabled until
+  Reload profile retrieves the saved record.
+- The page uses appearance variables and responsive cards; its page guide
+  documents the contact update and recovery workflow.
+
+## Analytics appearance theming and chart scrolling
+
+- Analytics cards and canvases follow the selected appearance palette: wave
+  charts, gender/plantilla pies, the retirement forecast, the compulsory
+  retirement employee list, and the attendance & absence section (filters,
+  averages, demo banner). Canvas colors come from `src/utils/chart-theme.js`
+  because canvas drawing does not resolve CSS variable references.
+- Dark mode also themes the attendance date picker and its selected dates;
+  retirement explanation text no longer uses opacity that reduces contrast.
+- Vertical scrolling over a chart reaches the page; horizontal chart scrolling
+  remains available for narrower screens.
+- The attendance chart omits the redundant "Shown by day" control and uses
+  abbreviated dates such as "Nov 11"; dates after a year change include the
+  new year. The date picker and underlying attendance dates remain unchanged.
+- Attendance & Absence is on `/attendance`, not Workforce Analytics. Only
+  HR Administrators and Super Administrators see it, using authorized recorded
+  attendance rather than the Analytics demo data. Other roles retain their
+  existing attendance log without the organization-wide chart.
 
 ## Password, HTTPS and credential rotation checks - 2026-11-11
 

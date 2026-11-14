@@ -395,9 +395,10 @@ actions depend on role and record ownership.
 | Dashboard | `/dashboard` | Role-relevant overview; the HR view includes a retirement forecast listing active employees reaching the CSC compulsory age of 65 within five calendar years (an estimate from PDS birth dates) |
 | Employees | `/employees`, `/employees/:id` | Search/filter employees; HR onboarding and official profile maintenance |
 | My Profile | `/my-profile` | Own personnel record, PDS, permitted edits, and related employee information |
+| Settings: Profile Management | `/settings` | Own profile photo with preview/save, profile summary and editable PDS contact email/mobile/telephone; links to full PDS, security and appearance. Official identity/employment and registered account email remain read-only. |
 | Settings: Account Security | `/account/security` | Password and MFA management; moved to the bottom Settings section |
 | Settings: Appearance | `/settings/appearance` | Classic, Soft Navy and Deep Navy workspace palettes; saved in this browser only |
-| Attendance | `/attendance` | Attendance lists and employee/month navigation |
+| Attendance | `/attendance` | Attendance lists and employee/month navigation; Attendance & Absence chart for HR Administrators and Super Administrators only |
 | DTR | `/attendance/dtr/:empId/:month` | Monthly daily time record and print view |
 | Biometric import | `/attendance/simulator` | Import/simulation utility; the legacy URL is not a CrossChex monitoring screen |
 | WFH Time Clock | `/attendance/wfh-clock` | Eligible WFH time-in/time-out |
@@ -448,6 +449,22 @@ to login. This is not a cookie-based session implementation.
 For forgotten passwords, use the recovery page. If verification/reset mail does
 not arrive, contact ICT; do not assume SMTP is configured merely because the
 recovery screen exists.
+
+#### Personal profile photo
+
+Open **Settings > Profile Management > Change profile photo**. Choose a JPEG or
+PNG up to 2 MB, review the preview, then select **Save profile photo**. Cancel
+discards the preview without changing the saved photo. The photo follows your
+account across browsers/devices and updates the header and sidebar. Photos are
+cropped/resized for avatars; image metadata is removed. A failed upload keeps the
+preview for retry; if saving succeeded but display failed, use **Retry profile
+photo**, not another upload.
+
+The API serves only the signed-in account's photo through authenticated reads.
+Private files live in `server/uploads/profile-photos`; keep that directory on
+persistent, backed-up storage together with the `profile_photos` database table.
+Replacements retain archived versions and an audit entry. This feature does not
+change PDS contact details, account email, roles or biometric device enrollment.
 
 #### Browser-local appearance
 
@@ -605,6 +622,29 @@ Empty sections require a section supporting document. Unlinked legacy files
 do not automatically prove an entry. Editing an entry requires proof for the
 updated content; reordering unchanged rows keeps their proof. Completeness
 indicates uploaded evidence, not HR verification.
+
+#### Three-working-day reminder
+
+Existing accounts receive three working days from the feature's first rollout.
+New accounts receive three working days from creation. Count the three following
+Monday-Friday days in Philippine time, retaining the creation time of day;
+weekends are excluded, but holidays are not. The deadline is stored and does not
+reset on login, restart, PDS edits or uploads.
+
+The regular employee **My Updates** dashboard prominently lists missing
+supporting documents in all four sections and the due date.
+Manually created users are also prompted to complete/save the necessary PDS
+information before attaching proof. Future CSV import clients must identify
+new accounts with `creation_source: csv_import`; no CSV importer is added here.
+Existing accounts have unknown historical origin and receive a general
+supporting-document reminder.
+
+After the deadline, reminders say **Overdue**, but users retain normal access
+and can still upload. HR and Super Administrators see the oldest overdue active
+employees first in a separate, paginated panel on Updates and Document Repository.
+Complete entries stop appearing in the overdue list; archived, missing or stale
+proof can make the original obligation incomplete again. These checks track
+supporting evidence, not certification that every PDS field is complete.
 
 HR manages files; employees can read their own folders/files and upload proof
 for their own saved entries. Supervisors,
@@ -975,6 +1015,9 @@ provisioning instead. Do not restore the demo dump into production. First-admin
 automation/reference-data gaps are listed in section 16.
 
 ### 11.4 Run development services
+
+On Windows, run `START-DEV.bat` from the repository root to open the backend
+and frontend in separate windows. Close those windows to stop the services.
 
 In the first terminal, from the application root:
 

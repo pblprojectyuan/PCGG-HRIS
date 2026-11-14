@@ -12,8 +12,11 @@ import DashboardRequests from './DashboardRequests'
 import EmployeeTable from '../components/EmployeeTable'
 import DashboardMetricDetails from './DashboardMetricDetails'
 import WorkforceDemographics from './WorkforceDemographics'
-import AttendanceAnalytics from './AttendanceAnalytics'
 import { buildAnalyticsDemoEmployees } from '../modules/core-hr/analytics-demo'
+import { useTheme } from '../context/ThemeContext'
+import { CHART_THEMES } from '../utils/chart-theme'
+import PdsComplianceNotice from '../components/PdsComplianceNotice'
+import PdsOverduePanel from '../components/PdsOverduePanel'
 
 ChartJS.register(ArcElement, CategoryScale, LinearScale, Title, Tooltip, Legend)
 ChartJS.defaults.font.family = "'Mulish Variable', 'Mulish', system-ui, sans-serif"
@@ -196,6 +199,8 @@ function EmployeeDashboard({ user }) {
         </div>
       </div>
 
+      <PdsComplianceNotice />
+
       <div style={{ 
         display: 'grid', 
         gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
@@ -296,7 +301,7 @@ function RetirementStat({ label, value }) {
   )
 }
 
-function RetirementForecastChart({ forecast }) {
+function RetirementForecastChart({ forecast, colors }) {
   const { byYear, upcomingCount, lastYear } = forecast
   return (
         <div className="dashboard-forecast-chart">
@@ -306,9 +311,9 @@ function RetirementForecastChart({ forecast }) {
               datasets: [{
                 label: 'Retiring Employees',
                 data: byYear.map(item => item.count),
-                borderColor: '#3181b9',
-                backgroundColor: '#3181b9',
-                pointBackgroundColor: '#fff',
+                borderColor: colors.attendees,
+                backgroundColor: colors.attendees,
+                pointBackgroundColor: colors.surface,
                 pointBorderWidth: 2,
                 borderWidth: 3,
                 pointRadius: 4,
@@ -328,7 +333,7 @@ function RetirementForecastChart({ forecast }) {
                   padding: 12,
                   titleColor: '#fff',
                   bodyColor: '#fff',
-                  borderColor: '#e4e7ec',
+                  borderColor: colors.grid,
                   borderWidth: 1,
                   callbacks: {
                     afterBody: () => [`Total: ${upcomingCount} employees retiring by ${lastYear}`]
@@ -336,15 +341,15 @@ function RetirementForecastChart({ forecast }) {
                 }
               },
               scales: {
-                x: { grid: { display: false }, border: { color: '#e4e7ec' },
-                  ticks: { color: '#69717e', font: { size: 11 } },
-                  title: { display: true, text: 'Year', color: '#69717e' } },
+                x: { grid: { display: false }, border: { color: colors.grid },
+                  ticks: { color: colors.text, font: { size: 11 } },
+                  title: { display: true, text: 'Year', color: colors.text } },
                 y: {
-                  grid: { color: '#e5e9ef' },
+                  grid: { color: colors.grid },
                   border: { display: false },
-                  ticks: { color: '#69717e', font: { size: 11 }, stepSize: 1 },
+                  ticks: { color: colors.text, font: { size: 11 }, stepSize: 1 },
                   beginAtZero: true,
-                  title: { display: true, text: 'Retiring employees', color: '#69717e' }
+                  title: { display: true, text: 'Retiring employees', color: colors.text }
                 }
               }
             }}
@@ -398,13 +403,13 @@ function RetirementForecastBody({ forecast }) {
           </EmployeeTable>
         </div>
       ) : (
-        <div style={{ textAlign: 'center', opacity: 0.6, padding: '40px 0' }}>
+        <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px 0' }}>
           <p style={{ fontSize: 14 }}>No employees reach age {COMPULSORY_RETIREMENT_AGE} in {firstYear} to {lastYear}</p>
           <p style={{ fontSize: 12, marginTop: 8 }}>Succession planning not immediately required</p>
         </div>
       )}
 
-      <p style={{ fontSize: 11, opacity: 0.6, marginTop: 14, lineHeight: 1.5 }}>
+      <p style={{ fontSize: 11, marginTop: 14, lineHeight: 1.5 }}>
         Estimate from each active employee's birth date. Optional or early retirement and
         service extensions are not included.
         {missingBirthDate > 0 && ` ${missingBirthDate} active employee${missingBirthDate === 1 ? '' : 's'} without a valid birth date ${missingBirthDate === 1 ? 'is' : 'are'} excluded.`}
@@ -415,6 +420,8 @@ function RetirementForecastBody({ forecast }) {
 
 function HRDashboard({ user, view = 'updates' }) {
   const { getEmployees, getPayrollSummary } = useData()
+  const { theme } = useTheme()
+  const chartColors = CHART_THEMES[theme]
   const [employees, setEmployees] = useState([])
   const [payrollSummary, setPayrollSummary] = useState({ draft_count: 0 })
   const [detailsLoading, setDetailsLoading] = useState(true)
@@ -485,6 +492,8 @@ function HRDashboard({ user, view = 'updates' }) {
       </div>
 
       {view === 'updates' && (
+        <>
+        <PdsOverduePanel />
         <div className="dashboard-updates-layout">
           <div className="dashboard-updates-grid">
             <DashboardMetricDetails label="Total Headcount" employees={employees} loading={detailsLoading} error={detailsError}>
@@ -517,13 +526,14 @@ function HRDashboard({ user, view = 'updates' }) {
           </div>
           <DashboardRequests />
         </div>
+        </>
       )}
 
       {view === 'analytics' && (<>
       <div className="analytics-demo-banner">
         <div><strong>{demo ? 'DEMO PREVIEW — fictional data across all Analytics' : 'RECORDED WORKFORCE DATA'}</strong>
-          <p>{demo ? 'Charts, retirement list, and attendance trends use synthetic browser-only data. Nothing is saved to the HR system.'
-            : 'Showing authorized HR records. Missing attendance is never treated as absence.'}</p></div>
+          <p>{demo ? 'Charts and the retirement list use synthetic browser-only data. Nothing is saved to the HR system.'
+            : 'Showing authorized HR records.'}</p></div>
         <label className="analytics-demo-toggle">
           <input type="checkbox" checked={demo} onChange={event => setDemo(event.target.checked)} />
           Demo data
@@ -532,7 +542,7 @@ function HRDashboard({ user, view = 'updates' }) {
       {!demo && detailsLoading && <p role="status">Loading workforce analytics...</p>}
       {!demo && detailsError && <p role="alert">{detailsError}</p>}
       <div style={{ marginBottom: 24 }}>
-        <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 16, color: CHART_COLORS.navy }}>
+        <h2 className="dashboard-analytics-heading">
           WORKFORCE DEMOGRAPHICS
         </h2>
       </div>
@@ -540,7 +550,7 @@ function HRDashboard({ user, view = 'updates' }) {
       <WorkforceDemographics key={demo ? 'demo' : 'recorded'} gender={byGender} employment={byType} plantilla={byPlantilla} employees={active} />
 
       <div style={{ marginBottom: 24, marginTop: 32 }}>
-        <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 16, color: CHART_COLORS.navy }}>
+        <h2 className="dashboard-analytics-heading">
           PREDICTIVE ANALYTICS & INSIGHTS
         </h2>
       </div>
@@ -556,7 +566,7 @@ function HRDashboard({ user, view = 'updates' }) {
               <CalendarIcon />
             </div>
           </div>
-          <RetirementForecastChart forecast={retirementForecast} />
+          <RetirementForecastChart forecast={retirementForecast} colors={chartColors} />
         </div>
 
       </div>
@@ -567,8 +577,6 @@ function HRDashboard({ user, view = 'updates' }) {
         </h3>
         <RetirementForecastBody key={demo ? 'demo' : 'recorded'} forecast={retirementForecast} />
       </section>
-
-      <AttendanceAnalytics demo={demo} employees={analyticsEmployees} />
 
       </>)}
 

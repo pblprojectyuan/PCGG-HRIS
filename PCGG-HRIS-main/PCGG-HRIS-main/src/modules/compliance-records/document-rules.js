@@ -52,6 +52,30 @@ export function formatDocumentDateTime(value) {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
 }
 
+export function formatComplianceDeadline(value) {
+  return new Intl.DateTimeFormat('en-PH', {
+    timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric',
+    hour: 'numeric', minute: '2-digit',
+  }).format(new Date(value))
+}
+
+export function isPdsComplianceResponse(data) {
+  if (!data || !['manual', 'csv_import', 'legacy'].includes(data.source) ||
+    !['pending', 'overdue', 'complete'].includes(data.status) ||
+    typeof data.emp_id !== 'string' || typeof data.employee_name !== 'string' ||
+    ![data.started_at, data.due_at, data.server_now].every(value => typeof value === 'string' && Number.isFinite(new Date(value).getTime())) ||
+    !Number.isInteger(data.missing_count) || data.missing_count < 0 ||
+    !Array.isArray(data.sections) || data.sections.length !== 4) return false
+  const valid = data.sections.every(section => section && [1, 2, 3, 4].includes(section.slot) &&
+    typeof section.name === 'string' && Number.isInteger(section.required_count) && section.required_count > 0 &&
+    Number.isInteger(section.supported_count) && section.supported_count >= 0 &&
+    Array.isArray(section.missing_entries) && section.missing_entries.every(entry => typeof entry === 'string') &&
+    section.supported_count + section.missing_entries.length === section.required_count)
+  return valid && new Set(data.sections.map(section => section.slot)).size === 4 &&
+    data.sections.reduce((sum, section) => sum + section.missing_entries.length, 0) === data.missing_count &&
+    (data.status === 'complete') === (data.missing_count === 0)
+}
+
 export function employeeDisplayName(employee) {
   return [employee?.first_name, employee?.last_name].filter(Boolean).join(' ') || employee?.emp_id || ''
 }

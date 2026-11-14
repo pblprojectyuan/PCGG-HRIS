@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import ProfileAvatar from './ProfileAvatar'
 
 const Icon = ({ name }) => {
   const icons = {
@@ -149,6 +150,7 @@ const navConfig = [
   {
     label: 'Settings',
     links: [
+      { to: '/settings', label: 'Profile Management', icon: 'user', roles: 'all', end: true },
       { to: '/account/security', label: 'Account Security', icon: 'shield', roles: 'all' },
       { to: '/settings/appearance', label: 'Appearance', icon: 'palette', roles: 'all' },
     ]
@@ -213,8 +215,6 @@ export default function Sidebar({ collapsed, mobile = false, open = false, onClo
     navigate('/login')
   }
 
-  const initials = user ? `${user.first_name[0]}${user.last_name[0]}` : '?'
-
   const canSee = (roles) => {
     if (roles === 'all') return true
     return user && roles.includes(user.role)
@@ -254,7 +254,7 @@ export default function Sidebar({ collapsed, mobile = false, open = false, onClo
 
       <div className="sidebar-footer">
         <div className="sidebar-user">
-          <div className="sidebar-avatar">{initials}</div>
+          <ProfileAvatar className="sidebar-avatar" />
           <div className="sidebar-user-info">
             <p>{user?.first_name} {user?.last_name}</p>
             <span>{user?.role}</span>

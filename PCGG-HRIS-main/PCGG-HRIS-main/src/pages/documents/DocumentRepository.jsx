@@ -14,6 +14,7 @@ import {
   positionAndOffice,
 } from '../../modules/compliance-records/document-rules'
 import './DocumentRepository.css'
+import PdsOverduePanel from '../../components/PdsOverduePanel'
 
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png'])
 
@@ -161,6 +162,7 @@ export default function DocumentRepository() {
         )}
       </div>
 
+      <PdsOverduePanel />
       <div className="card doc-repository">
         <div className="card-header">
           <h3>Employees ({status === 'ready' ? total : '…'})</h3>

@@ -7,7 +7,9 @@ import Layout from './Layout'
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ user: { first_name: 'Sample', last_name: 'User', role: 'HR Administrator' }, logout: vi.fn() }),
 }))
-
+vi.mock('../context/ProfilePhotoContext', () => ({
+  useProfilePhoto: () => ({ imageUrl: '', error: '', reload: vi.fn(), imageFailed: vi.fn() }),
+}))
 let media
 let onChange
 beforeEach(() => {
@@ -26,12 +28,15 @@ function openLayout() {
     <Routes><Route element={<Layout />}>
       <Route path="dashboard" element={<p>Sample dashboard</p>} />
       <Route path="employees" element={<p>Sample employees</p>} />
+      <Route path="settings" element={<p>Sample personal settings</p>} />
     </Route></Routes>
   </MemoryRouter>)
 }
 
 test('mobile navigation is hidden/inert until opened; escape restores focus', () => {
   openLayout()
+  expect(screen.queryByRole('link', { name: /notifications/i })).toBeNull()
+  expect(screen.queryByRole('region', { name: 'PDS deadline reminder' })).toBeNull()
   expect(screen.queryByText(/Welcome,/)).toBeNull()
   expect(screen.getByText('PRESIDENTIAL COMMISSION ON GOOD GOVERNMENT')).toBeTruthy()
   const sidebar = document.getElementById('primary-navigation')
@@ -78,15 +83,20 @@ test('desktop collapse remains independent of mobile drawer and responds to resi
   expect(sidebar.classList.contains('collapsed')).toBe(false)
 })
 
-test('Settings is the last sidebar section and contains security and appearance', () => {
+test('Settings links to personal profile management, security and appearance', () => {
   media.matches = false
   openLayout()
   const sidebar = document.getElementById('primary-navigation')
   const sections = [...sidebar.querySelectorAll('.sidebar-section')]
   const settings = sections.at(-1)
   expect(settings.querySelector('.sidebar-section-label').textContent).toBe('Settings')
+  const profile = settings.querySelector('a[href="/settings"]')
+  expect(profile.textContent).toBe('Profile Management')
   expect(settings.querySelector('a[href="/account/security"]').textContent).toBe('Account Security')
   expect(settings.querySelector('a[href="/settings/appearance"]').textContent).toBe('Appearance')
   expect(sidebar.querySelectorAll('a[href="/account/security"]')).toHaveLength(1)
   expect(settings.nextElementSibling.classList.contains('sidebar-footer')).toBe(true)
+  fireEvent.click(profile)
+  expect(screen.getByText('Sample personal settings')).toBeTruthy()
+  expect(screen.queryByRole('region', { name: 'PDS deadline reminder' })).toBeNull()
 })

@@ -70,6 +70,176 @@ tags:
   - name: integrations
 
 paths:
+  /documents/compliance:
+    get:
+      operationId: getOwnPdsCompliance
+      summary: Own persistent PDS supporting-document reminder
+      description: |
+        All signed-in roles, own account only. Deadline is three working days
+        after rollout for existing accounts, or account creation for new accounts.
+        Saturday/Sunday are excluded in Asia/Manila; holidays are not excluded.
+        Manual accounts are prompted to fill in their PDS and attach supporting
+        documents; CSV-origin accounts are prompted to attach missing documents.
+        Completion uses the existing four-section, per-entry proof rules and
+        requires available, unarchived files. This is not HR verification of PDS.
+        Late uploads remain allowed. Reads and edits never reset the deadline.
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Current reminder, including complete status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PdsCompliance' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { description: Employee account not found. }
+        '409': { description: Deadline has not been initialized; contact ICT. }
+        '413': { description: Supporting-document read budget exceeded. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/compliance/overdue:
+    get:
+      operationId: listOverduePdsCompliance
+      summary: Overdue, incomplete PDS obligations for HR and Super Administrators
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+      responses:
+        '200':
+          description: Active employees only, oldest deadline first; ten rows per page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, page, per_page, rows]
+                properties:
+                  total: { type: integer, minimum: 0 }
+                  page: { type: integer, minimum: 1 }
+                  per_page: { type: integer, enum: [10] }
+                  rows:
+                    type: array
+                    items: { $ref: '#/components/schemas/PdsCompliance' }
+        '400': { description: Invalid page. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { description: More than 1000 overdue candidates or 10000 supporting documents. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /profile-photo:
+    get:
+      operationId: getOwnProfilePhoto
+      summary: Current signed-in account's profile photo metadata
+      description: All signed-in roles; ownership comes only from the session. A null photo means none has been saved.
+      tags: [identity]
+      x-context: identity
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Current photo metadata, or null.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [photo]
+                properties:
+                  photo:
+                    type: object
+                    nullable: true
+                    required: [id, uploaded_at]
+                    properties:
+                      id: { type: string, format: uuid }
+                      uploaded_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/Internal' }
+    put:
+      operationId: updateOwnProfilePhoto
+      summary: Save a profile photo for the signed-in account
+      description: |
+        All signed-in roles. One JPEG or PNG file, 1 byte to 2 MiB inclusive.
+        Other multipart fields and additional files are rejected. The server checks
+        extension, actual bytes and image decoding, with at most 16 million input
+        pixels. It applies orientation, crops/resizes to at most 512 x 512,
+        strips image metadata and stores a JPEG in private backed-up uploads.
+        Replacements archive the previous version and write an audit entry;
+        stored photos are never deleted here. No employee/account ID is accepted.
+        At most two uploads process concurrently; the per-account upload budget
+        is 10 attempts per 15 minutes.
+      tags: [identity]
+      x-context: identity
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              additionalProperties: false
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Photo saved; retrieve its bytes from GET /profile-photo/image.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [photo]
+                properties:
+                  photo:
+                    type: object
+                    required: [id, uploaded_at]
+                    properties:
+                      id: { type: string, format: uuid }
+                      uploaded_at: { type: string, format: date-time }
+        '400':
+          description: Missing, empty, invalid or undecodable image, or unexpected multipart fields/files.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '413':
+          description: Upload exceeds 2 MiB or decoded image exceeds 16 million pixels.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Upload rate budget exceeded; Retry-After is supplied.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: Two uploads are already processing; Retry-After is supplied.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /profile-photo/image:
+    get:
+      operationId: getOwnProfilePhotoImage
+      summary: Read the signed-in account's current profile photo
+      description: Authenticated own-account read only. Files are never public; responses use private, no-store caching.
+      tags: [identity]
+      x-context: identity
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Normalized JPEG bytes.
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404':
+          description: No current photo, or its stored file is unavailable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/Internal' }
   /dashboard/updates:
     get:
       operationId: getDashboardUpdates
@@ -346,6 +516,40 @@ paths:
   # ── High-volume read endpoints (sized for production data volumes)
 
   /employees:
+    post:
+      operationId: createEmployee
+      summary: Create an employee account and its persistent PDS deadline
+      description: |
+        HR or Super Administrator only. creation_source defaults to manual.
+        Future CSV import clients must mark each created account csv_import.
+        Origin is immutable; it cannot be supplied on employee updates.
+      tags: [core-hr]
+      x-context: core-hr
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                creation_source: { type: string, enum: [manual, csv_import], default: manual }
+                emp_id: { type: string }
+                first_name: { type: string }
+                last_name: { type: string }
+                email: { type: string }
+                position: { type: string }
+                password: { type: string }
+                role: { type: string }
+                pds: { type: object, nullable: true }
+              additionalProperties: true
+      responses:
+        '201': { description: Employee, account and compliance deadline committed together. }
+        '400': { description: Invalid input, including invalid creation_source. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Employee ID or account already exists. }
+        '500': { $ref: '#/components/responses/Internal' }
     get:
       operationId: listEmployees
       summary: Employee directory (legacy bare array, bounded at 1000 rows)
@@ -1239,6 +1443,33 @@ components:
         the stored response instead of applying the write again.
 
   schemas:
+    PdsCompliance:
+      type: object
+      required: [emp_id, employee_name, source, started_at, due_at, server_now, status, missing_count, sections]
+      properties:
+        emp_id: { type: string }
+        employee_name: { type: string }
+        source: { type: string, enum: [manual, csv_import, legacy] }
+        started_at: { type: string, format: date-time }
+        due_at: { type: string, format: date-time }
+        server_now: { type: string, format: date-time }
+        status: { type: string, enum: [pending, overdue, complete] }
+        missing_count: { type: integer, minimum: 0 }
+        sections:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: object
+            required: [slot, name, required_count, supported_count, missing_entries]
+            properties:
+              slot: { type: integer, minimum: 1, maximum: 4 }
+              name: { type: string }
+              required_count: { type: integer, minimum: 1 }
+              supported_count: { type: integer, minimum: 0 }
+              missing_entries:
+                type: array
+                items: { type: string }
     Error:
       type: object
       required: [error]

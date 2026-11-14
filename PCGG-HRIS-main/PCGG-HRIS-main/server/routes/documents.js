@@ -26,12 +26,14 @@ const { HR_ROLES } = require('../middleware/access');
 const { createDocumentService } = require('../modules/compliance-records/document-service');
 const { createDocumentStorage } = require('../modules/compliance-records/document-storage');
 const { createEmployeeDocumentFolderService } = require('../modules/compliance-records/employee-document-folder-service');
+const { createPdsComplianceService } = require('../modules/compliance-records/pds-compliance-service');
 const { MAX_FILE_SIZE, ALLOWED_TYPES_LABEL, getFileType } = require('../modules/compliance-records/document-file-rules');
 
 // Private storage root: never mounted as static content (see AGENTS.md §5).
 const storage = createDocumentStorage({ rootDir: path.join(__dirname, '..', 'uploads', 'documents') });
 const folderService = createEmployeeDocumentFolderService({ pool, storage });
 const documentService = createDocumentService({ pool, folderService, storage });
+const complianceService = createPdsComplianceService({ pool, storage });
 
 // Uploads land in a private temp directory first; the service validates the
 // content and moves the file into employees/<emp_id>/subfolder-<n>/.
@@ -75,6 +77,20 @@ function receiveUpload(req, res, next) {
     return sendError(res, err, 'POST /documents/upload');
   });
 }
+
+router.get('/compliance', authenticate, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    res.json(await complianceService.getOwn(req.user));
+  } catch (err) { sendError(res, err, 'GET /documents/compliance'); }
+});
+
+router.get('/compliance/overdue', authenticate, requireRole(...HR_ROLES), async (req, res) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    res.json(await complianceService.listOverdue(req.user, req.query));
+  } catch (err) { sendError(res, err, 'GET /documents/compliance/overdue'); }
+});
 
 // GET /api/documents/employees - One row per employee (Document Repository)
 router.get('/employees', authenticate, requireRole(...HR_ROLES), async (req, res) => {

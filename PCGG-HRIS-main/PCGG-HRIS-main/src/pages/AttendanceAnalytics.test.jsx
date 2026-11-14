@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import AttendanceAnalytics from './AttendanceAnalytics'
 import { buildAnalyticsDemoEmployees } from '../modules/core-hr/analytics-demo'
+import { ThemeProvider, THEME_STORAGE_KEY } from '../context/ThemeContext'
 
 const { getAttendance, charts } = vi.hoisted(() => ({ getAttendance: vi.fn(), charts: [] }))
 vi.mock('../context/DataContext', () => ({ useData: () => ({ getAttendance }) }))
@@ -14,7 +15,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
 })
-afterEach(() => { cleanup(); vi.clearAllMocks(); charts.length = 0; vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.clearAllMocks(); charts.length = 0; vi.unstubAllGlobals(); localStorage.clear(); delete document.documentElement.dataset.theme })
 const employees = buildAnalyticsDemoEmployees(new Date(2026, 10, 11))
 const openPicker = () => {
   fireEvent.click(screen.getByRole('button', { name: /^Attendance date range:/ }))
@@ -23,7 +24,7 @@ const openPicker = () => {
 const done = picker => fireEvent.click(within(picker).getByRole('button', { name: 'Done' }))
 
 test('demo starts with a compact monthly range and grouped chart, with no calendar below or network calls', () => {
-  render(<AttendanceAnalytics demo employees={employees} />)
+  render(<AttendanceAnalytics demo employees={employees} />, { wrapper: ThemeProvider })
   expect(getAttendance).not.toHaveBeenCalled()
   expect(screen.queryByRole('table')).toBeNull()
   expect(screen.getAllByTestId('attendance-chart')).toHaveLength(1)
@@ -41,6 +42,27 @@ test('demo starts with a compact monthly range and grouped chart, with no calend
   expect(chart.data.datasets[0].data[10] + chart.data.datasets[1].data[10]).toBe(60)
   expect(screen.getByRole('button', { name: 'Attendance date range: Nov 01, 2026 to Nov 30, 2026' })).toBeTruthy()
   expect(screen.queryByLabelText('Attendance start date')).toBeNull()
+  expect(screen.queryByText(/shown by day/i)).toBeNull()
+  expect(screen.getByText('Nov 1 → Nov 30')).toBeTruthy()
+  expect(chart.options.scales.x.ticks.callback(10)).toBe('Nov 11')
+  expect(chart.options.plugins.tooltip.callbacks.title([{ label: '2026-11-11' }])).toBe('Nov 11')
+})
+
+test('chart dates include the new year after a range crosses December into January', () => {
+  render(<AttendanceAnalytics demo employees={employees} />, { wrapper: ThemeProvider })
+  const picker = openPicker()
+  fireEvent.click(within(picker).getByRole('button', { name: 'Previous year' }))
+  fireEvent.click(within(picker).getByRole('button', { name: 'Next month' }))
+  fireEvent.click(within(picker).getByRole('button', { name: 'Dec 30, 2025' }))
+  fireEvent.click(within(picker).getByRole('button', { name: 'Jan 03, 2026' }))
+  done(picker)
+  const chart = charts.at(-1)
+  expect(screen.getByText('Dec 30 → Jan 3, 2026')).toBeTruthy()
+  expect(chart.data.labels).toEqual(['2025-12-30', '2025-12-31', '2026-01-01', '2026-01-02', '2026-01-03'])
+  expect(chart.options.scales.x.ticks.callback(1)).toBe('Dec 31')
+  expect(chart.options.scales.x.ticks.callback(2)).toBe('Jan 1, 2026')
+  expect(chart.options.scales.x.ticks.callback(3)).toBe('Jan 2, 2026')
+  expect(chart.options.plugins.tooltip.callbacks.title([{ label: '2026-01-02' }])).toBe('Jan 2, 2026')
 })
 
 test('real mode fetches the bounded month, displays averages and respects reduced motion', async () => {
@@ -49,7 +71,7 @@ test('real mode fetches the bounded month, displays averages and respects reduce
     { emp_id: 'A', date: '2026-11-02', status: 'Late' },
     { emp_id: 'B', date: '2026-11-02', status: 'Absent' },
   ])
-  render(<AttendanceAnalytics demo={false} employees={[]} />)
+  render(<AttendanceAnalytics demo={false} employees={[]} />, { wrapper: ThemeProvider })
   await screen.findByTestId('attendance-chart')
   expect(getAttendance).toHaveBeenLastCalledWith({ month: '2026-11' })
   expect(charts.at(-1).options.animation).toBe(false)
@@ -57,8 +79,18 @@ test('real mode fetches the bounded month, displays averages and respects reduce
   expect(screen.getAllByText('1.0')).toHaveLength(2)
 })
 
+test('dark appearance recolors the attendance chart canvas', () => {
+  localStorage.setItem(THEME_STORAGE_KEY, 'dark')
+  render(<AttendanceAnalytics demo employees={employees} />, { wrapper: ThemeProvider })
+  const chart = charts.at(-1)
+  expect(chart.data.datasets.map(item => item.backgroundColor)).toEqual(['#64b1e4', '#e4849e'])
+  expect(chart.options.scales.y.ticks.color).toBe('#a7b4c5')
+  expect(chart.options.scales.y.grid.color).toBe('#344253')
+  expect(chart.options.plugins.legend.labels.color).toBe('#a7b4c5')
+})
+
 test('half-month and custom dates apply only on Done; filters update locally', () => {
-  render(<AttendanceAnalytics demo employees={employees} />)
+  render(<AttendanceAnalytics demo employees={employees} />, { wrapper: ThemeProvider })
   let picker = openPicker()
   fireEvent.click(within(picker).getByRole('button', { name: '1–15', exact: true }))
   expect(charts.at(-1).data.labels).toHaveLength(30)
@@ -87,7 +119,7 @@ test('half-month and custom dates apply only on Done; filters update locally', (
 
 test('multi-month presets request bounded months; in-month selection and Show filters do not refetch', async () => {
   getAttendance.mockResolvedValue([])
-  render(<AttendanceAnalytics demo={false} employees={[]} />)
+  render(<AttendanceAnalytics demo={false} employees={[]} />, { wrapper: ThemeProvider })
   await screen.findByText(/No recorded working days/)
   const picker = openPicker()
   fireEvent.click(within(picker).getByRole('button', { name: 'Last 30 days', exact: true }))
@@ -109,7 +141,7 @@ test('multi-month presets request bounded months; in-month selection and Show fi
 test('real mode reports errors, retries and has an explicit empty range rather than fake zero averages', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   getAttendance.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([])
-  render(<AttendanceAnalytics demo={false} employees={[]} />)
+  render(<AttendanceAnalytics demo={false} employees={[]} />, { wrapper: ThemeProvider })
   expect((await screen.findByRole('alert')).textContent).toContain('Attendance could not be loaded')
   fireEvent.click(screen.getByRole('button', { name: 'Retry attendance' }))
   await screen.findByText(/No recorded working days for this period/)
@@ -128,7 +160,7 @@ test('365-day ranges load every needed month with at most three requests in flig
     inFlight--
     return []
   })
-  render(<AttendanceAnalytics demo={false} employees={[]} />)
+  render(<AttendanceAnalytics demo={false} employees={[]} />, { wrapper: ThemeProvider })
   await screen.findByText(/No recorded working days/)
   getAttendance.mockClear()
   const picker = openPicker()
@@ -144,7 +176,7 @@ test('365-day ranges load every needed month with at most three requests in flig
 test('late responses cannot replace a newer range or demo mode', async () => {
   const pending = []
   getAttendance.mockImplementation(() => new Promise(resolve => pending.push(resolve)))
-  const view = render(<AttendanceAnalytics demo={false} employees={employees} />)
+  const view = render(<AttendanceAnalytics demo={false} employees={employees} />, { wrapper: ThemeProvider })
   const picker = openPicker()
   fireEvent.click(within(picker).getByRole('button', { name: 'October', exact: true }))
   done(picker)

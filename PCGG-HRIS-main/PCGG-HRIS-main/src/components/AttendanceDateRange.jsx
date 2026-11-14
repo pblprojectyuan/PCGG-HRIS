@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom'
 import { attendanceMonthDays, attendanceRangeMonths, philippineToday, shiftAttendanceDate } from '../modules/core-hr/attendance-analytics'
 import './AttendanceDateRange.css'
 
-export const formatAttendanceDate = date => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', {
-  month: 'short', day: '2-digit', year: 'numeric', timeZone: 'UTC',
+export const formatAttendanceDate = (date, { day = '2-digit', includeYear = true } = {}) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', {
+  month: 'short', day, ...(includeYear ? { year: 'numeric' } : {}), timeZone: 'UTC',
 })
 const monthTitle = month => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', {
   month: 'short', year: 'numeric', timeZone: 'UTC',

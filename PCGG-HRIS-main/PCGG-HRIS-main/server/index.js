@@ -173,6 +173,7 @@ const { licenseTypesRouter, issuingAuthoritiesRouter } = require('./routes/licen
 const { divisionsRouter, plantillaRouter, subUnitsRouter, organizationRouter } = require('./routes/organization');
 
 app.use('/api/employees', employeeRoutes);
+app.use('/api/profile-photo', require('./routes/profile-photo'));
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/payroll', payrollRoutes);
 app.use('/api/audit', auditRoutes);

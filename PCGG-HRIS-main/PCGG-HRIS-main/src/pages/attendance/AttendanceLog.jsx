@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext'
 import { CheckCircleIcon, ClockIcon, CalendarIcon } from '../../components/Icons'
 import PageGuide from '../../components/PageGuide'
 import EmployeeTable from '../../components/EmployeeTable'
+import AttendanceAnalytics from '../AttendanceAnalytics'
 
 export default function AttendanceLog() {
   const { getEmployees, getAttendance, getAttendanceMonths } = useData()
@@ -286,6 +287,7 @@ export default function AttendanceLog() {
           )}
         </EmployeeTable>
       </div>
+      {isHR() && <AttendanceAnalytics demo={false} />}
     </>
   )
 }

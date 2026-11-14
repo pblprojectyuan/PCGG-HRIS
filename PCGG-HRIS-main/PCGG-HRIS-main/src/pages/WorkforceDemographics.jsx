@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Chart as ChartJS, Filler, LineElement, PointElement } from 'chart.js'
 import { Line, Pie } from 'react-chartjs-2'
+import { useTheme } from '../context/ThemeContext'
+import { CHART_THEMES } from '../utils/chart-theme'
 import { ageSummaryWavePoints, departmentAgeDistribution, distributionStatistics, totalWavePoints, workforceDepartmentCounts, workforceEmploymentCounts } from '../modules/core-hr/workforce-distribution'
 import './WorkforceDemographics.css'
 
@@ -24,13 +26,13 @@ export const layeredPie = {
     }
     ctx.restore()
   },
-  afterDatasetsDraw(chart) {
+  afterDatasetsDraw(chart, args, options) {
     const { ctx } = chart
     const dataset = chart.data.datasets[0]
     ctx.save()
     ctx.font = "600 11px 'Mulish Variable', system-ui, sans-serif"
-    ctx.fillStyle = '#59616d'
-    ctx.strokeStyle = '#b7bdc7'
+    ctx.fillStyle = options?.label || '#59616d'
+    ctx.strokeStyle = options?.line || '#b7bdc7'
     ctx.lineWidth = 1
     chart.getDatasetMeta(0).data.forEach((arc, index) => {
       if (!dataset.data[index] || !chart.getDataVisibility(index)) return
@@ -80,7 +82,7 @@ function DepartmentFilter({ title, departments, value, onChange }) {
   </label>
 }
 
-function DepartmentAgeLine({ title, distribution, departments, className }) {
+function DepartmentAgeLine({ title, distribution, departments, className, colors }) {
   const [selectedDepartment, setSelectedDepartment] = useState('')
   const { series, excluded, included } = distribution
   const visibleSeries = series.filter(item => !selectedDepartment || item.department === selectedDepartment)
@@ -89,11 +91,11 @@ function DepartmentAgeLine({ title, distribution, departments, className }) {
   const maxAge = allAges.length ? Math.ceil(Math.max(...allAges) / 5) * 5 + 5 : 5
   const datasets = visibleSeries.map(({ department, median, modes }) => {
     const index = series.findIndex(item => item.department === department)
-    const color = `hsl(${(205 + index * 137.508) % 360} 58% 46%)`
+    const color = `hsl(${(205 + index * 137.508) % 360} 58% ${colors.lightness}%)`
     return {
       label: department, data: ageSummaryWavePoints(median, modes, minAge, maxAge, index), borderColor: color,
       backgroundColor: color.replace('hsl(', 'hsla(').replace(')', ' / 0.07)'),
-      pointBackgroundColor: '#fff', pointBorderColor: color,
+      pointBackgroundColor: colors.surface, pointBorderColor: color,
       pointRadius: context => context.raw?.statistic ? 3 : 0, pointHoverRadius: 5, borderWidth: 2.5,
       tension: .35, cubicInterpolationMode: 'monotone', fill: 'origin',
     }
@@ -113,7 +115,7 @@ function DepartmentAgeLine({ title, distribution, departments, className }) {
             animation: reducedMotion() ? false : { duration: 450 },
             interaction: { intersect: false, mode: 'nearest' },
             plugins: {
-              legend: { position: 'bottom', labels: { color: '#59616d', usePointStyle: true, padding: 16 } },
+              legend: { position: 'bottom', labels: { color: colors.text, usePointStyle: true, padding: 16 } },
               tooltip: { backgroundColor: '#232a36', padding: 12, callbacks: {
                 title: items => items[0].dataset.label,
                 label: context => {
@@ -125,8 +127,8 @@ function DepartmentAgeLine({ title, distribution, departments, className }) {
             scales: {
               y: { type: 'linear', display: false, min: 0, max: 1.1 },
               x: { type: 'linear', min: minAge, max: maxAge,
-                ticks: { precision: 0, color: '#69717e' }, grid: { color: '#e5e9ef' },
-                title: { display: true, text: 'Age (years)', color: '#69717e' } },
+                ticks: { precision: 0, color: colors.text }, grid: { color: colors.grid },
+                title: { display: true, text: 'Age (years)', color: colors.text } },
             },
           }} />
       </div>
@@ -144,7 +146,7 @@ function DepartmentAgeLine({ title, distribution, departments, className }) {
   </section>
 }
 
-function TotalWaves({ title, counts, departments, employees, statistics = false, className = '' }) {
+function TotalWaves({ title, counts, departments, employees, statistics = false, className = '', colors }) {
   const [selectedDepartment, setSelectedDepartment] = useState('')
   const visibleCounts = !selectedDepartment ? counts : statistics
     ? workforceEmploymentCounts(employees, selectedDepartment)
@@ -159,16 +161,16 @@ function TotalWaves({ title, counts, departments, employees, statistics = false,
   const datasets = labels.map((label, index) => {
     const categoryIndex = Object.keys(counts).indexOf(label)
     const hue = (205 + categoryIndex * 137.508) % 360
-    const color = `hsl(${hue} 58% 46%)`
+    const color = `hsl(${hue} 58% ${colors.lightness}%)`
     return {
       label, data: totalWavePoints(values[index], categoryIndex), borderColor: color,
-      backgroundColor: `hsl(${hue} 58% 46% / .09)`,
-      pointBackgroundColor: '#fff', pointBorderColor: color, pointBorderWidth: 2,
+      backgroundColor: `hsl(${hue} 58% ${colors.lightness}% / .09)`,
+      pointBackgroundColor: colors.surface, pointBorderColor: color, pointBorderWidth: 2,
       pointRadius: context => context.parsed.y === values[index] ? 4 : 0,
       pointHoverRadius: 5, borderWidth: 2.5, tension: .4, cubicInterpolationMode: 'monotone', fill: 'origin',
     }
   })
-  if (statistics) datasets.push(reference('Mean', stats.mean, '#138d83'), reference('Median', stats.median, '#8b66b3'))
+  if (statistics) datasets.push(reference('Mean', stats.mean, colors.mean), reference('Median', stats.median, colors.median))
   return <section className={`workforce-chart workforce-line-card ${className}`} aria-label={title}>
     <header><div><h3>{title}</h3><p>One horizontal wave per {statistics ? 'employment type' : 'department'}. Peak height = employee total.</p></div>
       <DepartmentFilter title={`Filter ${title} by department`} departments={departments}
@@ -197,8 +199,8 @@ function TotalWaves({ title, counts, departments, employees, statistics = false,
           },
           scales: {
             x: { type: 'linear', display: false, min: 0, max: 8 },
-            y: { beginAtZero: true, border: { display: false, dash: [4, 4] }, grid: { color: '#e1e4e9' },
-              ticks: { color: '#69717e', precision: 0 }, title: { display: true, text: 'Employees', color: '#69717e' } },
+            y: { beginAtZero: true, border: { display: false, dash: [4, 4] }, grid: { color: colors.grid },
+              ticks: { color: colors.text, precision: 0 }, title: { display: true, text: 'Employees', color: colors.text } },
           },
         }} />
     </div></div> : <p className="workforce-chart-empty">No active employee data to display.</p>}
@@ -207,32 +209,33 @@ function TotalWaves({ title, counts, departments, employees, statistics = false,
         <i style={{ backgroundColor: datasets[index].borderColor }} aria-hidden="true" />
         <span>{label}</span><strong>{values[index]} {values[index] === 1 ? 'employee' : 'employees'}</strong>
       </li>)}
-      {statistics && labels.length > 0 && <><li><i style={{ backgroundColor: '#138d83' }} aria-hidden="true" /><span>Mean (dashed)</span><strong>{stats.mean.toFixed(1)}</strong></li>
-        <li><i style={{ backgroundColor: '#8b66b3' }} aria-hidden="true" /><span>Median (dashed)</span><strong>{stats.median.toFixed(1)}</strong></li></>}
+      {statistics && labels.length > 0 && <><li><i style={{ backgroundColor: colors.mean }} aria-hidden="true" /><span>Mean (dashed)</span><strong>{stats.mean.toFixed(1)}</strong></li>
+        <li><i style={{ backgroundColor: colors.median }} aria-hidden="true" /><span>Median (dashed)</span><strong>{stats.median.toFixed(1)}</strong></li></>}
     </ul>
     </div>
   </section>
 }
 
-function DistributionPie({ title, counts, className = '' }) {
+function DistributionPie({ title, counts, className = '', colors: theme }) {
   const labels = Object.keys(counts)
   const values = Object.values(counts)
   const total = values.reduce((sum, count) => sum + count, 0)
   const largest = Math.max(...values)
-  const colors = labels.map((_, index) => COLORS[index % COLORS.length])
+  const colors = labels.map((_, index) => index % COLORS.length === 0 ? theme.piePrimary : COLORS[index % COLORS.length])
   return <section className={`workforce-chart workforce-pie-card ${className}`} aria-label={title}>
     <header><div><h3>{title}</h3><p>{total} active employees · layered distribution</p></div></header>
     {total ? <>
       <div className="workforce-pie-canvas">
         <Pie role="img" aria-label={`${title}: ${labels.map((label, index) => `${label} ${values[index]}`).join(', ')}`}
           plugins={[layeredPie]} data={{ labels, datasets: [{
-            data: values, backgroundColor: colors, borderColor: '#fff', borderWidth: 2,
+            data: values, backgroundColor: colors, borderColor: theme.surface, borderWidth: 2,
             offset: values.map(count => count === largest ? 18 : 5), hoverOffset: 10,
           }] }} options={{
             responsive: true, maintainAspectRatio: false, layout: { padding: { top: 24, bottom: 40, left: 24, right: 24 } },
             animation: reducedMotion() ? false : { duration: 500 },
             plugins: { legend: { display: false }, tooltip: { backgroundColor: '#232a36', padding: 12,
-              callbacks: { label: context => `${context.label}: ${context.parsed} (${(context.parsed / total * 100).toFixed(1)}%)` } } },
+              callbacks: { label: context => `${context.label}: ${context.parsed} (${(context.parsed / total * 100).toFixed(1)}%)` } },
+              workforcePieDepth: { label: theme.pieLabel, line: theme.pieLine } },
           }} />
       </div>
       <ul className="workforce-pie-legend">{labels.map((label, index) => <li key={label}>
@@ -244,14 +247,16 @@ function DistributionPie({ title, counts, className = '' }) {
 }
 
 export default function WorkforceDemographics({ gender, employment, plantilla, employees }) {
+  const { theme } = useTheme()
+  const colors = CHART_THEMES[theme]
   const ageDistribution = departmentAgeDistribution(employees)
   const departments = workforceDepartmentCounts(employees)
   const departmentNames = Object.keys(departments).sort((a, b) => a.localeCompare(b))
   return <div className="workforce-demographics-grid">
-    <DistributionPie title="Gender Distribution" counts={gender} className="workforce-gender" />
-    <TotalWaves title="Employment Status" counts={employment} departments={departmentNames} employees={employees} statistics className="workforce-employment" />
-    <TotalWaves title="Headcount by Department" counts={departments} departments={departmentNames} className="workforce-departments" />
-    <DistributionPie title="Plantilla Distribution" counts={plantilla} className="workforce-plantilla" />
-    <DepartmentAgeLine title="Age Group Distribution" distribution={ageDistribution} departments={departmentNames} className="workforce-age" />
+    <DistributionPie title="Gender Distribution" counts={gender} className="workforce-gender" colors={colors} />
+    <TotalWaves title="Employment Status" counts={employment} departments={departmentNames} employees={employees} statistics className="workforce-employment" colors={colors} />
+    <TotalWaves title="Headcount by Department" counts={departments} departments={departmentNames} className="workforce-departments" colors={colors} />
+    <DistributionPie title="Plantilla Distribution" counts={plantilla} className="workforce-plantilla" colors={colors} />
+    <DepartmentAgeLine title="Age Group Distribution" distribution={ageDistribution} departments={departmentNames} className="workforce-age" colors={colors} />
   </div>
 }

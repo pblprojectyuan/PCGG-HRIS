@@ -1,0 +1,88 @@
+.pds-compliance {
+  margin-bottom: 24px;
+  border-left: 5px solid var(--warning);
+}
+
+.pds-compliance.is-overdue {
+  border-left-color: var(--danger);
+}
+
+.pds-compliance-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.pds-compliance-heading h2 {
+  color: var(--text);
+  font-size: 20px;
+}
+
+.pds-compliance p,
+.pds-overdue-panel .card-body > p {
+  margin-bottom: 12px;
+  line-height: 1.6;
+}
+
+.pds-compliance-deadline {
+  color: var(--text);
+}
+
+.pds-compliance-sections {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+  margin: 16px 0;
+}
+
+.pds-compliance-sections li {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.pds-compliance-note,
+.pds-compliance-loading {
+  color: var(--text-muted);
+}
+
+.pds-overdue-panel {
+  margin-bottom: 24px;
+}
+
+.pds-overdue-panel th,
+.pds-overdue-panel td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pds-compliance .btn,
+.pds-overdue-panel .btn {
+  min-height: 44px;
+}
+
+.pds-compliance .btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+.pds-compliance .badge,
+.pds-overdue-panel .badge {
+  color: var(--text);
+}
+
+.pds-compliance .btn:focus-visible,
+.pds-overdue-panel .btn:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}

@@ -393,23 +393,18 @@
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: #edf0f4;
-  color: #69717e;
+  background: var(--surface2);
+  color: var(--text-muted);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .dashboard-retirement-details {
-  --surface: #fff;
-  --surface-hover: #f3f5f8;
-  --text: #252b35;
-  --text-muted: #69717e;
-  --border: #e4e7ec;
   --primary: #3181b9;
-  --table-head-bg: #edf0f4;
-  --table-head-text: #59616d;
-  --table-head-border: #e4e7ec;
+  --table-head-bg: var(--surface2);
+  --table-head-text: var(--text-muted);
+  --table-head-border: var(--border);
   min-width: 0;
   margin-bottom: 20px;
 }
@@ -417,17 +412,17 @@
 .retirement-stat {
   min-width: 140px;
   padding: 10px 16px;
-  border: 1px solid #e4e7ec;
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: #f3f5f8;
+  background: var(--surface2);
 }
 
 .retirement-stat-value { font-size: 24px; font-weight: 700; color: #3181b9; line-height: 1.1; }
-.retirement-stat-label { font-size: 11px; color: #69717e; margin-top: 4px; }
+.retirement-stat-label { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
 .retirement-status {
-  background: #edf0f4;
-  color: #59616d;
-  border: 1px solid #dce1e8;
+  background: var(--surface2);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 1px 8px;
   font-size: 10px;
@@ -437,13 +432,13 @@
 }
 
 .dashboard-retirement-details :is(input, select, .btn-secondary) {
-  background: #f3f5f8;
-  color: #252b35;
-  border-color: #dce1e8;
+  background: var(--surface2);
+  color: var(--text);
+  border-color: var(--border);
 }
-.dashboard-retirement-details .btn-secondary:hover { background: #e4e7ec; }
+.dashboard-retirement-details .btn-secondary:hover { background: var(--border); }
 .dashboard-retirement-details .employee-table-sort { margin-left: auto; }
-.dashboard-retirement-details .employee-table-scroll { border: 1px solid #e4e7ec; border-radius: 12px; }
+.dashboard-retirement-details .employee-table-scroll { border: 1px solid var(--border); border-radius: 12px; }
 
 .retirement-list {
   max-height: 260px;
@@ -464,7 +459,7 @@
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
-  color: #252b35;
+  color: var(--text);
   font-size: 12px;
 }
 
@@ -482,8 +477,8 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #edf0f4;
-  color: #59616d;
+  background: var(--table-head-bg);
+  color: var(--table-head-text);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.5px;
@@ -500,11 +495,28 @@
 
 .retirement-table td {
   font-size: 12px;
-  border-top: 1px solid #e4e7ec;
-  color: #252b35;
+  border-top: 1px solid var(--border);
+  color: var(--text);
   background: transparent;
 }
 
 .retirement-table tbody tr:hover {
-  background: #f3f5f8;
+  background: var(--surface2);
+}
+
+.dashboard-analytics-heading {
+  font-size: 20px;
+  font-weight: 600;
+  margin-bottom: 16px;
+  color: #002366;
+}
+
+.analytics-demo-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; padding: 18px 22px; background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 14px; }
+.analytics-demo-banner p { font-size: 12px; color: var(--text-muted); margin: 6px 0 0; }
+.analytics-demo-toggle { display: flex; gap: 10px; align-items: center; font-size: 13px; font-weight: 700; cursor: pointer; }
+.analytics-demo-toggle input { width: 18px; height: 18px; accent-color: #3181b9; }
+
+@media screen {
+  :root[data-theme="dark"] .dashboard-analytics-heading { color: var(--text); }
+  :root[data-theme="dark"] .retirement-stat-value { color: #64b1e4; }
 }

@@ -2,10 +2,13 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import Sidebar from './Sidebar'
 import { useAuth } from '../context/AuthContext'
+import { useProfilePhoto } from '../context/ProfilePhotoContext'
+import ProfileAvatar from './ProfileAvatar'
 import { MenuIcon } from './Icons'
 
 export default function Layout() {
   const { user } = useAuth()
+  const { error: photoError, reload: reloadPhoto } = useProfilePhoto()
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 1023px)').matches)
@@ -50,7 +53,6 @@ export default function Layout() {
       menuButton.current?.focus()
     }
   }, [mobile, menuOpen])
-  const initials = user ? `${user.first_name[0]}${user.last_name[0]}` : '?'
   
   const statusLabel = (user?.role === 'HR Administrator' || user?.role === 'Super Administrator')
     ? 'ADMIN STATUS'
@@ -85,10 +87,14 @@ export default function Layout() {
               <p>{user?.first_name} {user?.last_name}</p>
               <span>{user?.role}</span>
             </div>
-            <div className="sidebar-avatar" style={{ width: 44, height: 44, fontSize: 16 }}>{initials}</div>
+            <ProfileAvatar className="sidebar-avatar" style={{ width: 44, height: 44, fontSize: 16 }} />
           </div>
         </header>
         <main className="page-content" id="main-content">
+          {photoError && <div className="alert alert-warning" role="alert" style={{ marginBottom: 20 }}>
+            <p>{photoError}</p>
+            <button type="button" className="btn btn-secondary" onClick={reloadPhoto}>Retry profile photo</button>
+          </div>}
           {/* Pages are lazy chunks (App.jsx); the shell stays rendered while one loads. */}
           <Suspense fallback={<div className="page-loading" role="status" aria-live="polite">Loading…</div>}>
             <Outlet />

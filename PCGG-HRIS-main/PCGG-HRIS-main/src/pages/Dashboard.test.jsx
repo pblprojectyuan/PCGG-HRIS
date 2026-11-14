@@ -5,6 +5,7 @@ import { Chart as ChartJS } from 'chart.js'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import Dashboard, { DashboardAnalytics } from './Dashboard'
 import { apiGet } from '../utils/api'
+import { ThemeProvider, THEME_STORAGE_KEY } from '../context/ThemeContext'
 
 const { auth, data, charts } = vi.hoisted(() => ({
   auth: { user: null },
@@ -20,6 +21,8 @@ const { auth, data, charts } = vi.hoisted(() => ({
 vi.mock('../context/AuthContext', () => ({ useAuth: () => auth }))
 vi.mock('../context/DataContext', () => ({ useData: () => data }))
 vi.mock('../components/PageGuide', () => ({ default: () => null }))
+vi.mock('../components/PdsComplianceNotice', () => ({ default: () => <p>PDS dashboard reminder</p> }))
+vi.mock('../components/PdsOverduePanel', () => ({ default: () => <p>Overdue compliance follow-up</p> }))
 vi.mock('../utils/api', async importOriginal => ({
   ...await importOriginal(),
   apiGet: vi.fn(),
@@ -72,25 +75,59 @@ beforeEach(() => {
     incomplete_proofs: { total: 0, page: 1, per_page: 5, rows: [] },
   })
 })
-afterEach(cleanup)
+afterEach(() => { cleanup(); localStorage.clear(); delete document.documentElement.dataset.theme })
 
 function openDashboard() {
-  return render(<MemoryRouter><Dashboard /></MemoryRouter>)
+  return render(<ThemeProvider><MemoryRouter><Dashboard /></MemoryRouter></ThemeProvider>)
 }
 
 function openAnalytics({ demo = false } = {}) {
-  const view = render(<MemoryRouter><DashboardAnalytics /></MemoryRouter>)
+  const view = render(<ThemeProvider><MemoryRouter><DashboardAnalytics /></MemoryRouter></ThemeProvider>)
   const toggle = screen.queryByRole('checkbox', { name: 'Demo data' })
   if (!demo && toggle) fireEvent.click(toggle)
   return view
 }
 
 describe('dashboard modules', () => {
+  test('regular employee Updates emphasizes their reminder without showing other overdue personnel', () => {
+    auth.user.role = 'Regular Employee'
+    openDashboard()
+    expect(screen.getByText('PDS dashboard reminder')).toBeTruthy()
+    expect(screen.queryByText('Overdue compliance follow-up')).toBeNull()
+  })
+
+  test.each(['HR Administrator', 'Super Administrator'])('%s Updates presents overdue personnel separately from approval queues', role => {
+    auth.user.role = role
+    openDashboard()
+    expect(screen.getByText('Overdue compliance follow-up')).toBeTruthy()
+    expect(screen.queryByText('PDS dashboard reminder')).toBeNull()
+  })
+
+  test.each(['Department Supervisor', 'Payroll Officer', 'Finance / Auditor'])('%s does not see another role’s PDS reminder or HR overdue list', role => {
+    auth.user.role = role
+    openDashboard()
+    expect(screen.queryByText('PDS dashboard reminder')).toBeNull()
+    expect(screen.queryByText('Overdue compliance follow-up')).toBeNull()
+  })
+
+  test('dark appearance recolors the retirement forecast and pie canvases', () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'dark')
+    openAnalytics({ demo: true })
+    const forecast = charts.find(chart => chart.data.datasets.some(item => item.label === 'Retiring Employees'))
+    expect(forecast.data.datasets[0].borderColor).toBe('#64b1e4')
+    expect(forecast.data.datasets[0].pointBackgroundColor).toBe('#161d27')
+    expect(forecast.options.scales.y.ticks.color).toBe('#a7b4c5')
+    expect(forecast.options.scales.y.grid.color).toBe('#344253')
+    const pie = charts.find(chart => chart.data.labels.includes('Female'))
+    expect(pie.data.datasets[0].borderColor).toBe('#161d27')
+    expect(pie.options.plugins.workforcePieDepth).toEqual({ label: '#a7b4c5', line: '#4e5f73' })
+  })
+
   test('Analytics defaults to isolated demo data for every chart and can switch back to actual records', async () => {
     openAnalytics({ demo: true })
     expect(screen.getByRole('checkbox', { name: 'Demo data' }).checked).toBe(true)
     expect(screen.getByText('DEMO PREVIEW — fictional data across all Analytics')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'ATTENDANCE & ABSENTEES' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'ATTENDANCE & ABSENTEES' })).toBeNull()
     expect(screen.getByText('Demo Employee 060')).toBeTruthy()
     expect(data.getEmployees).not.toHaveBeenCalled()
     expect(data.getAttendance).not.toHaveBeenCalled()
@@ -105,7 +142,7 @@ describe('dashboard modules', () => {
     expect(screen.getByText('RECORDED WORKFORCE DATA')).toBeTruthy()
     expect(screen.getByRole('combobox', { name: 'Filter age chart by department' }).value).toBe('')
     expect(data.getEmployees).toHaveBeenCalledTimes(1)
-    await waitFor(() => expect(data.getAttendance).toHaveBeenCalledTimes(1))
+    expect(data.getAttendance).not.toHaveBeenCalled()
     const realGender = charts.findLast(chart => chart.data.labels.includes('Female'))
     expect(realGender.data.datasets[0].data.reduce((sum, value) => sum + value, 0)).toBe(2)
     fireEvent.click(screen.getByRole('checkbox', { name: 'Demo data' }))
@@ -222,12 +259,12 @@ describe('dashboard presentation', () => {
     await waitFor(() => expect(screen.getAllByTestId('pie-chart')).toHaveLength(2))
     await screen.findByText('Sample Reyes')
     await waitFor(() => expect(screen.getAllByTestId('line-chart')).toHaveLength(4))
-    await waitFor(() => expect(screen.getAllByTestId('bar-chart')).toHaveLength(1))
+    expect(screen.queryByTestId('bar-chart')).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Civil Status' })).toBeNull()
     const retirement = charts.findLast(chart => chart.data.datasets[0].label === 'Retiring Employees')
     expect(retirement.data.datasets).toHaveLength(1)
-    expect(retirement.data.datasets[0]).toMatchObject({ tension: 0, fill: false, borderColor: '#3181b9', pointBackgroundColor: '#fff' })
-    expect(retirement.options.scales.y.grid.color).toBe('#e5e9ef')
+    expect(retirement.data.datasets[0]).toMatchObject({ tension: 0, fill: false, borderColor: '#3181b9', pointBackgroundColor: '#ffffff' })
+    expect(retirement.options.scales.y.grid.color).toBe('#e1e4e9')
     expect(retirement.options.scales.x.ticks.color).toBe('#69717e')
     expect(screen.getByRole('heading', { name: 'Retirement Forecast (Next 5 Years)' })
       .closest('.dashboard-retirement-card').classList.contains('workforce-chart')).toBe(true)

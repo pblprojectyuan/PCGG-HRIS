@@ -14,6 +14,7 @@
 //      origin) AND in local dev (Vite proxies '/api' -> http://localhost:3000, see
 //      vite.config.js). This avoids hardcoding a port/protocol and works over HTTPS.
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
+const PDS_COMPLIANCE_CHANGED = 'hris:pds-compliance-changed';
 
 function getToken() {
   return sessionStorage.getItem('hris_token');
@@ -83,6 +84,11 @@ async function api(endpoint, options = {}) {
     throw new Error(cleanMessage || `API error: ${response.status}` || 'Request failed.');
   }
 
+  if ((config.method === 'PUT' && /^\/employees\/[^/]+$/.test(endpoint)) ||
+    (config.method === 'POST' && ['/employees', '/documents/upload'].includes(endpoint)) ||
+    (config.method === 'PUT' && /^\/documents\/[^/]+\/archive$/.test(endpoint))) {
+    window.dispatchEvent(new Event(PDS_COMPLIANCE_CHANGED));
+  }
   return data;
 }
 
@@ -129,7 +135,7 @@ const apiPut = (endpoint, body) => api(endpoint, { method: 'PUT', body });
 
 const apiDelete = (endpoint) => api(endpoint, { method: 'DELETE' });
 
-export { api, apiGet, apiPost, apiPut, apiDelete, apiBlob, getToken, setToken, clearToken, API_BASE };
+export { api, apiGet, apiPost, apiPut, apiDelete, apiBlob, getToken, setToken, clearToken, API_BASE, PDS_COMPLIANCE_CHANGED };
 
 /**
  * Format a date value (ISO timestamp or date string) to YYYY-MM-DD

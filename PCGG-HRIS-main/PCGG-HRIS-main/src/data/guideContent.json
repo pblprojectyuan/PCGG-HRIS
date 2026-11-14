@@ -1,4 +1,38 @@
 {
+  "settings": {
+    "title": "Personal Settings",
+    "purpose": "Manage your own profile photo and PDS contact details, or open account security and workspace appearance settings.",
+    "workflows": [
+      {
+        "name": "Changing your profile photo",
+        "steps": [
+          "Select Change profile photo and choose a JPEG or PNG up to 2 MB",
+          "Review the preview, then select Save profile photo; Cancel photo leaves the current photo unchanged",
+          "The saved photo updates your header and sidebar and follows your account across devices",
+          "If uploading fails, retry using the retained preview. If the photo was saved but cannot be displayed, select Retry profile photo instead of uploading again"
+        ]
+      },
+      {
+        "name": "Updating your contact details",
+        "steps": [
+          "Open Settings > Profile Management at the bottom of the sidebar",
+          "Review your profile summary and update PDS contact email, mobile number, or telephone / landline",
+          "Select Save contact details; invalid formats show messages without clearing your input",
+          "Wait for the saved confirmation; Cancel changes restores the last loaded details",
+          "If a save fails, your draft remains available to retry; if saving succeeded but reloading failed, select Reload profile before editing again"
+        ]
+      }
+    ],
+    "features": [
+      { "name": "Own profile only", "description": "Every signed-in role manages their own photo and contact details here. Photos are stored privately, resized for avatars, and stripped of image metadata. Name, role and employment details remain read-only and under existing HR controls. Open full PDS to view the rest of your personnel record." },
+      { "name": "Account security", "description": "Manage account security opens the existing email verification and MFA page. Password management remains in My Profile. PDS contact email is separate from registered account email." },
+      { "name": "Appearance", "description": "Change appearance opens the existing Classic, Soft Navy, Deep Navy and Dark theme selector. Appearance is saved in this browser; contact details are saved to your employee record." }
+    ],
+    "notes": [
+      { "message": "Contact fields are optional. Philippine mobile numbers use 09XXXXXXXXX or +639XXXXXXXXX and are saved in +63 format; telephone / landline accepts free text." },
+      { "message": "The latest full PDS is retrieved before saving to preserve its other sections. If existing PDS values require correction, the contact-only save stops without clearing them; ask HR to review your PDS." }
+    ]
+  },
   "appearance": {
     "title": "Appearance",
     "purpose": "Choose a browser-local workspace palette while keeping the system's navy and gold branding.",
@@ -879,6 +913,10 @@
         "description": "One row per employee with employee ID, position and office, and the date their files were last updated"
       },
       {
+        "name": "Overdue PDS Supporting Documents",
+        "description": "HR and Super Administrators see active employees who missed their stored 3-working-day deadline. The panel covers Civil Service Eligibility, Work Experience, Training and Voluntary Work, uses the existing per-entry proof rules, and links to each employee's Documents tab. Saturday/Sunday are excluded, but holidays are not. Late uploads remain allowed; complete obligations leave this list."
+      },
+      {
         "name": "Multi-Format Support",
         "description": "Upload PDF, DOC, DOCX, JPG, PNG files up to 10MB"
       },
@@ -1364,19 +1402,30 @@
   "dashboard": {
     "title": "Dashboard Overview",
     "purpose": "The dashboard is split into two pages. HR Updates shows total headcount, active employees and draft payrolls, alongside pending approvals and missing PDS certification proof. Analytics uses light gray/white asymmetric cards with layered gender and plantilla pies. Age, Headcount and Employment each have an independent top-right department selector listing every active department and All departments. Selection filters locally without reloading and softly fades the results in; reduced-motion preferences disable animations. Department and Employment charts have one horizontal decorative wave per category and only a visible Y-axis: each peak equals its active employee total. Wave shapes are not time trends or measurements between peaks; legends and tooltips always show actual totals. Department totals include staff without birth dates. Employment filtering shows only employment types within the selected department and recalculates mean/median and the most common type. The age chart has horizontal waves centered on each department's median, with age in years on X and Y hidden. Markers show exact median and mode ages; all tied modes are retained, and no mode is reported when no age repeats. Wave height and width are decorative, not employee counts, spread or an age-frequency distribution. Tooltips and expandable statistics show department summaries, not employee identities. Age filtering preserves colors and axis limits. Ages reflect birthdays; missing/invalid birth dates and ages outside 0-120 are excluded with a visible count. Civil Status has been retired from analytics. Predictive Analytics & Insights retains only Retirement Forecast, a straight-segment line chart of compulsory retirements by year over the next five years, with the employee list below. Other predictive panels are removed; the age-65 forecast calculation is unchanged. Content varies based on your role.",
-    "workflows": [],
+    "workflows": [
+      {
+        "name": "Responding to your PDS deadline reminder",
+        "steps": [
+          "Review the prominent reminder and deadline on your My Updates dashboard",
+          "Open your PDS, fill in the necessary information and save your entries before uploading",
+          "Attach supporting proof to each required entry in Civil Service Eligibility, Work Experience, Training and Voluntary Work",
+          "Confirm each entry is supported; an unrelated file or an archived, missing or outdated proof does not count",
+          "If overdue, upload as soon as possible. Your account remains accessible and late uploads are allowed"
+        ]
+      }
+    ],
     "features": [
+      {
+        "name": "3-Working-Day PDS Deadline",
+        "description": "Existing accounts get a fresh deadline at first rollout; new accounts get one at creation. Count the three following Monday-Friday days at the same Philippine time of day. Weekends are excluded, not holidays. The reminder covers all four repository proof sections and does not reset on login, edits or uploads. Manual users are prompted to complete/save PDS information; CSV-origin users are prompted to upload missing proof. HR and Super Administrators get a separate overdue panel with document-review links."
+      },
       {
         "name": "Employee Statistics",
         "description": "Hover over a workforce card for a lift/highlight animation. Click, tap or press Enter/Space to open a centered detail popup: Total Headcount includes every employee, while Active Employees includes active employees only. Search by name/ID, sort and scroll inside the table, or open a profile. Close with Escape, Close or the shaded backdrop. Focus stays inside the popup and returns to the card afterward. Reduced-motion preferences disable animations."
       },
       {
-        "name": "Attendance Summary",
-        "description": "Below the retirement list, Attendance & Absentees shows slim, grouped vertical bars: blue Attendance and rose Absence side by side for each date, with shared employee-count axes and subtle dashed gridlines. Long ranges scroll inside the chart to keep bars readable; missing days and weekends remain gaps, not zero attendance. The compact date-range button shows Mon DD, YYYY to Mon DD, YYYY with an arrow and calendar icon. Click to open a gray-white popup matching the analytics cards, with blue selected dates, a pale-blue range, a scrollable preset sidebar, month/year navigation and Done. The filter bar uses matching light-gray controls and muted text. Choose start and end dates, or Last 7/30/90/365 days, a year, recent month, 1-15 or 16-end. Done applies the draft; Escape or clicking outside cancels and restores focus. Dates and relative presets use Philippine time (Asia/Manila, UTC+08:00); there are no hour or AM/PM controls. Ranges can cross months, up to 366 inclusive days. Recorded mode requests the needed bounded months, at most three concurrently; changing dates within the same loaded months or the Show filter does not refetch. The daily chart and averages include both range endpoints. Show both series, Attendance only or Absence only. There is no calendar grid below the chart. Present and Late count as attendees; only explicit Absent records count as absences. Count each employee once per day; attendance wins over duplicate absent records. Averages use recorded weekdays only; missing days are not absences and weekends are excluded. Unsupported records are counted in an exclusion notice. Loading, empty and failed requests are explicit, with Retry attendance for failures. Invalid or oversized date ranges show a validation message. Reduced-motion preferences disable animations."
-      },
-      {
         "name": "Analytics Demo Preview",
-        "description": "Analytics opens with Demo data enabled, showing a fictional workforce across gender, employment, department, plantilla, age, retirement and attendance charts, including the retirement list. The banner clearly identifies synthetic data. Switch Demo data off to read authorized HR and attendance records; sample records are never mixed with recorded data. Preview data is generated only in the browser, is never saved to the database, and does not change Updates or any other module. Department filters and retirement search reset when changing data source. Demo attendance includes weekdays only through today in Philippine time; future dates remain empty and do not affect averages."
+        "description": "Analytics opens with Demo data enabled, showing a fictional workforce across gender, employment, department, plantilla, age and retirement charts, including the retirement list. The banner clearly identifies synthetic data. Switch Demo data off to read authorized HR records; sample records are never mixed with recorded data. Preview data is generated only in the browser, is never saved to the database, and does not change Updates or any other module. Department filters and retirement search reset when changing data source. Attendance & Absence is on the Attendance page for HR Administrators and Super Administrators only, always using recorded attendance and unaffected by this demo switch."
       },
       {
         "name": "Payroll Overview",
@@ -1388,7 +1437,7 @@
       },
       {
         "name": "PDS Proof Follow-up",
-        "description": "Click the magnifier to smoothly expand live name/ID search. Suggestions appear as you type; use arrows and Enter or click to select an employee. Clear search restores all rows. Sort A-Z or by employee record last-updated date (not PDS-specific). Scroll inside the table with its header fixed; no page buttons or filter reloads. Yellow ? means missing proof; no overdue status is inferred without a deadline. Empty eligibility and learning/development sections also require proof. The overall action-center count is unaffected by local filtering."
+        "description": "Click the magnifier to smoothly expand live name/ID search. Suggestions appear as you type; use arrows and Enter or click to select an employee. Clear search restores all rows. Sort A-Z or by employee record last-updated date (not PDS-specific). Scroll inside the table with its header fixed; no page buttons or filter reloads. Yellow ? means missing certification proof, not an approval request. Use the separate Overdue PDS Supporting Documents panel for deadline follow-up across all four sections. Empty sections also require proof. The overall action-center count is unaffected by local filtering."
       }
     ],
     "warnings": [
@@ -1512,6 +1561,16 @@
           "View all time-in and time-out records for that day",
           "Use filters to find specific employee records"
         ]
+      },
+      {
+        "name": "Reviewing Attendance & Absence",
+        "requiredRole": "HR Administrator",
+        "steps": [
+          "Scroll below the attendance records to Attendance & Absentees",
+          "Open the chart date-range button and choose dates or a month with recorded attendance, then select Done",
+          "Use the Show filter to display both series, Attendance only or Absence only",
+          "Review daily recorded employee counts and weekday averages; missing records are not absences"
+        ]
       }
     ],
     "features": [
@@ -1530,6 +1589,11 @@
       {
         "name": "Export Records",
         "description": "Export attendance data for reporting purposes"
+      },
+      {
+        "name": "Attendance & Absence",
+        "requiredRole": "HR Administrator",
+        "description": "HR Administrators and Super Administrators see recorded organization-wide Attendance & Absentees below the log. The chart starts with the current month and has its own date range, independent of the log's employee and month filters. Slim grouped bars show blue Attendance and rose Absence per date; chart colors, cards and date picker match your appearance mode. Long ranges scroll horizontally while vertical scrolling over the chart continues down the page. Chart dates use abbreviations such as Nov 11 and include the new year when the range crosses years; the date picker keeps full dates. Choose start/end dates or Last 7/30/90/365 days, a year, recent month, 1-15 or 16-end. Done applies the draft; Escape or clicking outside cancels and restores focus. Dates use Philippine time (UTC+08:00), with up to 366 inclusive days. Requests cover only needed months, at most three concurrently; changing dates within loaded months or the Show filter does not refetch. Present and Late count as attendees; only explicit Absent records count as absences. Each employee counts once per day, with attendance overriding duplicate absence. Averages use recorded weekdays only; missing days and weekends remain gaps and are excluded from averages. Unsupported records appear in an exclusion notice. Loading, empty and failed requests are explicit, with Retry attendance for failures. Invalid or oversized ranges show a validation message. Reduced-motion preferences disable animations. This chart never uses Analytics demo data."
       }
     ],
     "warnings": [

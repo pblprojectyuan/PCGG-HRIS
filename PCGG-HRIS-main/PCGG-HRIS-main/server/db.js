@@ -95,6 +95,8 @@ const STARTUP_MIGRATIONS = [
   'add-employee-document-folders.sql',    // 201-file subfolders + document archive columns (§5)
   'add-pds-supporting-documents.sql',
   'add-loan-catalog.sql',             // deduction categories, loan maximums/frequency, statutory + loan + dues seed rows
+  'add-profile-photos.sql',
+  'add-pds-compliance-deadlines.sql',
 ];
 
 async function runStartupMigrations() {

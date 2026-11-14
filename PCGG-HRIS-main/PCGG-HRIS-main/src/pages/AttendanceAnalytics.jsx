@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { Chart as ChartJS, BarElement, CategoryScale, LinearScale, Legend, Tooltip } from 'chart.js'
 import { Bar } from 'react-chartjs-2'
 import { useData } from '../context/DataContext'
+import { useTheme } from '../context/ThemeContext'
+import { CHART_THEMES } from '../utils/chart-theme'
 import { buildAnalyticsDemoAttendance } from '../modules/core-hr/analytics-demo'
 import { attendanceMonthDays, attendanceRangeMonths, philippineToday, summarizeAttendanceRange } from '../modules/core-hr/attendance-analytics'
-import AttendanceDateRange from '../components/AttendanceDateRange'
+import AttendanceDateRange, { formatAttendanceDate } from '../components/AttendanceDateRange'
+import './WorkforceDemographics.css'
 import './AttendanceAnalytics.css'
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, Legend, Tooltip)
@@ -16,6 +19,8 @@ const initialRange = () => {
 
 export default function AttendanceAnalytics({ demo, employees }) {
   const { getAttendance } = useData()
+  const { theme } = useTheme()
+  const themeColors = CHART_THEMES[theme]
   const [{ from, to }, setRange] = useState(initialRange)
   const [response, setResponse] = useState(null)
   const [error, setError] = useState('')
@@ -57,6 +62,9 @@ export default function AttendanceAnalytics({ demo, employees }) {
   const ready = !loading && (demo || !error)
   const chartDays = summary.days.filter(day => day.inRange)
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const formatChartDate = date => formatAttendanceDate(date, {
+    day: 'numeric', includeYear: date.slice(0, 4) !== from.slice(0, 4),
+  })
 
   return <section className="attendance-analytics" aria-labelledby="attendance-analytics-heading">
     <div className="attendance-section-heading">
@@ -64,7 +72,6 @@ export default function AttendanceAnalytics({ demo, employees }) {
         <p>{demo ? 'Demo preview — synthetic attendance, not official records.' : 'Recorded attendance — no absences inferred from missing records.'}</p></div>
       <div className="attendance-filters">
         <AttendanceDateRange from={from} to={to} onChange={setRange} />
-        <span className="attendance-shown-by">Shown by day <span aria-hidden="true">⌄</span></span>
         <label className="attendance-month attendance-metric-filter"><span className="sr-only">Show</span>
           <select aria-label="Attendance or absence filter" value={metric} onChange={event => setMetric(event.target.value)}>
             <option value="both">Attendance &amp; Absence</option><option value="attendees">Attendance only</option><option value="absentees">Absence only</option>
@@ -86,15 +93,15 @@ export default function AttendanceAnalytics({ demo, employees }) {
         <p className="attendance-method">Selected period: {from} → {to} · Philippine time (UTC+08:00). Averages use recorded weekdays within this range only; missing days and weekends are excluded. Employees count once per day; Present/Late overrides duplicate Absent records.</p>
         {summary.excluded > 0 && <p className="attendance-method">{summary.excluded} records excluded: invalid date, missing employee ID, or unsupported status.</p>}
         <section aria-label="Attendance and Absence bar chart" className="workforce-chart attendance-bars">
-            <header><div><h3>Attendance &amp; Absence</h3><p>{from} → {to} · shown by day</p></div><span className="workforce-chart-tag">{demo ? 'DEMO DATA' : 'RECORDED DATA'}</span></header>
+            <header><div><h3>Attendance &amp; Absence</h3><p>{formatChartDate(from)} → {formatChartDate(to)}</p></div><span className="workforce-chart-tag">{demo ? 'DEMO DATA' : 'RECORDED DATA'}</span></header>
             {summary.recordedDays ? <div className="workforce-line-scroll" tabIndex={0} role="region" aria-label="Scrollable attendance and absence trend chart">
               <div className="workforce-line-canvas" style={{ minWidth: Math.max(460, chartDays.length * 32) }}>
                 <Bar role="img" aria-label={`${metric === 'both' ? 'Attendance and Absence' : metric === 'attendees' ? 'Attendance' : 'Absence'} grouped bars from ${from} to ${to}; average ${summary.averageAttendees.toFixed(1)} attendees and ${summary.averageAbsentees.toFixed(1)} absentees per recorded weekday`}
                   data={{
                     labels: chartDays.map(day => day.date),
                     datasets: [
-                      { label: 'Attendees', key: 'attendees', color: '#3181b9' },
-                      { label: 'Absentees', key: 'absentees', color: '#c95d78' },
+                      { label: 'Attendees', key: 'attendees', color: themeColors.attendees },
+                      { label: 'Absentees', key: 'absentees', color: themeColors.absentees },
                     ].filter(item => metric === 'both' || metric === item.key).map(item => ({
                       label: item.label, data: chartDays.map(day => day.recorded && !day.weekend ? day[item.key] : null),
                       backgroundColor: item.color, hoverBackgroundColor: item.color,
@@ -106,18 +113,20 @@ export default function AttendanceAnalytics({ demo, employees }) {
                     responsive: true, maintainAspectRatio: false, animation: reducedMotion ? false : { duration: 250 },
                     interaction: { intersect: false, mode: 'index' },
                     plugins: {
-                      legend: { position: 'bottom', labels: { color: '#59616d', usePointStyle: true } },
+                      legend: { position: 'bottom', labels: { color: themeColors.text, usePointStyle: true } },
                       tooltip: { backgroundColor: '#232a36', padding: 12, callbacks: {
-                        title: items => items[0].label,
+                        title: items => formatChartDate(items[0].label),
                         label: context => `${context.dataset.label}: ${context.parsed.y} employees`,
                       } },
                     },
                     scales: {
-                      x: { stacked: false, grid: { display: false }, ticks: { color: '#69717e', maxTicksLimit: 12 },
-                        title: { display: true, text: 'Date', color: '#69717e' } },
-                      y: { stacked: false, beginAtZero: true, ticks: { precision: 0, color: '#69717e' },
-                        border: { display: false, dash: [4, 4] }, grid: { color: '#e5e9ef' },
-                        title: { display: true, text: 'Employees', color: '#69717e' } },
+                      x: { stacked: false, grid: { display: false }, ticks: {
+                          color: themeColors.text, maxTicksLimit: 12, callback: value => formatChartDate(chartDays[value].date),
+                        },
+                        title: { display: true, text: 'Date', color: themeColors.text } },
+                      y: { stacked: false, beginAtZero: true, ticks: { precision: 0, color: themeColors.text },
+                        border: { display: false, dash: [4, 4] }, grid: { color: themeColors.grid },
+                        title: { display: true, text: 'Employees', color: themeColors.text } },
                     },
                   }} />
               </div>

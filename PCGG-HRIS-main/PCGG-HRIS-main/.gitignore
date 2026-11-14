@@ -29,6 +29,8 @@ server/uploads/documents/*
 server/uploads/documents/**
 server/uploads/dtr-corrections/*
 server/uploads/dtr-corrections/**
+server/uploads/profile-photos/*
+server/uploads/profile-photos/**
 !server/uploads/**/.gitkeep
 
 # ── IDE / editor configs ──────────────────────────────────

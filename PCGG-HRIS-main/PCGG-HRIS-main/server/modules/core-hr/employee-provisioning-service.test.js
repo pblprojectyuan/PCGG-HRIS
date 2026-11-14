@@ -1,7 +1,7 @@
 const { createEmployeeProvisioningService } = require('./employee-provisioning-service');
 const { createEmployeeCreatedEvent } = require('./employee-events');
 
-function makeFixture({ emailRows = [], seatRows = [], gradeRows = [], employmentTypeRows = [], departmentRows = [], identityError = null, outboxError = null } = {}) {
+function makeFixture({ emailRows = [], seatRows = [], gradeRows = [], employmentTypeRows = [], departmentRows = [], identityError = null, outboxError = null, complianceError = null } = {}) {
   const client = { query: jest.fn(), release: jest.fn() };
   client.query.mockImplementation((sql) => {
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return Promise.resolve({ rows: [], rowCount: 1 });
@@ -35,18 +35,20 @@ function makeFixture({ emailRows = [], seatRows = [], gradeRows = [], employment
     }),
   };
   const issueEmailVerification = jest.fn().mockResolvedValue(undefined);
+  const complianceService = { initialize: jest.fn(async () => { if (complianceError) throw complianceError; }) };
   const service = createEmployeeProvisioningService({
     pool,
     resolveDeployment,
     identityService,
     leaveBalanceService,
     documentFolderService,
+    complianceService,
     outboxService,
     createEmployeeCreatedEvent,
     issueEmailVerification,
   });
 
-  return { client, pool, resolveDeployment, identityService, leaveBalanceService, documentFolderService, outboxService, issueEmailVerification, service }; 
+  return { client, pool, resolveDeployment, identityService, leaveBalanceService, documentFolderService, complianceService, outboxService, issueEmailVerification, service };
 }
 
 function basicInput(overrides = {}) {
@@ -70,6 +72,30 @@ function basicInput(overrides = {}) {
 }
 
 describe('employee provisioning service', () => {
+  test.each([undefined, 'csv_import'])('starts onboarding reminders for source %s inside the account transaction', async source => {
+    const fixture = makeFixture();
+    await fixture.service.create(basicInput({ creation_source: source }), [], 'HR-ACTOR');
+    expect(fixture.complianceService.initialize).toHaveBeenCalledWith(
+      fixture.client, 'EMP-001', source || 'manual', 'HR-ACTOR'
+    );
+    expect(fixture.complianceService.initialize.mock.invocationCallOrder[0])
+      .toBeLessThan(fixture.outboxService.enqueue.mock.invocationCallOrder[0]);
+  });
+
+  test.each([null, 'legacy', 'CSV', 'arbitrary'])('rejects invalid import origin %s before provisioning', async source => {
+    const fixture = makeFixture();
+    await expect(fixture.service.create(basicInput({ creation_source: source }))).rejects.toMatchObject({ status: 400 });
+    expect(fixture.pool.connect).not.toHaveBeenCalled();
+  });
+
+  test('rolls back the account if its persistent reminder cannot be created', async () => {
+    const fixture = makeFixture({ complianceError: new Error('deadline write failed') });
+    await expect(fixture.service.create(basicInput())).rejects.toThrow('deadline write failed');
+    expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+    expect(fixture.client.query).not.toHaveBeenCalledWith('COMMIT');
+    expect(fixture.issueEmailVerification).not.toHaveBeenCalled();
+  });
+
   test('creates employee and collaborators in one transaction, then requests verification email', async () => {
     const fixture = makeFixture();
 

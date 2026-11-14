@@ -1,5 +1,8 @@
-function createEmployeeProvisioningService({ pool, resolveDeployment, identityService, leaveBalanceService, documentFolderService, outboxService, createEmployeeCreatedEvent, issueEmailVerification }) {
-  async function create(input, pdsChanges = []) {
+const { validateCreationSource } = require('../compliance-records/pds-compliance-service');
+
+function createEmployeeProvisioningService({ pool, resolveDeployment, identityService, leaveBalanceService, documentFolderService, complianceService, outboxService, createEmployeeCreatedEvent, issueEmailVerification }) {
+  async function create(input, pdsChanges = [], performedBy = input.emp_id) {
+    const source = validateCreationSource(input.creation_source);
     const {
       emp_id,
       biometric_id,
@@ -144,6 +147,7 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
       await leaveBalanceService.initializeEmployeeBalances(client, emp_id, leave_balances);
       // Every employee starts with the standard 201-file subfolders.
       await documentFolderService.initializeEmployeeFolders(client, emp_id);
+      await complianceService.initialize(client, emp_id, source, performedBy);
       await outboxService.enqueue(client, createEmployeeCreatedEvent({
         emp_id,
         status: status || 'Active',

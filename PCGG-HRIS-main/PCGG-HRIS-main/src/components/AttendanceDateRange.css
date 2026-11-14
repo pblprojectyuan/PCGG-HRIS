@@ -30,6 +30,31 @@
 .attendance-range-dialog .attendance-range-done { border-radius: 14px 14px 4px 4px; padding: 9px 14px; background: #2874a5; color: #fff; font-weight: 700; }
 .attendance-range-dialog .attendance-range-done:hover { background: #21628d; }
 .attendance-range-error { margin: 0; padding: 0 12px 12px; color: #b91c1c; font-size: 12px; }
+@media screen {
+  :root[data-theme="dark"] .attendance-range-trigger { background: var(--surface2); color: var(--text); border-color: var(--border); }
+  :root[data-theme="dark"] .attendance-range-arrow,
+  :root[data-theme="dark"] .attendance-range-trigger svg { color: var(--text-muted); }
+  :root[data-theme="dark"] .attendance-range-dialog { background: linear-gradient(145deg, var(--surface), var(--surface2)); color: var(--text); border-color: var(--border); color-scheme: dark; }
+  :root[data-theme="dark"] .attendance-range-dialog button { color: var(--text); }
+  :root[data-theme="dark"] .attendance-range-dialog button:hover,
+  :root[data-theme="dark"] .attendance-range-navigation button { background: var(--surface2); }
+  :root[data-theme="dark"] .attendance-range-dialog button:focus-visible,
+  :root[data-theme="dark"] .attendance-range-trigger:focus-visible { outline-color: var(--info); }
+  :root[data-theme="dark"] .attendance-range-presets { border-color: var(--border); scrollbar-color: var(--text-muted) var(--surface2); }
+  :root[data-theme="dark"] .attendance-range-navigation,
+  :root[data-theme="dark"] .attendance-range-halves button,
+  :root[data-theme="dark"] .attendance-range-footer { border-color: var(--border); }
+  :root[data-theme="dark"] .attendance-range-instruction,
+  :root[data-theme="dark"] .attendance-range-days button.is-adjacent-month,
+  :root[data-theme="dark"] .attendance-range-footer small { color: var(--text-muted); }
+  :root[data-theme="dark"] .attendance-range-presets button.is-active,
+  :root[data-theme="dark"] .attendance-range-days button.is-in-range { background: var(--info-bg); color: var(--info); }
+  :root[data-theme="dark"] .attendance-range-days button.is-endpoint,
+  :root[data-theme="dark"] .attendance-range-dialog .attendance-range-done { background: var(--primary); color: #fff; }
+  :root[data-theme="dark"] .attendance-range-dialog .attendance-range-done:hover { background: var(--primary-light); }
+  :root[data-theme="dark"] .attendance-range-days button[aria-current="date"] { box-shadow: inset 0 -2px var(--info); }
+  :root[data-theme="dark"] .attendance-range-error { color: var(--danger); }
+}
 @keyframes attendance-picker-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 480px) { .attendance-range-layout { grid-template-columns: 110px minmax(0, 1fr); } .attendance-range-presets { padding-left: 4px; } .attendance-range-presets button { padding: 8px 5px; font-size: 12px; } .attendance-range-calendar { padding: 0 7px 8px; } .attendance-range-navigation { gap: 2px; } .attendance-range-navigation button { width: 22px; } .attendance-range-trigger { width: 100%; gap: 8px; font-size: 12px; } }
 @media (prefers-reduced-motion: reduce) { .attendance-range-dialog { animation: none; } }

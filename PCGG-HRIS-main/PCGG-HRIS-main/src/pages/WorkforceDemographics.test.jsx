@@ -2,18 +2,51 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import WorkforceDemographics from './WorkforceDemographics'
+import { ThemeProvider, useTheme } from '../context/ThemeContext'
 
 const charts = vi.hoisted(() => [])
 vi.mock('react-chartjs-2', () => ({
   Line: props => { charts.push({ ...props, type: 'line' }); return <div data-testid="line" /> },
   Pie: props => { charts.push({ ...props, type: 'pie' }); return <div data-testid="pie" /> },
 }))
-afterEach(() => { cleanup(); charts.length = 0; vi.unstubAllGlobals() })
-const open = (props = {}) => render(<WorkforceDemographics
+afterEach(() => { cleanup(); charts.length = 0; vi.unstubAllGlobals(); localStorage.clear(); delete document.documentElement.dataset.theme })
+function ThemeControls() {
+  const { setTheme } = useTheme()
+  return <>{['classic', 'soft', 'deep', 'dark'].map(theme =>
+    <button key={theme} onClick={() => setTheme(theme)}>{theme}</button>)}</>
+}
+const open = (props = {}, controls = false) => render(<ThemeProvider>{controls && <ThemeControls />}<WorkforceDemographics
   gender={{ Female: 3, Male: 2 }} employment={{ Permanent: 10, Casual: 2, Contractual: 3 }}
   plantilla={{ Legal: 4, Unassigned: 1 }}
   employees={[{ status: 'Active', department: 'Legal', pds: { date_of_birth: '1990-01-01' } },
-    { status: 'Active', department: 'Finance', pds: { date_of_birth: '1995-01-01' } }]} {...props} />)
+    { status: 'Active', department: 'Finance', pds: { date_of_birth: '1995-01-01' } }]} {...props} /></ThemeProvider>)
+
+test('wave charts update their canvas colors when the appearance changes', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  open({}, true)
+  const employmentChart = () => charts.filter(chart => chart.data.datasets.some(item => item.label === 'Permanent')).at(-1)
+  const ageChart = () => charts.filter(chart => chart.options.indexAxis === 'x').at(-1)
+  const classic = employmentChart().data.datasets[0].borderColor
+  const classicPie = charts.find(chart => chart.type === 'pie').data.datasets[0].backgroundColor[0]
+  for (const [theme, text, grid] of [
+    ['soft', '#52657e', '#ccd7e6'],
+    ['deep', '#4a5e79', '#becbde'],
+    ['dark', '#a7b4c5', '#344253'],
+  ]) {
+    fireEvent.click(screen.getByRole('button', { name: theme }))
+    expect(employmentChart().options.scales.y.ticks.color).toBe(text)
+    expect(employmentChart().options.scales.y.grid.color).toBe(grid)
+    expect(ageChart().options.scales.x.ticks.color).toBe(text)
+    expect(ageChart().options.scales.x.grid.color).toBe(grid)
+    expect(employmentChart().data.datasets[0].borderColor).not.toBe(classic)
+  }
+  expect(employmentChart().data.datasets[0].pointBackgroundColor).toBe('#161d27')
+  expect(charts.filter(chart => chart.type === 'pie').at(-1).data.datasets[0].borderColor).toBe('#161d27')
+  expect(charts.filter(chart => chart.type === 'pie').at(-1).options.plugins.workforcePieDepth.label).toBe('#a7b4c5')
+  expect(charts.filter(chart => chart.type === 'pie').at(-1).data.datasets[0].backgroundColor[0]).not.toBe(classicPie)
+  fireEvent.click(screen.getByRole('button', { name: 'classic' }))
+  expect(employmentChart().data.datasets[0].borderColor).toBe(classic)
+})
 
 test('employment has one wave per type with true peak totals and mean/median references', () => {
   open()

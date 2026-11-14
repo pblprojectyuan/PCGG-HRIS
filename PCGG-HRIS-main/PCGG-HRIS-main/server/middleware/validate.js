@@ -6,6 +6,7 @@
  * or contain obviously invalid values.
  */
 const { sanitizePDS, checkEmail } = require('../utils/pdsValidation');
+const { validateCreationSource } = require('../modules/compliance-records/pds-compliance-service');
 
 /**
  * Validate and sanitize a string field.
@@ -63,6 +64,10 @@ function validateLeaveRequest(req, res, next) {
  */
 function validateEmployee(req, res, next) {
   try {
+    if (req.body.creation_source !== undefined) {
+      if (req.method !== 'POST') throw new Error('creation_source can only be supplied when creating an employee.');
+      validateCreationSource(req.body.creation_source);
+    }
     if (req.body.first_name !== undefined)
       validateString(req.body.first_name, 'First name', { required: true, maxLength: 100 });
     if (req.body.last_name !== undefined)
