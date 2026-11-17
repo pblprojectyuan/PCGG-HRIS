@@ -14,10 +14,10 @@ describe only THIS checkout. Keep it updated as state changes.
   source `legacy` and a fresh **3-working-day** grace period at first rollout.
   Re-running it does not replace existing start dates, deadlines or origins.
 - New employee provisioning initializes the reminder and audit entry in the
-  account transaction. `creation_source` defaults to `manual`; a future CSV
-  import client must send `csv_import`. Invalid origins are rejected; origin
-  cannot be changed through employee updates. There is no employee CSV importer
-  in this checkout, and no historical origin is guessed for existing accounts.
+  account transaction. `creation_source` defaults to `manual`; CSV and PDS XLSX
+  imports use `csv_import` and `pds_xlsx_import`. Invalid origins are rejected;
+  origin cannot be changed through employee updates. Existing accounts keep
+  their `legacy` source rather than having historical origin guessed.
 - Deadlines are persisted in `employee_compliance_deadlines`. The creation day
   does not count; the third following Monday-Friday ends at the same time of day
   in Asia/Manila. Weekends are excluded, not holidays. API times retain UTC
@@ -105,7 +105,7 @@ describe only THIS checkout. Keep it updated as state changes.
   attendance rather than the Analytics demo data. Other roles retain their
   existing attendance log without the organization-wide chart.
 
-## Password, HTTPS and credential rotation checks - 2026-11-11
+## Password and HTTPS checks - 2026-11-11
 
 - Automated Identity tests use real bcrypt, not just mocked hash functions:
   creation, HR reset, self-service change/reset, salt uniqueness, cost 12,
@@ -125,20 +125,10 @@ describe only THIS checkout. Keep it updated as state changes.
   certificate, and removes its key/certificate afterward. Requires OpenSSL on
   PATH on Unix, Git for Windows' OpenSSL, or `OPENSSL_BIN` pointing to OpenSSL.
   This verifies the test server, not the running localhost or production site.
-- JWT rotation: securely generate a replacement signing secret outside source
-  control. Deploy it as `JWT_SECRET` on every instance; put the former value in
-  `JWT_PREVIOUS_SECRET` and set `JWT_PREVIOUS_SECRET_VALID_UNTIL` to an absolute
-  ISO timestamp with timezone, at most 24 hours ahead. New tokens use only the
-  current secret; old session, MFA, reset and email tokens work until their own
-  expiry or the overlap deadline, whichever comes first. Identity rate-limit
-  subject verification uses the same verifier. Remove both previous settings
-  after expiry. For a compromised key, do not enable overlap: revoke immediately.
-  Coordinate an all-instance deployment/restart; this is operator-controlled
-  rotation, not automatic key issuance or an unauthenticated rotation endpoint.
-- CrossChex webhook rotation similarly accepts the previous header secret only
-  until `CROSSCHEX_WEBHOOK_PREVIOUS_SECRET_VALID_UNTIL`, alongside
-  `CROSSCHEX_WEBHOOK_PREVIOUS_SECRET`. Invalid/incomplete configuration fails
-  closed. Query/body secrets remain disallowed.
+- JWT and CrossChex webhook verification accept only their currently configured
+  secrets. Replacing either secret immediately invalidates tokens or webhook
+  credentials signed with the former value. Query/body webhook secrets remain
+  disallowed.
 - For outbound CrossChex Cloud, obtain a replacement pair from the provider,
   replace `CROSSCHEX_API_KEY` and `CROSSCHEX_API_SECRET` together, restart all
   backend instances, test synchronization, then revoke the old pair at the

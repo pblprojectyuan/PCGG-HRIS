@@ -10,6 +10,8 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
+const multer = require('multer');
+const XLSX = require('xlsx');
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const {
@@ -24,6 +26,7 @@ const { validateEmployee } = require('../middleware/validate');
 const { sanitizePDS } = require('../utils/pdsValidation');
 const { createEmployeeProfileService } = require('../modules/core-hr/employee-profile-service');
 const { createEmployeeProvisioningService } = require('../modules/core-hr/employee-provisioning-service');
+const { createEmployeePdsXlsxImportService } = require('../modules/core-hr/employee-pds-xlsx-import-service');
 const { createEmployeeDirectoryService } = require('../modules/core-hr/employee-directory-service');
 const { createEmployeeDeploymentService } = require('../modules/core-hr/employee-deployment-service');
 const { createEmployeeUpdateService } = require('../modules/core-hr/employee-update-service');
@@ -40,6 +43,22 @@ const { createEmployeeDocumentFolderService } = require('../modules/compliance-r
 const { createPdsComplianceService } = require('../modules/compliance-records/pds-compliance-service');
 
 const employeeProfileService = createEmployeeProfileService(pool);
+const employeePdsXlsxImportService = createEmployeePdsXlsxImportService(XLSX);
+const pdsXlsxUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024, files: 10 },
+  fileFilter: (req, file, callback) => {
+    if (file.originalname.toLowerCase().endsWith('.xlsx')) return callback(null, true);
+    callback(new Error('Only .xlsx files are accepted.'));
+  },
+});
+const parsePdsUpload = (req, res, next) => pdsXlsxUpload.array('files', 10)(req, res, error => {
+  if (!error) return next();
+  if (error.code === 'LIMIT_FILE_SIZE' || error.code === 'LIMIT_FILE_COUNT') {
+    return res.status(413).json({ error: 'PDS import accepts up to 10 files, each no larger than 2 MiB.' });
+  }
+  return res.status(400).json({ error: error.message || 'Invalid PDS upload.' });
+});
 const employeeDirectoryService = createEmployeeDirectoryService(pool);
 const employeeDeploymentService = createEmployeeDeploymentService(pool, resolveDeployment);
 const employeeIdentityService = createIdentityService({
@@ -128,6 +147,18 @@ router.get('/pds-suggestions', authenticate, async (req, res) => {
   } catch (err) {
     console.error('GET /employees/pds-suggestions error:', err);
     res.status(500).json({ error: 'An internal server error occurred.' });
+  }
+});
+
+router.post('/pds-import/preview', authenticate, requireRole(...HR_ROLES), parsePdsUpload, (req, res) => {
+  if (!req.files?.length) return res.status(400).json({ error: 'Select at least one PDS workbook.' });
+  try {
+    const files = req.files.map(file => employeePdsXlsxImportService.parseBuffer(file.buffer, file.originalname));
+    res.json({ files });
+  } catch (err) {
+    if (err.status === 400) return res.status(400).json({ error: err.message });
+    console.error('PDS workbook preview error:', err);
+    res.status(500).json({ error: 'Failed to process the PDS workbooks.' });
   }
 });
 

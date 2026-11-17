@@ -634,8 +634,8 @@ reset on login, restart, PDS edits or uploads.
 The regular employee **My Updates** dashboard prominently lists missing
 supporting documents in all four sections and the due date.
 Manually created users are also prompted to complete/save the necessary PDS
-information before attaching proof. Future CSV import clients must identify
-new accounts with `creation_source: csv_import`; no CSV importer is added here.
+information before attaching proof. Employee creation records whether the
+account came from manual entry, CSV import, or the Revised 2026 PDS XLSX import.
 Existing accounts have unknown historical origin and receive a general
 supporting-document reminder.
 

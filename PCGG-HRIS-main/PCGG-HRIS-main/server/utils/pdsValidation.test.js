@@ -1,5 +1,27 @@
 const { sanitizePDS } = require('./pdsValidation');
 
+test('normalizes TIN and mobile values containing separators and other non-digits', () => {
+  const { pds, changes } = sanitizePDS({
+    tin_no: '123-456-789-000',
+    mobile_no: '(0917) 123-4567',
+  });
+  expect(pds.tin_no).toBe('123456789000');
+  expect(pds.mobile_no).toBe('+639171234567');
+  expect(changes).toEqual([]);
+});
+
+test.each(['123-456-78', '1234567890123'])('clears TIN outside 9–12 digits: %s', value => {
+  const { pds, changes } = sanitizePDS({ tin_no: value });
+  expect(pds.tin_no).toBe('');
+  expect(changes[0]).toMatch(/9 to 12 digits/);
+});
+
+test('clears mobile values that are not 11 digits beginning with 09', () => {
+  const { pds, changes } = sanitizePDS({ mobile_no: '0917-123-456' });
+  expect(pds.mobile_no).toBe('');
+  expect(changes[0]).toMatch(/valid Philippine mobile number/);
+});
+
 describe('sanitizePDS eligibility IDs', () => {
   test('generates a stable ID for a new eligibility row', () => {
     const { pds } = sanitizePDS({

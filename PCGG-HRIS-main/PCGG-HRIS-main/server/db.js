@@ -8,6 +8,7 @@
  */
 const { Pool, types } = require('pg');
 const { databasePoolOptions, createBoundedPool } = require('./utils/database-pool');
+const { initializeDatabaseWithRetry, isTransientDatabaseError } = require('./utils/database-startup');
 const { integerSetting } = require('./utils/resource-config');
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 
@@ -60,7 +61,10 @@ const poolOptions = {
 };
 const pool = createBoundedPool(Pool, poolOptions,
   integerSetting(process.env, 'DB_MAX_WAITING', 20, 1, 100));
-pool.on('error', () => console.error('[DB] An idle database connection failed.'));
+pool.isReady = false;
+pool.on('error', error => {
+  console.error('[DB] An idle database connection failed:', error.message);
+});
 
 // Idempotent migrations applied on every boot so feature tables always
 // exist in whichever database this server connects to (e.g. after a dump
@@ -97,6 +101,11 @@ const STARTUP_MIGRATIONS = [
   'add-loan-catalog.sql',             // deduction categories, loan maximums/frequency, statutory + loan + dues seed rows
   'add-profile-photos.sql',
   'add-pds-compliance-deadlines.sql',
+  'add-pds-xlsx-import-source.sql',
+  'add-pds-records.sql',
+  'add-pds-source-workbook.sql',
+  'relax-pds-tin-range.sql',
+  'link-pds-records-to-employees.sql',
 ];
 
 async function runStartupMigrations() {
@@ -113,6 +122,7 @@ async function runStartupMigrations() {
         await migrationPool.query(sql);
         console.log(`[DB] Migration verified: ${file}`);
       } catch (err) {
+        if (isTransientDatabaseError(err)) throw err;
         console.error(`[DB] Migration ${file} failed:`, err.message);
       }
     }
@@ -121,16 +131,24 @@ async function runStartupMigrations() {
   }
 }
 
-// Test connection on startup. `pool.ready` resolves once startup migrations
-// have run, so background jobs that need the migrated schema can wait for it.
-pool.ready = pool.query('SELECT NOW()')
-  .then(async res => {
-    console.log('Connected to PostgreSQL at:', res.rows[0].now);
+// Transient database startup outages should not terminate the HTTP process.
+// `pool.ready` remains pending with bounded exponential backoff until Postgres
+// accepts connections and the idempotent migrations have completed.
+pool.ready = initializeDatabaseWithRetry({
+  initialize: async () => {
+    const result = await pool.query('SELECT NOW()');
     await runStartupMigrations();
-  })
-  .catch(err => {
-    console.error('Database connection failed:', err.message);
-    process.exit(1);
-  });
+    pool.isReady = true;
+    console.log('Connected to PostgreSQL at:', result.rows[0].now);
+    return result;
+  },
+  onRetry: (error, delay) => {
+    pool.isReady = false;
+    console.error(`[DB] PostgreSQL is unavailable (${error.code || error.message}); retrying in ${Math.round(delay / 1000)}s.`);
+  },
+}).catch(error => {
+  console.error('[DB] Database startup failed due to a non-retryable error:', error.message);
+  process.exit(1);
+});
 
 module.exports = pool;

@@ -18,14 +18,9 @@ function app() {
   return instance;
 }
 
-test.each(['X-CrossChex-Secret', 'X-Api-Key', 'Authorization'])('supports bounded rotation through the existing %s header', async header => {
-  const value = secret => header === 'Authorization' ? `Bearer ${secret}` : secret;
-  process.env.CROSSCHEX_WEBHOOK_PREVIOUS_SECRET = 'test-only-old-webhook';
-  process.env.CROSSCHEX_WEBHOOK_PREVIOUS_SECRET_VALID_UNTIL = new Date(Date.now() + 3600000).toISOString();
-  expect((await request(app()).post('/webhook').set(header, value('test-only-old-webhook'))).status).toBe(204);
-  expect((await request(app()).post('/webhook').set(header, value('test-only-current-webhook'))).status).toBe(204);
-  process.env.CROSSCHEX_WEBHOOK_PREVIOUS_SECRET_VALID_UNTIL = new Date(Date.now() - 1).toISOString();
-  expect((await request(app()).post('/webhook').set(header, value('test-only-old-webhook'))).status).toBe(401);
+test.each(['X-CrossChex-Secret', 'X-Api-Key', 'Authorization'])('accepts only the configured secret through %s', async header => {
+  const value = header === 'Authorization' ? 'Bearer test-only-current-webhook' : 'test-only-current-webhook';
+  expect((await request(app()).post('/webhook').set(header, value)).status).toBe(204);
 });
 
 test('rejects unknown secrets and never accepts body or query secrets', async () => {
@@ -34,9 +29,8 @@ test('rejects unknown secrets and never accepts body or query secrets', async ()
     .send({ secret: 'test-only-current-webhook' })).status).toBe(401);
 });
 
-test('fails closed with an explicit error on invalid rotation configuration', async () => {
-  jest.spyOn(console, 'error').mockImplementation(() => {});
+test('does not accept a previous webhook secret even when legacy overlap settings are present', async () => {
   process.env.CROSSCHEX_WEBHOOK_PREVIOUS_SECRET = 'test-only-old-webhook';
-  expect((await request(app()).post('/webhook').set('X-Api-Key', 'test-only-current-webhook')).status).toBe(503);
-  expect(console.error).toHaveBeenCalled();
+  process.env.CROSSCHEX_WEBHOOK_PREVIOUS_SECRET_VALID_UNTIL = new Date(Date.now() + 3600000).toISOString();
+  expect((await request(app()).post('/webhook').set('X-Api-Key', 'test-only-old-webhook')).status).toBe(401);
 });

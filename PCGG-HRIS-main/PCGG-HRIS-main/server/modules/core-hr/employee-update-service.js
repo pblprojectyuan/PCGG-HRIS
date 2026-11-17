@@ -14,6 +14,7 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
       leave_balances,
       pds,
       position_id,
+      grade,
       step,
       plantilla_id,
       deployed_department_id,
@@ -64,42 +65,39 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
           derivedEmployeeType = positionData.employment_type || null;
           const baseSalaryGradeId = positionData.salary_grade_id;
 
-          // Get the grade from the base salary_grade_id
-          const gradeResult = await client.query(
-            'SELECT grade FROM salary_grades WHERE id = $1',
-            [baseSalaryGradeId]
-          );
+          if (grade === undefined) {
+            const gradeResult = await client.query(
+              'SELECT grade FROM salary_grades WHERE id = $1',
+              [baseSalaryGradeId]
+            );
 
-          if (gradeResult.rows.length === 0) throw createError('Salary grade not found for position.');
+            if (gradeResult.rows.length === 0) throw createError('Salary grade not found for position.');
 
-          const grade = gradeResult.rows[0].grade;
-          const stepToUse = step !== undefined ? step : (oldEmployeeData?.step || 1);
+            const positionGrade = gradeResult.rows[0].grade;
+            const stepToUse = step !== undefined ? step : (oldEmployeeData?.step || 1);
+            const stepSalaryGradeResult = await client.query(
+              'SELECT id FROM salary_grades WHERE grade = $1 AND step = $2',
+              [positionGrade, stepToUse]
+            );
 
-          // Get the salary_grade_id for the specific step
-          const stepSalaryGradeResult = await client.query(
-            'SELECT id FROM salary_grades WHERE grade = $1 AND step = $2',
-            [grade, stepToUse]
-          );
-
-          if (stepSalaryGradeResult.rows.length === 0) {
-            throw createError(`Salary grade not found for SG ${grade} Step ${stepToUse}.`);
-          }
-
-          salary_grade_id = stepSalaryGradeResult.rows[0].id;
-
-          // Validate step is valid for the salary grade
-          if (stepToUse) {
-            // SG 33 only has steps 1-2, all others have steps 1-8
-            if (grade === 33 && stepToUse > 2) {
-              throw createError(`Invalid step for Salary Grade 33: Step must be 1 or 2 (provided: ${stepToUse}).`);
+            if (stepSalaryGradeResult.rows.length === 0) {
+              throw createError(`Salary grade not found for SG ${positionGrade} Step ${stepToUse}.`);
             }
 
-            if (stepToUse < 1 || stepToUse > 8) {
-              throw createError(`Invalid step: Step must be between 1 and 8 (provided: ${stepToUse}).`);
+            salary_grade_id = stepSalaryGradeResult.rows[0].id;
+
+            if (stepToUse) {
+              if (positionGrade === 33 && stepToUse > 2) {
+                throw createError(`Invalid step for Salary Grade 33: Step must be 1 or 2 (provided: ${stepToUse}).`);
+              }
+
+              if (stepToUse < 1 || stepToUse > 8) {
+                throw createError(`Invalid step: Step must be between 1 and 8 (provided: ${stepToUse}).`);
+              }
             }
           }
         }
-      } else if (step !== undefined && oldEmployeeData) {
+      } else if (step !== undefined && oldEmployeeData && grade === undefined) {
         // Step is being updated but position is not changing
         // Need to update salary_grade_id to match the new step
         if (oldEmployeeData.salary_grade_id) {
@@ -186,6 +184,32 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
             'SELECT id FROM salary_grades WHERE grade = $1 AND step = $2',
             [item.salary_grade, stepToUse]);
           salary_grade_id = sgRes.rows[0]?.id || null;
+        }
+      }
+
+      const resultingPlantillaId = plantillaWrite !== undefined
+        ? plantillaWrite.plantilla_id
+        : oldEmployeeData?.plantilla_id;
+      if (grade !== undefined && !resultingPlantillaId) {
+        if (grade === null || grade === '') {
+          salary_grade_id = null;
+        } else {
+          const gradeNumber = Number(grade);
+          const stepNumber = Number(step ?? oldEmployeeData?.step ?? 1);
+          if (!Number.isInteger(gradeNumber) || gradeNumber < 1 || gradeNumber > 33) {
+            throw createError('Salary grade must be an integer between 1 and 33.');
+          }
+          if (!Number.isInteger(stepNumber) || stepNumber < 1 || stepNumber > (gradeNumber === 33 ? 2 : 8)) {
+            throw createError(`Invalid step for SG ${gradeNumber}.`);
+          }
+          const selectedGrade = await client.query(
+            'SELECT id FROM salary_grades WHERE grade = $1 AND step = $2',
+            [gradeNumber, stepNumber]
+          );
+          if (!selectedGrade.rows.length) {
+            throw createError(`Salary grade not found for SG ${gradeNumber} Step ${stepNumber}.`);
+          }
+          salary_grade_id = selectedGrade.rows[0].id;
         }
       }
 
@@ -371,11 +395,12 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
       await client.query('COMMIT');
 
       // Log position/step changes to audit trail
-      if (oldEmployeeData && (position_id !== undefined || step !== undefined)) {
+      if (oldEmployeeData && (position_id !== undefined || step !== undefined || salary_grade_id !== undefined)) {
         const positionChanged = position_id !== undefined && position_id !== oldEmployeeData.position_id;
         const stepChanged = step !== undefined && step !== oldEmployeeData.step;
+        const gradeChanged = salary_grade_id !== undefined && String(salary_grade_id) !== String(oldEmployeeData.salary_grade_id);
 
-        if (positionChanged || stepChanged) {
+        if (positionChanged || stepChanged || gradeChanged) {
           try {
             await client.query(
               `INSERT INTO audit_trail (emp_id, action, entity_type, entity_id, old_value, new_value, performed_by, created_at)
@@ -431,13 +456,14 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
 
           const historyEntries = [];
 
-          // Position or step changed
-          if (oldEmployeeData && (position_id !== undefined || step !== undefined)) {
+          // Position, salary grade, or step changed
+          if (oldEmployeeData && (position_id !== undefined || step !== undefined || salary_grade_id !== undefined)) {
             const posChanged = position_id !== undefined && position_id !== oldEmployeeData.position_id;
             const stepChanged = step !== undefined && parseInt(step) !== parseInt(oldEmployeeData.step);
-            if (posChanged || stepChanged) {
+            const gradeChanged = salary_grade_id !== undefined && String(salary_grade_id) !== String(oldEmployeeData.salary_grade_id);
+            if (posChanged || stepChanged || gradeChanged) {
               historyEntries.push({
-                change_type: stepChanged && !posChanged ? 'STEP_INCREMENT' : 'POSITION_CHANGE',
+                change_type: posChanged ? 'POSITION_CHANGE' : gradeChanged ? 'SALARY_CHANGE' : 'STEP_INCREMENT',
                 old_value: {
                   position_id: oldEmployeeData.position_id,
                   step: oldEmployeeData.step,

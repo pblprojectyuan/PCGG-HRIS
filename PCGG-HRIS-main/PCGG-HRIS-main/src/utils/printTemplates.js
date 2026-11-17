@@ -179,7 +179,7 @@ export function generatePDSForm(employee) {
       </div>
     </div>
     <div class="form-title">PERSONAL DATA SHEET</div>
-    <div class="form-subtitle">CS Form No. 212 (Revised 2025)</div>
+    <div class="form-subtitle">CS Form No. 212 (Revised 2026)</div>
     <div style="font-size: 7pt; margin-top: 3pt; font-style: italic;">
       WARNING: Any misrepresentation made in the Personal Data Sheet and the Work Experience Sheet shall cause the filing of administrative/criminal case/s against the person concerned.
     </div>
@@ -410,7 +410,7 @@ export function generatePDSForm(employee) {
   </div>
 
   <div style="margin-top: 12pt; font-size: 7pt; text-align: center; color: #666;">
-    CS Form No. 212 (Revised 2025) | Presidential Commission on Good Government
+    CS Form No. 212 (Revised 2026) | Presidential Commission on Good Government
   </div>
 </body>
 </html>`

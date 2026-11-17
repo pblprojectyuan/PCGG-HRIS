@@ -40,9 +40,9 @@ test.each(['HR Administrator', 'Super Administrator'])('%s can read overdue foll
 });
 
 test.each([
-  ['post', 'manual', 204], ['post', 'csv_import', 204],
+  ['post', 'manual', 204], ['post', 'csv_import', 204], ['post', 'pds_xlsx_import', 204],
   ['post', 'legacy', 400], ['post', null, 400], ['post', 'CSV', 400],
-  ['put', 'manual', 400], ['put', 'csv_import', 400],
+  ['put', 'manual', 400], ['put', 'csv_import', 400], ['put', 'pds_xlsx_import', 400],
 ])('origin validation: %s %s returns %s', async (method, source, status) => {
   expect((await request(validation)[method]('/employee').send({ creation_source: source })).status).toBe(status);
 });

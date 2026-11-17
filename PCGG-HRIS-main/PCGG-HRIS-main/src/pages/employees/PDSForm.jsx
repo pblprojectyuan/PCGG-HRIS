@@ -306,7 +306,7 @@ function StringList({ items, editing, placeholder, emptyText, onAdd, onChange, o
   )
 }
 
-export default function PDSForm({ emp, form, setForm, editing, isHR = true, documentSummary, canUploadProof, onDocumentsChanged }) {
+export default function PDSForm({ emp, form, setForm, editing, isHR = true, documentSummary, canUploadProof, onDocumentsChanged, importMode = false }) {
   const pds = form.pds || EMPTY_PDS
   // Items 1-5 are the official PDS identity record — lockable to HR only
   // (see the field-mutability note above the EMPTY_PDS export).
@@ -373,10 +373,11 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
   // duplicate ("Java Walkers" vs "java walkers").
   const [pdsSuggestions, setPdsSuggestions] = useState({})
   useEffect(() => {
+    if (importMode) return
     apiGet('/employees/pds-suggestions')
       .then(data => setPdsSuggestions(data || {}))
       .catch(() => {})
-  }, [])
+  }, [importMode])
 
   // ── Date blur validators (RepeatingTable `validateOnBlur` hooks) ─────
   // Every date field must be on/after the employee's date of birth, and a
@@ -705,7 +706,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
             { key:'license_validity', label:'Date of Validity', type:'date', width:140, min:pds.date_of_birth || undefined, validateOnBlur: validateLicenseValidity },
           ]}
         />
-        <PDSProofPanel employee={emp} slot={1} summary={documentSummary} editing={editing} canUpload={canUploadProof} onChanged={onDocumentsChanged} />
+        {!importMode && <PDSProofPanel employee={emp} slot={1} summary={documentSummary} editing={editing} canUpload={canUploadProof} onChanged={onDocumentsChanged} />}
       </SectionCard>
 
       {/* ===== V. WORK EXPERIENCE ===== */}
@@ -728,7 +729,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
             { key:'govt_service',          label:'Gov\u2019t Service', type:'select', options:['No','Yes'], width:100 },
           ]}
         />
-        <PDSProofPanel employee={emp} slot={2} summary={documentSummary} editing={editing} canUpload={canUploadProof} onChanged={onDocumentsChanged} />
+        {!importMode && <PDSProofPanel employee={emp} slot={2} summary={documentSummary} editing={editing} canUpload={canUploadProof} onChanged={onDocumentsChanged} />}
       </SectionCard>
 
       {/* ===== VI. LEARNING AND DEVELOPMENT ===== */}
@@ -755,7 +756,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
             { key:'conducted_by', label:'Conducted / Sponsored By', width:200 },
           ]}
         />
-        <PDSProofPanel employee={emp} slot={3} summary={documentSummary} editing={editing} canUpload={canUploadProof} onChanged={onDocumentsChanged} />
+        {!importMode && <PDSProofPanel employee={emp} slot={3} summary={documentSummary} editing={editing} canUpload={canUploadProof} onChanged={onDocumentsChanged} />}
       </SectionCard>
 
       {/* ===== VII. VOLUNTARY WORK ===== */}
@@ -781,7 +782,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
             { key:'position_nature', label:'Position / Nature of Work', width:200 },
           ]}
         />
-        <PDSProofPanel employee={emp} slot={4} summary={documentSummary} editing={editing} canUpload={canUploadProof} onChanged={onDocumentsChanged} />
+        {!importMode && <PDSProofPanel employee={emp} slot={4} summary={documentSummary} editing={editing} canUpload={canUploadProof} onChanged={onDocumentsChanged} />}
       </SectionCard>
 
       {/* ===== VIII. OTHER INFORMATION ===== */}

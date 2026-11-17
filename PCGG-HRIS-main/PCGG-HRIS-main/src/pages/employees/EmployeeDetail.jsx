@@ -2,8 +2,8 @@ import { useState, useEffect } from 'react'
 import { useParams, Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
-import { generatePDSForm } from '../../utils/printTemplates'
-import { apiGet, apiPost } from '../../utils/api'
+import { apiGet, apiPost, apiBlob } from '../../utils/api'
+import { saveBlob } from '../../utils/download'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import PDSForm, { EMPTY_PDS, AddressBlock } from './PDSForm'
@@ -11,20 +11,12 @@ import { sanitizePDSForm } from '../../utils/pdsValidation'
 import EmployeeDocumentFolders from '../documents/EmployeeDocumentFolders'
 import { documentsTabLabel } from '../../modules/compliance-records/document-rules'
 
-function exportPDS(emp) {
-  const html = generatePDSForm(emp)
-  const w = window.open('','_blank')
-  w.document.write(html)
-  w.document.close()
-  setTimeout(()=>w.print(),500)
-}
-
 const TAB_IDS = ['201', 'documents', 'personal', 'family', 'education', 'service-record', 'pds']
 
 export default function EmployeeDetail() {
   const { id } = useParams()
   const location = useLocation()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { getEmployee, updateEmployee, getAttendance, getPayrollRecords } = useData()
   const { isHR, user } = useAuth()
   const [editing, setEditing] = useState(false)
@@ -33,11 +25,16 @@ export default function EmployeeDetail() {
     const requested = searchParams.get('tab')
     return TAB_IDS.includes(requested) ? requested : '201'
   })
+  useEffect(() => {
+    const requested = searchParams.get('tab')
+    if (TAB_IDS.includes(requested) && requested !== activeTab) setActiveTab(requested)
+  }, [searchParams, activeTab])
   const [emp, setEmp] = useState(null)
   const [form, setForm] = useState({})
   const [attendance, setAttendance] = useState([])
   const [payrolls, setPayrolls] = useState([])
   const [documentSummary, setDocumentSummary] = useState(null)
+  const [pdsRecords, setPdsRecords] = useState([])
   const [employmentHistory, setEmploymentHistory] = useState([])
   const [departments, setDepartments] = useState([])
   const [positions, setPositions] = useState([])
@@ -50,6 +47,17 @@ export default function EmployeeDetail() {
   const [stepWarning, setStepWarning] = useState('')
   const [loading, setLoading] = useState(true)
   const { modal, showAlert, showSuccess, showError, showConfirm } = useModal()
+  const selectedSalaryGrade = selectedPlantilla?.salary_grade ?? form.grade ?? selectedPosition?.grade
+
+  const handleTabChange = (tab) => {
+    setActiveTab(tab)
+    setSearchParams(current => {
+      const next = new URLSearchParams(current)
+      if (tab === '201') next.delete('tab')
+      else next.set('tab', tab)
+      return next
+    }, { replace: true })
+  }
 
   // Determine which employee ID to load
   const isMyProfile = location.pathname === '/my-profile'
@@ -60,11 +68,12 @@ export default function EmployeeDetail() {
     
     const load = async () => {
       try {
-        const [empData, att, pay, docs, history, depts, pos, grades, divs, subs, plantilla] = await Promise.all([
+        const [empData, att, pay, docs, importedPds, history, depts, pos, grades, divs, subs, plantilla] = await Promise.all([
           getEmployee(employeeId),
           getAttendance({emp_id: employeeId}),
           getPayrollRecords({emp_id: employeeId}),
           apiGet(`/documents/employees/${encodeURIComponent(employeeId)}/folders`).catch(() => null),
+          apiGet(`/pds-records/employee/${encodeURIComponent(employeeId)}`).catch(() => []),
           apiGet(`/employment-history/${employeeId}`).catch(() => []),
           apiGet('/departments').catch(() => []),
           apiGet('/positions').catch(() => []),
@@ -78,6 +87,7 @@ export default function EmployeeDetail() {
         setAttendance(att)
         setPayrolls(pay)
         setDocumentSummary(docs)
+        setPdsRecords(Array.isArray(importedPds) ? importedPds : [])
         setEmploymentHistory(history || [])
         setDepartments(depts)
         setPositions(pos)
@@ -115,12 +125,11 @@ export default function EmployeeDetail() {
   const handleStepChange = (newStep) => {
     setStepWarning('')
     const stepNum = parseInt(newStep)
-    if (!selectedPosition && !selectedPlantilla) {
-      showAlert('Please select a position first.', 'No Position Selected')
+    if (!selectedSalaryGrade) {
+      showAlert('Please select a salary grade first.', 'No Salary Grade Selected')
       return
     }
-    const grade = selectedPlantilla?.salary_grade ?? selectedPosition?.grade
-    const maxStep = grade === 33 ? 2 : 8
+    const maxStep = Number(selectedSalaryGrade) === 33 ? 2 : 8
     if (stepNum < 1 || stepNum > maxStep) {
       showAlert(`Invalid step. For SG ${grade}, valid steps are 1–${maxStep}.`, 'Invalid Step')
       return
@@ -181,20 +190,17 @@ export default function EmployeeDetail() {
         newStep = 1
         setStepWarning(`Step was reset to 1 because SG ${item.salary_grade} only allows steps 1-${maxStep}.`)
       }
-      setForm(f => ({ ...f, plantilla_id: item.id, step: newStep, position: item.position_title }))
+      setForm(f => ({ ...f, plantilla_id: item.id, grade: item.salary_grade, step: newStep, position: item.position_title }))
     } else {
-      setForm(f => ({ ...f, plantilla_id: null, step: 1 }))
+      setForm(f => ({ ...f, plantilla_id: null, grade: null, step: 1 }))
     }
   }
 
   // Calculate current salary from grade + step
   const getCurrentSalary = () => {
-    if ((!form.salary_grade_id && !selectedPlantilla) || !form.step) return 0
-
+    if (!selectedSalaryGrade || !form.step) return 0
     const salaryGrade = salaryGrades.find(sg =>
-      sg.id === form.salary_grade_id ||
-      (sg.grade === selectedPosition?.grade && sg.step === form.step) ||
-      (sg.grade === selectedPlantilla?.salary_grade && sg.step === form.step)
+      Number(sg.grade) === Number(selectedSalaryGrade) && Number(sg.step) === Number(form.step)
     )
 
     return salaryGrade ? parseFloat(salaryGrade.monthly_salary) : 0
@@ -224,7 +230,9 @@ export default function EmployeeDetail() {
       }
     }
     try {
-      await updateEmployee(employeeId, form)
+      const updateForm = { ...form }
+      if (updateForm.plantilla_id) delete updateForm.grade
+      await updateEmployee(employeeId, updateForm)
       setEditing(false)
       const [updated, history] = await Promise.all([
         getEmployee(employeeId),
@@ -237,6 +245,21 @@ export default function EmployeeDetail() {
       if (documentsRefreshed) showSuccess('Employee record saved successfully.', 'Saved')
     } catch (err) {
       showError(err.message || 'Failed to save changes.', 'Save Failed')
+    }
+  }
+
+  const handleDownloadPds = async () => {
+    const sourceRecord = pdsRecords.find(record => record.has_source_workbook)
+    if (!sourceRecord) {
+      showError('No saved source PDS workbook is available to download. Re-import the PDS XLSX first.', 'PDS Workbook Unavailable')
+      return
+    }
+    try {
+      const workbook = await apiBlob(`/pds-records/${encodeURIComponent(sourceRecord.id)}/source.xlsx`)
+      saveBlob(workbook, sourceRecord.source_name || `CS_Form_212_Revised_2026_${emp.last_name || 'Employee'}_${emp.first_name || ''}.xlsx`)
+      showSuccess('The filed PDS workbook was downloaded.', 'Download complete')
+    } catch (error) {
+      showError(error.message || 'The filed PDS workbook could not be downloaded.', 'Download Failed')
     }
   }
 
@@ -311,7 +334,9 @@ export default function EmployeeDetail() {
           <p>{emp.position} · {emp.department}</p>
         </div>
         <div style={{display:'flex',gap:10}}>
-          <button className="btn btn-secondary" onClick={()=>exportPDS(form)}>Export PDS</button>
+          <button className="btn btn-secondary" onClick={handleDownloadPds}
+            disabled={!pdsRecords.some(record => record.has_source_workbook)}
+            title="Downloads the filed PDS workbook">Download PDS XLSX</button>
           {isHR() && !editing && !isMyProfile && (emp?.position_id || emp?.plantilla_id) && emp?.salary_grade_id && (
             <button 
               className="btn btn-secondary"
@@ -348,7 +373,7 @@ export default function EmployeeDetail() {
       {/* Tab nav */}
       <div className="tab-nav" style={{gap:2,marginBottom:16,borderBottom:'2px solid var(--border)'}}>
         {tabs.map(t=>(
-          <button key={t.id} onClick={()=>setActiveTab(t.id)} style={{
+          <button key={t.id} onClick={()=>handleTabChange(t.id)} style={{
             padding:'10px 18px',border:'none',background:activeTab===t.id?'var(--primary)':'transparent',
             color:activeTab===t.id?'#fff':'var(--text-muted)',borderRadius:'6px 6px 0 0',cursor:'pointer',fontWeight:600,fontSize:13
           }}>{t.label}</button>
@@ -369,6 +394,11 @@ export default function EmployeeDetail() {
                   <div className="form-group"><label>First Name</label><input value={form.first_name} onChange={e=>set('first_name',e.target.value)}/></div>
                   <div className="form-group"><label>Last Name</label><input value={form.last_name} onChange={e=>set('last_name',e.target.value)}/></div>
                   <div className="form-group"><label>Email</label><input value={form.email} onChange={e=>set('email',e.target.value)}/></div>
+                  <div className="form-group"><label>Biometric ID</label>
+                    <input type="number" min="0" step="1" value={form.biometric_id ?? ''}
+                      onChange={e=>set('biometric_id', e.target.value === '' ? null : Number(e.target.value))}
+                      placeholder="Enter after reviewing the PDS" />
+                  </div>
                   <div className="form-group"><label>Department</label>
                     <select value={form.deployed_department_id || ''} onChange={e=>handleDeployedDeptChange(e.target.value)}>
                       <option value="">Select Department</option>
@@ -433,15 +463,23 @@ export default function EmployeeDetail() {
                       </small>
                     )}
                   </div>
-                  <div className="form-group"><label>Step (1-{selectedPlantilla?.salary_grade === 33 || selectedPosition?.grade === 33 ? 2 : 8})</label>
-                    <input
-                      type="number"
-                      min="1"
-                      max={(selectedPlantilla?.salary_grade || selectedPosition?.grade) === 33 ? 2 : 8}
-                      value={form.step||1}
-                      onChange={e=>handleStepChange(e.target.value)}
-                      disabled={!selectedPosition && !selectedPlantilla}
-                    />
+                  <div className="form-group"><label>Salary Grade</label>
+                    <select value={selectedSalaryGrade ?? ''} disabled={!!selectedPlantilla}
+                      onChange={e=>{
+                        const nextGrade = e.target.value ? Number(e.target.value) : null
+                        const maxStep = nextGrade === 33 ? 2 : 8
+                        setForm(f=>({...f,grade:nextGrade,step:Number(f.step||1)>maxStep?1:Number(f.step||1)}))
+                      }}>
+                      <option value="">Select salary grade</option>
+                      {[...new Set(salaryGrades.map(sg=>Number(sg.grade)))].sort((a,b)=>a-b)
+                        .map(grade=><option key={grade} value={grade}>SG {grade}</option>)}
+                    </select>
+                  </div>
+                  <div className="form-group"><label>Step</label>
+                    <select value={form.step || 1} onChange={e=>handleStepChange(e.target.value)} disabled={!selectedSalaryGrade}>
+                      {Array.from({length:Number(selectedSalaryGrade)===33?2:8},(_,index)=>index+1)
+                        .map(step=><option key={step} value={step}>Step {step}</option>)}
+                    </select>
                   </div>
                   {stepWarning && (
                     <div className="form-group" style={{gridColumn:'span 2'}}>
@@ -465,17 +503,6 @@ export default function EmployeeDetail() {
                       style={{backgroundColor:'#f5f5f5',cursor:'not-allowed'}}
                     />
                   </div>
-                  {/* Only show Legacy Salary if employee doesn't have a salary grade */}
-                  {!form.position_id && !form.salary_grade_id && !form.plantilla_id && (
-                    <div className="form-group"><label>Legacy Salary (₱)</label>
-                      <input 
-                        type="text" 
-                        value={(form.salary||0).toLocaleString()} 
-                        disabled 
-                        style={{backgroundColor:'#f5f5f5',cursor:'not-allowed'}}
-                      />
-                    </div>
-                  )}
                   <div className="form-group"><label>Status</label>
                     <select value={form.status} onChange={e=>set('status',e.target.value)}>
                       <option>Active</option><option>Inactive</option>
@@ -506,12 +533,8 @@ export default function EmployeeDetail() {
                   {selectedPlantilla && (
                     <div className="info-item"><label>Plantilla Item</label><p>{selectedPlantilla.position_title} ({selectedPlantilla.item_number})</p></div>
                   )}
-                  <div className="info-item"><label>Salary Grade & Step</label><p>{selectedPlantilla ? `SG ${selectedPlantilla.salary_grade} - Step ${emp.step || 1}` : (selectedPosition ? `SG ${selectedPosition.grade} - Step ${emp.step || 1}` : '—')}</p></div>
+                  <div className="info-item"><label>Salary Grade & Step</label><p>{selectedSalaryGrade ? `SG ${selectedSalaryGrade} - Step ${emp.step || 1}` : '—'}</p></div>
                   <div className="info-item"><label>Current Salary</label><p>₱{getCurrentSalary().toLocaleString()}</p></div>
-                  {/* Only show Legacy Salary if employee doesn't have a salary grade */}
-                  {!emp.position_id && !emp.salary_grade_id && !emp.plantilla_id && emp.salary && (
-                    <div className="info-item"><label>Legacy Salary</label><p>₱{(emp.salary||0).toLocaleString()}</p></div>
-                  )}
                   <div className="info-item"><label>Role</label><p>{emp.role}</p></div>
                   <div className="info-item"><label>Employment Type</label>
                     <p>
@@ -573,6 +596,7 @@ export default function EmployeeDetail() {
           employeeId={employeeId}
           employeeName={`${emp.first_name} ${emp.last_name}`}
           summary={documentSummary}
+          pdsRecords={pdsRecords}
           canManage={isHR()}
           canUpload={isHR() || user?.emp_id === employeeId}
           onChanged={reloadDocumentSummary}
@@ -853,6 +877,14 @@ export default function EmployeeDetail() {
                               <span style={{ fontWeight: 600, color: cfg.color }}>Step {nv.step}</span>
                               {nv.grade && <span style={{ marginLeft: 8, color: 'var(--primary)', fontSize: 12 }}>SG {nv.grade}</span>}
                               {nv.monthly_salary && <span style={{ marginLeft: 8, color: 'var(--success)' }}>₱{parseFloat(nv.monthly_salary).toLocaleString()}</span>}
+                            </div>
+                          )}
+                          {entry.change_type === 'SALARY_CHANGE' && (
+                            <div>
+                              <div style={{ fontWeight: 600 }}>
+                                SG {nv.grade || '—'} · Step {nv.step || '—'}
+                              </div>
+                              {nv.monthly_salary && <div style={{ color: 'var(--success)', marginTop: 2 }}>₱{parseFloat(nv.monthly_salary).toLocaleString()} / month</div>}
                             </div>
                           )}
                           {entry.change_type === 'STATUS_CHANGE' && (

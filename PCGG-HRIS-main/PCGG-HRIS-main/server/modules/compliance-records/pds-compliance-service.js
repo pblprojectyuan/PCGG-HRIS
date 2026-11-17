@@ -7,8 +7,8 @@ const DEADLINE_FIELDS = `e.emp_id, e.first_name || ' ' || e.last_name AS employe
   to_char(c.due_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS due_at`;
 
 function validateCreationSource(value = 'manual') {
-  if (!['manual', 'csv_import'].includes(value)) {
-    throw Object.assign(new Error('creation_source must be manual or csv_import.'), { status: 400 });
+  if (!['manual', 'csv_import', 'pds_xlsx_import'].includes(value)) {
+    throw Object.assign(new Error('creation_source must be manual, csv_import, or pds_xlsx_import.'), { status: 400 });
   }
   return value;
 }

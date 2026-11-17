@@ -18,7 +18,7 @@ const { randomUUID } = require('crypto');
 // (PCN layout isn't standardized here, and PH landline area codes vary
 // too much across regions to validate reliably).
 const REGEX = {
-  TIN: /^\d{3}-\d{3}-\d{3}(-\d{4})?$/,
+  TIN: /^\d{9,12}$/,
   SSS: /^\d{2}-\d{7}-\d{1}$/,
   GSIS: /^\d{10}$/,
   PAGIBIG: /^\d{4}-\d{4}-\d{4}$/,
@@ -26,8 +26,6 @@ const REGEX = {
   AGENCY_NO: /^[A-Za-z0-9-]{4,20}$/,
   // UMID Common Reference Number (CRN) — 12 digits, format ####-#######-#
   UMID: /^\d{4}-\d{7}-\d{1}$/,
-  // Item 2.5 — Mobile only (landline validation removed, see note above)
-  MOBILE: /^(?:\+63|0)9\d{9}$/,
   // Item 2.9 — practical RFC 5322-style check with a plausible-TLD guard
   EMAIL: /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$/,
   YEAR: /^\d{4}$/,
@@ -62,10 +60,11 @@ function maxPossibleHours(fromDate, toDate) {
 function normalizeMobile(value) {
   if (isBlank(value)) return value;
   const raw = String(value).trim();
-  if (!REGEX.MOBILE.test(raw)) {
+  const digits = raw.replace(/\D/g, '');
+  if (!/^09\d{9}$/.test(digits)) {
     throw new Error(`Mobile No. "${raw}" is not a valid Philippine mobile number (e.g. 09171234567 or +639171234567).`);
   }
-  return raw.startsWith('0') ? `+63${raw.slice(1)}` : raw;
+  return `+63${digits.slice(1)}`;
 }
 
 function checkEmail(email) {
@@ -141,7 +140,14 @@ function sanitizePDS(pdsInput) {
       pds[key] = '';
     }
   };
-  clearIfInvalid('tin_no', REGEX.TIN, 'TIN No.');
+  if (!isBlank(pds.tin_no)) {
+    const digits = String(pds.tin_no).replace(/\D/g, '');
+    if (REGEX.TIN.test(digits)) pds.tin_no = digits;
+    else {
+      changes.push(`TIN No. "${pds.tin_no}" must contain 9 to 12 digits. Field cleared.`);
+      pds.tin_no = '';
+    }
+  }
   clearIfInvalid('sss_no', REGEX.SSS, 'SSS No.');
   clearIfInvalid('gsis_no', REGEX.GSIS, 'GSIS BP No.');
   clearIfInvalid('pagibig_id', REGEX.PAGIBIG, 'PAG-IBIG (MID) No.');
@@ -165,7 +171,8 @@ function sanitizePDS(pdsInput) {
 
   // ── 2.5 Mobile (validated + normalized). Telephone/landline: free text ─
   if (!isBlank(pds.mobile_no)) {
-    if (!REGEX.MOBILE.test(String(pds.mobile_no).trim())) {
+    const digits = String(pds.mobile_no).replace(/\D/g, '');
+    if (!/^09\d{9}$/.test(digits)) {
       changes.push(`Mobile No. "${pds.mobile_no}" is not a valid Philippine mobile number. Field cleared.`);
       pds.mobile_no = '';
     } else {

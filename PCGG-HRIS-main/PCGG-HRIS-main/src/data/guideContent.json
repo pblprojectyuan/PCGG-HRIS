@@ -102,6 +102,17 @@
         "requiredRole": "HR Administrator"
       },
       {
+        "name": "Importing PDS workbooks",
+        "steps": [
+          "Select Import PDS XLSX and choose up to 10 Revised 2026 CS Form No. 212 workbooks",
+          "Review each parsed PDS and complete the hire date, department, division or office, optional sub-unit, account email, and initial password",
+          "Select a vacant plantilla item when applicable; its position, appointment type, and salary step are linked to that item. Otherwise enter a position title and employment type",
+          "Select Create employees; the workbook is parsed into compact PDS JSON, its SHA-256 import record is stored, and the employee is provisioned. The XLSX file itself is not retained",
+          "Successful records appear in the employee directory with a PDS record ID; failed files remain available for retry"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
         "name": "Searching for Employees",
         "steps": [
           "Use the search bar at the top to enter employee name, ID, or email",
@@ -212,14 +223,14 @@
         "description": "CS Form 212 Section III - Educational Background"
       },
       {
-        "name": "Export PDS",
-        "description": "Generate printable Personal Data Sheet (CS Form 212)"
+        "name": "Download PDS XLSX",
+        "description": "Download the filed Personal Data Sheet workbook (CS Form 212)"
       }
     ],
     "warnings": [
       {
         "type": "important",
-        "message": "PDS information follows the official CS Form 212 Revised 2025 format. Ensure accuracy for government compliance."
+        "message": "Export opens the browser print dialog for CS Form 212 Revised 2026. Choose Save as PDF to download a local PDF; the browser requires your confirmation before saving files."
       },
       {
         "type": "info",

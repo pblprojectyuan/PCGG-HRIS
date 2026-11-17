@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { apiGet, apiBlob } from '../../utils/api'
 import { saveBlob } from '../../utils/download'
 import { useModal } from '../../components/AppModals'
@@ -27,7 +28,7 @@ const FILES_PER_PAGE = 10
  *              server enforces it regardless
  * onChanged  — reloads the summary after a change so the tab count stays correct
  */
-export default function EmployeeDocumentFolders({ employeeId, employeeName, summary, canManage, canUpload = canManage, onChanged, onRetry }) {
+export default function EmployeeDocumentFolders({ employeeId, employeeName, summary, pdsRecords = [], canManage, canUpload = canManage, onChanged, onRetry }) {
   const { modal, showError, showSuccess } = useModal()
   const [openSlot, setOpenSlot] = useState(null)
   const [page, setPage] = useState(1)
@@ -92,6 +93,16 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
     }
   }
 
+  const handleDownloadPds = async (record) => {
+    try {
+      const workbook = await apiBlob(`/pds-records/${encodeURIComponent(record.id)}/source.xlsx`)
+      saveBlob(workbook, record.source_name || `PDS-${record.id}.xlsx`)
+      showSuccess('The filed PDS workbook was downloaded.', 'Download complete')
+    } catch (error) {
+      showError(error.message || 'The filed PDS workbook could not be downloaded.', 'Download Failed')
+    }
+  }
+
   if (!summary) {
     return (
       <div className="card">
@@ -141,6 +152,27 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
         <div className="doc-sr-only" role="status" aria-live="polite">
           {openSlot ? `${openFolderName} opened` : 'Showing all subfolders'}
         </div>
+
+        {!openSlot && pdsRecords.length > 0 && (
+          <section aria-labelledby="employee-imported-pds-heading" style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
+            <h4 id="employee-imported-pds-heading" style={{ margin: '0 0 8px', fontSize: 14 }}>Imported Personal Data Sheet</h4>
+            <ul style={{ margin: 0, paddingLeft: 20 }}>
+              {pdsRecords.map(record => (
+                <li key={record.id} style={{ marginBottom: 4 }}>
+                  <button type="button" className="doc-link" onClick={() => handleDownloadPds(record)}>
+                    Download filed PDS XLSX {record.id}
+                  </button>
+                  <Link style={{ marginLeft: 10 }} className="doc-link" to={`/employees/${encodeURIComponent(employeeId)}?tab=pds`}>
+                    View PDS profile
+                  </Link>
+                  <span style={{ marginLeft: 8, color: 'var(--text-muted)', fontSize: 12 }}>
+                    Imported {formatDocumentDate(record.imported_at)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {!openSlot && (
           <div className="table-wrapper">

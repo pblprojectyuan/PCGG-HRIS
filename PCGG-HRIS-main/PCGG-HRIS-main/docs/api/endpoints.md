@@ -200,6 +200,7 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 
 | Method | Path | Auth |
 |---|---|---|
+| POST | `/pds-import/preview` | bearer+HR_ROLES |
 | GET | `/` | bearer |
 | GET | `/step-increment-report` | bearer+HR_ROLES |
 | GET | `/next-id` | bearer+HR_ROLES |
@@ -212,6 +213,14 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 | POST | `/batch-increment-step` | bearer |
 | POST | `/:empId/increment-step` | bearer |
 | POST | `/:id/set-password` | bearer |
+
+### `/api/pds-records`  (`server/routes/pds-records.js`)
+
+| Method | Path | Auth |
+|---|---|---|
+| POST | `/import` | bearer+HR_ROLES |
+| GET | `/:id` | bearer+HR_ROLES |
+| GET | `/employee/:empId` | bearer (owner-or-HR) |
 
 ### `/api/employment-history`  (`server/routes/employment-history.js`)
 

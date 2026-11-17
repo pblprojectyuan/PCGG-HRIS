@@ -1,5 +1,5 @@
 const express = require('express');
-const jwt = require('../utils/rotating-jwt');
+const jwt = require('jsonwebtoken');
 const { ipKeyGenerator } = require('express-rate-limit');
 const { getRateLimitRegistry } = require('./rate-limits');
 

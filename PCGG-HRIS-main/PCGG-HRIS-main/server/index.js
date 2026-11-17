@@ -15,11 +15,14 @@ const { getRateLimitRegistry } = require('./middleware/rate-limits');
 const {
   createConcurrencyGate, createApiAuthentication, httpServerOptions,
 } = require('./middleware/request-budgets');
+const { createDatabaseReadinessMiddleware } = require('./middleware/database-readiness');
 const { integerSetting } = require('./utils/resource-config');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const rateLimits = getRateLimitRegistry();
+const databasePool = require('./db');
+const requireDatabaseReady = createDatabaseReadinessMiddleware(databasePool);
 
 // Trust reverse proxy (IIS/nginx) for accurate req.ip in rate limits and audit logs
 app.set('trust proxy', 1);
@@ -78,6 +81,7 @@ const crosschexWebhookGlobalLimiter = rateLimits.limiter('crosschex-webhook-glob
 app.post('/api/integrations/crosschex/webhook',
   crosschexWebhookLimiter,
   crosschexWebhookGlobalLimiter,
+  requireDatabaseReady,
   createConcurrencyGate(4),
   express.json({ limit: '256kb' }),
   verifyCrosschexWebhook,
@@ -116,7 +120,7 @@ app.use(cors({
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
-app.use('/api', apiLimiter,
+app.use('/api', requireDatabaseReady, apiLimiter,
   createConcurrencyGate(integerSetting(process.env, 'HTTP_MAX_ACTIVE_REQUESTS', 32, 1, 200)));
 
 // ---- Request Logger (simple, like MySQL general log) ----
@@ -140,6 +144,7 @@ app.use('/api/integrations/hrdd', (req, res, next) => {
 // Large JSON is accepted only after session/service authentication.
 app.use('/api', express.json({ limit: '20mb' }));
 const employeeRoutes = require('./routes/employees');
+const pdsRecordRoutes = require('./routes/pds-records');
 const attendanceRoutes = require('./routes/attendance');
 const payrollRoutes = require('./routes/payroll');
 const auditRoutes = require('./routes/audit');
@@ -173,6 +178,7 @@ const { licenseTypesRouter, issuingAuthoritiesRouter } = require('./routes/licen
 const { divisionsRouter, plantillaRouter, subUnitsRouter, organizationRouter } = require('./routes/organization');
 
 app.use('/api/employees', employeeRoutes);
+app.use('/api/pds-records', pdsRecordRoutes);
 app.use('/api/profile-photo', require('./routes/profile-photo'));
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/payroll', payrollRoutes);

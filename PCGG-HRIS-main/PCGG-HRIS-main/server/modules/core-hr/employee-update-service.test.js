@@ -50,6 +50,31 @@ describe('employee update service', () => {
     expect(fixture.client.release).toHaveBeenCalledTimes(1);
   });
 
+  test('saves reviewed biometric ID and resolves salary grade plus step to its schedule row', async () => {
+    const fixture = makeFixture({ gradeRows: [{ id: 123 }] });
+
+    await fixture.service.update('EMP-1', {
+      biometric_id: 456,
+      grade: '12',
+      step: 3,
+    }, 'HR-1', true);
+
+    expect(fixture.client.query.mock.calls.find(([sql]) => /SELECT id FROM salary_grades WHERE grade/.test(sql))[1])
+      .toEqual([12, 3]);
+    const updateCall = fixture.client.query.mock.calls.find(([sql]) => /UPDATE employees SET/.test(sql));
+    expect(updateCall[1]).toEqual(['EMP-1', 456, 3, 123]);
+  });
+
+  test('rejects a step outside the selected grade and rolls back', async () => {
+    const fixture = makeFixture();
+
+    await expect(fixture.service.update('EMP-1', { grade: 33, step: 3 }, 'HR-1', true))
+      .rejects.toMatchObject({ status: 400, message: 'Invalid step for SG 33.' });
+
+    expect(fixture.client.query.mock.calls.some(([sql]) => sql === 'ROLLBACK')).toBe(true);
+    expect(fixture.client.query.mock.calls.some(([sql]) => sql === 'COMMIT')).toBe(false);
+  });
+
   test('does not update identity role or leave balances for non-HR callers', async () => {
     const fixture = makeFixture();
 

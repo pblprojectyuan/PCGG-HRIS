@@ -19,13 +19,26 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
       leave_balances,
       pds,
       position_id,
+      grade,
       step,
       plantilla_id,
+      pds_record_id,
       deployed_department_id,
       deployed_division_id,
       deployed_sub_unit_id,
       employee_type,
     } = input;
+
+    if (pds_record_id != null && !/^[1-9]\d*$/.test(String(pds_record_id))) {
+      throw createError('pds_record_id must be a positive integer.');
+    }
+    if (biometric_id !== undefined && biometric_id !== null
+      && (!Number.isInteger(Number(biometric_id)) || Number(biometric_id) < 0)) {
+      throw createError('Biometric ID must be a non-negative integer.');
+    }
+      if (pds_record_id != null && source !== 'pds_xlsx_import') {
+        throw createError('Imported PDS records can only be linked during PDS XLSX employee creation.');
+      }
 
     let client;
     try {
@@ -107,13 +120,33 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
            LEFT JOIN employment_types et ON p.employment_type_id = et.id
            WHERE p.id = $1`, [position_id]);
         if (!rows.length) throw createError('Invalid position_id: Position does not exist.');
-        const maxStep = rows[0].grade === 33 ? 2 : 8;
+        const selectedGrade = grade === undefined ? Number(rows[0].grade) : Number(grade);
+        if (selectedGrade !== Number(rows[0].grade)) {
+          throw createError('Salary grade must match the selected position.');
+        }
+        const maxStep = selectedGrade === 33 ? 2 : 8;
         if (stepNum < 1 || stepNum > maxStep) {
           throw createError(`Invalid step: must be 1-${maxStep} (provided: ${stepNum}).`);
         }
         legacyPositionId = rows[0].id;
-        salary_grade_id = rows[0].salary_grade_id;
+        const sg = await client.query(
+          'SELECT id FROM salary_grades WHERE grade = $1 AND step = $2', [selectedGrade, stepNum]);
+        if (!sg.rows.length) throw createError('Salary grade and step are not configured.');
+        salary_grade_id = sg.rows[0].id;
         empType = rows[0].employment_type || empType;
+      } else if (grade !== undefined && grade !== null && grade !== '') {
+        const gradeNum = Number(grade);
+        const maxStep = gradeNum === 33 ? 2 : 8;
+        if (!Number.isInteger(gradeNum) || gradeNum < 1 || gradeNum > 33) {
+          throw createError('Salary grade must be an integer between 1 and 33.');
+        }
+        if (stepNum < 1 || stepNum > maxStep) {
+          throw createError(`Invalid step for Salary Grade ${gradeNum}: must be 1-${maxStep} (provided: ${stepNum}).`);
+        }
+        const sg = await client.query(
+          'SELECT id FROM salary_grades WHERE grade = $1 AND step = $2', [gradeNum, stepNum]);
+        if (!sg.rows.length) throw createError('Salary grade and step are not configured.');
+        salary_grade_id = sg.rows[0].id;
       }
 
       if (!positionTitle) throw createError('Position title is required.');
@@ -137,6 +170,18 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
          seat?.id || null, seat?.plantilla_department_id || null, seat?.plantilla_division_id || null,
          deployment.department_id, deployment.division_id, deployment.sub_unit_id]
       );
+
+      if (pds_record_id != null) {
+        const linkedRecord = await client.query(
+          `UPDATE pds_records SET emp_id = $1
+           WHERE id = $2 AND (emp_id IS NULL OR emp_id = $1)
+           RETURNING id`,
+          [emp_id, String(pds_record_id)]
+        );
+        if (!linkedRecord.rows.length) {
+          throw createError('Imported PDS record was not found or is already linked to another employee.', 409);
+        }
+      }
 
       if (seat) {
         await client.query(
@@ -180,6 +225,7 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
       return {
         message: 'Employee created successfully.',
         emp_id,
+        ...(pds_record_id != null ? { pds_record_id: String(pds_record_id) } : {}),
         ...(pdsChanges?.length ? { pds_warnings: pdsChanges } : {}),
       };
     } catch (err) {

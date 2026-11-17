@@ -80,6 +80,9 @@ test('initialization is idempotent, audited, and rejects unsupported origins', a
   expect(client.query.mock.calls[0][1]).toEqual(['SELF', 'csv_import']);
   expect(client.query.mock.calls[1][1]).toEqual(['SELF', expect.stringContaining('"working_days":3'), 'HR']);
   client.query.mockClear().mockResolvedValue({ rows: [] });
+  await service.initialize(client, 'PDS-IMPORT', 'pds_xlsx_import', 'HR');
+  expect(client.query.mock.calls[0][1]).toEqual(['PDS-IMPORT', 'pds_xlsx_import']);
+  client.query.mockClear().mockResolvedValue({ rows: [] });
   await service.initialize(client, 'SELF', 'manual', 'HR');
   expect(client.query).toHaveBeenCalledTimes(1);
   await expect(service.initialize(client, 'SELF', 'legacy', 'HR')).rejects.toMatchObject({ status: 400 });

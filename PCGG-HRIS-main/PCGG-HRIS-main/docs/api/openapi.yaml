@@ -515,13 +515,159 @@ paths:
 
   # ── High-volume read endpoints (sized for production data volumes)
 
+  /pds-records/import:
+    post:
+      operationId: importPdsRecord
+      summary: Parse or store a Revised 2026 PDS workbook
+      description: |
+        HR or Super Administrator only. Accepts one official .xlsx file up to
+        2 MiB. Normal mode stores only the parsed JSONB document and upserts by
+        SHA-256; the workbook bytes are never persisted. Set `dry_run=true` to
+        return extracted JSON without database writes.
+      tags: [core-hr]
+      x-context: core-hr
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: dry_run
+          schema: { type: boolean, default: false }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Extracted dry-run document or idempotently stored record metadata.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dry_run: { type: boolean }
+                  data: { type: object }
+                  record:
+                    type: object
+                    properties:
+                      id: { type: string, pattern: '^[1-9][0-9]*$' }
+                      source_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                      source_name: { type: string, nullable: true }
+                      imported_at: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { description: The XLSX exceeds the 2 MiB upload limit. }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /pds-records/{id}:
+    get:
+      operationId: getPdsRecord
+      summary: Fetch a stored PDS JSON document by id
+      description: HR or Super Administrator, or the employee linked to the record. Returns parsed JSONB and import metadata.
+      tags: [core-hr]
+      x-context: core-hr
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200': { description: Stored parsed PDS record. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /pds-records/employee/{empId}:
+    get:
+      operationId: listEmployeePdsRecords
+      summary: List imported PDS record metadata for an employee
+      description: HR or Super Administrator, or the employee whose record is requested. Returns metadata only.
+      tags: [core-hr]
+      x-context: core-hr
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: empId
+          required: true
+          schema: { type: string, maxLength: 20 }
+      responses:
+        '200': { description: Imported PDS record metadata, newest first. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /employees/pds-import/preview:
+    post:
+      operationId: previewPdsXlsxEmployeeImport
+      summary: Parse PDS workbooks for HR employee creation review
+      description: |
+        HR or Super Administrator only. Accepts up to 10 Revised 2026 CS Form
+        No. 212 workbooks, each no larger than 2 MiB. This endpoint parses only;
+        it does not create or modify employee records. The returned PDS data is
+        personal information and is available only to HR.
+      tags: [core-hr]
+      x-context: core-hr
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items: { type: string, format: binary }
+      responses:
+        '200':
+          description: Parsed candidates for review; no records are created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [files]
+                properties:
+                  files:
+                    type: array
+                    items:
+                      type: object
+                      required: [file_name, employee, pds, warnings]
+                      properties:
+                        file_name: { type: string }
+                        employee:
+                          type: object
+                          properties:
+                            first_name: { type: string }
+                            last_name: { type: string }
+                            email: { type: string }
+                            date_of_birth: { type: string, format: date }
+                            agency_employee_no: { type: string }
+                        pds: { type: object }
+                        warnings:
+                          type: array
+                          items: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { description: File count or file size exceeds the import limit. }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
   /employees:
     post:
       operationId: createEmployee
       summary: Create an employee account and its persistent PDS deadline
       description: |
         HR or Super Administrator only. creation_source defaults to manual.
-        Future CSV import clients must mark each created account csv_import.
+        CSV and PDS XLSX import clients must identify each created account with
+        their corresponding creation_source value.
         Origin is immutable; it cannot be supplied on employee updates.
       tags: [core-hr]
       x-context: core-hr
@@ -533,7 +679,7 @@ paths:
             schema:
               type: object
               properties:
-                creation_source: { type: string, enum: [manual, csv_import], default: manual }
+                creation_source: { type: string, enum: [manual, csv_import, pds_xlsx_import], default: manual }
                 emp_id: { type: string }
                 first_name: { type: string }
                 last_name: { type: string }
@@ -542,6 +688,7 @@ paths:
                 password: { type: string }
                 role: { type: string }
                 pds: { type: object, nullable: true }
+                pds_record_id: { type: string, pattern: '^[1-9][0-9]*$' }
               additionalProperties: true
       responses:
         '201': { description: Employee, account and compliance deadline committed together. }
@@ -1449,7 +1596,7 @@ components:
       properties:
         emp_id: { type: string }
         employee_name: { type: string }
-        source: { type: string, enum: [manual, csv_import, legacy] }
+        source: { type: string, enum: [manual, csv_import, pds_xlsx_import, legacy] }
         started_at: { type: string, format: date-time }
         due_at: { type: string, format: date-time }
         server_now: { type: string, format: date-time }

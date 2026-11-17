@@ -73,6 +73,7 @@ const PRIVILEGED_EMPLOYEE_FIELDS = new Set([
   'role',
   'status',
   'salary',
+  'grade',
   'position_id',
   'step',
   'employee_type',
