@@ -342,6 +342,140 @@ paths:
         '503': { description: Password-work capacity or shared rate-limit storage unavailable. }
         '500': { $ref: '#/components/responses/Internal' }
 
+  /auth/request-reset:
+    post:
+      operationId: requestPasswordReset
+      summary: Request HR review of a forgotten-password reset
+      description: Returns the same response for unknown or inactive accounts.
+      tags: [identity]
+      x-context: identity
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [emp_id, email]
+              properties:
+                emp_id: { type: string }
+                email: { type: string, format: email }
+      responses:
+        '200': { description: Generic request acknowledgement. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { description: Request rate limit exceeded. }
+        '500': { $ref: '#/components/responses/Internal' }
+  /auth/password-reset-requests:
+    get:
+      operationId: listPasswordResetRequests
+      summary: Pending password reset requests (HR roles only)
+      tags: [identity]
+      x-context: identity
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Pending requests, oldest first, up to 500. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /auth/password-reset-requests/{id}/review:
+    post:
+      operationId: reviewPasswordResetRequest
+      summary: Approve or reject a pending request (HR roles only)
+      description: Approval sends a six-digit code valid for 15 minutes. A reviewer cannot review their own request.
+      tags: [identity]
+      x-context: identity
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approve, reject] }
+      responses:
+        '200': { description: Request reviewed. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Request no longer pending or account inactive. }
+        '503': { description: Review or email delivery failed. }
+  /auth/reset-password:
+    post:
+      operationId: resetPassword
+      summary: Reset password using an approved emailed code
+      tags: [identity]
+      x-context: identity
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [emp_id, code, new_password]
+              properties:
+                emp_id: { type: string }
+                code: { type: string, pattern: '^\d{6}$' }
+                new_password: { type: string, format: password }
+      responses:
+        '200': { description: Password changed; existing sessions invalidated. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: Code invalid, expired or already used. }
+        '429': { description: Verification rate limit exceeded. }
+        '500': { $ref: '#/components/responses/Internal' }
+  /auth/password-change-code:
+    post:
+      operationId: sendPasswordChangeCode
+      summary: Email a code for a password change after checking the current password
+      tags: [identity]
+      x-context: identity
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password]
+              properties:
+                current_password: { type: string, format: password }
+      responses:
+        '200': { description: Code sent; expires after 15 minutes. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Email is not verified. }
+        '503': { description: Email delivery failed. }
+  /auth/change-password:
+    post:
+      operationId: changePassword
+      summary: Change the current password with an emailed code
+      description: Passwords must be at least eight characters and at most 72 UTF-8 bytes. Existing sessions are invalidated.
+      tags: [identity]
+      x-context: identity
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password, code]
+              properties:
+                current_password: { type: string, format: password }
+                new_password: { type: string, format: password }
+                code: { type: string, pattern: '^\d{6}$' }
+      responses:
+        '200': { description: Password changed; sign in again. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: Incorrect password or invalid code. }
+        '500': { $ref: '#/components/responses/Internal' }
+
   /integrations/crosschex/webhook:
     post:
       operationId: crosschexWebhook
@@ -783,6 +917,45 @@ paths:
         '503': { description: Database capacity temporarily exhausted (bounded pool); includes Retry-After. }
         '500': { $ref: '#/components/responses/Internal' }
 
+  /attendance/csv-import:
+    post:
+      operationId: importAttendanceCsv
+      summary: Import attendance CSV (HR roles only)
+      description: |
+        Upload one CSV file (maximum 2 MiB and 5000 rows). Header must be
+        `emp_id,date,time_in,time_out,status,remarks`, in that order. Dates use
+        YYYY-MM-DD; times use 24-hour HH:MM or HH:MM:SS. Status is Present,
+        Late or Absent; absent rows have empty times, and other rows require
+        both times with clock-out later on the same day. Employees must be
+        active. Duplicate employee/date pairs, including existing non-archived
+        attendance, reject the entire import. Imported attendance is consumed by
+        payroll in the same way as other attendance rows.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Number of rows imported.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  imported: { type: integer }
+        '400': { description: Invalid file or conflicting attendance; no rows imported. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+
   /attendance/months:
     get:
       operationId: listAttendanceMonths
@@ -943,13 +1116,101 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
 
+  /employment-actions:
+    get:
+      operationId: listEmploymentActions
+      summary: List offboarding and promotion actions
+      description: Roles: HR_ROLES (Super Administrator and HR Administrator).
+      tags: [core-hr]
+      x-context: core-hr
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Employment actions, newest first. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+    post:
+      operationId: createEmploymentAction
+      summary: Schedule an offboarding or promotion
+      description: |
+        HR-only direct processing (no separate approval). Promotion cutoff dates
+        are the 15th or 30th (February uses the 28th);
+        new terms begin in the next payroll period. Offboarding disables the
+        employee account on its effective date.
+      tags: [core-hr]
+      x-context: core-hr
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action_type, emp_id, effective_date, reason]
+              properties:
+                action_type: { type: string, enum: [OFFBOARDING, PROMOTION] }
+                emp_id: { type: string }
+                effective_date: { type: string, format: date }
+                reason: { type: string, maxLength: 2000 }
+                target_plantilla_id: { type: integer }
+                target_step: { type: integer, minimum: 1, maximum: 8 }
+      responses:
+        '201': { description: Created or immediately completed action. }
+        '400': { description: Invalid action data. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Employee or promotion position is unavailable. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /employment-actions/{id}/checklist:
+    put:
+      operationId: updateOffboardingChecklist
+      summary: Update offboarding checklist items
+      description: Roles: HR_ROLES.
+      tags: [core-hr]
+      x-context: core-hr
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [checklist]
+              properties:
+                checklist: { type: object, additionalProperties: { type: boolean } }
+      responses:
+        '200': { description: Updated offboarding checklist. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /employment-actions/{id}/cancel:
+    post:
+      operationId: cancelEmploymentAction
+      summary: Cancel a scheduled action
+      description: Roles: HR_ROLES; completed actions cannot be cancelled.
+      tags: [core-hr]
+      x-context: core-hr
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Cancelled action. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Action is no longer scheduled. }
+
   /reports/{report}:
     get:
       operationId: getSalaryGradeReport
       summary: Salary-grade analytics
       description: |
         `report` is one of `salary-distribution`, `position-assignments`,
-        `payroll-cost`, `step-increment-eligibility` (each a separate route).
+        `payroll-cost` (each a separate route).
         Roles: REPORT_ROLES (HR, Payroll Officer, Finance / Auditor, Department
         Supervisor) — the Sidebar "Reports" set. A Department Supervisor is pinned to
         the department on their employee record; a `department` query value is
@@ -963,7 +1224,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [salary-distribution, position-assignments, payroll-cost, step-increment-eligibility]
+            enum: [salary-distribution, position-assignments, payroll-cost]
         - { name: department, in: query, schema: { type: string } }
       responses:
         '200': { description: Report payload (shape per report). }

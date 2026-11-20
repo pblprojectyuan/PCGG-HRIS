@@ -8,6 +8,10 @@ delete process.env.RATE_LIMIT_REDIS_URL;
 
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 jest.mock('../db', () => ({ query: jest.fn(), connect: jest.fn() }));
+const mockSessionStates = new Map();
+jest.mock('../modules/identity/session-security-service', () => ({
+  createSessionSecurityService: () => ({ getSessionState: async empId => mockSessionStates.get(empId) }),
+}));
 jest.mock('../utils/wfh-attendance', () => ({
   WFH_SOURCE: 'Web WFH (Friday)',
   assertCanClockIn: jest.fn(),
@@ -27,19 +31,20 @@ const wfh = require('../utils/wfh-attendance');
 
 const app = express();
 app.use(express.json());
-for (const route of ['deductions', 'earnings', 'licenses', 'reports', 'attendance']) {
+for (const route of ['deductions', 'earnings', 'licenses', 'reports', 'attendance', 'employment-actions']) {
   app.use(`/api/${route}`, require(`./${route}`));
 }
 
-const bearer = (role, empId = 'EMP-SELF') =>
-  `Bearer ${jwt.sign({ emp_id: empId, role }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' })}`;
+const bearer = (role, empId = 'EMP-SELF') => {
+  mockSessionStates.set(empId, { role, session_version: 0, is_active: true, must_change_password: false, status: 'Active' });
+  return `Bearer ${jwt.sign({ emp_id: empId, role, session_version: 0 }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' })}`;
+};
 const get = (path, role, empId) => request(app).get(path).set('Authorization', bearer(role, empId));
 
 const REPORTS = [
   '/api/reports/salary-distribution',
   '/api/reports/position-assignments',
   '/api/reports/payroll-cost',
-  '/api/reports/step-increment-eligibility',
 ];
 
 beforeEach(() => {
@@ -75,7 +80,7 @@ describe('C2 — reports', () => {
   });
 
   test('a payroll officer can run reports organisation-wide', async () => {
-    const response = await get('/api/reports/step-increment-eligibility?department=Legal', 'Payroll Officer');
+    const response = await get('/api/reports/salary-distribution?department=Legal', 'Payroll Officer');
     expect(response.status).toBe(200);
     expect(pool.query.mock.calls[0][1]).toEqual(['Legal']);
   });
@@ -84,7 +89,7 @@ describe('C2 — reports', () => {
     pool.query.mockImplementation(sql => Promise.resolve(
       /SELECT department FROM employees WHERE emp_id/.test(sql) ? { rows: [{ department: 'Finance' }] } : { rows: [] }
     ));
-    const response = await get('/api/reports/step-increment-eligibility?department=Legal', 'Department Supervisor', 'SUP-1');
+    const response = await get('/api/reports/salary-distribution?department=Legal', 'Department Supervisor', 'SUP-1');
     expect(response.status).toBe(200);
     const reportCall = pool.query.mock.calls.find(([sql]) => /FROM employees e/.test(sql));
     expect(reportCall[1]).toEqual(['Finance']);
@@ -100,6 +105,14 @@ describe('C3 — licenses', () => {
 
   test('HR can list licenses', async () => {
     expect((await get('/api/licenses', 'HR Administrator', 'HR-1')).status).toBe(200);
+  });
+});
+
+describe('Employment actions — HR only', () => {
+  test('denies non-HR users and allows HR to view actions', async () => {
+    expect((await get('/api/employment-actions', 'Regular Employee')).status).toBe(403);
+    expect(pool.query).not.toHaveBeenCalled();
+    expect((await get('/api/employment-actions', 'HR Administrator', 'HR-1')).status).toBe(200);
   });
 });
 

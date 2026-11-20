@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { Chart as ChartJS } from 'chart.js'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import Dashboard, { DashboardAnalytics } from './Dashboard'
@@ -241,7 +241,19 @@ describe('dashboard modules', () => {
     expect(screen.queryByText(/NaN/)).toBeNull()
   })
 
-  test.each(['Regular Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor'])(
+  test('regular employee analytics redirects to their dashboard', async () => {
+    auth.user.role = 'Regular Employee'
+    render(<ThemeProvider><MemoryRouter initialEntries={['/dashboard/analytics']}>
+      <Routes>
+        <Route path="/dashboard/analytics" element={<DashboardAnalytics />} />
+        <Route path="/dashboard" element={<p>Personal dashboard</p>} />
+      </Routes>
+    </MemoryRouter></ThemeProvider>)
+    expect(await screen.findByText('Personal dashboard')).toBeTruthy()
+    expect(data.getEmployees).not.toHaveBeenCalled()
+  })
+
+  test.each(['Department Supervisor', 'Payroll Officer', 'Finance / Auditor'])(
     'Analytics explains that %s has no charts yet and links back to Updates', role => {
       auth.user = { ...user, role }
       openAnalytics()

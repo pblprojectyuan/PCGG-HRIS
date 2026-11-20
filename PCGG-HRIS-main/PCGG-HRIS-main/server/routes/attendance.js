@@ -14,8 +14,30 @@ const { authenticate, requireRole } = require('../middleware/auth');
 const { HR_ROLES } = require('../middleware/access');
 const wfhAttendance = require('../utils/wfh-attendance');
 const { createAttendanceService } = require('../modules/attendance/attendance-service');
+const { createAttendanceCsvService } = require('../modules/attendance/attendance-csv-service');
+const multer = require('multer');
 
 const attendanceService = createAttendanceService(pool, wfhAttendance);
+const attendanceCsvService = createAttendanceCsvService(pool);
+const csvUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
+
+router.post('/csv-import', authenticate, requireRole(...HR_ROLES), (req, res, next) => {
+  csvUpload.single('file')(req, res, error => {
+    if (error) return res.status(400).json({ error: 'CSV upload must be a single file of at most 2 MiB.' });
+    next();
+  });
+}, async (req, res) => {
+  if (!req.file || !req.file.originalname.toLowerCase().endsWith('.csv')) {
+    return res.status(400).json({ error: 'Select a CSV file.' });
+  }
+  try {
+    res.status(201).json(await attendanceCsvService.importCsv(req.file.buffer, req.user.emp_id));
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ error: error.message });
+    console.error('POST /attendance/csv-import error:', error);
+    res.status(500).json({ error: 'Attendance CSV import failed.' });
+  }
+});
 
 // GET /api/attendance?emp_id=PCGG-2024-001&month=2024-11
 // GET /api/attendance?emp_id=PCGG-2024-001&date=2026-04-30

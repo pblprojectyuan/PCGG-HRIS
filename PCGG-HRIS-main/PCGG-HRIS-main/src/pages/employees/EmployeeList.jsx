@@ -287,9 +287,8 @@ function Modal({ onClose, onSave, departments, positions, existingEmails }) {
               </div>
               <div className="form-group">
                 <label>Role</label>
-                <select value={form.role} onChange={e => set('role', e.target.value)}>
-                  {['Super Administrator','HR Administrator','Payroll Officer','Department Supervisor','Regular Employee','Finance / Auditor'].map(r => <option key={r}>{r}</option>)}
-                </select>
+                <input value="Regular Employee" readOnly />
+                <small>Assigned automatically. Authorized administrators may change it later.</small>
               </div>
             </div>
           </div>
@@ -509,6 +508,7 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
           file_name: item.file_name,
           emp_id: response.emp_id || identifiers.emp_id,
           pds_record_id: pdsImport.record?.id,
+          verification_warning: response.verification_warning,
           success: true,
         }
         const resultIndex = nextResults.findIndex(result => result.import_id === item.import_id)
@@ -563,6 +563,11 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
           {results.some(result => result.success) && (
             <div className="alert alert-success" role="status" style={{ marginBottom: 12 }}>
               {results.filter(result => result.success).map(result => <div key={result.import_id}>{result.file_name}: employee {result.emp_id}, PDS record {result.pds_record_id}</div>)}
+            </div>
+          )}
+          {results.some(result => result.verification_warning) && (
+            <div className="alert alert-warning" role="alert" style={{ marginBottom: 12 }}>
+              {results.filter(result => result.verification_warning).map(result => <div key={result.import_id}>{result.file_name}: {result.verification_warning}</div>)}
             </div>
           )}
           {!imports.length ? (
@@ -703,119 +708,6 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
   )
 }
 
-function BatchIncrementModal({ onClose, employees }) {
-  const eligibleEmps = employees.filter(e => e.position_id && e.salary_grade_id && e.grade && (e.step || 1) < (e.grade === 33 ? 2 : 8))
-  const maxStepEmps = employees.filter(e => e.position_id && e.salary_grade_id && e.grade && (e.step || 1) >= (e.grade === 33 ? 2 : 8))
-  const [selected, setSelected] = useState(eligibleEmps.map(e => e.emp_id))
-  const [result, setResult] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const { modal, showAlert, showConfirm } = useModal()
-
-  const toggleSelect = (empId) => {
-    setSelected(s => s.includes(empId) ? s.filter(id => id !== empId) : [...s, empId])
-  }
-
-  const handleProcess = () => {
-    if (selected.length === 0) { showAlert('No employees selected.', 'Nothing Selected'); return }
-    showConfirm({
-      title: 'Confirm Batch Step Increment',
-      message: `Increment step for ${selected.length} employee(s)?`,
-      confirmLabel: 'Increment',
-      confirmClass: 'btn-primary',
-      onConfirm: async () => {
-        setLoading(true)
-        try {
-          const res = await apiPost('/employees/batch-increment-step', { empIds: selected })
-          setResult(res)
-        } catch (err) {
-          showAlert('Error: ' + (err.message || 'Unknown error'), 'Error')
-        }
-        setLoading(false)
-      }
-    })
-  }
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      {modal}
-      <div className="modal" style={{maxWidth:700,width:'95%'}} onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>Batch Step Increment</h3>
-          <button className="close-btn" onClick={onClose}>✕</button>
-        </div>
-        <div className="modal-body">
-          {result ? (
-            <div>
-              <div style={{padding:'var(--space-md)',backgroundColor:'#f0fdf4',border:'1px solid #86efac',borderRadius:'var(--radius)',marginBottom:'var(--space-md)'}}>
-                <p style={{fontWeight:600,color:'#166534',marginBottom:'var(--space-xs)',lineHeight:1.4}}>✓ Batch increment complete</p>
-                <p style={{lineHeight:1.4}}>Processed: <strong>{result.processed}</strong></p>
-                <p style={{lineHeight:1.4}}>Skipped (max step): <strong>{result.skipped}</strong></p>
-                {result.errors?.length > 0 && <p style={{color:'#dc2626',lineHeight:1.4}}>Errors: {result.errors.length}</p>}
-              </div>
-              {result.errors?.length > 0 && (
-                <div>
-                  <p style={{fontWeight:600,marginBottom:'var(--space-xs)',lineHeight:1.4}}>Errors:</p>
-                  {result.errors.map((e,i) => <p key={i} style={{fontSize:13,color:'#dc2626',lineHeight:1.4}}>{e.empId}: {e.error}</p>)}
-                </div>
-              )}
-            </div>
-          ) : (
-            <>
-              <div style={{marginBottom:'var(--space-sm)',display:'flex',gap:'var(--space-xs)',alignItems:'center'}}>
-                <span style={{fontSize:13,color:'var(--text-muted)'}}>
-                  {eligibleEmps.length} eligible, {maxStepEmps.length} at max step
-                </span>
-                <button className="btn btn-secondary btn-sm" onClick={() => setSelected(eligibleEmps.map(e => e.emp_id))}>Select All</button>
-                <button className="btn btn-secondary btn-sm" onClick={() => setSelected([])}>Deselect All</button>
-              </div>
-              <EmployeeTable rows={[...eligibleEmps, ...maxStepEmps]} label="step increment employees" dateKey="date_hired" dateLabel="hire date">
-                {rows => (
-                <table>
-                  <thead><tr><th></th><th>Name</th><th>Position</th><th>SG</th><th>Step</th><th>Next</th></tr></thead>
-                  <tbody>
-                    {rows.filter(e => eligibleEmps.some(item => item.emp_id === e.emp_id)).map(e => (
-                      <tr key={e.emp_id}>
-                        <td><input type="checkbox" checked={selected.includes(e.emp_id)} onChange={() => toggleSelect(e.emp_id)}/></td>
-                        <td>{e.first_name} {e.last_name}</td>
-                        <td style={{fontSize:12}}>{e.position_title || e.position || '—'}</td>
-                        <td>SG {e.grade}</td>
-                        <td>Step {e.step || 1}</td>
-                        <td style={{color:'var(--success)',fontWeight:500}}>Step {(e.step || 1) + 1}</td>
-                      </tr>
-                    ))}
-                    {rows.filter(e => maxStepEmps.some(item => item.emp_id === e.emp_id)).map(e => (
-                      <tr key={e.emp_id} style={{opacity:0.5}}>
-                        <td><input type="checkbox" disabled/></td>
-                        <td>{e.first_name} {e.last_name}</td>
-                        <td style={{fontSize:12}}>{e.position_title || e.position || '—'}</td>
-                        <td>SG {e.grade}</td>
-                        <td>Step {e.step}</td>
-                        <td><span className="badge badge-default">Max Step</span></td>
-                      </tr>
-                    ))}
-                    {rows.length === 0 && (
-                      <tr><td colSpan="6" style={{textAlign:'center',padding:'var(--space-lg)',color:'var(--text-muted)'}}>No employees with salary grades found.</td></tr>
-                    )}
-                  </tbody>
-                </table>
-                )}
-              </EmployeeTable>
-            </>
-          )}
-        </div>
-        <div className="modal-footer">
-          <button className="btn btn-secondary" onClick={onClose}>Close</button>
-          {!result && (
-            <button className="btn btn-primary" onClick={handleProcess} disabled={loading || selected.length === 0}>
-              {loading ? 'Processing...' : `Increment ${selected.length} Employee(s)`}
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
 export default function EmployeeList() {
   const { getEmployees, addEmployee, deleteEmployee } = useData()
   const { isHR } = useAuth()
@@ -827,7 +719,7 @@ export default function EmployeeList() {
   const [employees, setEmployees] = useState([])
   const [departments, setDepartments] = useState([])
   const [positions, setPositions] = useState([])
-  const { modal, showConfirm } = useModal()
+  const { modal, showConfirm, showAlert } = useModal()
 
   const loadEmployees = async () => {
     try {
@@ -860,9 +752,10 @@ export default function EmployeeList() {
   })
 
   const handleAdd = async (data) => {
-    await addEmployee(data)
+    const result = await addEmployee(data)
     await loadEmployees()
     setShowModal(false)
+    if (result.verification_warning) showAlert(result.verification_warning, 'Email delivery warning')
   }
   const handleDelete = (id) => {
     const emp = employees.find(e => e.emp_id === id)

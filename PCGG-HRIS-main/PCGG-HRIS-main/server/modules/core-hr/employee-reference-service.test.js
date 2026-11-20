@@ -9,33 +9,6 @@ describe('Core HR employee reference service', () => {
     service = createEmployeeReferenceService(pool);
   });
 
-  describe('getStepIncrementReport', () => {
-    test('returns audit rows with date filters applied', async () => {
-      pool.query.mockResolvedValue({ rows: [{ id: 1 }] });
-
-      await expect(service.getStepIncrementReport({ from: '2026-01-01', to: '2026-02-01' })).resolves.toEqual([{ id: 1 }]);
-      expect(pool.query.mock.calls[0][0]).toContain('at.created_at >= $1');
-      expect(pool.query.mock.calls[0][0]).toContain("at.created_at <= $2::date + interval '1 day'");
-      expect(pool.query.mock.calls[0][1]).toEqual(['2026-01-01', '2026-02-01']);
-    });
-
-    test('falls back to a current-step snapshot when the audit query fails', async () => {
-      pool.query
-        .mockRejectedValueOnce(new Error('no audit'))
-        .mockResolvedValueOnce({
-          rows: [
-            { emp_id: 'E1', first_name: 'A', last_name: 'B', department: 'D', step: 2, position_title: 'P', grade: 5, monthly_salary: '1000.5' },
-            { emp_id: 'E2', step: 1, monthly_salary: null },
-          ],
-        });
-
-      const rows = await service.getStepIncrementReport({});
-
-      expect(rows[0]).toMatchObject({ emp_id: 'E1', current_step: 2, monthly_salary: 1000.5, note: expect.stringContaining('snapshot') });
-      expect(rows[1].monthly_salary).toBeNull();
-    });
-  });
-
   describe('getNextIdentifiers', () => {
     test('finds the lowest unused number, uses the latest year and next biometric id', async () => {
       pool.query

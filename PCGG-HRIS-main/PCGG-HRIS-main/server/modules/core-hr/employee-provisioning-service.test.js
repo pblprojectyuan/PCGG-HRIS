@@ -116,7 +116,7 @@ describe('employee provisioning service', () => {
     ]);
     expect(fixture.identityService.createEmployeeUser).toHaveBeenCalledWith(
       fixture.client,
-      { emp_id: 'EMP-001', password: 'temporary-pass', role: 'Regular Employee' }
+      { emp_id: 'EMP-001', password: 'temporary-pass' }
     );
     expect(fixture.leaveBalanceService.initializeEmployeeBalances).toHaveBeenCalledWith(
       fixture.client, 'EMP-001', undefined

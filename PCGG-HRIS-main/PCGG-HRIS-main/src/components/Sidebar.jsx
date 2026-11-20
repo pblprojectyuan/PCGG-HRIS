@@ -64,7 +64,7 @@ const navConfig = [
     label: 'Overview',
     links: [
       { to: '/dashboard', label: 'Updates', icon: 'dashboard', roles: 'all', end: true },
-      { to: '/dashboard/analytics', label: 'Analytics', icon: 'chartBar', roles: 'all' },
+      { to: '/dashboard/analytics', label: 'Analytics', icon: 'chartBar', roles: ['Super Administrator', 'HR Administrator', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor', 'Recruitment Officer'] },
     ]
   },
   {
@@ -83,6 +83,7 @@ const navConfig = [
           { to: '/employment-types', label: 'Employment Types', icon: 'idCard', roles: ['Super Administrator', 'HR Administrator'] },
         ]
       },
+      { to: '/employment-actions', label: 'Offboarding & Promotions', icon: 'briefcase', roles: ['Super Administrator', 'HR Administrator'] },
       { to: '/my-profile', label: 'My Profile', icon: 'user', roles: 'all' },
       { to: '/attendance', label: 'Attendance', icon: 'fingerprint', roles: 'all' },
       { to: '/attendance/wfh-clock', label: 'WFH Time Clock', icon: 'clock', roles: 'all' },

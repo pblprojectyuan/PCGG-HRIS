@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
-import { Link } from 'react-router-dom'
-import { formatDate } from '../utils/api'
+import { Link, Navigate } from 'react-router-dom'
+import { apiGet, formatDate } from '../utils/api'
 import PageGuide from '../components/PageGuide'
 import { Chart as ChartJS, ArcElement, CategoryScale, LinearScale, Title, Tooltip, Legend } from 'chart.js'
 import { Line } from 'react-chartjs-2'
@@ -171,6 +171,9 @@ function EmployeeDashboard({ user }) {
   const { getAttendance, getPayrollRecords } = useData()
   const [attendance, setAttendance] = useState([])
   const [payrolls, setPayrolls] = useState([])
+  const [requests, setRequests] = useState([])
+  const [activityError, setActivityError] = useState('')
+  const [recordsError, setRecordsError] = useState('')
 
   useEffect(() => {
     const load = async () => {
@@ -181,10 +184,34 @@ function EmployeeDashboard({ user }) {
         ])
         setAttendance(att)
         setPayrolls(pay)
-      } catch (err) { console.error('Dashboard load error:', err) }
+      } catch (err) {
+        console.error('Dashboard load error:', err)
+        setRecordsError('Attendance and payslips could not be loaded.')
+      }
     }
     load()
   }, [])
+
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      apiGet('/overtime'),
+      apiGet('/dtr-corrections'),
+      apiGet('/pass-slips'),
+      apiGet(`/employment-history/${encodeURIComponent(user.emp_id)}`),
+    ]).then(([overtime, corrections, slips, history]) => {
+      if (!active) return
+      setRequests([
+        ...overtime.filter(item => item.emp_id === user.emp_id).map(item => ({ type: 'Overtime', id: item.overtime_id, date: item.overtime_date, status: item.status })),
+        ...corrections.filter(item => item.emp_id === user.emp_id).map(item => ({ type: 'DTR correction', id: item.id, date: item.correction_date, status: item.status })),
+        ...slips.filter(item => item.emp_id === user.emp_id).map(item => ({ type: 'O.B. slip', id: item.id, date: item.date, status: item.status })),
+        ...history.map(item => ({ type: 'Service record', id: item.id, date: item.effective_date, status: item.change_type.replaceAll('_', ' ') })),
+      ].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0, 8))
+    }).catch(err => {
+      if (active) setActivityError(err.message || 'Recent activity could not be loaded.')
+    })
+    return () => { active = false }
+  }, [user.emp_id])
 
   const presentDays = attendance.filter(a => a.status === 'Present' || a.status === 'Late').length
   const lateDays = attendance.filter(a => a.status === 'Late').length
@@ -200,6 +227,7 @@ function EmployeeDashboard({ user }) {
       </div>
 
       <PdsComplianceNotice />
+      {recordsError && <p role="alert">{recordsError}</p>}
 
       <div style={{ 
         display: 'grid', 
@@ -217,7 +245,7 @@ function EmployeeDashboard({ user }) {
         <MetricCard
           icon={<CalendarIcon />} 
           value={presentDays} 
-          label="Days Present (Nov)"
+          label="Days Present (This Month)"
           subtitle={`${lateDays} late arrivals`}
           status="success"
         />
@@ -244,6 +272,32 @@ function EmployeeDashboard({ user }) {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 400px), 1fr))', gap: 20 }}>
+        <div className="card">
+          <div className="card-header"><h3>Requirements and security</h3></div>
+          <div className="card-body">
+            <p>Email: {user.email_verified ? 'Verified' : 'Verification required'}</p>
+            <p>Authenticator: {user.mfa_enabled ? 'Enabled' : 'Not enabled (optional)'}</p>
+            <Link to="/account/security" className="btn btn-secondary btn-sm">Account Security</Link>
+            <p><Link to="/my-profile?tab=pds">Review your PDS and supporting documents</Link></p>
+          </div>
+        </div>
+        <div className="card">
+          <div className="card-header"><h3>Recent requests and service history</h3></div>
+          <div className="card-body">
+            {activityError ? <p role="alert">{activityError}</p> : requests.length === 0
+              ? <p>No recent activity.</p>
+              : <ul>{requests.map(item => <li key={`${item.type}-${item.id}`}>{item.type} — {formatDate(item.date)} — {item.status}</li>)}</ul>}
+            <Link to="/overtime">Overtime</Link> · <Link to="/dtr-corrections">DTR corrections</Link> · <Link to="/pass-slips">O.B. slips</Link>
+          </div>
+        </div>
+        <div className="card">
+          <div className="card-header"><h3>Recent attendance</h3></div>
+          <div className="card-body">
+            {recordsError ? <p>Attendance is unavailable.</p> : attendance.length === 0 ? <p>No attendance records this month.</p>
+              : <ul>{attendance.slice(0, 5).map(item => <li key={item.log_id}>{formatDate(item.date)} — {item.status}</li>)}</ul>}
+            <Link to="/attendance">View attendance</Link>
+          </div>
+        </div>
         <div style={{
           background: CHART_COLORS.navy,
           borderRadius: 24,
@@ -266,7 +320,7 @@ function EmployeeDashboard({ user }) {
             </Link>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {payrolls.slice(0, 4).length === 0 ? (
+            {recordsError ? <p>Payroll records are unavailable.</p> : payrolls.slice(0, 4).length === 0 ? (
               <p style={{ opacity: 0.6, fontSize: 14 }}>No payroll records.</p>
             ) : payrolls.slice(0, 4).map(p => (
               <div key={p.payroll_id} style={{
@@ -428,6 +482,17 @@ function HRDashboard({ user, view = 'updates' }) {
   const [detailsError, setDetailsError] = useState('')
   const [demo, setDemo] = useState(true)
   const [demoEmployees] = useState(() => buildAnalyticsDemoEmployees())
+  const [resetCount, setResetCount] = useState(null)
+  const [resetError, setResetError] = useState('')
+
+  useEffect(() => {
+    if (view !== 'updates') return
+    let active = true
+    apiGet('/auth/password-reset-requests').then(rows => {
+      if (active) setResetCount(rows.length)
+    }).catch(() => { if (active) setResetError('Password reset notifications could not be loaded.') })
+    return () => { active = false }
+  }, [view])
 
   useEffect(() => {
     if (view === 'analytics' && demo) return
@@ -494,6 +559,8 @@ function HRDashboard({ user, view = 'updates' }) {
       {view === 'updates' && (
         <>
         <PdsOverduePanel />
+        {resetError ? <p role="alert">{resetError}</p> : resetCount > 0 &&
+          <div className="alert alert-warning">Password reset requests awaiting review: {resetCount}. <Link to="/account/security">Review requests</Link></div>}
         <div className="dashboard-updates-layout">
           <div className="dashboard-updates-grid">
             <DashboardMetricDetails label="Total Headcount" employees={employees} loading={detailsLoading} error={detailsError}>
@@ -876,6 +943,7 @@ export function DashboardAnalytics() {
   const { user } = useAuth()
   useChartFontRedraw()
   if (!user) return null
+  if (user.role === 'Regular Employee') return <Navigate to="/dashboard" replace />
   if (isWorkforceRole(user.role)) return <HRDashboard user={user} view="analytics" />
   return <AnalyticsUnavailable />
 }

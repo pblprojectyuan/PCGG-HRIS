@@ -1,4 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
+import { createRequire } from 'node:module'
+import { generateBatchPayroll } from '../../utils/payrollEngine'
 import {
   attendanceWindows,
   loadPayrollInputs,
@@ -6,6 +8,10 @@ import {
   findDuplicatePayrollRecords,
   savePayrollRecords,
 } from './payroll-generation-service'
+
+const require = createRequire(import.meta.url)
+const { createAttendanceCsvService } = require('../../../server/modules/attendance/attendance-csv-service')
+const { createAttendanceService } = require('../../../server/modules/attendance/attendance-service')
 
 describe('payroll generation service', () => {
   test.each([
@@ -29,6 +35,49 @@ describe('payroll generation service', () => {
     })
     expect(getAttendance).toHaveBeenCalledTimes(2)
     expect(inputs.allAttendance).toEqual([{ emp_id: 'EMP-1', date: '2026-01-01' }, { emp_id: 'EMP-1', date: '2026-02-01' }])
+  })
+
+  test('CSV attendance and absences feed the next payroll preview', async () => {
+    let stored = []
+    const client = {
+      query: vi.fn(async (sql, params) => {
+        if (sql.includes('INSERT INTO attendance')) stored = JSON.parse(params[0]).map(row => ({ ...row, source: 'CSV Import' }))
+        return { rows: [] }
+      }),
+      release: vi.fn(),
+    }
+    const pool = {
+      connect: vi.fn().mockResolvedValue(client),
+      query: vi.fn(async (sql, params) => ({
+        rows: stored.filter(row => row.date >= params[0] && row.date <= params[1]),
+      })),
+    }
+    await createAttendanceCsvService(pool).importCsv(
+      'emp_id,date,time_in,time_out,status,remarks\n' +
+      'EMP-1,2026-10-01,,,Absent,\n' +
+      'EMP-1,2026-10-02,08:30,16:00,Late,',
+      'HR-1'
+    )
+    const attendance = createAttendanceService(pool, {})
+    const inputs = await loadPayrollInputs({
+      getEmployees: vi.fn().mockResolvedValue([
+        { emp_id: 'EMP-1', status: 'Active', employee_type: 'Permanent', monthly_salary: 22000, salary_grade_id: 1 },
+      ]),
+      getAttendance: filters => attendance.listAttendance({ role: 'Payroll Officer', emp_id: 'PAY-1' }, filters),
+      apiGet: vi.fn().mockResolvedValue([]),
+      periodStart: '2026-10-01',
+      periodEnd: '2026-10-02',
+    })
+    const [payroll] = calculatePayrollPreview({
+      ...inputs, periodStart: '2026-10-01', periodEnd: '2026-10-02',
+      filters: { plantilla_office: '', employee_type: '' },
+    }, generateBatchPayroll)
+
+    expect(payroll.computation_details).toMatchObject({
+      absent_days: 1, lwop_days: 1, working_days_present: 1,
+      total_late_minutes: 30, total_undertime_minutes: 60,
+    })
+    expect(payroll.deductions).toMatchObject({ lwop: 1000, late: 62.5, undertime: 125 })
   })
 
   test('loads shared and optional payroll inputs, defaulting failed integrations to empty arrays', async () => {

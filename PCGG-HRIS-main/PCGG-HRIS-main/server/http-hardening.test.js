@@ -19,7 +19,15 @@ beforeAll(async () => {
   jest.doMock('./utils/email', () => ({
     sendPasswordResetEmail: jest.fn(), sendVerificationEmail: jest.fn(),
   }));
-  jest.doMock('./db', () => ({ query: jest.fn(), connect: jest.fn() }));
+  jest.doMock('./db', () => ({ query: jest.fn(), connect: jest.fn(), isReady: true }));
+  jest.doMock('./modules/core-hr/employment-actions-service', () => ({
+    createEmploymentActionsService: () => ({ applyDueActions: jest.fn().mockResolvedValue({}) }),
+  }));
+  jest.doMock('./modules/identity/session-security-service', () => ({
+    createSessionSecurityService: () => ({ getSessionState: async () => ({
+      role: 'Regular Employee', session_version: 0, is_active: true, must_change_password: false, status: 'Active',
+    }) }),
+  }));
   jest.doMock('./modules/outbox/outbox-relay', () => ({
     createOutboxRelay: () => ({ start: jest.fn(), stop: jest.fn() }),
   }));
@@ -90,7 +98,7 @@ test('keeps health public and rejects unauthenticated large/malformed bodies bef
 });
 
 test('retains authenticated attachment-size JSON support and safe malformed-JSON errors', async () => {
-  const token = jwt.sign({ emp_id: 'EMP-1', role: 'Regular Employee' }, secret);
+  const token = jwt.sign({ emp_id: 'EMP-1', role: 'Regular Employee', session_version: 0 }, secret);
   const accepted = await request(app).post('/api/employees/echo')
     .set('Authorization', `Bearer ${token}`).send({ text: 'x'.repeat(1024 * 1024) });
   expect(accepted.status).toBe(200);

@@ -36,10 +36,11 @@ function createIdentityMfaService(pool, deps) {
     }
 
     const userResult = await pool.query(
-      'SELECT mfa_secret, mfa_enabled, role FROM users WHERE emp_id = $1',
+      'SELECT mfa_secret, mfa_enabled, role, session_version, is_active FROM users WHERE emp_id = $1',
       [decoded.emp_id]
     );
-    if (userResult.rows.length === 0 || !userResult.rows[0].mfa_enabled) {
+    if (userResult.rows.length === 0 || !userResult.rows[0].mfa_enabled || !userResult.rows[0].is_active ||
+        !Number.isInteger(decoded.session_version) || decoded.session_version !== userResult.rows[0].session_version) {
       throw httpError(401, 'MFA is not enabled for this account.');
     }
 
@@ -53,7 +54,7 @@ function createIdentityMfaService(pool, deps) {
       throw httpError(404, 'User not found.');
     }
 
-    const token = signSessionToken(profile.emp_id, profile.role);
+    const token = signSessionToken(profile.emp_id, profile.role, userResult.rows[0].session_version);
     await pool.query('UPDATE users SET last_login = NOW() WHERE emp_id = $1', [profile.emp_id]);
 
     return {
@@ -78,20 +79,30 @@ function createIdentityMfaService(pool, deps) {
       throw httpError(401, 'Invalid token purpose.');
     }
 
-    const row = await pool.query(
-      `SELECT * FROM email_verification_tokens
-       WHERE emp_id = $1 AND token = $2 AND used = FALSE AND expires_at > NOW()`,
-      [decoded.emp_id, token]
-    );
-    if (row.rows.length === 0) {
+    if (typeof decoded.email !== 'string' || !Number.isInteger(decoded.session_version)) {
       throw httpError(401, 'Invalid, expired, or already used token.');
     }
-
-    await pool.query('UPDATE users SET email_verified = TRUE WHERE emp_id = $1', [decoded.emp_id]);
-    await pool.query(
-      'UPDATE email_verification_tokens SET used = TRUE WHERE emp_id = $1',
-      [decoded.emp_id]
-    );
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const employee = await client.query('SELECT email FROM employees WHERE emp_id = $1 FOR UPDATE', [decoded.emp_id]);
+      const user = await client.query('SELECT session_version FROM users WHERE emp_id = $1 FOR UPDATE', [decoded.emp_id]);
+      const row = await client.query(
+        `SELECT emp_id FROM email_verification_tokens
+         WHERE emp_id = $1 AND token = $2 AND used = FALSE AND expires_at > NOW() FOR UPDATE`,
+        [decoded.emp_id, token]
+      );
+      if (!employee.rows.length || employee.rows[0].email !== decoded.email || !user.rows.length ||
+          user.rows[0].session_version !== decoded.session_version || !row.rows.length) {
+        throw httpError(401, 'Invalid, expired, or already used token.');
+      }
+      await client.query('UPDATE users SET email_verified = TRUE WHERE emp_id = $1', [decoded.emp_id]);
+      await client.query('UPDATE email_verification_tokens SET used = TRUE WHERE emp_id = $1', [decoded.emp_id]);
+      await client.query('COMMIT');
+    } catch (error) {
+      try { await client.query('ROLLBACK'); } catch (rollbackError) { console.error('[Auth] Rollback failed:', rollbackError.message); }
+      throw error;
+    } finally { client.release(); }
 
     return { success: true, message: 'Email verified successfully.' };
   }

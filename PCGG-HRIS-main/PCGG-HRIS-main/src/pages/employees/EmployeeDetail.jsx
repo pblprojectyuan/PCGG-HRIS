@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useParams, Link, useLocation, useSearchParams } from 'react-router-dom'
+import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
 import { apiGet, apiPost, apiBlob } from '../../utils/api'
@@ -16,11 +16,11 @@ const TAB_IDS = ['201', 'documents', 'personal', 'family', 'education', 'service
 export default function EmployeeDetail() {
   const { id } = useParams()
   const location = useLocation()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { getEmployee, updateEmployee, getAttendance, getPayrollRecords } = useData()
-  const { isHR, user } = useAuth()
+  const { isHR, user, logout } = useAuth()
   const [editing, setEditing] = useState(false)
-  const [showPasswordModal, setShowPasswordModal] = useState(false)
   const [activeTab, setActiveTab] = useState(() => {
     const requested = searchParams.get('tab')
     return TAB_IDS.includes(requested) ? requested : '201'
@@ -46,7 +46,7 @@ export default function EmployeeDetail() {
   const [selectedPlantilla, setSelectedPlantilla] = useState(null)
   const [stepWarning, setStepWarning] = useState('')
   const [loading, setLoading] = useState(true)
-  const { modal, showAlert, showSuccess, showError, showConfirm } = useModal()
+  const { modal, showAlert, showSuccess, showError } = useModal()
   const selectedSalaryGrade = selectedPlantilla?.salary_grade ?? form.grade ?? selectedPosition?.grade
 
   const handleTabChange = (tab) => {
@@ -58,7 +58,6 @@ export default function EmployeeDetail() {
       return next
     }, { replace: true })
   }
-
   // Determine which employee ID to load
   const isMyProfile = location.pathname === '/my-profile'
   const employeeId = isMyProfile ? user?.emp_id : id
@@ -229,10 +228,21 @@ export default function EmployeeDetail() {
         return
       }
     }
+    let saved = false
+    let emailVerificationRequired = false
     try {
       const updateForm = { ...form }
       if (updateForm.plantilla_id) delete updateForm.grade
-      await updateEmployee(employeeId, updateForm)
+      const result = await updateEmployee(employeeId, updateForm)
+      saved = true
+      emailVerificationRequired = result?.email_verification_required
+      if (result?.email_verification_required) {
+        if (employeeId === user.emp_id) {
+          logout()
+          navigate('/login', { state: { emailChanged: true } })
+          return
+        }
+      }
       setEditing(false)
       const [updated, history] = await Promise.all([
         getEmployee(employeeId),
@@ -242,9 +252,16 @@ export default function EmployeeDetail() {
       setForm(updated)
       setEmploymentHistory(history || [])
       const documentsRefreshed = await reloadDocumentSummary()
-      if (documentsRefreshed) showSuccess('Employee record saved successfully.', 'Saved')
+      if (documentsRefreshed) {
+        if (result?.email_verification_required) {
+          showAlert('The employee must sign in and request a verification email for the new address. Existing sessions were signed out.', 'Email verification required')
+        } else {
+          showSuccess('Employee record saved successfully.', 'Saved')
+        }
+      }
     } catch (err) {
-      showError(err.message || 'Failed to save changes.', 'Save Failed')
+      const notice = emailVerificationRequired ? ' The employee must sign in and request verification for the new email.' : ''
+      showError(saved ? `The employee was saved, but the page could not refresh. Reload to see the changes.${notice}` : (err.message || 'Failed to save changes.'), saved ? 'Refresh Failed' : 'Save Failed')
     }
   }
 
@@ -261,40 +278,6 @@ export default function EmployeeDetail() {
     } catch (error) {
       showError(error.message || 'The filed PDS workbook could not be downloaded.', 'Download Failed')
     }
-  }
-
-  const handleIncrementStep = () => {
-    if ((!emp.position_id && !emp.plantilla_id) || !emp.salary_grade_id) {
-      showAlert('Employee does not have a position or salary grade assigned.', 'Cannot Increment')
-      return
-    }
-    const maxStep = emp.grade === 33 ? 2 : 8
-    const currentStep = emp.step || 1
-    if (currentStep >= maxStep) {
-      showAlert(`Employee is already at maximum step (Step ${currentStep}) for SG ${emp.grade}.`, 'Already at Max Step')
-      return
-    }
-    showConfirm({
-      title: 'Increment Step',
-      message: `Increment step from Step ${currentStep} to Step ${currentStep + 1}?`,
-      confirmLabel: 'Increment',
-      confirmClass: 'btn-primary',
-      onConfirm: async () => {
-        try {
-          const result = await apiPost(`/employees/${employeeId}/increment-step`, {})
-          showSuccess(result.message || 'Step incremented successfully.', 'Step Incremented')
-          const updated = await getEmployee(employeeId)
-          setEmp(updated)
-          setForm(updated)
-          if (updated?.position_id) {
-            const position = positions.find(p => p.id === updated.position_id)
-            setSelectedPosition(position)
-          }
-        } catch (err) {
-          showError('Error incrementing step: ' + (err.message || 'Unknown error'))
-        }
-      }
-    })
   }
 
   const reloadDocumentSummary = async () => {
@@ -337,31 +320,9 @@ export default function EmployeeDetail() {
           <button className="btn btn-secondary" onClick={handleDownloadPds}
             disabled={!pdsRecords.some(record => record.has_source_workbook)}
             title="Downloads the filed PDS workbook">Download PDS XLSX</button>
-          {isHR() && !editing && !isMyProfile && (emp?.position_id || emp?.plantilla_id) && emp?.salary_grade_id && (
-            <button 
-              className="btn btn-secondary"
-              onClick={handleIncrementStep}
-              disabled={(emp.step || 1) >= (emp.grade === 33 ? 2 : 8)}
-              title={(emp.step || 1) >= (emp.grade === 33 ? 2 : 8) 
-                ? `Already at maximum step (Step ${emp.step}) for SG ${emp.grade}` 
-                : `Increment from Step ${emp.step || 1} to Step ${(emp.step || 1) + 1}`}
-            >
-              ↑ Step {emp.step || 1} → {(emp.step || 1) + 1}
-            </button>
-          )}
           {isHR() && !editing && <button className="btn btn-primary" onClick={()=>{setForm(emp);setEditing(true)}}>Edit Profile</button>}
-          {isHR() && !editing && (
-            <button className="btn btn-secondary" onClick={() => setShowPasswordModal(true)} title="Reset this employee's password">
-              Reset Password
-            </button>
-          )}
           {isMyProfile && !editing && (
             <Link to="/account/security" className="btn btn-secondary">Security (MFA)</Link>
-          )}
-          {!isHR() && isMyProfile && !editing && (
-            <button className="btn btn-secondary" onClick={() => setShowPasswordModal(true)}>
-              Change Password
-            </button>
           )}
           {editing && <>
             <button className="btn btn-secondary" onClick={()=>{setForm(emp);setEditing(false)}}>Cancel</button>
@@ -862,7 +823,7 @@ export default function EmployeeDetail() {
                         <div style={{ marginTop: 10, fontSize: 13 }}>
                           {entry.change_type === 'POSITION_CHANGE' && (
                             <div>
-                              {ov.position_id && <div style={{ color: 'var(--text-muted)', marginBottom: 4 }}>From: {ov.position_title || `Position ID ${ov.position_id}`} · Step {ov.step || 1}</div>}
+                              {(ov.position_id || ov.plantilla_id || ov.position_title || ov.position) && <div style={{ color: 'var(--text-muted)', marginBottom: 4 }}>From: {ov.position_title || ov.position || `Position ID ${ov.position_id}`} · Step {ov.step || 1}</div>}
                               <div style={{ fontWeight: 600 }}>
                                 {nv.position_title || `Position ID ${nv.position_id}`} · Step {nv.step || 1}
                                 {nv.grade && <span style={{ marginLeft: 8, color: 'var(--primary)', fontSize: 12 }}>SG {nv.grade}</span>}
@@ -940,156 +901,6 @@ export default function EmployeeDetail() {
           onDocumentsChanged={reloadDocumentSummary} />
       )}
 
-      {/* ── Password Modal ── */}
-      {showPasswordModal && (
-        <PasswordModal
-          isHR={isHR()}
-          targetEmpId={employeeId}
-          targetName={emp ? `${emp.first_name} ${emp.last_name}` : ''}
-          onClose={() => setShowPasswordModal(false)}
-          showSuccess={showSuccess}
-          showError={showError}
-        />
-      )}
     </>
-  )
-}
-
-// ── Password Change / Reset Modal ─────────────────────────────────────────────
-function PasswordModal({ isHR, targetEmpId, targetName, onClose, showSuccess, showError }) {
-  const [currentPassword, setCurrentPassword] = useState('')
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [showNew, setShowNew] = useState(false)
-  const [showConfirm, setShowConfirm] = useState(false)
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    if (newPassword !== confirmPassword) {
-      showError('Passwords do not match.', 'Validation Error')
-      return
-    }
-    if (newPassword.length < 8) {
-      showError('Password must be at least 8 characters long.', 'Validation Error')
-      return
-    }
-
-    setLoading(true)
-    try {
-      const { apiPost } = await import('../../utils/api')
-      let result
-
-      if (isHR) {
-        // HR resets any employee's password directly
-        result = await apiPost(`/employees/${targetEmpId}/set-password`, { new_password: newPassword })
-      } else {
-        // Employee changes their own password (requires current password)
-        result = await apiPost('/auth/change-password', {
-          current_password: currentPassword,
-          new_password: newPassword,
-        })
-      }
-
-      showSuccess(result.message || 'Password updated successfully.')
-      onClose()
-    } catch (err) {
-      showError(err.message, 'Error')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>{isHR ? `Reset Password — ${targetName}` : 'Change My Password'}</h3>
-          <button className="close-btn" onClick={onClose}>×</button>
-        </div>
-        <form onSubmit={handleSubmit}>
-          <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {isHR ? (
-              <div className="alert alert-warning" style={{ fontSize: 13 }}>
-                You are setting a new password for <strong>{targetName}</strong>.
-                They will need to use this new password to log in.
-              </div>
-            ) : (
-              <div className="form-group">
-                <label>Current Password</label>
-                <input
-                  type="password"
-                  value={currentPassword}
-                  onChange={e => setCurrentPassword(e.target.value)}
-                  placeholder="Enter your current password"
-                  required
-                  autoFocus
-                />
-              </div>
-            )}
-
-            <div className="form-group">
-              <label>New Password</label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  type={showNew ? 'text' : 'password'}
-                  value={newPassword}
-                  onChange={e => setNewPassword(e.target.value)}
-                  placeholder="Minimum 8 characters"
-                  required
-                  minLength={8}
-                  style={{ paddingRight: 40 }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowNew(v => !v)}
-                  style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', fontSize: 13 }}
-                >
-                  {showNew ? '🙈' : '👁'}
-                </button>
-              </div>
-              {newPassword.length > 0 && newPassword.length < 8 && (
-                <small style={{ color: 'var(--danger)', fontSize: 11 }}>At least 8 characters required</small>
-              )}
-            </div>
-
-            <div className="form-group">
-              <label>Confirm New Password</label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  type={showConfirm ? 'text' : 'password'}
-                  value={confirmPassword}
-                  onChange={e => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter new password"
-                  required
-                  minLength={8}
-                  style={{ paddingRight: 40 }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirm(v => !v)}
-                  style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', fontSize: 13 }}
-                >
-                  {showConfirm ? '🙈' : '👁'}
-                </button>
-              </div>
-              {confirmPassword.length > 0 && newPassword !== confirmPassword && (
-                <small style={{ color: 'var(--danger)', fontSize: 11 }}>Passwords do not match</small>
-              )}
-            </div>
-          </div>
-          <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={loading || newPassword.length < 8 || newPassword !== confirmPassword}
-            >
-              {loading ? 'Saving...' : isHR ? 'Reset Password' : 'Change Password'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
   )
 }

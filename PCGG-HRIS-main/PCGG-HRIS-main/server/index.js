@@ -17,11 +17,14 @@ const {
 } = require('./middleware/request-budgets');
 const { createDatabaseReadinessMiddleware } = require('./middleware/database-readiness');
 const { integerSetting } = require('./utils/resource-config');
+const { createEmploymentActionsService } = require('./modules/core-hr/employment-actions-service');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const rateLimits = getRateLimitRegistry();
 const databasePool = require('./db');
+const employmentActionsService = createEmploymentActionsService(databasePool);
+let employmentActionTimer = null;
 const requireDatabaseReady = createDatabaseReadinessMiddleware(databasePool);
 
 // Trust reverse proxy (IIS/nginx) for accurate req.ip in rate limits and audit logs
@@ -207,6 +210,7 @@ app.use('/api/shift-changes', shiftChangesRoutes);
 app.use('/api/dtr-corrections', dtrCorrectionsRoutes);
 app.use('/api/announcements', announcementsRoutes);
 app.use('/api/employment-history', employmentHistoryRoutes);
+app.use('/api/employment-actions', require('./routes/employment-actions'));
 app.use('/api/biometric-import', biometricImportRoutes);
 app.use('/api/integrations/hrdd', integrationsHrddRoutes);
 app.use('/api/integrations/crosschex', integrationsCrosschex.router);
@@ -326,6 +330,7 @@ server.on('listening', () => {
 });
 
 server.on('close', () => {
+  if (employmentActionTimer) clearInterval(employmentActionTimer);
   outboxRelay.stop();
   holidayCalendarSync.stop();
   integrationsCrosschex.service.stopPoller();
@@ -336,7 +341,24 @@ async function startServer() {
   try {
     await rateLimits.ready();
     server.listen(PORT, '0.0.0.0');
-    Promise.resolve(require('./db').ready).then(() => holidayCalendarSync.start());
+    Promise.resolve(databasePool.ready).then(() => {
+      holidayCalendarSync.start();
+      const processDueEmploymentActions = async () => {
+        try {
+          const result = await employmentActionsService.applyDueActions();
+          if (result.completed || result.failed) {
+            console.log('[EmploymentActions] Scheduled actions processed:', result);
+          }
+        } catch (error) {
+          console.error('[EmploymentActions] Scheduled action worker failed:', error.message);
+        }
+      };
+      processDueEmploymentActions();
+      employmentActionTimer = setInterval(processDueEmploymentActions, 60_000);
+      employmentActionTimer.unref();
+    }).catch(error => {
+      console.error('[EmploymentActions] Worker could not start:', error.message);
+    });
     if (process.env.DOMAIN_OUTBOX_RELAY_ENABLED === 'true') {
       outboxRelay.start(process.env.DOMAIN_OUTBOX_POLL_INTERVAL_MS);
       console.log('[Outbox] Local event relay enabled.');

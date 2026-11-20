@@ -105,35 +105,4 @@ describe('reporting service', () => {
     });
   });
 
-  test('stepIncrementEligibility includes last increment dates and handles missing audit table', async () => {
-    pool.query
-      .mockResolvedValueOnce({ rows: [{
-        emp_id: 'PCGG-001', first_name: 'A', last_name: 'Employee', department: 'HR',
-        current_step: 2, grade: 10, current_salary: '2500', position_title: 'Officer',
-        max_step: 8, steps_remaining: 6,
-      }] })
-      .mockResolvedValueOnce({ rows: [{ emp_id: 'PCGG-001', last_increment_date: '2026-01-01' }] });
-
-    const result = await service.stepIncrementEligibility({ department: 'HR' });
-    expect(pool.query.mock.calls[0][1]).toEqual(['HR']);
-    expect(pool.query.mock.calls[1][1]).toEqual([['PCGG-001']]);
-    expect(result[0]).toEqual({
-      emp_id: 'PCGG-001', first_name: 'A', last_name: 'Employee', department: 'HR',
-      position_title: 'Officer', grade: 10, current_step: 2, max_step: 8,
-      steps_remaining: 6, current_salary: 2500, last_increment_date: '2026-01-01',
-    });
-  });
-
-  test('stepIncrementEligibility degrades gracefully if audit lookup fails', async () => {
-    pool.query
-      .mockResolvedValueOnce({ rows: [{
-        emp_id: 'PCGG-001', first_name: 'A', last_name: 'Employee', department: 'HR',
-        current_step: 2, grade: 10, current_salary: '2500', position_title: null,
-        max_step: 8, steps_remaining: 6,
-      }] })
-      .mockRejectedValueOnce(new Error('audit table unavailable'));
-
-    const result = await service.stepIncrementEligibility({});
-    expect(result[0].last_increment_date).toBeNull();
-  });
 });

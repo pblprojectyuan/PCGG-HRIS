@@ -32,7 +32,7 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
       await client.query('BEGIN');
 
       const currentEmp = await client.query(
-        'SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id FROM employees WHERE emp_id = $1 FOR UPDATE',
+        'SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id, email FROM employees WHERE emp_id = $1 FOR UPDATE',
         [empId]
       );
       if (!currentEmp.rows.length) {
@@ -40,6 +40,8 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
         return null;
       }
       oldEmployeeData = currentEmp.rows[0];
+      const emailChanged = email !== undefined && email !== oldEmployeeData.email;
+      if (emailChanged && !canManageEmployee) throw createError('Only HR may change the account email address.', 403);
 
       // If position_id is being updated, validate it and get salary_grade_id
       if (position_id !== undefined) {
@@ -384,6 +386,8 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
         await client.query(updateQuery, values);
       }
 
+      if (emailChanged) await identityService.invalidateEmailSecurity(client, empId, performedBy);
+
       if (role !== undefined && canManageEmployee) {
         await identityService.updateEmployeeRole(client, empId, role);
       }
@@ -540,6 +544,7 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
 
       return {
         message: 'Employee updated successfully.',
+        ...(emailChanged ? { email_verification_required: true } : {}),
         ...(pdsChanges?.length ? { pds_warnings: pdsChanges } : {}),
       };
     } catch (err) {

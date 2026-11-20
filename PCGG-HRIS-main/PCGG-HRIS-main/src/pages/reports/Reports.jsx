@@ -15,7 +15,6 @@ export default function Reports() {
   const [sgReport, setSgReport] = useState(null)
   const [posReport, setPosReport] = useState(null)
   const [costReport, setCostReport] = useState(null)
-  const [stepReport, setStepReport] = useState(null)
   const [sgLoading, setSgLoading] = useState(false)
   const [deptFilter, setDeptFilter] = useState('')
 
@@ -254,36 +253,6 @@ export default function Reports() {
         })
         break
         
-      case 'step-eligibility':
-        if (!stepReport) {
-          alert('Please generate the report first')
-          return
-        }
-        filename = `Step_Eligibility_${new Date().toISOString().split('T')[0]}.pdf`
-        html = generateFormalReport({
-          title: 'Step Increment Eligibility Report',
-          subtitle: 'Employees Eligible for Step Increments',
-          data: stepReport,
-          columns: [
-            { key: 'emp_id', label: 'Employee ID' },
-            { key: 'first_name', label: 'First Name' },
-            { key: 'last_name', label: 'Last Name' },
-            { key: 'department', label: 'Department' },
-            { key: 'position_title', label: 'Position' },
-            { key: 'grade', label: 'SG', format: (v) => `SG ${v}` },
-            { key: 'current_step', label: 'Current Step' },
-            { key: 'max_step', label: 'Max Step' },
-            { key: 'steps_remaining', label: 'Steps Left' },
-            { key: 'last_increment_date', label: 'Last Increment', format: (v) => v ? new Date(v).toLocaleDateString() : '—' }
-          ],
-          summary: {
-            'Total Eligible Employees': stepReport.length,
-            'Total Steps Available': stepReport.reduce((s, r) => s + r.steps_remaining, 0)
-          },
-          filters: deptFilter || 'All Departments'
-        })
-        break
-        
       default:
         alert('No report selected')
         return
@@ -348,16 +317,6 @@ export default function Reports() {
     setSgLoading(false)
   }
 
-  const loadStepReport = async () => {
-    setSgLoading(true)
-    try {
-      const params = deptFilter ? `?department=${encodeURIComponent(deptFilter)}` : ''
-      const data = await apiGet(`/reports/step-increment-eligibility${params}`)
-      setStepReport(data)
-    } catch (err) { console.error(err) }
-    setSgLoading(false)
-  }
-
   const tabs = [
     { id: 'payroll-register', label: 'Payroll Register' },
     { id: 'dtr-summary', label: 'DTR Summary' },
@@ -365,7 +324,6 @@ export default function Reports() {
     { id: 'salary-distribution', label: 'Salary Distribution' },
     { id: 'position-assignments', label: 'Position Assignments' },
     { id: 'payroll-cost', label: 'Payroll Cost' },
-    { id: 'step-eligibility', label: 'Step Eligibility' },
   ]
 
   return (
@@ -653,45 +611,6 @@ export default function Reports() {
         </div>
       )}
 
-      {activeTab === 'step-eligibility' && (
-        <div className="card">
-          <div className="card-header">
-            <h3>Step Increment Eligibility Report</h3>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input placeholder="Filter by department..." value={deptFilter} onChange={e => setDeptFilter(e.target.value)} style={{ padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 13 }} />
-              <button className="btn btn-primary btn-sm" onClick={loadStepReport} disabled={sgLoading}>
-                {sgLoading ? 'Loading...' : 'Generate'}
-              </button>
-              {stepReport && <button className="btn btn-secondary btn-sm" onClick={() => exportCSV(stepReport, 'step-eligibility.csv')}>Export CSV</button>}
-            </div>
-          </div>
-          {stepReport && (
-            <EmployeeTable rows={stepReport} label="step eligibility" dateKey="last_increment_date" dateLabel="last increment date">
-              {rows => (
-              <table>
-                <thead><tr><th>Employee</th><th>Department</th><th>Position</th><th>SG</th><th>Current Step</th><th>Max Step</th><th>Steps Left</th><th>Last Increment</th></tr></thead>
-                <tbody>
-                  {rows.map((r, index) => (
-                    <tr key={`step-${r.emp_id}-${index}`}>
-                      <td><div style={{ fontWeight: 500 }}>{r.first_name} {r.last_name}</div><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{r.emp_id}</div></td>
-                      <td>{r.department}</td>
-                      <td style={{ fontSize: 12 }}>{r.position_title || '—'}</td>
-                      <td>SG {r.grade}</td>
-                      <td style={{ textAlign: 'center' }}>{r.current_step}</td>
-                      <td style={{ textAlign: 'center', color: 'var(--text-muted)' }}>{r.max_step}</td>
-                      <td style={{ textAlign: 'center' }}><span className="badge badge-success">{r.steps_remaining}</span></td>
-                      <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{r.last_increment_date ? new Date(r.last_increment_date).toLocaleDateString() : '—'}</td>
-                    </tr>
-                  ))}
-                  {rows.length === 0 && <tr><td colSpan="8" style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>No eligible employees match.</td></tr>}
-                </tbody>
-              </table>
-              )}
-            </EmployeeTable>
-          )}
-          {!stepReport && <div className="card-body" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>Click "Generate" to load the report.</div>}
-        </div>
-      )}
     </>
   )
 }

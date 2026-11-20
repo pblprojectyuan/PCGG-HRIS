@@ -1,59 +1,4 @@
 function createEmployeeReferenceService(pool) {
-  // Step increments recorded in the audit trail; falls back to a snapshot of
-  // current steps when the audit query cannot be run.
-  async function getStepIncrementReport(filters = {}) {
-    const { from, to } = filters;
-
-    try {
-      let query = `
-        SELECT at.id, at.emp_id, at.details, at.performed_by, at.created_at,
-               e.first_name, e.last_name, e.department,
-               p.title as position_title,
-               sg.grade, e.step as current_step
-        FROM audit_trail at
-        JOIN employees e ON e.emp_id = at.emp_id
-        LEFT JOIN positions p ON e.position_id = p.id
-        LEFT JOIN salary_grades sg ON sg.id = e.salary_grade_id AND sg.step = e.step
-        WHERE at.action = 'STEP_INCREMENT'
-      `;
-      const params = [];
-      if (from) {
-        params.push(from);
-        query += ` AND at.created_at >= $${params.length}`;
-      }
-      if (to) {
-        params.push(to);
-        query += ` AND at.created_at <= $${params.length}::date + interval '1 day'`;
-      }
-      query += ' ORDER BY at.created_at DESC';
-
-      const result = await pool.query(query, params);
-      return result.rows;
-    } catch (auditErr) {
-      const result = await pool.query(
-        `SELECT e.emp_id, e.first_name, e.last_name, e.department, e.step,
-                p.title as position_title,
-                sg.grade, sg.monthly_salary
-         FROM employees e
-         LEFT JOIN positions p ON e.position_id = p.id
-         LEFT JOIN salary_grades sg ON sg.id = e.salary_grade_id AND sg.step = e.step
-         WHERE e.position_id IS NOT NULL AND e.step IS NOT NULL
-         ORDER BY e.last_name ASC, e.first_name ASC`
-      );
-      return result.rows.map(row => ({
-        emp_id: row.emp_id,
-        first_name: row.first_name,
-        last_name: row.last_name,
-        department: row.department,
-        position_title: row.position_title,
-        grade: row.grade,
-        current_step: row.step,
-        monthly_salary: row.monthly_salary ? parseFloat(row.monthly_salary) : null,
-        note: 'Audit trail not available - showing current step snapshot',
-      }));
-    }
-  }
-
   // Next unused sequential employee ID (PCGG-YYYY-NNN) and biometric ID.
   async function getNextIdentifiers() {
     const result = await pool.query(
@@ -126,7 +71,7 @@ function createEmployeeReferenceService(pool) {
     return result.rows[0]?.pds;
   }
 
-  return { getStepIncrementReport, getNextIdentifiers, getPdsSuggestions, getStoredPds };
+  return { getNextIdentifiers, getPdsSuggestions, getStoredPds };
 }
 
 module.exports = { createEmployeeReferenceService };

@@ -23,7 +23,7 @@ function createIdentityBudgets(registry = getRateLimitRegistry(), jwtSecret = pr
     },
     json,
   ];
-  const employeeKey = req => registry.subjectKey(req.body.emp_id);
+  const employeeKey = req => registry.subjectKey(req.body && req.body.emp_id);
   const verifiedKey = (field, purpose) => req => {
     const token = req.body && req.body[field];
     if (typeof token === 'string') {
@@ -42,7 +42,7 @@ function createIdentityBudgets(registry = getRateLimitRegistry(), jwtSecret = pr
     bodyGuard,
     login: registry.limiter('login-account', { windowMs: 900000, limit: 30, keyGenerator: employeeKey, message: loginMessage }),
     resetRequest: registry.limiter('reset-account', { windowMs: 3600000, limit: 3, keyGenerator: employeeKey, message: resetMessage }),
-    resetPassword: registry.limiter('reset-token-account', { windowMs: 900000, limit: 5, keyGenerator: verifiedKey('token', 'password_reset') }),
+    resetPassword: registry.limiter('reset-token-account', { windowMs: 900000, limit: 10, keyGenerator: employeeKey }),
     mfa: registry.limiter('mfa-account', { windowMs: 900000, limit: 20, keyGenerator: verifiedKey('mfaToken', 'mfa_challenge'), message: mfaMessage }),
     verifyEmail: registry.limiter('verify-email-account', { windowMs: 900000, limit: 20, keyGenerator: verifiedKey('token', 'email_verify') }),
     sensitiveAction: registry.limiter('identity-action', { limit: 5, keyGenerator: req => registry.subjectKey(req.user.emp_id) }),

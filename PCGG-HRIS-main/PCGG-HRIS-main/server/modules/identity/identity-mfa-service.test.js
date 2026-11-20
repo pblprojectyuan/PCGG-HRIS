@@ -1,7 +1,8 @@
 const { createIdentityMfaService } = require('./identity-mfa-service');
 
 function build() {
-  const pool = { query: jest.fn() };
+  const client = { query: jest.fn(), release: jest.fn() };
+  const pool = { query: jest.fn(), connect: jest.fn().mockResolvedValue(client) };
   const deps = {
     comparePassword: jest.fn(),
     jwt: { verify: jest.fn() },
@@ -13,7 +14,7 @@ function build() {
     signSessionToken: jest.fn().mockReturnValue('session-token'),
     issueEmailVerification: jest.fn().mockResolvedValue('tok'),
   };
-  return { pool, deps, service: createIdentityMfaService(pool, deps) };
+  return { pool, client, deps, service: createIdentityMfaService(pool, deps) };
 }
 
 describe('verifyMfaLogin', () => {
@@ -45,8 +46,8 @@ describe('verifyMfaLogin', () => {
 
   test('rejects an invalid TOTP code without issuing a session', async () => {
     const { service, pool, deps } = build();
-    deps.jwt.verify.mockReturnValue({ emp_id: 'E1', purpose: 'mfa_challenge' });
-    pool.query.mockResolvedValueOnce({ rows: [{ mfa_secret: 'S', mfa_enabled: true }] });
+    deps.jwt.verify.mockReturnValue({ emp_id: 'E1', purpose: 'mfa_challenge', session_version: 0 });
+    pool.query.mockResolvedValueOnce({ rows: [{ mfa_secret: 'S', mfa_enabled: true, is_active: true, session_version: 0 }] });
     deps.verifyTotp.mockReturnValue(false);
     await expect(service.verifyMfaLogin({ mfaToken: 't', code: '123456' })).rejects.toMatchObject({ status: 401, message: 'Invalid authenticator code.' });
     expect(deps.signSessionToken).not.toHaveBeenCalled();
@@ -55,8 +56,8 @@ describe('verifyMfaLogin', () => {
 
   test('404 when the profile vanished', async () => {
     const { service, pool, deps } = build();
-    deps.jwt.verify.mockReturnValue({ emp_id: 'E1', purpose: 'mfa_challenge' });
-    pool.query.mockResolvedValueOnce({ rows: [{ mfa_secret: 'S', mfa_enabled: true }] });
+    deps.jwt.verify.mockReturnValue({ emp_id: 'E1', purpose: 'mfa_challenge', session_version: 0 });
+    pool.query.mockResolvedValueOnce({ rows: [{ mfa_secret: 'S', mfa_enabled: true, is_active: true, session_version: 0 }] });
     deps.verifyTotp.mockReturnValue(true);
     deps.fetchUserProfile.mockResolvedValue(null);
     await expect(service.verifyMfaLogin({ mfaToken: 't', code: '1' })).rejects.toMatchObject({ status: 404, message: 'User not found.' });
@@ -64,8 +65,8 @@ describe('verifyMfaLogin', () => {
 
   test('completes login: session token, last_login update and verification flag', async () => {
     const { service, pool, deps } = build();
-    deps.jwt.verify.mockReturnValue({ emp_id: 'E1', purpose: 'mfa_challenge' });
-    pool.query.mockResolvedValueOnce({ rows: [{ mfa_secret: 'S', mfa_enabled: true }] }).mockResolvedValueOnce({ rows: [] });
+    deps.jwt.verify.mockReturnValue({ emp_id: 'E1', purpose: 'mfa_challenge', session_version: 0 });
+    pool.query.mockResolvedValueOnce({ rows: [{ mfa_secret: 'S', mfa_enabled: true, is_active: true, session_version: 0 }] }).mockResolvedValueOnce({ rows: [] });
     deps.verifyTotp.mockReturnValue(true);
     deps.fetchUserProfile.mockResolvedValue({ emp_id: 'E1', role: 'HR Administrator', email_verified: true });
 
@@ -76,7 +77,7 @@ describe('verifyMfaLogin', () => {
       user: { emp_id: 'E1', role: 'HR Administrator', email_verified: true },
       emailVerificationRequired: false,
     });
-    expect(deps.signSessionToken).toHaveBeenCalledWith('E1', 'HR Administrator');
+    expect(deps.signSessionToken).toHaveBeenCalledWith('E1', 'HR Administrator', 0);
     expect(pool.query.mock.calls[1]).toEqual(['UPDATE users SET last_login = NOW() WHERE emp_id = $1', ['E1']]);
   });
 });
@@ -91,21 +92,38 @@ describe('verifyEmail', () => {
     await expect(service.verifyEmail({ token: 't' })).rejects.toMatchObject({ status: 401, message: 'Invalid token purpose.' });
   });
 
-  test('rejects unknown/used tokens without updating users', async () => {
-    const { service, pool, deps } = build();
-    deps.jwt.verify.mockReturnValue({ emp_id: 'E1', purpose: 'email_verify' });
-    pool.query.mockResolvedValueOnce({ rows: [] });
+  test.each([
+    { email: 'new@example.test', version: 1, tokenRows: [{}] },
+    { email: 'old@example.test', version: 2, tokenRows: [{}] },
+    { email: 'old@example.test', version: 1, tokenRows: [] },
+  ])('rejects stale address, session, or token without updating users', async ({ email, version, tokenRows }) => {
+    const { service, client, deps } = build();
+    deps.jwt.verify.mockReturnValue({ emp_id: 'E1', purpose: 'email_verify', email: 'old@example.test', session_version: 1 });
+    client.query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ email }] })
+      .mockResolvedValueOnce({ rows: [{ session_version: version }] }).mockResolvedValueOnce({ rows: tokenRows })
+      .mockResolvedValue({ rows: [] });
     await expect(service.verifyEmail({ token: 't' })).rejects.toMatchObject({ status: 401, message: 'Invalid, expired, or already used token.' });
-    expect(pool.query).toHaveBeenCalledTimes(1);
+    expect(client.query.mock.calls.some(([sql]) => sql.startsWith('UPDATE users'))).toBe(false);
+    expect(client.query.mock.calls.some(([sql]) => sql === 'ROLLBACK')).toBe(true);
   });
 
   test('marks the user verified and the token used', async () => {
+    const { service, client, deps } = build();
+    deps.jwt.verify.mockReturnValue({ emp_id: 'E1', purpose: 'email_verify', email: 'a@b.test', session_version: 1 });
+    client.query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ email: 'a@b.test' }] })
+      .mockResolvedValueOnce({ rows: [{ session_version: 1 }] }).mockResolvedValueOnce({ rows: [{}] })
+      .mockResolvedValue({ rows: [] });
+    await expect(service.verifyEmail({ token: 't' })).resolves.toEqual({ success: true, message: 'Email verified successfully.' });
+    expect(client.query).toHaveBeenCalledWith('UPDATE users SET email_verified = TRUE WHERE emp_id = $1', ['E1']);
+    expect(client.query).toHaveBeenCalledWith('UPDATE email_verification_tokens SET used = TRUE WHERE emp_id = $1', ['E1']);
+    expect(client.query).toHaveBeenCalledWith('COMMIT');
+  });
+
+  test('rejects legacy tokens without an email binding', async () => {
     const { service, pool, deps } = build();
     deps.jwt.verify.mockReturnValue({ emp_id: 'E1', purpose: 'email_verify' });
-    pool.query.mockResolvedValueOnce({ rows: [{}] }).mockResolvedValue({ rows: [] });
-    await expect(service.verifyEmail({ token: 't' })).resolves.toEqual({ success: true, message: 'Email verified successfully.' });
-    expect(pool.query.mock.calls[1]).toEqual(['UPDATE users SET email_verified = TRUE WHERE emp_id = $1', ['E1']]);
-    expect(pool.query.mock.calls[2]).toEqual(['UPDATE email_verification_tokens SET used = TRUE WHERE emp_id = $1', ['E1']]);
+    await expect(service.verifyEmail({ token: 't' })).rejects.toMatchObject({ status: 401 });
+    expect(pool.connect).not.toHaveBeenCalled();
   });
 });
 

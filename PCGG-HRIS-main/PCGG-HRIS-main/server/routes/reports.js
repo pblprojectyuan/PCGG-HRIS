@@ -4,7 +4,6 @@
  * GET /api/reports/salary-distribution          — Employee count & stats by salary grade
  * GET /api/reports/position-assignments         — Employee count by position (incl. vacant)
  * GET /api/reports/payroll-cost                 — Payroll cost by dept and salary grade
- * GET /api/reports/step-increment-eligibility   — Employees eligible for step increment
  *
  * Access: REPORT_ROLES (HR, Payroll Officer, Finance / Auditor, Department
  * Supervisor) — the same set as the Sidebar "Reports" entry. Supervisors are
@@ -41,8 +40,5 @@ router.get('/position-assignments', authenticate, requireRole(...REPORT_ROLES),
 
 router.get('/payroll-cost', authenticate, requireRole(...REPORT_ROLES),
   runReport('payrollCost', '/reports/payroll-cost'));
-
-router.get('/step-increment-eligibility', authenticate, requireRole(...REPORT_ROLES),
-  runReport('stepIncrementEligibility', '/reports/step-increment-eligibility'));
 
 module.exports = router;

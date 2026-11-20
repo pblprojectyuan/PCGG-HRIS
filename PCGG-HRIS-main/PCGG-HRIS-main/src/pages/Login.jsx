@@ -77,6 +77,9 @@ export default function Login() {
     if (location.state?.verified) {
       setSuccessMessage('Email verified. You can sign in now.')
       setError('')
+    } else if (location.state?.emailChanged) {
+      setSuccessMessage('Your email changed. Sign in and request a verification email for the new address.')
+      setError('')
     }
   }, [location.state])
 

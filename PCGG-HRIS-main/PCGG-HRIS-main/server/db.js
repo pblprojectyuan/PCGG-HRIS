@@ -79,6 +79,7 @@ pool.on('error', error => {
 //     already applied where needed and absent from database/schema.sql.
 const STARTUP_MIGRATIONS = [
   'add-employment-types.sql',
+  'add-password-security.sql',
   'add-license-lookups.sql',
   'add-hrdd-leave-sync.sql',
   'add-pds-strict-validation.sql',
@@ -86,6 +87,8 @@ const STARTUP_MIGRATIONS = [
   'add-pds-hotfix-relaxed-ids-and-ranges.sql',
   'add-sub-units-rename.sql',  // must run BEFORE add-org-structure.sql
   'add-org-structure.sql',
+  'add-employment-history.sql',
+  'add-employment-actions.sql',
   'seed-plantilla-from-legacy.sql',   // seats employees holding legacy position_id
   'seed-official-plantilla.sql',      // official 212-item PCGG plantilla from Employee-Plantilla.pdf
   'add-crosschex-integration.sql',    // CrossChex Cloud (Anviz FaceDeep 3) punch tables
@@ -93,6 +96,7 @@ const STARTUP_MIGRATIONS = [
   'add-domain-outbox.sql',            // transactional event persistence for modular modules
   'add-archive-columns.sql',          // records retention: archived_at/archived_by (§5)
   'add-attendance-date-index.sql',    // date-window reads; must run AFTER add-archive-columns.sql
+  'add-attendance-remarks.sql',
   'add-holiday-auto-calendar.sql',    // calendar_key / is_auto_generated for the generated PH holiday calendar
   'add-administrative-case-types.sql', // administrative_case_types lookup + administrative_cases.case_type_id
   'link-licenses-to-pds-eligibility.sql', // stable PDS eligibility IDs and renewal metadata link

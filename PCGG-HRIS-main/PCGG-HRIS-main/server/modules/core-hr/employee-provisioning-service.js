@@ -14,7 +14,6 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
       status,
       date_hired,
       salary,
-      role,
       password,
       leave_balances,
       pds,
@@ -188,7 +187,7 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
           `UPDATE plantilla_positions SET occupancy_status = 'FILLED', updated_at = NOW() WHERE id = $1`, [seat.id]);
       }
 
-      await identityService.createEmployeeUser(client, { emp_id, password, role });
+      await identityService.createEmployeeUser(client, { emp_id, password });
       await leaveBalanceService.initializeEmployeeBalances(client, emp_id, leave_balances);
       // Every employee starts with the standard 201-file subfolders.
       await documentFolderService.initializeEmployeeFolders(client, emp_id);
@@ -216,15 +215,18 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
         console.error('Employee document storage preparation error:', storageErr.message);
       }
 
+      let verificationWarning;
       try {
         await issueEmailVerification(emp_id, email, first_name);
       } catch (mailErr) {
         console.error('Employee verification email error:', mailErr.message);
+        verificationWarning = 'Employee created, but the verification email could not be sent. The employee can request another email at sign-in.';
       }
 
       return {
         message: 'Employee created successfully.',
         emp_id,
+        ...(verificationWarning ? { verification_warning: verificationWarning } : {}),
         ...(pds_record_id != null ? { pds_record_id: String(pds_record_id) } : {}),
         ...(pdsChanges?.length ? { pds_warnings: pdsChanges } : {}),
       };

@@ -2,12 +2,12 @@ const { createEmployeeUpdateService } = require('./employee-update-service');
 
 function makeFixture({ employeeRows = [{
   position_id: null, step: 1, salary_grade_id: null, status: 'Active',
-  employee_type: 'Permanent', department: 'HR', plantilla_id: null,
+  employee_type: 'Permanent', department: 'HR', plantilla_id: null, email: 'self@example.test',
 }], plantillaRows = [], deploymentError = null, gradeRows = [{ id: 42 }], fullRows = [] } = {}) {
   const client = { query: jest.fn(), release: jest.fn() };
   client.query.mockImplementation((sql) => {
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return Promise.resolve({ rows: [], rowCount: 1 });
-    if (/SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id FROM employees/.test(sql)) {
+    if (/SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id, email FROM employees/.test(sql)) {
       return Promise.resolve({ rows: employeeRows });
     }
     if (/SELECT \* FROM plantilla_positions/.test(sql)) return Promise.resolve({ rows: plantillaRows });
@@ -24,7 +24,7 @@ function makeFixture({ employeeRows = [{
   const resolveDeployment = deploymentError
     ? jest.fn().mockRejectedValue(deploymentError)
     : jest.fn().mockResolvedValue({ department_id: 3, division_id: 4, sub_unit_id: null });
-  const identityService = { updateEmployeeRole: jest.fn().mockResolvedValue(undefined) };
+  const identityService = { updateEmployeeRole: jest.fn().mockResolvedValue(undefined), invalidateEmailSecurity: jest.fn().mockResolvedValue(undefined) };
   const leaveBalanceService = { updateEmployeeBalances: jest.fn().mockResolvedValue(undefined) };
   const service = createEmployeeUpdateService({ pool, resolveDeployment, identityService, leaveBalanceService });
   return { client, pool, resolveDeployment, identityService, leaveBalanceService, service };
@@ -35,7 +35,7 @@ describe('employee update service', () => {
     const fixture = makeFixture();
 
     const result = await fixture.service.update(
-      'EMP-1', { email: 'new@example.test', first_name: 'Updated' }, 'EMP-1', false,
+      'EMP-1', { email: 'self@example.test', first_name: 'Updated' }, 'EMP-1', false,
       [{ field: 'pds.date_of_birth' }]
     );
 
@@ -44,10 +44,27 @@ describe('employee update service', () => {
       pds_warnings: [{ field: 'pds.date_of_birth' }],
     });
     const updateCall = fixture.client.query.mock.calls.find(([sql]) => /UPDATE employees SET/.test(sql));
-    expect(updateCall[1]).toEqual(['EMP-1', 'Updated', 'new@example.test']);
+    expect(updateCall[1]).toEqual(['EMP-1', 'Updated', 'self@example.test']);
     expect(fixture.client.query.mock.calls.at(0)[0]).toBe('BEGIN');
     expect(fixture.client.query.mock.calls.some(([sql]) => sql === 'COMMIT')).toBe(true);
     expect(fixture.client.release).toHaveBeenCalledTimes(1);
+  });
+
+  test('rejects employee email changes and rolls back', async () => {
+    const fixture = makeFixture();
+    await expect(fixture.service.update('EMP-1', { email: 'other@example.test' }, 'EMP-1', false))
+      .rejects.toMatchObject({ status: 403 });
+    expect(fixture.identityService.invalidateEmailSecurity).not.toHaveBeenCalled();
+    expect(fixture.client.query.mock.calls.some(([sql]) => sql === 'ROLLBACK')).toBe(true);
+  });
+
+  test('invalidates account security in the HR email update transaction', async () => {
+    const fixture = makeFixture();
+    const result = await fixture.service.update('EMP-1', { email: 'other@example.test' }, 'HR-1', true);
+    expect(result.email_verification_required).toBe(true);
+    expect(fixture.identityService.invalidateEmailSecurity).toHaveBeenCalledWith(fixture.client, 'EMP-1', 'HR-1');
+    expect(fixture.identityService.invalidateEmailSecurity.mock.invocationCallOrder[0])
+      .toBeLessThan(fixture.client.query.mock.invocationCallOrder[fixture.client.query.mock.calls.findIndex(([sql]) => sql === 'COMMIT')]);
   });
 
   test('saves reviewed biometric ID and resolves salary grade plus step to its schedule row', async () => {
@@ -110,7 +127,7 @@ describe('employee update service', () => {
     expect(result).toBeNull();
     expect(fixture.client.query.mock.calls.map(([sql]) => sql)).toEqual([
       'BEGIN',
-      'SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id FROM employees WHERE emp_id = $1 FOR UPDATE',
+      'SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id, email FROM employees WHERE emp_id = $1 FOR UPDATE',
       'ROLLBACK',
     ]);
   });
@@ -119,7 +136,7 @@ describe('employee update service', () => {
     const fixture = makeFixture();
     fixture.client.query.mockImplementation((sql) => {
       if (sql === 'BEGIN' || sql === 'ROLLBACK') return Promise.resolve({ rows: [], rowCount: 1 });
-      if (/SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id FROM employees/.test(sql)) {
+      if (/SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id, email FROM employees/.test(sql)) {
         return Promise.resolve({ rows: [{
           position_id: null, step: 1, salary_grade_id: null, status: 'Active',
           employee_type: 'Permanent', department: 'HR', plantilla_id: null,
@@ -152,7 +169,7 @@ describe('employee update service', () => {
     }] });
     fixture.client.query.mockImplementation((sql) => {
       if (sql === 'BEGIN' || sql === 'ROLLBACK') return Promise.resolve({ rows: [], rowCount: 1 });
-      if (/SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id FROM employees/.test(sql)) {
+      if (/SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id, email FROM employees/.test(sql)) {
         return Promise.resolve({ rows: [{
           position_id: 3, step: 1, salary_grade_id: 42, status: 'Active',
           employee_type: 'Permanent', department: 'HR', plantilla_id: null,
@@ -183,7 +200,7 @@ describe('employee update service', () => {
     });
     fixture.client.query.mockImplementation((sql) => {
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return Promise.resolve({ rows: [], rowCount: 1 });
-      if (/SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id FROM employees/.test(sql)) {
+      if (/SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id, email FROM employees/.test(sql)) {
         return Promise.resolve({ rows: [{
           position_id: null, step: 1, salary_grade_id: 10, status: 'Active',
           employee_type: 'Permanent', department: 'Old', plantilla_id: 8,

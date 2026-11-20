@@ -6,11 +6,27 @@ import { CheckCircleIcon, ClockIcon, CalendarIcon } from '../../components/Icons
 import PageGuide from '../../components/PageGuide'
 import EmployeeTable from '../../components/EmployeeTable'
 import AttendanceAnalytics from '../AttendanceAnalytics'
+import { apiPost } from '../../utils/api'
+import { saveBlob } from '../../utils/download'
+import { useModal } from '../../components/AppModals'
+
+const csvColumns = ['emp_id', 'date', 'time_in', 'time_out', 'status', 'remarks']
+
+function downloadCsv(filename, rows) {
+  const cell = value => {
+    let text = String(value ?? '')
+    if (/^[\s]*[=+\-@\t\r]/.test(text)) text = `'${text}`
+    return `"${text.replace(/"/g, '""')}"`
+  }
+  const csv = [csvColumns.join(','), ...rows.map(row => csvColumns.map(key => cell(row[key])).join(','))].join('\r\n')
+  saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), filename)
+}
 
 export default function AttendanceLog() {
   const { getEmployees, getAttendance, getAttendanceMonths } = useData()
   const { user, isHR } = useAuth()
   const navigate = useNavigate()
+  const { modal, showAlert, showError } = useModal()
 
   const [employees, setEmployees] = useState([])
   const [records, setRecords] = useState([])
@@ -20,6 +36,9 @@ export default function AttendanceLog() {
   const [empSearch, setEmpSearch] = useState('')
   const [showSuggestions, setShowSuggestions] = useState(false)
   const searchRef = useRef(null)
+  const csvInputRef = useRef(null)
+  const [importingCsv, setImportingCsv] = useState(false)
+  const [loadedFilter, setLoadedFilter] = useState('')
 
   useEffect(() => {
     const load = async () => {
@@ -45,16 +64,27 @@ export default function AttendanceLog() {
   useEffect(() => {
     // Wait for a month: an unfiltered request would read the whole history.
     if (!selectedMonth) return
+    let active = true
+    setLoadedFilter('')
     const load = async () => {
       try {
         const data = await getAttendance({
           emp_id: selectedEmpId || undefined,
           month: selectedMonth,
         })
-        setRecords(data)
-      } catch (err) { console.error('Load attendance records error:', err) }
+        if (active) {
+          setRecords(data)
+          setLoadedFilter(`${selectedMonth}|${selectedEmpId}`)
+        }
+      } catch (err) {
+        if (active) {
+          setRecords([])
+          showError(err.message, 'Load attendance records')
+        }
+      }
     }
     load()
+    return () => { active = false }
   }, [selectedEmpId, selectedMonth])
 
   // Close suggestions when clicking outside
@@ -94,6 +124,36 @@ export default function AttendanceLog() {
     setShowSuggestions(false)
   }
 
+  const handleCsvImport = async event => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setImportingCsv(true)
+    let imported = false
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      const result = await apiPost('/attendance/csv-import', form)
+      imported = true
+      setLoadedFilter('')
+      const months = await getAttendanceMonths()
+      setAvailableMonths(months)
+      const month = selectedMonth || months[0]
+      if (month) {
+        if (month !== selectedMonth) setSelectedMonth(month)
+        else {
+          setRecords(await getAttendance({ emp_id: selectedEmpId || undefined, month }))
+          setLoadedFilter(`${month}|${selectedEmpId}`)
+        }
+      }
+      showAlert(`Imported ${result.imported} attendance records. They will be used in the next payroll preview; existing payroll records are not automatically recalculated.`, 'Import complete')
+    } catch (error) {
+      showError(imported ? `Import succeeded, but the attendance view could not refresh: ${error.message}` : error.message, 'CSV import')
+    } finally {
+      setImportingCsv(false)
+    }
+  }
+
   const present = records.filter(r => r.status === 'Present').length
   const late = records.filter(r => r.status === 'Late').length
   const absent = records.filter(r => r.status === 'Absent').length
@@ -106,6 +166,7 @@ export default function AttendanceLog() {
   return (
     <>
       <PageGuide pageId="attendance-log" />
+      {modal}
       
       <div className="page-header">
         <div className="page-header-left">
@@ -119,9 +180,15 @@ export default function AttendanceLog() {
             </Link>
           )}
           {isHR() && (
-            <Link to="/attendance/simulator" className="btn btn-secondary">
-              Import / Clear Data
-            </Link>
+            <>
+              <button className="btn btn-secondary" onClick={() => downloadCsv('attendance-template.csv', [])}>CSV Template</button>
+              <button className="btn btn-secondary" onClick={() => downloadCsv(`attendance-${selectedMonth}.csv`, records)} disabled={!selectedMonth || loadedFilter !== `${selectedMonth}|${selectedEmpId}` || importingCsv}>Export CSV</button>
+              <button className="btn btn-secondary" onClick={() => csvInputRef.current?.click()} disabled={importingCsv}>{importingCsv ? 'Importing...' : 'Import CSV'}</button>
+              <input ref={csvInputRef} type="file" accept=".csv,text/csv" onChange={handleCsvImport} style={{ display: 'none' }} aria-label="Select attendance CSV" />
+              <Link to="/attendance/simulator" className="btn btn-secondary">
+                Import / Clear Data
+              </Link>
+            </>
           )}
           {selectedMonth && (selectedEmpId || !isHR()) && (
             <button className="btn btn-primary" onClick={() => navigate(`/attendance/dtr/${selectedEmpId || user.emp_id}/${selectedMonth}`)}>

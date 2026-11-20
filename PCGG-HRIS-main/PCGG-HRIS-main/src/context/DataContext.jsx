@@ -17,13 +17,15 @@ export function DataProvider({ children }) {
   }
 
   const addEmployee = async (emp) => {
-    await apiPost('/employees', emp)
+    const result = await apiPost('/employees', emp)
     refresh()
+    return result
   }
 
   const updateEmployee = async (id, data) => {
-    await apiPut(`/employees/${id}`, data)
+    const result = await apiPut(`/employees/${id}`, data)
     refresh()
+    return result
   }
 
   const deleteEmployee = async (id) => {

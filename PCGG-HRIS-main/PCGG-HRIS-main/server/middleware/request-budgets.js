@@ -52,7 +52,7 @@ function createAuthenticatedBudgets(registry = getRateLimitRegistry()) {
     const pathname = req.originalUrl.split('?')[0].replace(/\/+$/, '').toLowerCase();
     const upload = req.is('multipart/form-data');
     const heavy = /^\/api\/reports(?:\/|$)/.test(pathname) ||
-      /\/(?:export|sync|step-increment-report|batch-increment-step|batch-by-type|archive-period|bulk-archive)$/.test(pathname);
+      /\/(?:export|sync|batch-by-type|archive-period|bulk-archive)$/.test(pathname);
     account(req, res, () => {
       if (upload) return uploads(req, res, () => uploadsGlobal(req, res, () => heavyGate(req, res, next)));
       if (heavy) return expensive(req, res, () => expensiveGlobal(req, res, () => heavyGate(req, res, next)));

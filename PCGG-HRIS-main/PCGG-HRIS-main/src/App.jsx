@@ -8,6 +8,7 @@ import Layout from './components/Layout'
 import Login from './pages/Login'
 import PasswordReset from './pages/PasswordReset'
 import VerifyEmail from './pages/VerifyEmail'
+import PasswordChangeForm from './components/PasswordChangeForm'
 
 // Route-level code splitting: each page is its own chunk, fetched on first
 // navigation (Layout wraps <Outlet/> in <Suspense>). Login and the shell stay
@@ -19,6 +20,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'))
 const DashboardAnalytics = lazy(() => import('./pages/Dashboard').then(module => ({ default: module.DashboardAnalytics })))
 const EmployeeList = lazy(() => import('./pages/employees/EmployeeList'))
 const EmployeeDetail = lazy(() => import('./pages/employees/EmployeeDetail'))
+const EmploymentActions = lazy(() => import('./pages/EmploymentActions'))
 const AttendanceLog = lazy(() => import('./pages/attendance/AttendanceLog'))
 const DTRView = lazy(() => import('./pages/attendance/DTRView'))
 const BiometricImport = lazy(() => import('./pages/attendance/BiometricImport'))
@@ -59,6 +61,7 @@ function ProtectedRoute({ children }) {
   const { user } = useAuth()
   if (!user) return <Navigate to="/login" replace />
   if (user.email_verified === false) return <Navigate to="/verify-email" replace />
+  if (user.must_change_password) return <Navigate to="/change-password" replace />
   return children
 }
 
@@ -80,13 +83,22 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
       <Route path="/password-reset" element={user ? <Navigate to="/dashboard" replace /> : <PasswordReset />} />
-      <Route path="/verify-email" element={<AuthOnlyRoute><VerifyEmail /></AuthOnlyRoute>} />
+      <Route path="/verify-email" element={<VerifyEmail />} />
+      <Route path="/change-password" element={<AuthOnlyRoute>
+        {user?.email_verified === false ? <Navigate to="/verify-email" replace /> :
+          <div className="card" style={{ maxWidth: 500, margin: '5vh auto', padding: 24 }}>
+            <h2>Change your password</h2>
+            <p>You must change your password before continuing. A verification code will be sent to your email.</p>
+            <PasswordChangeForm />
+          </div>}
+      </AuthOnlyRoute>} />
       <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="dashboard/analytics" element={<DashboardAnalytics />} />
         <Route path="employees" element={<EmployeeList />} />
         <Route path="employees/:id" element={<EmployeeDetail />} />
+        <Route path="employment-actions" element={<HROnlyRoute><EmploymentActions /></HROnlyRoute>} />
         <Route path="my-profile" element={<EmployeeDetail />} />
         <Route path="account/security" element={<AccountSecurity />} />
         <Route path="settings" element={<Settings />} />

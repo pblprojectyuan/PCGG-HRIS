@@ -1,5 +1,11 @@
 process.env.JWT_SECRET = 'pds-compliance-test-only';
 jest.mock('../db', () => ({}));
+let mockRole = 'Regular Employee';
+jest.mock('../modules/identity/session-security-service', () => ({
+  createSessionSecurityService: () => ({ getSessionState: async () => ({
+    role: mockRole, session_version: 0, is_active: true, must_change_password: false, status: 'Active',
+  }) }),
+}));
 jest.mock('../modules/compliance-records/pds-compliance-service', () => ({
   ...jest.requireActual('../modules/compliance-records/pds-compliance-service'),
   createPdsComplianceService: () => mockCompliance,
@@ -11,7 +17,10 @@ const { validateEmployee } = require('../middleware/validate');
 const mockCompliance = { getOwn: jest.fn(), listOverdue: jest.fn() };
 const app = express();
 app.use('/api/documents', require('./documents'));
-const token = role => `Bearer ${jwt.sign({ emp_id: 'SELF', role }, process.env.JWT_SECRET, { expiresIn: '5m' })}`;
+const token = role => {
+  mockRole = role;
+  return `Bearer ${jwt.sign({ emp_id: 'SELF', role, session_version: 0 }, process.env.JWT_SECRET, { expiresIn: '5m' })}`;
+};
 const validation = express();
 validation.use(express.json());
 validation.all('/employee', validateEmployee, (req, res) => res.sendStatus(204));

@@ -162,74 +162,6 @@ function createReportingService(pool) {
     };
   }
 
-  async function stepIncrementEligibility({ department } = {}) {
-    let deptFilter = '';
-    const params = [];
-
-    if (department) {
-      deptFilter = 'AND e.department = $1';
-      params.push(department);
-    }
-
-    const result = await pool.query(`
-      SELECT
-        e.emp_id,
-        e.first_name,
-        e.last_name,
-        e.department,
-        e.step as current_step,
-        sg.grade,
-        sg.monthly_salary as current_salary,
-        p.title as position_title,
-        CASE WHEN sg.grade = 33 THEN 2 ELSE 8 END as max_step,
-        (CASE WHEN sg.grade = 33 THEN 2 ELSE 8 END) - e.step as steps_remaining
-      FROM employees e
-      JOIN salary_grades sg ON e.salary_grade_id = sg.id AND sg.step = e.step
-      LEFT JOIN positions p ON e.position_id = p.id
-      WHERE e.status = 'Active'
-        AND e.salary_grade_id IS NOT NULL
-        AND e.step < (CASE WHEN sg.grade = 33 THEN 2 ELSE 8 END)
-        ${deptFilter}
-      ORDER BY e.department ASC, e.last_name ASC, e.first_name ASC
-    `, params);
-
-    const empIds = result.rows.map(r => r.emp_id);
-    let lastIncrementMap = {};
-
-    // Try to get last increment date from audit_trail
-    if (empIds.length > 0) {
-      try {
-        const auditResult = await pool.query(`
-          SELECT emp_id, MAX(created_at) as last_increment_date
-          FROM audit_trail
-          WHERE action = 'STEP_INCREMENT' AND emp_id = ANY($1)
-          GROUP BY emp_id
-        `, [empIds]);
-
-        auditResult.rows.forEach(r => {
-          lastIncrementMap[r.emp_id] = r.last_increment_date;
-        });
-      } catch {
-        // audit_trail may not exist or have different schema — graceful fallback
-        lastIncrementMap = {};
-      }
-    }
-
-    return result.rows.map(r => ({
-      emp_id: r.emp_id,
-      first_name: r.first_name,
-      last_name: r.last_name,
-      department: r.department,
-      position_title: r.position_title,
-      grade: r.grade,
-      current_step: r.current_step,
-      max_step: r.max_step,
-      steps_remaining: r.steps_remaining,
-      current_salary: parseFloat(r.current_salary || 0),
-      last_increment_date: lastIncrementMap[r.emp_id] || null
-    }));
-  }
-
   // Department Supervisors may only report on their own department. The session
   // token carries emp_id + role only, so the department is resolved from the
   // employee record; without one the request is refused (fail closed) rather than
@@ -247,7 +179,6 @@ function createReportingService(pool) {
     salaryDistribution,
     positionAssignments,
     payrollCost,
-    stepIncrementEligibility,
   };
 }
 

@@ -61,7 +61,7 @@ export default function VerifyEmail() {
         <h2 style={{ marginTop: 0 }}>Verify your email</h2>
         <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>
           {user?.email ? (
-            <>We sent a verification link to <strong>{user.email}</strong>. Check your inbox or paste the token below.</>
+            <>Check <strong>{user.email}</strong> for a verification link, or request a new email below.</>
           ) : (
             'Enter the verification token from your email.'
           )}
@@ -84,11 +84,10 @@ export default function VerifyEmail() {
           <button type="button" className="btn btn-primary" disabled={loading || !token} onClick={() => handleVerify()}>
             {loading ? 'Verifying…' : 'Verify email'}
           </button>
-          <button type="button" className="btn btn-secondary" disabled={loading} onClick={handleResend}>
+          {user && <button type="button" className="btn btn-secondary" disabled={loading} onClick={handleResend}>
             Resend verification email
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={logout}>Sign out</button>
-          <Link to="/dashboard" style={{ fontSize: 13, textAlign: 'center', marginTop: 8 }}>Back to dashboard</Link>
+          </button>}
+          {user ? <button type="button" className="btn btn-secondary" onClick={logout}>Sign out</button> : <Link to="/login">Sign in</Link>}
         </div>
       </div>
     </div>

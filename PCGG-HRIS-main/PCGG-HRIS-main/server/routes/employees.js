@@ -32,7 +32,6 @@ const { createEmployeeDeploymentService } = require('../modules/core-hr/employee
 const { createEmployeeUpdateService } = require('../modules/core-hr/employee-update-service');
 const { createEmployeeLifecycleService } = require('../modules/core-hr/employee-lifecycle-service');
 const { createEmployeeReferenceService } = require('../modules/core-hr/employee-reference-service');
-const { createStepIncrementService } = require('../modules/compensation/step-increment-service');
 const { resolveDeployment } = require('../modules/core-hr/deployment-service');
 const { createIdentityService } = require('../modules/identity/identity-service');
 const { createLeaveBalanceService } = require('../modules/leave/leave-balance-service');
@@ -91,7 +90,6 @@ const employeeUpdateService = createEmployeeUpdateService({
   leaveBalanceService: employeeLeaveBalanceService,
 });
 const employeeLifecycleService = createEmployeeLifecycleService(pool, employeeIdentityService);
-const stepIncrementService = createStepIncrementService(pool);
 const employeeReferenceService = createEmployeeReferenceService(pool);
 
 // GET /api/employees
@@ -108,16 +106,6 @@ router.get('/', authenticate, async (req, res) => {
       return res.status(503).json({ error: err.message, code: 'UNAVAILABLE' });
     }
     console.error('GET /employees error:', err);
-    res.status(500).json({ error: 'An internal server error occurred.' });
-  }
-});
-
-// GET /api/employees/step-increment-report
-router.get('/step-increment-report', authenticate, requireRole(...HR_ROLES), async (req, res) => {
-  try {
-    res.json(await employeeReferenceService.getStepIncrementReport(req.query));
-  } catch (err) {
-    console.error('GET /employees/step-increment-report error:', err);
     res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
@@ -265,89 +253,5 @@ router.delete('/:id', authenticate, requireRole(...HR_ROLES), async (req, res) =
     res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
-
-// POST /api/employees/batch-increment-step
-router.post('/batch-increment-step', authenticate, async (req, res) => {
-  try {
-    // Restrict to HR Administrator role
-    if (!['HR Administrator', 'Super Administrator'].includes(req.user.role)) {
-      return res.status(403).json({ error: 'Access denied. HR Administrator role required.' });
-    }
-
-    res.json(await stepIncrementService.incrementBatch(
-      req.body?.empIds,
-      req.user.emp_id || req.user.id
-    ));
-  } catch (err) {
-    if (err.status) return res.status(err.status).json({ error: err.message });
-    console.error('POST /employees/batch-increment-step error:', err);
-    res.status(500).json({ error: 'An internal server error occurred.' });
-  }
-});
-
-// POST /api/employees/:empId/increment-step
-router.post('/:empId/increment-step', authenticate, async (req, res) => {
-  try {
-    // Restrict to HR Administrator role
-    if (!['HR Administrator', 'Super Administrator'].includes(req.user.role)) {
-      return res.status(403).json({ error: 'Access denied. HR Administrator role required.' });
-    }
-
-    const result = await stepIncrementService.increment(
-      req.params.empId,
-      req.user.emp_id || req.user.id
-    );
-    res.json(result);
-  } catch (err) {
-    console.error('POST /employees/:empId/increment-step error:', err);
-    if (err.status && (err.status === 400 || err.status === 404)) {
-      return res.status(err.status).json({ error: err.message });
-    }
-    if (err.expose) {
-      return res.status(err.status).json({ error: err.message });
-    }
-    res.status(500).json({ error: 'An internal server error occurred.' });
-  }
-});
-
-// POST /api/employees/:id/set-password — HR Admin sets a new password for an employee
-router.post(
-  '/:id/set-password',
-  authenticate,
-  requireRole('Super Administrator', 'HR Administrator'),
-  async (req, res) => {
-    const { new_password } = req.body;
-
-    if (!new_password) {
-      return res.status(400).json({ error: 'new_password is required.' });
-    }
-    if (new_password.length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
-    }
-    if (new_password.length > 128) {
-      return res.status(400).json({ error: 'Password must not exceed 128 characters.' });
-    }
-
-    try {
-      const employee = await employeeIdentityService.setEmployeePassword(
-        pool,
-        req.params.id,
-        new_password,
-        req.user.emp_id
-      );
-      if (!employee) {
-        return res.status(404).json({ error: 'Employee not found.' });
-      }
-
-      res.json({
-        success: true,
-        message: `Password for ${employee.first_name} ${employee.last_name} has been reset.`
-      });
-    } catch (err) {
-      console.error('HR set-password error:', err);
-      res.status(500).json({ error: 'An internal server error occurred.' });
-    }
-  }
-);
 
 module.exports = router;

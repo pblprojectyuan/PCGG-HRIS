@@ -439,16 +439,26 @@ are **retired**. Salary Grade management and Plantilla remain active. See
 2. Open the application and enter the Employee ID and password.
 3. Complete the MFA challenge if MFA is enabled.
 4. Complete email verification if the account requires it.
-5. Open **Settings > Account Security** at the bottom of the sidebar, change the initial password, and configure MFA.
-6. Sign out when finished, especially on a shared workstation.
+5. If required, request a verification code by email and change the initial password before accessing the application. Sign in again with the new password.
+6. Optionally configure an authenticator app under **Account Security**. Sign out when finished, especially on a shared workstation.
 
 The frontend keeps its session token in browser `sessionStorage` and restores the
 session through `GET /api/auth/me`. Invalid/expired API sessions normally redirect
 to login. This is not a cookie-based session implementation.
 
-For forgotten passwords, use the recovery page. If verification/reset mail does
-not arrive, contact ICT; do not assume SMTP is configured merely because the
-recovery screen exists.
+For forgotten passwords, submit a request on the recovery page. HR reviews it
+under **Account Security > Password Reset Requests**; an approved request
+sends a six-digit code valid for 15 minutes. Enter the code on the recovery page.
+Five incorrect codes invalidate the request; submit a new request after expiry.
+For ordinary password changes, request an emailed code from Account Security.
+All existing sessions are invalidated after a password change or reset.
+Only HR can change an account email address. After a change, the employee must
+sign in and request a verification email for the new address; existing sessions
+and pending password verification codes are invalidated.
+If the employee cannot sign in, completing an HR-approved password reset with
+the emailed code also verifies the current address.
+If mail does not arrive, contact ICT; do not assume SMTP is configured merely
+because the recovery screen exists.
 
 #### Personal profile photo
 
@@ -532,6 +542,14 @@ eligibility entries plus optional renewal metadata.
 4. If a record is wrong or missing, file a **DTR Correction** with the required details/evidence.
 5. Track the request; an employee filing does not itself approve the correction.
 6. After review, open the monthly **DTR** and print only after checking completeness.
+
+HR can download the attendance CSV template, import records, and export the
+selected attendance view. The template columns are `emp_id,date,time_in,time_out,status,remarks`;
+dates use `YYYY-MM-DD`, times use `HH:MM` or `HH:MM:SS`, and status is
+`Present`, `Late`, or `Absent`. Absent rows have no clock times. Imports reject
+duplicate employee/date entries rather than overwrite existing attendance.
+Imported entries are included in subsequent payroll previews for their period;
+existing payroll records are not automatically recalculated.
 
 A missing attendance row can indicate an unmatched work number, a cloud-sync
 problem, a missing punch, or a schedule issue. The app does not yet provide a
@@ -875,8 +893,14 @@ Source: [HRDD service](../server/modules/integrations/hrdd-integration-service.j
 
 ### 9.3 Email
 
-The current mail helper uses Gmail SMTP through Nodemailer for verification and
-password recovery. `SMTP_USER` and `SMTP_PASS` are deployment secrets.
+The mail helper uses Nodemailer with `SMTP_HOST`, `SMTP_PORT`, and `SMTP_TLS`
+(`starttls`, `tls`, or `none`). For Gmail, use port 587 and `starttls`, and set
+`SMTP_USER`, `SMTP_PASS` (a Gmail app password), and `SMTP_FROM` locally as
+authorized by the organization. Never commit or share the app password.
+Messages use the authorized `SMTP_FROM` address without an application-supplied
+display name.
+Set `APP_URL` to the browser-facing URL; replace the local development value
+when the application is deployed.
 Missing or invalid email configuration is a functional problem for these flows,
 not merely an optional notification issue.
 
@@ -982,6 +1006,7 @@ configuration or commit credentials.
 | `FORCE_HTTPS` | Enable behind a correctly configured TLS proxy |
 | `RATE_LIMIT_REDIS_URL`, `RATE_LIMIT_NAMESPACE` | Shared protection store; Redis is mandatory in production |
 | `DB_*`, `HTTP_*` | Connection, queue, request, and timeout budgets |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_FROM` | SMTP relay, TLS mode and authorized sender |
 | `SMTP_USER`, `SMTP_PASS`, `MFA_ISSUER` | Email credentials and authenticator label |
 | `HRDD_API_KEY` | Inbound leave-system integration secret |
 | `CROSSCHEX_*`, `DATABASE_URL_DIRECT` | Optional biometric integration and direct lock connection |

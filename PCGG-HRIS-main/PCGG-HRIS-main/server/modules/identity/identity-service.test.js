@@ -16,18 +16,6 @@ test('real bcrypt stores salted cost-12 hashes rather than plaintext and rejects
   expect(await bcrypt.compare('incorrect-password', first)).toBe(false);
   expect(client.query.mock.calls.every(([, params]) => !params.includes(password))).toBe(true);
 });
-
-test('HR reset writes a real cost-12 hash, never the supplied plaintext', async () => {
-  const service = createIdentityService({ hashPassword: bcrypt.hash });
-  const pool = { query: jest.fn().mockResolvedValue({ rows: [{ emp_id: 'TEST-1' }] }) };
-  const password = 'Synthetic-Reset-Only!42';
-  await service.setEmployeePassword(pool, 'TEST-1', password, 'TEST-HR');
-  const hash = pool.query.mock.calls[1][1][0];
-  expect(bcrypt.getRounds(hash)).toBe(12);
-  expect(await bcrypt.compare(password, hash)).toBe(true);
-  expect(JSON.stringify(pool.query.mock.calls)).not.toContain(password);
-});
-
 test('creates employee credentials using a generated hash and existing defaults', async () => {
   const hashPassword = jest.fn().mockResolvedValue('hashed-default');
   const service = createIdentityService({ hashPassword });
@@ -37,12 +25,12 @@ test('creates employee credentials using a generated hash and existing defaults'
 
   expect(hashPassword).toHaveBeenCalledWith('pcgg1234', 12);
   expect(client.query).toHaveBeenCalledWith(
-    'INSERT INTO users (emp_id, password_hash, role, email_verified) VALUES ($1, $2, $3, FALSE)',
+    'INSERT INTO users (emp_id, password_hash, role, email_verified, must_change_password) VALUES ($1, $2, $3, FALSE, TRUE)',
     ['EMP-1', 'hashed-default', 'Regular Employee']
   );
 });
 
-test('uses supplied password and role when provisioning an employee identity', async () => {
+test('assigns the regular employee role even when a privileged role is supplied at creation', async () => {
   const hashPassword = jest.fn().mockResolvedValue('hashed-password');
   const service = createIdentityService({ hashPassword });
   const client = { query: jest.fn().mockResolvedValue({ rows: [] }) };
@@ -50,7 +38,7 @@ test('uses supplied password and role when provisioning an employee identity', a
   await service.createEmployeeUser(client, { emp_id: 'EMP-2', password: 'secret-value', role: 'Payroll Officer' });
 
   expect(hashPassword).toHaveBeenCalledWith('secret-value', 12);
-  expect(client.query.mock.calls[0][1]).toEqual(['EMP-2', 'hashed-password', 'Payroll Officer']);
+  expect(client.query.mock.calls[0][1]).toEqual(['EMP-2', 'hashed-password', 'Regular Employee']);
 });
 
 test('updates an employee role through Identity', async () => {
@@ -77,34 +65,14 @@ test('toggles an employee identity active state through Identity', async () => {
   );
 });
 
-test('resets an existing employee password and records the HR audit event', async () => {
-  const hashPassword = jest.fn().mockResolvedValue('hashed-new-password');
-  const service = createIdentityService({ hashPassword });
-  const pool = { query: jest.fn()
-    .mockResolvedValueOnce({ rows: [{ emp_id: 'EMP-5', first_name: 'Grace', last_name: 'Hopper' }] })
-    .mockResolvedValueOnce({ rows: [], rowCount: 1 })
-    .mockResolvedValueOnce({ rows: [], rowCount: 1 }) };
-
-  const employee = await service.setEmployeePassword(pool, 'EMP-5', 'long-password', 'HR-1');
-
-  expect(employee).toEqual({ emp_id: 'EMP-5', first_name: 'Grace', last_name: 'Hopper' });
-  expect(hashPassword).toHaveBeenCalledWith('long-password', 12);
-  expect(pool.query.mock.calls[1]).toEqual([
-    'UPDATE users SET password_hash = $1 WHERE emp_id = $2',
-    ['hashed-new-password', 'EMP-5'],
-  ]);
-  expect(pool.query.mock.calls[2][1]).toEqual([
-    'EMP-5', JSON.stringify({ reset_by: 'HR-1', method: 'hr_admin' }), 'HR-1',
-  ]);
-});
-
-test('returns null and avoids password writes for a missing employee', async () => {
-  const hashPassword = jest.fn();
-  const service = createIdentityService({ hashPassword });
-  const pool = { query: jest.fn().mockResolvedValue({ rows: [] }) };
-
-  await expect(service.setEmployeePassword(pool, 'MISSING', 'long-password', 'HR-1')).resolves.toBeNull();
-
-  expect(pool.query).toHaveBeenCalledTimes(1);
-  expect(hashPassword).not.toHaveBeenCalled();
+test('invalidates email and password challenges when an account email changes', async () => {
+  const service = createIdentityService({ hashPassword: jest.fn() });
+  const client = { query: jest.fn().mockResolvedValue({ rows: [] }) };
+  await service.invalidateEmailSecurity(client, 'EMP-4', 'HR-1');
+  const statements = client.query.mock.calls.map(([sql]) => sql);
+  expect(statements[0]).toContain('email_verified = FALSE, session_version = session_version + 1');
+  expect(statements[1]).toContain('email_verification_tokens SET used = TRUE');
+  expect(statements[2]).toContain('password_change_challenges SET used = TRUE');
+  expect(statements[3]).toContain("status = 'Expired'");
+  expect(statements[4]).toContain('ACCOUNT_EMAIL_CHANGED');
 });

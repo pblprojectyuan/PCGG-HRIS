@@ -1,21 +1,36 @@
 /**
  * Email Service — PCGG HRIS
- * Uses Nodemailer with Gmail SMTP (App Password authentication).
+ * Uses Nodemailer with a configurable SMTP relay.
  *
  * Configuration via environment variables:
- *   SMTP_USER — Gmail address (e.g. pcggadmin@gmail.com)
- *   SMTP_PASS — Gmail App Password (16 chars, no spaces)
+ *   SMTP_HOST, SMTP_PORT, SMTP_TLS — relay host, port and tls/starttls mode
+ *   SMTP_USER, SMTP_PASS — relay credentials (optional for trusted relays)
+ *   SMTP_FROM — authorized sender address
  *   APP_URL   — Base URL of the app (e.g. http://192.168.1.7:3000)
  */
 const nodemailer = require('nodemailer');
 
 // ── Transporter ──────────────────────────────────────────────────────────────
+const smtpMode = process.env.SMTP_TLS || 'starttls';
+if (!['tls', 'starttls', 'none'].includes(smtpMode)) {
+  throw new Error('SMTP_TLS must be tls, starttls, or none.');
+}
+const smtpPort = Number(process.env.SMTP_PORT || (smtpMode === 'tls' ? 465 : 587));
+if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+  throw new Error('SMTP_PORT must be a valid port number.');
+}
+if (Boolean(process.env.SMTP_USER) !== Boolean(process.env.SMTP_PASS)) {
+  throw new Error('SMTP_USER and SMTP_PASS must be configured together.');
+}
 const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
-  },
+  host: process.env.SMTP_HOST || 'smtp.gmail.com',
+  port: smtpPort,
+  secure: smtpMode === 'tls',
+  requireTLS: smtpMode === 'starttls',
+  ...(smtpMode === 'none' ? { ignoreTLS: true } : {}),
+  ...(process.env.SMTP_USER ? {
+    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+  } : {}),
 });
 
 /**
@@ -32,7 +47,7 @@ transporter.verify((err) => {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const APP_URL  = process.env.APP_URL  || 'http://localhost:3000';
-const FROM     = `"PCGG HRIS" <${process.env.SMTP_USER}>`;
+const FROM     = process.env.SMTP_FROM || process.env.SMTP_USER || '';
 
 // Escape user-supplied values before embedding them in HTML email bodies.
 function escHtml(value) {
@@ -210,4 +225,15 @@ async function sendEmailVerificationEmail(toEmail, firstName, verifyToken) {
   });
 }
 
-module.exports = { sendPasswordResetEmail, sendEmailVerificationEmail };
+async function sendPasswordVerificationCode(toEmail, firstName, code, purpose) {
+  const action = purpose === 'reset' ? 'reset your password' : 'change your password';
+  await transporter.sendMail({
+    from: FROM,
+    to: toEmail,
+    subject: 'PCGG HRIS - Password verification code',
+    text: `Hello ${firstName},\n\nYour code to ${action} is ${code}. It expires in 15 minutes. Do not share it.\n\nIf you did not request this, contact HR.`,
+    html: `<p>Hello ${escHtml(firstName)},</p><p>Your code to ${action} is <strong>${code}</strong>. It expires in 15 minutes. Do not share it.</p><p>If you did not request this, contact HR.</p>`,
+  });
+}
+
+module.exports = { sendPasswordResetEmail, sendEmailVerificationEmail, sendPasswordVerificationCode };

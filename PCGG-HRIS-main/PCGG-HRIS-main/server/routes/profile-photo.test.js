@@ -3,6 +3,12 @@ process.env.NODE_ENV = 'test';
 delete process.env.RATE_LIMIT_REDIS_URL;
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 jest.mock('../db', () => ({}));
+let mockRole = 'Regular Employee';
+jest.mock('../modules/identity/session-security-service', () => ({
+  createSessionSecurityService: () => ({ getSessionState: async () => ({
+    role: mockRole, session_version: 0, is_active: true, must_change_password: false, status: 'Active',
+  }) }),
+}));
 jest.mock('../middleware/rate-limits', () => ({
   getRateLimitRegistry: () => ({ limiter: () => (req, res, next) => next() }),
 }));
@@ -22,7 +28,10 @@ const mockService = { getMetadata: jest.fn(), getImage: jest.fn(), save: jest.fn
 const app = express();
 app.use('/api/profile-photo', require('./profile-photo'));
 const photo = { id: '12345678-1234-1234-1234-123456789012', uploaded_at: '2026-11-14T00:00:00Z' };
-const bearer = role => `Bearer ${jwt.sign({ emp_id: 'EMP-SELF', role }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' })}`;
+const bearer = role => {
+  mockRole = role;
+  return `Bearer ${jwt.sign({ emp_id: 'EMP-SELF', role, session_version: 0 }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' })}`;
+};
 let root;
 let image;
 

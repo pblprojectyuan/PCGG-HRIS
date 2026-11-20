@@ -128,8 +128,12 @@ services:
       HTTP_MAX_CONNECTIONS: ${HTTP_MAX_CONNECTIONS:-200}
       HTTP_MAX_ACTIVE_REQUESTS: ${HTTP_MAX_ACTIVE_REQUESTS:-32}
       # ---- Email ----
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_TLS: ${SMTP_TLS:-starttls}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       # ---- HRDD integration ----
       HRDD_API_KEY: ${HRDD_API_KEY:-}
       # ---- Domain event outbox ----

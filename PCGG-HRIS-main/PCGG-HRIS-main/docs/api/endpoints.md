@@ -73,6 +73,7 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 
 | Method | Path | Auth |
 |---|---|---|
+| POST | `/csv-import` | bearer+HR_ROLES |
 | GET | `/` | bearer |
 | GET | `/months` | bearer |
 | GET | `/wfh/today` | bearer |
@@ -106,6 +107,9 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 | POST | `/request-reset` | public? |
 | POST | `/reset-password` | public? |
 | POST | `/change-password` | bearer |
+| POST | `/password-change-code` | bearer |
+| GET | `/password-reset-requests` | bearer+HR_ROLES |
+| POST | `/password-reset-requests/:id/review` | bearer+HR_ROLES |
 
 ### `/api/auth`  (`server/routes/auth-mfa.js`)
 
@@ -202,7 +206,6 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 |---|---|---|
 | POST | `/pds-import/preview` | bearer+HR_ROLES |
 | GET | `/` | bearer |
-| GET | `/step-increment-report` | bearer+HR_ROLES |
 | GET | `/next-id` | bearer+HR_ROLES |
 | GET | `/pds-suggestions` | bearer |
 | GET | `/:id` | bearer |
@@ -210,9 +213,6 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 | POST | `/deploy` | bearer+HR_ROLES |
 | PUT | `/:id` | bearer |
 | DELETE | `/:id` | bearer+HR_ROLES |
-| POST | `/batch-increment-step` | bearer |
-| POST | `/:empId/increment-step` | bearer |
-| POST | `/:id/set-password` | bearer |
 
 ### `/api/pds-records`  (`server/routes/pds-records.js`)
 
@@ -228,6 +228,19 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 |---|---|---|
 | GET | `/:emp_id` | bearer |
 | POST | `/` | bearer+HR_ROLES |
+
+### `/api/employment-actions`  (`server/routes/employment-actions.js`)
+
+| Method | Path | Auth |
+|---|---|---|
+| GET | `/` | bearer+HR_ROLES |
+| POST | `/` | bearer+HR_ROLES |
+| PUT | `/:id/checklist` | bearer+HR_ROLES |
+| POST | `/:id/cancel` | bearer+HR_ROLES |
+
+Offboarding can be scheduled for its effective date. Promotions use the 15th or
+30th (February uses the 28th); the new position and salary step apply from the
+next payroll period. Due actions are applied by the server worker.
 
 ### `/api/employment-types`  (`server/routes/employment-types.js`)
 
@@ -395,7 +408,6 @@ Read-only legacy lookup used by the employee pages; position management is in `/
 | GET | `/salary-distribution` | bearer+REPORT_ROLES |
 | GET | `/position-assignments` | bearer+REPORT_ROLES |
 | GET | `/payroll-cost` | bearer+REPORT_ROLES |
-| GET | `/step-increment-eligibility` | bearer+REPORT_ROLES |
 
 ### `/api/salary-grades`  (`server/routes/salary-grades.js`)
 
