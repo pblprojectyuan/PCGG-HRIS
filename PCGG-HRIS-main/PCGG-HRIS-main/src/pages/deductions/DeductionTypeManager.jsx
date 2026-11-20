@@ -2,6 +2,14 @@ import { useState, useEffect } from 'react'
 import { apiGet, apiPost, apiPut } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
+import {
+  DEDUCTION_CATEGORIES,
+  DEDUCTION_FREQUENCIES,
+  categoryLabel,
+  formatPeso,
+  frequencyLabel,
+  maximumText,
+} from '../../modules/compensation/deduction-catalog'
 
 export default function DeductionTypeManager() {
   const [deductionTypes, setDeductionTypes] = useState([])
@@ -9,8 +17,9 @@ export default function DeductionTypeManager() {
   const [showModal, setShowModal] = useState(false)
   const [editingType, setEditingType] = useState(null)
   const [filter, setFilter] = useState('ALL')
+  const [categoryFilter, setCategoryFilter] = useState('ALL')
   const [employmentTypes, setEmploymentTypes] = useState([])
-  const { modal, showError } = useModal()
+  const { modal, showError, showConfirm } = useModal()
 
   useEffect(() => {
     loadDeductionTypes()
@@ -42,7 +51,7 @@ export default function DeductionTypeManager() {
     setShowModal(true)
   }
 
-  const handleToggleActive = async (type) => {
+  const applyActive = async (type) => {
     try {
       await apiPut(`/deductions/types/${type.id}`, { is_active: !type.is_active })
       loadDeductionTypes()
@@ -51,7 +60,22 @@ export default function DeductionTypeManager() {
     }
   }
 
+  const handleToggleActive = (type) => {
+    // Turning off a statutory item stops it being deducted from every payslip.
+    if (type.is_active && type.category === 'STATUTORY') {
+      showConfirm({
+        title: 'Deactivate Statutory Deduction',
+        message: `${type.name} will no longer be deducted when payroll is generated. Deactivate it?`,
+        confirmLabel: 'Deactivate',
+        onConfirm: () => applyActive(type),
+      })
+      return
+    }
+    applyActive(type)
+  }
+
   const filteredTypes = deductionTypes.filter(type => {
+    if (categoryFilter !== 'ALL' && (type.category || 'OTHER') !== categoryFilter) return false
     if (filter === 'ALL') return true
     return type.applies_to === filter
   })
@@ -80,8 +104,20 @@ export default function DeductionTypeManager() {
       </div>
 
       <div className="card" style={{ marginBottom: 20 }}>
-        <div className="card-body">
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <label style={{ fontWeight: 500 }}>Category:</label>
+            {[{ value: 'ALL', label: 'All' }, ...DEDUCTION_CATEGORIES].map(category => (
+              <button
+                key={category.value}
+                onClick={() => setCategoryFilter(category.value)}
+                className={`btn btn-sm ${categoryFilter === category.value ? 'btn-primary' : 'btn-secondary'}`}
+              >
+                {category.label}
+              </button>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <label style={{ fontWeight: 500 }}>Filter by Employee Type:</label>
             {['ALL', ...employmentTypes.map(t => t.name)].map(type => (
               <button
@@ -106,8 +142,10 @@ export default function DeductionTypeManager() {
               <tr>
                 <th>Code</th>
                 <th>Name</th>
+                <th>Category</th>
                 <th>Calculation Method</th>
                 <th style={{ textAlign: 'right' }}>Rate/Amount</th>
+                <th>Maximum</th>
                 <th style={{ textAlign: 'center' }}>Applies To</th>
                 <th style={{ textAlign: 'center' }}>Mandatory</th>
                 <th style={{ textAlign: 'center' }}>Status</th>
@@ -125,16 +163,28 @@ export default function DeductionTypeManager() {
                     )}
                   </td>
                   <td>
+                    <span className="badge badge-default">{categoryLabel(type.category)}</span>
+                    {type.lender && (
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{type.lender}</div>
+                    )}
+                  </td>
+                  <td>
                     <span className="badge badge-primary">
                       {type.calculation_method.replace('_', ' ')}
                     </span>
                   </td>
                   <td style={{ textAlign: 'right' }}>
-                    {type.calculation_method === 'FIXED' && `₱${parseFloat(type.fixed_amount).toLocaleString()}`}
+                    {type.calculation_method === 'FIXED' && (
+                      type.fixed_amount != null && parseFloat(type.fixed_amount) > 0
+                        ? formatPeso(type.fixed_amount)
+                        : <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Set per employee</span>
+                    )}
                     {(type.calculation_method === 'PERCENTAGE_BASIC' || type.calculation_method === 'PERCENTAGE_GROSS') && 
                       `${parseFloat(type.rate)}%`}
                     {type.calculation_method === 'FORMULA' && <span style={{ fontSize: 11 }}>Formula</span>}
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{frequencyLabel(type.frequency).split(' (')[0]}</div>
                   </td>
+                  <td style={{ fontSize: 12, maxWidth: 220 }}>{maximumText(type)}</td>
                   <td style={{ textAlign: 'center' }}>
                     <span className="badge badge-default">{type.applies_to}</span>
                   </td>
@@ -163,7 +213,7 @@ export default function DeductionTypeManager() {
               ))}
               {filteredTypes.length === 0 && (
                 <tr>
-                  <td colSpan="8" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+                  <td colSpan="10" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
                     No deduction types found
                   </td>
                 </tr>
@@ -202,11 +252,19 @@ function DeductionTypeModal({ deductionType, employmentTypes, onClose, onSave })
     fixed_amount: deductionType?.fixed_amount || '',
     formula: deductionType?.formula || '',
     applies_to: deductionType?.applies_to || 'ALL',
+    category: deductionType?.category || 'OTHER',
+    lender: deductionType?.lender || '',
+    frequency: deductionType?.frequency || 'PER_PERIOD',
+    max_amount: deductionType?.max_amount ?? '',
+    max_note: deductionType?.max_note || '',
     is_mandatory: deductionType?.is_mandatory || false,
     is_active: deductionType?.is_active !== undefined ? deductionType.is_active : true
   })
   const [loading, setLoading] = useState(false)
   const { modal, showError } = useModal()
+
+  // Loans take their amount from each employee's own loan record.
+  const amountPerEmployee = formData.category === 'LOAN'
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -218,11 +276,16 @@ function DeductionTypeModal({ deductionType, employmentTypes, onClose, onSave })
         description: formData.description,
         calculation_method: formData.calculation_method,
         applies_to: formData.applies_to,
+        category: formData.category,
+        lender: formData.lender,
+        frequency: formData.frequency,
+        max_amount: formData.max_amount,
+        max_note: formData.max_note,
         is_mandatory: formData.is_mandatory,
         is_active: formData.is_active
       }
       if (formData.calculation_method === 'FIXED') {
-        cleanData.fixed_amount = formData.fixed_amount || 0
+        cleanData.fixed_amount = formData.fixed_amount === '' && amountPerEmployee ? null : (formData.fixed_amount || 0)
         cleanData.rate = null; cleanData.formula = null
       } else if (formData.calculation_method === 'PERCENTAGE_BASIC' || formData.calculation_method === 'PERCENTAGE_GROSS') {
         cleanData.rate = formData.rate || 0
@@ -291,6 +354,68 @@ function DeductionTypeModal({ deductionType, employmentTypes, onClose, onSave })
 
             <div className="form-grid">
               <div className="form-group">
+                <label>Category *</label>
+                <select
+                  value={formData.category}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                >
+                  {DEDUCTION_CATEGORIES.map(category => (
+                    <option key={category.value} value={category.value}>{category.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label>Lender / Agency</label>
+                <input
+                  type="text"
+                  value={formData.lender}
+                  onChange={(e) => setFormData({ ...formData, lender: e.target.value })}
+                  placeholder="Ginhawa, Pag-IBIG, SSS"
+                  maxLength={80}
+                />
+              </div>
+            </div>
+
+            <div className="form-grid">
+              <div className="form-group">
+                <label>Taken *</label>
+                <select
+                  value={formData.frequency}
+                  onChange={(e) => setFormData({ ...formData, frequency: e.target.value })}
+                >
+                  {DEDUCTION_FREQUENCIES.map(frequency => (
+                    <option key={frequency.value} value={frequency.value}>{frequency.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label>Maximum Amount (₱)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={formData.max_amount}
+                  onChange={(e) => setFormData({ ...formData, max_amount: e.target.value })}
+                  placeholder="Leave blank if there is no fixed maximum"
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label>Maximum Note</label>
+              <input
+                type="text"
+                value={formData.max_note}
+                onChange={(e) => setFormData({ ...formData, max_note: e.target.value })}
+                placeholder="e.g. 90% of Pag-IBIG Regular Savings"
+                maxLength={200}
+              />
+            </div>
+
+            <div className="form-grid">
+              <div className="form-group">
                 <label>Calculation Method *</label>
                 <select
                   value={formData.calculation_method}
@@ -306,14 +431,14 @@ function DeductionTypeModal({ deductionType, employmentTypes, onClose, onSave })
 
               {formData.calculation_method === 'FIXED' && (
                 <div className="form-group">
-                  <label>Fixed Amount *</label>
+                  <label>Fixed Amount {amountPerEmployee ? '' : '*'}</label>
                   <input
                     type="number"
                     step="0.01"
                     value={formData.fixed_amount}
                     onChange={(e) => setFormData({ ...formData, fixed_amount: e.target.value })}
-                    placeholder="5000.00"
-                    required
+                    placeholder={amountPerEmployee ? 'Set per employee' : '5000.00'}
+                    required={!amountPerEmployee}
                   />
                 </div>
               )}

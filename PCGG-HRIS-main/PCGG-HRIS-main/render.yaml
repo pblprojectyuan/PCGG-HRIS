@@ -34,6 +34,12 @@ services:
         sync: false
       - key: DATABASE_SSL
         value: "true"
+      # Shared counters are mandatory in production; provision Redis separately.
+      # Use a private connection or TLS. No Redis resource is created here.
+      - key: RATE_LIMIT_REDIS_URL
+        sync: false
+      - key: RATE_LIMIT_NAMESPACE
+        value: pcgg-hris-production
       # Vercel frontend origin (comma-separated if you add a custom domain):
       #   https://pcgg-hris.vercel.app
       - key: CORS_ORIGINS

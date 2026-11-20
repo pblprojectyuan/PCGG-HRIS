@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
 import { apiGet } from '../../utils/api'
+import { buildPayrollStatement } from '../../modules/compensation/payroll-statement'
 import PageGuide from '../../components/PageGuide'
 
 export default function Payslip() {
@@ -13,6 +14,7 @@ export default function Payslip() {
   const [emp, setEmp] = useState(null)
   const [adjustments, setAdjustments] = useState([])
   const [earningTypeLabels, setEarningTypeLabels] = useState({})
+  const [deductionLabels, setDeductionLabels] = useState({})
   const [loading, setLoading] = useState(true)
   const [accessDenied, setAccessDenied] = useState(false)
   const [isArchived, setIsArchived] = useState(false)
@@ -36,7 +38,7 @@ export default function Payslip() {
         setP(payroll)
         setIsArchived(!!payroll.is_archived)
 
-        const [empData, adjData, earningTypes] = await Promise.all([
+        const [empData, adjData, earningTypes, deductionTypes] = await Promise.all([
           getEmployee(payroll.emp_id),
           // Only HR/Payroll can fetch adjustments; employees see the net result
           (!isRegularEmployee
@@ -44,12 +46,16 @@ export default function Payslip() {
             : Promise.resolve([]))
           ,
           apiGet('/earnings/types?is_active=true').catch(() => []),
+          apiGet('/deductions/types').catch(() => []),
         ])
         setEmp(empData)
         setAdjustments(adjData || [])
         const labelMap = {}
         ;(earningTypes || []).forEach(t => { if (t?.earning_code) labelMap[t.earning_code] = t.name })
         setEarningTypeLabels(labelMap)
+        const deductionMap = {}
+        ;(deductionTypes || []).forEach(t => { if (t?.deduction_code) deductionMap[t.deduction_code] = t.name })
+        setDeductionLabels(deductionMap)
       } catch (err) { console.error('Load payslip error:', err) }
       setLoading(false)
     }
@@ -69,11 +75,10 @@ export default function Payslip() {
   if (!p)   return <div><p>Payslip not found.</p><Link to="/payroll">← Back</Link></div>
   if (!emp) return <div><p>Employee not found.</p><Link to="/payroll">← Back</Link></div>
 
-  const totalAllow   = Object.values(p.allowances  || {}).reduce((s, v) => s + v, 0)
-  const totalDed     = Object.values(p.deductions   || {}).reduce((s, v) => s + v, 0)
-  const gross        = parseFloat(p.basic_pay) + totalAllow + parseFloat(p.holiday_pay || 0)
   const engineNet    = parseFloat(p.net_pay)
-  const holidayPay   = parseFloat(p.holiday_pay || 0)
+
+  // Income side carries LWOP as a negative line; allowances sit on the deduction side.
+  const statement = buildPayrollStatement(p, { allowanceLabels: earningTypeLabels, deductionLabels })
 
   // Adjustments
   const additions    = adjustments.filter(a => a.adjustment_type === 'addition')
@@ -86,22 +91,6 @@ export default function Payslip() {
   const finalNet = p.adjusted_net_pay != null
     ? parseFloat(p.adjusted_net_pay)
     : Math.round((engineNet + totalAdd - totalAdjDed) * 100) / 100
-
-  const dedLabels = {
-    tax:          'Withholding Tax',
-    sss:          'SSS Contribution',
-    philhealth:   'PhilHealth Contribution',
-    pagibig:      'Pag-IBIG Contribution',
-    lwop:         'Leave Without Pay (LWOP)',
-    late:         'Late Deduction',
-    undertime:    'Undertime Deduction',
-    tax_distribution: 'Tax Distribution',
-  }
-  const allowLabels = {
-    rice: 'Rice Subsidy',
-    transportation: 'Transportation Allowance',
-    ...earningTypeLabels,
-  }
 
   const fmt = (n) => parseFloat(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -178,59 +167,68 @@ export default function Payslip() {
             )}
           </div>
 
-          {/* ── Earnings & Deductions ── */}
+          {/* ── Income & Deductions ── */}
           <div className="payslip-columns grid-2" style={{ gap: 20, marginBottom: 8 }}>
-            {/* Earnings */}
+            {/* Income (LWOP is shown here as a negative line) */}
             <div>
-              <h4 style={{ fontWeight: 600, marginBottom: 10, color: 'var(--success)', fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Earnings</h4>
+              <h4 style={{ fontWeight: 600, marginBottom: 10, color: 'var(--success)', fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Income</h4>
               <table style={{ width: '100%' }}>
                 <tbody>
-                  <tr>
-                    <td style={{ padding: '5px 0', fontSize: 13 }}>
-                      Basic Pay
-                      {emp.grade && emp.step && (
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 6 }}>(SG {emp.grade} - Step {emp.step})</span>
-                      )}
-                    </td>
-                    <td style={{ padding: '5px 0', textAlign: 'right', fontWeight: 500 }}>₱{fmt(p.basic_pay)}</td>
-                  </tr>
-                  {Object.entries(p.allowances || {}).map(([key, val]) => val > 0 && (
-                    <tr key={key}>
-                      <td style={{ padding: '5px 0', fontSize: 13 }}>{allowLabels[key] || key}</td>
-                      <td style={{ padding: '5px 0', textAlign: 'right', fontWeight: 500 }}>₱{fmt(val)}</td>
+                  {statement.income.map(line => (
+                    <tr key={line.key}>
+                      <td style={{ padding: '5px 0', fontSize: 13 }}>
+                        {line.label}
+                        {line.key === 'basic' && emp.grade && emp.step && (
+                          <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 6 }}>(SG {emp.grade} - Step {emp.step})</span>
+                        )}
+                      </td>
+                      <td style={{ padding: '5px 0', textAlign: 'right', fontWeight: 500, color: line.amount < 0 ? 'var(--danger)' : undefined }}>
+                        {line.amount < 0 ? '-' : ''}₱{fmt(Math.abs(line.amount))}
+                      </td>
                     </tr>
                   ))}
-                  {holidayPay > 0 && (
-                    <tr>
-                      <td style={{ padding: '5px 0', fontSize: 13, color: '#7c3aed' }}>Holiday Pay Premium</td>
-                      <td style={{ padding: '5px 0', textAlign: 'right', fontWeight: 600, color: '#7c3aed' }}>₱{fmt(holidayPay)}</td>
-                    </tr>
-                  )}
                   <tr style={{ borderTop: '1px solid var(--border)' }}>
-                    <td style={{ padding: '8px 0 5px', fontSize: 13, fontWeight: 700 }}>Gross Pay</td>
-                    <td style={{ padding: '8px 0 5px', textAlign: 'right', fontWeight: 700, fontSize: 14, color: 'var(--success)' }}>₱{fmt(gross)}</td>
+                    <td style={{ padding: '8px 0 5px', fontSize: 13, fontWeight: 700 }}>Total Income</td>
+                    <td style={{ padding: '8px 0 5px', textAlign: 'right', fontWeight: 700, fontSize: 14, color: 'var(--success)' }}>₱{fmt(statement.incomeTotal)}</td>
                   </tr>
                 </tbody>
               </table>
             </div>
 
-            {/* Deductions */}
+            {/* Deductions (allowances are listed here as credits) */}
             <div>
               <h4 style={{ fontWeight: 600, marginBottom: 10, color: 'var(--danger)', fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Deductions</h4>
               <table style={{ width: '100%' }}>
                 <tbody>
-                  {Object.entries(p.deductions || {}).map(([key, val]) => (
-                    <tr key={key}>
-                      <td style={{ padding: '5px 0', fontSize: 13 }}>{dedLabels[key] || key}</td>
-                      <td style={{ padding: '5px 0', textAlign: 'right', fontWeight: 500, color: val > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>
-                        {val > 0 ? `-₱${fmt(val)}` : '—'}
-                      </td>
+                  {statement.deductions.map(line => (
+                    <tr key={line.key}>
+                      <td style={{ padding: '5px 0', fontSize: 13 }}>{line.label}</td>
+                      <td style={{ padding: '5px 0', textAlign: 'right', fontWeight: 500, color: 'var(--danger)' }}>-₱{fmt(line.amount)}</td>
                     </tr>
                   ))}
                   <tr style={{ borderTop: '1px solid var(--border)' }}>
                     <td style={{ padding: '8px 0 5px', fontSize: 13, fontWeight: 700 }}>Total Deductions</td>
-                    <td style={{ padding: '8px 0 5px', textAlign: 'right', fontWeight: 700, fontSize: 14, color: 'var(--danger)' }}>-₱{fmt(totalDed)}</td>
+                    <td style={{ padding: '8px 0 5px', textAlign: 'right', fontWeight: 700, fontSize: 14, color: 'var(--danger)' }}>-₱{fmt(statement.deductionsTotal)}</td>
                   </tr>
+                  {statement.allowances.length > 0 && (
+                    <>
+                      <tr>
+                        <td colSpan={2} style={{ padding: '10px 0 3px', fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
+                          Allowances (added to pay)
+                        </td>
+                      </tr>
+                      {statement.allowances.map(line => (
+                        <tr key={line.key}>
+                          <td style={{ padding: '5px 0', fontSize: 13 }}>{line.label}</td>
+                          <td style={{ padding: '5px 0', textAlign: 'right', fontWeight: 500, color: 'var(--success)' }}>+₱{fmt(line.amount)}</td>
+                        </tr>
+                      ))}
+                      <tr style={{ borderTop: '1px solid var(--border)' }}>
+                        <td style={{ padding: '8px 0 5px', fontSize: 13, fontWeight: 700 }}>Total Allowances</td>
+                        <td style={{ padding: '8px 0 5px', textAlign: 'right', fontWeight: 700, fontSize: 14, color: 'var(--success)' }}>+₱{fmt(statement.allowancesTotal)}</td>
+                      </tr>
+                    </>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -252,7 +250,7 @@ export default function Payslip() {
               </h4>
               <table style={{ width: '100%', fontSize: 13 }}>
                 <thead>
-                  <tr style={{ background: 'var(--surface2)' }}>
+                  <tr style={{ background: 'var(--table-head-bg)' }}>
                     <th style={{ padding: '5px 8px', textAlign: 'left', fontWeight: 600 }}>Type</th>
                     <th style={{ padding: '5px 8px', textAlign: 'left', fontWeight: 600 }}>Category</th>
                     <th style={{ padding: '5px 8px', textAlign: 'left', fontWeight: 600 }}>Description</th>
@@ -359,26 +357,31 @@ export default function Payslip() {
                 <div><span style={{ color: 'var(--text-muted)' }}>Dept: </span>{emp.department}</div>
                 <div><span style={{ color: 'var(--text-muted)' }}>SG: </span>{emp.grade ? `SG ${emp.grade}-Step ${emp.step}` : '—'}</div>
               </div>
-              {/* Earnings / Deductions */}
+              {/* Income / Deductions */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 8 }}>
                 <div>
-                  <div style={{ fontWeight: 700, color: 'var(--success)', marginBottom: 2 }}>EARNINGS</div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Basic Pay</span><span>₱{fmt(p.basic_pay)}</span></div>
-                  {Object.entries(p.allowances || {}).map(([k, v]) => v > 0 && (
-                    <div key={k} style={{ display: 'flex', justifyContent: 'space-between' }}><span>{k}</span><span>₱{fmt(v)}</span></div>
+                  <div style={{ fontWeight: 700, color: 'var(--success)', marginBottom: 2 }}>INCOME</div>
+                  {statement.income.map(line => (
+                    <div key={line.key} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>{line.label}</span>
+                      <span style={{ color: line.amount < 0 ? 'var(--danger)' : undefined }}>{line.amount < 0 ? '-' : ''}₱{fmt(Math.abs(line.amount))}</span>
+                    </div>
                   ))}
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, borderTop: '1px solid #ccc', marginTop: 2, paddingTop: 2 }}>
-                    <span>Gross Pay</span><span style={{ color: 'var(--success)' }}>₱{fmt(gross)}</span>
+                    <span>Total Income</span><span style={{ color: 'var(--success)' }}>₱{fmt(statement.incomeTotal)}</span>
                   </div>
                 </div>
                 <div>
                   <div style={{ fontWeight: 700, color: 'var(--danger)', marginBottom: 2 }}>DEDUCTIONS</div>
-                  {Object.entries(p.deductions || {}).filter(([, v]) => v > 0).map(([k, v]) => (
-                    <div key={k} style={{ display: 'flex', justifyContent: 'space-between' }}><span>{dedLabels[k] || k}</span><span style={{ color: 'var(--danger)' }}>-₱{fmt(v)}</span></div>
+                  {statement.deductions.map(line => (
+                    <div key={line.key} style={{ display: 'flex', justifyContent: 'space-between' }}><span>{line.label}</span><span style={{ color: 'var(--danger)' }}>-₱{fmt(line.amount)}</span></div>
                   ))}
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, borderTop: '1px solid #ccc', marginTop: 2, paddingTop: 2 }}>
-                    <span>Total Deductions</span><span style={{ color: 'var(--danger)' }}>-₱{fmt(totalDed)}</span>
+                    <span>Total Deductions</span><span style={{ color: 'var(--danger)' }}>-₱{fmt(statement.deductionsTotal)}</span>
                   </div>
+                  {statement.allowances.map(line => (
+                    <div key={line.key} style={{ display: 'flex', justifyContent: 'space-between' }}><span>{line.label} (allowance)</span><span style={{ color: 'var(--success)' }}>+₱{fmt(line.amount)}</span></div>
+                  ))}
                 </div>
               </div>
               {/* Net pay */}

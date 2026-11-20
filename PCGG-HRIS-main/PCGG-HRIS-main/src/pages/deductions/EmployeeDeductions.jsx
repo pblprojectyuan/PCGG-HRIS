@@ -2,6 +2,14 @@ import { useState, useEffect } from 'react'
 import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
+import {
+  appliesToEmployee,
+  categoryLabel,
+  exceedsMaximum,
+  formatPeso,
+  frequencyLabel,
+  maximumText,
+} from '../../modules/compensation/deduction-catalog'
 
 export default function EmployeeDeductions() {
   const [employees, setEmployees] = useState([])
@@ -10,6 +18,7 @@ export default function EmployeeDeductions() {
   const [employeeDeductions, setEmployeeDeductions] = useState([])
   const [loading, setLoading] = useState(true)
   const [showAssignModal, setShowAssignModal] = useState(false)
+  const [editingDeduction, setEditingDeduction] = useState(null)
   const { modal, showError, showConfirm } = useModal()
 
   useEffect(() => {
@@ -155,14 +164,23 @@ export default function EmployeeDeductions() {
                               <label>Amount</label>
                               <p>
                                 {deduction.custom_amount ? (
-                                  <>₱{parseFloat(deduction.custom_amount).toLocaleString()} <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>(custom)</span></>
+                                  <>{formatPeso(deduction.custom_amount)} <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>(custom)</span></>
                                 ) : deduction.calculation_method === 'FIXED' ? (
-                                  `₱${parseFloat(deduction.fixed_amount).toLocaleString()}`
+                                  deduction.fixed_amount != null && parseFloat(deduction.fixed_amount) > 0
+                                    ? formatPeso(deduction.fixed_amount)
+                                    : '—'
                                 ) : (
                                   `${parseFloat(deduction.rate)}%`
                                 )}
+                                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}> · {frequencyLabel(deduction.frequency).split(' (')[0]}</span>
                               </p>
                             </div>
+                            {deduction.principal_amount != null && (
+                              <div className="info-item">
+                                <label>Loan Amount</label>
+                                <p>{formatPeso(deduction.principal_amount)}</p>
+                              </div>
+                            )}
                             <div className="info-item">
                               <label>Start Date</label>
                               <p>{new Date(deduction.start_date).toLocaleDateString()}</p>
@@ -180,6 +198,12 @@ export default function EmployeeDeductions() {
                           )}
 
                           <div style={{ display: 'flex', gap: 8 }}>
+                            <button
+                              onClick={() => setEditingDeduction(deduction)}
+                              className="btn btn-sm btn-secondary"
+                            >
+                              Edit
+                            </button>
                             <button
                               onClick={() => handlePauseResume(deduction)}
                               className={`btn btn-sm ${deduction.status === 'Active' ? 'btn-warning' : 'btn-success'}`}
@@ -218,14 +242,16 @@ export default function EmployeeDeductions() {
         </div>
       </div>
 
-      {showAssignModal && selectedEmployee && (
+      {(showAssignModal || editingDeduction) && selectedEmployee && (
         <AssignDeductionModal
           employee={selectedEmployee}
           deductionTypes={deductionTypes}
-          onClose={() => setShowAssignModal(false)}
+          deduction={editingDeduction}
+          onClose={() => { setShowAssignModal(false); setEditingDeduction(null) }}
           onAssign={() => {
             loadEmployeeDeductions(selectedEmployee.emp_id)
             setShowAssignModal(false)
+            setEditingDeduction(null)
           }}
         />
       )}
@@ -233,18 +259,32 @@ export default function EmployeeDeductions() {
   )
 }
 
-function AssignDeductionModal({ employee, deductionTypes, onClose, onAssign }) {
+const toDateInput = value => (value ? String(value).slice(0, 10) : '')
+
+function AssignDeductionModal({ employee, deductionTypes, deduction, onClose, onAssign }) {
+  const editing = Boolean(deduction)
+  // GSIS, PhilHealth and Pag-IBIG are deducted automatically by payroll.
+  const assignableTypes = deductionTypes.filter(type => type.category !== 'STATUTORY')
   const [formData, setFormData] = useState({
-    deduction_type_id: '',
-    custom_amount: '',
-    start_date: new Date().toISOString().split('T')[0],
-    end_date: '',
+    deduction_type_id: deduction ? String(deduction.deduction_type_id) : '',
+    custom_amount: deduction?.custom_amount ?? '',
+    principal_amount: deduction?.principal_amount ?? '',
+    start_date: toDateInput(deduction?.start_date) || new Date().toISOString().split('T')[0],
+    end_date: toDateInput(deduction?.end_date),
     is_recurring: true,
-    notes: ''
+    notes: deduction?.notes || ''
   })
-  const [selectedType, setSelectedType] = useState(null)
+  const [selectedType, setSelectedType] = useState(
+    () => deductionTypes.find(t => t.id === deduction?.deduction_type_id) || deduction || null
+  )
   const [loading, setLoading] = useState(false)
   const { modal, showError } = useModal()
+
+  const isLoan = selectedType?.category === 'LOAN'
+  const oneTime = selectedType?.frequency === 'ONE_TIME'
+  const overMaximum = exceedsMaximum(selectedType, formData.principal_amount)
+  const outOfScope = selectedType && !appliesToEmployee(selectedType, employee)
+  const endBeforeStart = formData.end_date && formData.start_date && formData.end_date < formData.start_date
 
   const handleTypeChange = (typeId) => {
     const type = deductionTypes.find(t => t.id === parseInt(typeId))
@@ -256,15 +296,26 @@ function AssignDeductionModal({ employee, deductionTypes, onClose, onAssign }) {
     e.preventDefault()
     setLoading(true)
     try {
-      await apiPost('/deductions/employee', {
-        emp_id: employee.emp_id,
-        ...formData,
-        deduction_type_id: parseInt(formData.deduction_type_id),
-        custom_amount: formData.custom_amount ? parseFloat(formData.custom_amount) : null
-      })
+      const payload = {
+        custom_amount: formData.custom_amount !== '' ? parseFloat(formData.custom_amount) : null,
+        principal_amount: formData.principal_amount !== '' ? parseFloat(formData.principal_amount) : null,
+        start_date: formData.start_date,
+        end_date: oneTime ? formData.start_date : formData.end_date,
+        notes: formData.notes,
+      }
+      if (editing) {
+        await apiPut(`/deductions/employee/${deduction.id}`, payload)
+      } else {
+        await apiPost('/deductions/employee', {
+          emp_id: employee.emp_id,
+          is_recurring: formData.is_recurring,
+          deduction_type_id: parseInt(formData.deduction_type_id),
+          ...payload,
+        })
+      }
       onAssign()
     } catch (err) {
-      showError(err.message, 'Error Assigning Deduction')
+      showError(err.message, editing ? 'Error Updating Deduction' : 'Error Assigning Deduction')
     } finally {
       setLoading(false)
     }
@@ -275,7 +326,7 @@ function AssignDeductionModal({ employee, deductionTypes, onClose, onAssign }) {
       {modal}
       <div className="modal" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>Assign Deduction to {employee.first_name} {employee.last_name}</h3>
+          <h3>{editing ? 'Edit Deduction for' : 'Assign Deduction to'} {employee.first_name} {employee.last_name}</h3>
           <button className="close-btn" onClick={onClose}>×</button>
         </div>
         <form onSubmit={handleSubmit}>
@@ -286,49 +337,94 @@ function AssignDeductionModal({ employee, deductionTypes, onClose, onAssign }) {
                 value={formData.deduction_type_id}
                 onChange={(e) => handleTypeChange(e.target.value)}
                 required
+                disabled={editing}
               >
                 <option value="">Select deduction type...</option>
-                {deductionTypes.map(type => (
+                {assignableTypes.map(type => (
                   <option key={type.id} value={type.id}>
                     {type.name} ({type.deduction_code})
                   </option>
                 ))}
               </select>
+              {!editing && (
+                <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                  GSIS, PhilHealth and Pag-IBIG are deducted automatically and are managed in Deduction Types.
+                </p>
+              )}
             </div>
 
             {selectedType && (
               <div style={{ background: 'var(--surface2)', padding: 12, borderRadius: 6, marginBottom: 16, fontSize: 13 }}>
-                <div style={{ fontWeight: 600, marginBottom: 4 }}>{selectedType.name}</div>
-                <div style={{ color: 'var(--text-muted)', marginBottom: 8 }}>{selectedType.description}</div>
+                <div style={{ fontWeight: 600, marginBottom: 4 }}>
+                  {selectedType.name}
+                  {selectedType.category && <span className="badge badge-default" style={{ marginLeft: 8 }}>{categoryLabel(selectedType.category)}</span>}
+                </div>
+                {selectedType.description && <div style={{ color: 'var(--text-muted)', marginBottom: 8 }}>{selectedType.description}</div>}
                 <div style={{ marginTop: 8 }}>
                   <span style={{ fontWeight: 500 }}>Method:</span> {selectedType.calculation_method.replace('_', ' ')}
                 </div>
                 <div>
                   <span style={{ fontWeight: 500 }}>Default:</span>{' '}
-                  {selectedType.calculation_method === 'FIXED' 
-                    ? `₱${parseFloat(selectedType.fixed_amount).toLocaleString()}`
+                  {selectedType.calculation_method === 'FIXED'
+                    ? (selectedType.fixed_amount != null && parseFloat(selectedType.fixed_amount) > 0 ? formatPeso(selectedType.fixed_amount) : 'Enter the amount below')
                     : `${parseFloat(selectedType.rate)}%`}
                 </div>
+                <div><span style={{ fontWeight: 500 }}>Taken:</span> {frequencyLabel(selectedType.frequency)}</div>
+                {maximumText(selectedType) !== '—' && (
+                  <div><span style={{ fontWeight: 500 }}>Maximum:</span> {maximumText(selectedType)}</div>
+                )}
+              </div>
+            )}
+
+            {outOfScope && (
+              <div className="alert alert-warning" role="alert">
+                {selectedType.name} is meant for {selectedType.applies_to} employees only, and {employee.first_name} is recorded as {employee.employee_type}.
+              </div>
+            )}
+
+            {isLoan && (
+              <div className="form-group">
+                <label>Loan Amount (₱)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={formData.principal_amount}
+                  onChange={(e) => setFormData({ ...formData, principal_amount: e.target.value })}
+                  placeholder="Total amount borrowed"
+                />
+                {overMaximum && (
+                  <p role="alert" style={{ fontSize: 12, color: 'var(--warning)', marginTop: 4 }}>
+                    This is above the {maximumText(selectedType)} maximum for {selectedType.name}. You can still save it.
+                  </p>
+                )}
               </div>
             )}
 
             <div className="form-group">
-              <label>Custom Amount (Optional)</label>
+              <label>
+                {isLoan || selectedType?.frequency === 'MONTHLY'
+                  ? 'Amount to Deduct Each Month (₱)'
+                  : 'Custom Amount (Optional)'}
+              </label>
               <input
                 type="number"
                 step="0.01"
+                min="0"
                 value={formData.custom_amount}
                 onChange={(e) => setFormData({ ...formData, custom_amount: e.target.value })}
                 placeholder="Leave blank to use default calculation"
               />
               <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                Override the default calculation with a fixed amount
+                {selectedType?.frequency === 'MONTHLY'
+                  ? 'Monthly amounts are taken evenly across the two cut-offs of each month.'
+                  : 'Override the default calculation with a fixed amount'}
               </p>
             </div>
 
             <div className="form-grid">
               <div className="form-group">
-                <label>Start Date *</label>
+                <label>{oneTime ? 'Deduction Date *' : 'Start Date *'}</label>
                 <input
                   type="date"
                   value={formData.start_date}
@@ -337,27 +433,37 @@ function AssignDeductionModal({ employee, deductionTypes, onClose, onAssign }) {
                 />
               </div>
 
-              <div className="form-group">
-                <label>End Date (Optional)</label>
-                <input
-                  type="date"
-                  value={formData.end_date}
-                  onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
-                />
-              </div>
+              {!oneTime && (
+                <div className="form-group">
+                  <label>{isLoan ? 'End Date (last deduction)' : 'End Date (Optional)'}</label>
+                  <input
+                    type="date"
+                    value={formData.end_date}
+                    min={formData.start_date || undefined}
+                    onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
+                  />
+                  {endBeforeStart && (
+                    <p role="alert" style={{ fontSize: 12, color: 'var(--danger)', marginTop: 4 }}>
+                      The end date can not be before the start date.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
 
-            <div className="form-group">
-              <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={formData.is_recurring}
-                  onChange={(e) => setFormData({ ...formData, is_recurring: e.target.checked })}
-                  style={{ marginRight: 8 }}
-                />
-                <span>Recurring (deduct every payroll period)</span>
-              </label>
-            </div>
+            {!editing && !oneTime && (
+              <div className="form-group">
+                <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={formData.is_recurring}
+                    onChange={(e) => setFormData({ ...formData, is_recurring: e.target.checked })}
+                    style={{ marginRight: 8 }}
+                  />
+                  <span>Recurring (deduct every payroll period)</span>
+                </label>
+              </div>
+            )}
 
             <div className="form-group">
               <label>Notes</label>
@@ -371,8 +477,8 @@ function AssignDeductionModal({ employee, deductionTypes, onClose, onAssign }) {
           </div>
           <div className="modal-footer">
             <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={loading}>
-              {loading ? 'Assigning...' : 'Assign Deduction'}
+            <button type="submit" className="btn btn-primary" disabled={loading || Boolean(endBeforeStart)}>
+              {loading ? 'Saving...' : editing ? 'Save Changes' : 'Assign Deduction'}
             </button>
           </div>
         </form>

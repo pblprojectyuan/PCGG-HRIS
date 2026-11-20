@@ -1,500 +1,267 @@
-import { useState, useEffect } from 'react'
+import { Fragment, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import { apiGet, apiPost, apiDelete, apiBlob } from '../../utils/api'
+import { apiGet } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
-import Pagination from '../../components/Pagination'
+import EmployeeTable, { RecordWarning } from '../../components/EmployeeTable'
+import { ChevronRightIcon, FileImageIcon, FileTextIcon, FolderIcon } from '../../components/Icons'
+import { DocumentUploadModal } from './DocumentModals'
+import {
+  employeeDisplayName,
+  fileExtension,
+  formatDocumentDate,
+  positionAndOffice,
+} from '../../modules/compliance-records/document-rules'
+import './DocumentRepository.css'
+import PdsOverduePanel from '../../components/PdsOverduePanel'
 
+const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png'])
+
+const panelId = empId => `doc-files-${String(empId).replace(/[^A-Za-z0-9_-]/g, '-')}`
+
+function EmployeeFiles({ emp, files }) {
+  if (!files || files.status === 'loading') {
+    return <p className="doc-files-message" role="status">Loading files...</p>
+  }
+  if (files.status === 'error') {
+    return <p className="doc-files-message" role="alert">The files could not be loaded. Close and reopen the folder to try again.</p>
+  }
+  return (
+    <>
+      {files.data.length === 0
+        ? <p className="doc-files-message">No files yet</p>
+        : (
+          <ul className="doc-file-list" aria-label={`Files for ${employeeDisplayName(emp)}`}>
+            {files.data.map(file => {
+              const extension = fileExtension(file.filename)
+              const Icon = IMAGE_EXTENSIONS.has(extension) ? FileImageIcon : FileTextIcon
+              return (
+                <li key={file.id} className="doc-file-item">
+                  <span className="doc-file-name">
+                    <span className="doc-file-icon" aria-hidden="true"><Icon /></span>
+                    <span>{file.title || file.filename}</span>
+                    {extension && <span className="doc-file-type">{extension.slice(1).toUpperCase()}</span>}
+                  </span>
+                  <span className="doc-file-date">{formatDocumentDate(file.updated_at || file.upload_date)}</span>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      <Link to={`/employees/${encodeURIComponent(emp.emp_id)}?tab=documents`} className="doc-link doc-files-open">
+        Open full folder
+      </Link>
+    </>
+  )
+}
+
+// Employee index: each employee row is a folder that expands in place to list
+// that employee's files. The profile Documents tab keeps subfolder management.
 export default function DocumentRepository() {
   const { isHR } = useAuth()
-  const [documents, setDocuments] = useState([])
-  const [employees, setEmployees] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [filters, setFilters] = useState({ emp_id: '', document_type: '' })
-  const [uploading, setUploading] = useState(false)
-  const [showUploadModal, setShowUploadModal] = useState(false)
-  const [selectedDoc, setSelectedDoc] = useState(null)
-  const { modal, showError, showAlert, showConfirm } = useModal()
-  const [currentPage, setCurrentPage] = useState(1)
-  const [itemsPerPage] = useState(12)
+  const { modal, showSuccess } = useModal()
+  const [reloadKey, setReloadKey] = useState(0)
+  const [state, setState] = useState({ status: 'loading', data: [], total: 0 })
+  const [subfolders, setSubfolders] = useState([])
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const [openRows, setOpenRows] = useState(() => new Set())
+  const [filesByEmployee, setFilesByEmployee] = useState({})
 
   useEffect(() => {
-    loadData()
-  }, [])
-
-  const loadData = async () => {
-    try {
-      const empsData = await apiGet('/employees')
-      console.log('Loaded employees:', empsData)
-      setEmployees(empsData || [])
-    } catch (err) {
-      console.error('Error loading employees:', err)
-      setEmployees([])
+    let cancelled = false
+    setState(current => ({ ...current, status: 'loading' }))
+    const load = async () => {
+      const first = await apiGet('/documents/employees?page=1&per_page=200')
+      if (first.total > 1000) throw new Error('The employee directory exceeds 1000 records. Narrow the workforce before loading this view.')
+      const pages = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(first.total / 200) - 1) },
+        (_, index) => apiGet(`/documents/employees?page=${index + 2}&per_page=200`)))
+      return { data: [first, ...pages].flatMap(result => result.data), total: first.total }
     }
+    load()
+      .then(result => {
+        if (cancelled) return
+        setFilesByEmployee({})
+        setState({ status: 'ready', data: result.data, total: result.total })
+      })
+      .catch(err => {
+        console.error('Document employee list load error:', err)
+        if (!cancelled) setState({ status: 'error', data: [], total: 0 })
+      })
+    return () => { cancelled = true }
+  }, [reloadKey])
 
-    try {
-      const docsData = await apiGet('/documents')
-      console.log('Loaded documents:', docsData)
-      setDocuments(docsData || [])
-    } catch (err) {
-      console.error('Error loading documents:', err)
-      setDocuments([])
-    }
-
-    setLoading(false)
-  }
-
-  const handleUpload = async (e) => {
-    e.preventDefault()
-    const form = e.target
-    const formData = new FormData()
-    const fileInput = form.querySelector('input[type="file"]')
-    if (!fileInput || !fileInput.files || !fileInput.files[0]) {
-      showAlert('Please select a file to upload.', 'No File Selected')
-      return
-    }
-    formData.append('file', fileInput.files[0])
-    formData.append('emp_id', form.emp_id.value)
-    formData.append('document_type', form.document_type.value)
-    formData.append('title', fileInput.files[0].name)
-    formData.append('description', form.notes?.value || '')
-    formData.append('is_confidential', 'false')
-    setUploading(true)
-    try {
-      await apiPost('/documents/upload', formData)
-      setShowUploadModal(false)
-      loadData()
-    } catch (err) {
-      showError(err.message, 'Upload Failed')
-    } finally {
-      setUploading(false)
-    }
-  }
-
-  const handleDelete = (id) => {
-    showConfirm({
-      title: 'Delete Document',
-      message: 'Are you sure you want to delete this document? This cannot be undone.',
-      confirmLabel: 'Delete',
-      onConfirm: async () => {
-        try {
-          await apiDelete(`/documents/${id}`)
-          loadData()
-        } catch (err) {
-          showError(err.message, 'Error Deleting Document')
-        }
+  // Files load the first time a folder opens, and again after the index reloads
+  // (for example after an upload) so counts and lists stay in step.
+  useEffect(() => {
+    if (state.status !== 'ready') return
+    const index = state.data
+    for (const emp of index) {
+      if (!openRows.has(emp.emp_id) || filesByEmployee[emp.emp_id]) continue
+      if (Number(emp.document_count) === 0) {
+        setFilesByEmployee(current => ({ ...current, [emp.emp_id]: { status: 'ready', data: [] } }))
+        continue
       }
-    })
-  }
+      setFilesByEmployee(current => ({ ...current, [emp.emp_id]: { status: 'loading', data: [] } }))
+      apiGet(`/documents/employee/${encodeURIComponent(emp.emp_id)}`)
+        .then(data => ({ status: 'ready', data: Array.isArray(data) ? data : [] }))
+        .catch(() => ({ status: 'error', data: [] }))
+        .then(result => setFilesByEmployee(current => (
+          current[emp.emp_id]?.status === 'loading' ? { ...current, [emp.emp_id]: result } : current
+        )))
+    }
+  }, [state, openRows, filesByEmployee])
 
-  const handleDownload = async (doc) => {
-    try {
-      const blob = await apiBlob(`/documents/${doc.id}/download`)
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = doc.filename
-      a.click()
-      window.URL.revokeObjectURL(url)
-    } catch (err) {
-      showError(err.message, 'Download Failed')
+  const toggleRow = empId => {
+    const closing = openRows.has(empId)
+    setOpenRows(current => {
+      const next = new Set(current)
+      if (closing) next.delete(empId)
+      else next.add(empId)
+      return next
+    })
+    if (closing && filesByEmployee[empId]?.status === 'error') {
+      setFilesByEmployee(current => {
+        const next = { ...current }
+        delete next[empId]
+        return next
+      })
     }
   }
 
-  const filteredDocs = documents.filter(doc => {
-    if (filters.emp_id && doc.emp_id !== filters.emp_id) return false
-    if (filters.document_type && doc.document_type !== filters.document_type) return false
-    return true
-  })
+  const openUpload = async () => {
+    setUploadOpen(true)
+    if (subfolders.length === 0) {
+      try {
+        setSubfolders(await apiGet('/documents/subfolders'))
+      } catch {
+        setSubfolders([])
+      }
+    }
+  }
 
-  // Pagination
-  const totalItems = filteredDocs.length
-  const startIndex = (currentPage - 1) * itemsPerPage
-  const endIndex = startIndex + itemsPerPage
-  const paginatedDocs = filteredDocs.slice(startIndex, endIndex)
-
-  // Reset to page 1 when filters change
-  useEffect(() => {
-    setCurrentPage(1)
-  }, [filters.emp_id, filters.document_type])
-
-  const documentTypes = [
-    'Birth Certificate', 'Marriage Certificate', 'Diploma', 'Transcript of Records',
-    'PDS', 'NBI Clearance', 'Medical Certificate', 'TIN ID', 'SSS ID',
-    'PhilHealth ID', 'Pag-IBIG ID', 'Contract', 'Appointment Letter', 
-    'NOSA', 'Promotion Document', 'Performance Evaluation', 'Training Certificate',
-    'Disciplinary Action', 'Employment Contract', 'Clearance Document', 'Other'
-  ]
-
-  if (loading) return <div className="page-content"><p>Loading...</p></div>
+  const { status, data, total } = state
+  const resultsMessage = status === 'ready'
+    ? `${total} ${total === 1 ? 'employee' : 'employees'} found`
+    : status === 'loading' ? 'Loading employees' : ''
 
   return (
     <>
       {modal}
       <PageGuide pageId="document-repository" />
-      
+
       <div className="page-header">
         <div className="page-header-left">
           <h2>Document Repository</h2>
           <p>Manage employee 201 files and documents</p>
         </div>
         {isHR() && (
-          <button className="btn btn-primary" onClick={() => setShowUploadModal(true)}>
+          <button type="button" className="btn btn-primary" onClick={openUpload}>
             Upload Document
           </button>
         )}
       </div>
 
-      <div className="card" style={{ marginBottom: 20 }}>
-        <div className="card-body">
-          <div className="form-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-            <div className="form-group">
-              <label>Filter by Employee</label>
-              <select value={filters.emp_id} onChange={e => setFilters({ ...filters, emp_id: e.target.value })}>
-                <option value="">All Employees</option>
-                {employees.map(emp => (
-                  <option key={emp.emp_id} value={emp.emp_id}>
-                    {emp.first_name} {emp.last_name} ({emp.emp_id})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Filter by Document Type</label>
-              <select value={filters.document_type} onChange={e => setFilters({ ...filters, document_type: e.target.value })}>
-                <option value="">All Types</option>
-                {documentTypes.map(type => (
-                  <option key={type} value={type}>{type}</option>
-                ))}
-              </select>
-            </div>
-            <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
-              <button className="btn btn-secondary" onClick={() => setFilters({ emp_id: '', document_type: '' })} style={{ width: '100%' }}>
-                Clear Filters
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="card">
+      <PdsOverduePanel />
+      <div className="card doc-repository">
         <div className="card-header">
-          <h3>Documents ({filteredDocs.length})</h3>
+          <h3>Employees ({status === 'ready' ? total : '…'})</h3>
         </div>
-        <div className="table-wrapper">
+        <div className="doc-sr-only" role="status" aria-live="polite">{resultsMessage}</div>
+        <EmployeeTable rows={data} label="document employees" dateKey="last_updated" dateLabel="last document updated" loading={status === 'loading'}>
+          {rows => (
           <table>
             <thead>
               <tr>
-                <th>Employee</th>
-                <th>Document Type</th>
-                <th>Title</th>
-                <th>File Size</th>
-                <th>Uploaded By</th>
-                <th>Upload Date</th>
-                <th>Actions</th>
+                <th scope="col">Name</th>
+                <th scope="col">Employee ID</th>
+                <th scope="col">Position / Office</th>
+                <th scope="col">Last Updated</th>
               </tr>
             </thead>
             <tbody>
-              {paginatedDocs.map(doc => {
-                const emp = employees.find(e => e.emp_id === doc.emp_id)
+              {status === 'loading' && data.length === 0 && (
+                <tr><td colSpan="4" className="doc-empty-cell">Loading employees...</td></tr>
+              )}
+              {status === 'error' && (
+                <tr>
+                  <td colSpan="4" className="doc-empty-cell" role="alert">
+                    <p>The employee list could not be loaded.</p>
+                    <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => setReloadKey(key => key + 1)}>
+                      Try again
+                    </button>
+                  </td>
+                </tr>
+              )}
+              {status !== 'error' && rows.map(emp => {
+                const open = openRows.has(emp.emp_id)
+                const id = panelId(emp.emp_id)
                 return (
-                  <tr key={doc.id}>
-                    <td>
-                      <div style={{ fontWeight: 500 }}>
-                        {emp ? `${emp.first_name} ${emp.last_name}` : doc.emp_id}
-                      </div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{doc.emp_id}</div>
-                    </td>
-                    <td>
-                      <span className="badge badge-primary">{doc.document_type}</span>
-                    </td>
-                    <td>{doc.title || doc.filename}</td>
-                    <td>{doc.file_size ? (doc.file_size / 1024).toFixed(2) + ' KB' : '—'}</td>
-                    <td>{doc.uploaded_by}</td>
-                    <td>{new Date(doc.upload_date).toLocaleDateString()}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <button className="btn btn-secondary btn-sm" onClick={() => handleDownload(doc)}>
-                          Download
+                  <Fragment key={emp.emp_id}>
+                    <tr className={`doc-folder-row${open ? ' is-open' : ''}`} onClick={() => toggleRow(emp.emp_id)}>
+                      <td>
+                        <button
+                          type="button"
+                          className="doc-folder-toggle doc-folder-name"
+                          aria-expanded={open}
+                          aria-controls={id}
+                        >
+                          <ChevronRightIcon className="doc-folder-chevron" />
+                          <FolderIcon className="doc-folder-icon" />
+                          {employeeDisplayName(emp)}
                         </button>
-                        {isHR() && (
-                          <>
-                            <button className="btn btn-secondary btn-sm" onClick={() => setSelectedDoc(doc)}>
-                              View Log
-                            </button>
-                            <button className="btn btn-danger btn-sm" onClick={() => handleDelete(doc.id)}>
-                              Delete
-                            </button>
-                          </>
+                        {emp.status && emp.status !== 'Active' && (
+                          <span className="badge badge-default" style={{ marginLeft: 8 }}>{emp.status}</span>
                         )}
-                      </div>
-                    </td>
-                  </tr>
+                      </td>
+                      <td>{emp.emp_id}</td>
+                      <td>{positionAndOffice(emp)}</td>
+                      <td>
+                        {emp.last_updated
+                          ? formatDocumentDate(emp.last_updated)
+                          : <span className="doc-muted"><RecordWarning label="No employee documents" />No files yet</span>}
+                      </td>
+                    </tr>
+                    <tr className={`doc-files-row${open ? ' is-open' : ''}`}>
+                      <td colSpan="4">
+                        <div id={id} className="doc-files-panel" role="region" aria-label={`${employeeDisplayName(emp)} files`}>
+                          <div className="doc-files-inner">
+                            <div className="doc-files-content">
+                              {(open || filesByEmployee[emp.emp_id]) && (
+                                <EmployeeFiles emp={emp} files={filesByEmployee[emp.emp_id]} />
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  </Fragment>
                 )
               })}
-              {paginatedDocs.length === 0 && (
+              {status === 'ready' && rows.length === 0 && (
                 <tr>
-                  <td colSpan="7" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
-                    No documents found
+                  <td colSpan="4" className="doc-empty-cell">
+                    No employees found. Check the name or employee ID, or clear the search.
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
-        </div>
-        <Pagination
-          currentPage={currentPage}
-          totalItems={totalItems}
-          itemsPerPage={itemsPerPage}
-          onPageChange={setCurrentPage}
-        />
+          )}
+        </EmployeeTable>
       </div>
 
-      {showUploadModal && (
-        <UploadModal
-          employees={employees}
-          documentTypes={documentTypes}
-          onClose={() => setShowUploadModal(false)}
-          onUpload={handleUpload}
-          uploading={uploading}
-        />
-      )}
-
-      {selectedDoc && (
-        <AccessLogModal
-          document={selectedDoc}
-          onClose={() => setSelectedDoc(null)}
+      {uploadOpen && (
+        <DocumentUploadModal
+          subfolders={subfolders}
+          onClose={() => setUploadOpen(false)}
+          onUploaded={() => {
+            setUploadOpen(false)
+            setReloadKey(key => key + 1)
+            showSuccess('The document was uploaded.', 'Document Uploaded')
+          }}
         />
       )}
     </>
-  )
-}
-
-function UploadModal({ employees, documentTypes, onClose, onUpload, uploading }) {
-  const [dragActive, setDragActive] = useState(false)
-  const [selectedFile, setSelectedFile] = useState(null)
-  const { modal, showAlert } = useModal()
-
-  const handleDrag = (e) => {
-    e.preventDefault(); e.stopPropagation()
-    if (e.type === 'dragenter' || e.type === 'dragover') setDragActive(true)
-    else if (e.type === 'dragleave') setDragActive(false)
-  }
-
-  const handleDrop = (e) => {
-    e.preventDefault(); e.stopPropagation()
-    setDragActive(false)
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const file = e.dataTransfer.files[0]
-      if (file.size > 10 * 1024 * 1024) {
-        showAlert('File size must be less than 10MB.', 'File Too Large')
-        return
-      }
-      setSelectedFile(file)
-      const fileInput = document.getElementById('file-input')
-      const dataTransfer = new DataTransfer()
-      dataTransfer.items.add(file)
-      fileInput.files = dataTransfer.files
-    }
-  }
-
-  const handleFileChange = (e) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0]
-      if (file.size > 10 * 1024 * 1024) {
-        showAlert('File size must be less than 10MB.', 'File Too Large')
-        e.target.value = ''
-        return
-      }
-      setSelectedFile(file)
-    }
-  }
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      {modal}
-      <div className="modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>Upload Document</h3>
-          <button className="close-btn" onClick={onClose}>×</button>
-        </div>
-        <form onSubmit={onUpload}>
-          <div className="modal-body">
-            <div className="form-group">
-              <label>Employee *</label>
-              <select name="emp_id" required>
-                <option value="">Select Employee</option>
-                {employees.length === 0 ? (
-                  <option disabled>No employees found</option>
-                ) : (
-                  employees.map(emp => (
-                    <option key={emp.emp_id} value={emp.emp_id}>
-                      {emp.first_name} {emp.last_name} ({emp.emp_id})
-                    </option>
-                  ))
-                )}
-              </select>
-              {employees.length === 0 && (
-                <small style={{ color: 'var(--danger)', marginTop: 4, display: 'block' }}>
-                  No employees available. Please add employees first.
-                </small>
-              )}
-            </div>
-
-            <div className="form-group">
-              <label>Document Type *</label>
-              <select name="document_type" required>
-                <option value="">Select Type</option>
-                {documentTypes.map(type => (
-                  <option key={type} value={type}>{type}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label>Document Title *</label>
-              <input
-                type="text"
-                name="title"
-                placeholder="e.g. NBI Clearance 2025"
-                required
-              />
-              <small style={{ color: 'var(--text-muted)', fontSize: 11, marginTop: 4, display: 'block' }}>
-                Enter a descriptive title for this document
-              </small>
-            </div>
-
-            <div className="form-group">
-              <label>File * (Max 10MB, PDF/DOC/DOCX/JPG/PNG)</label>
-              <div
-                className={`file-drop-zone ${dragActive ? 'active' : ''}`}
-                onDragEnter={handleDrag}
-                onDragLeave={handleDrag}
-                onDragOver={handleDrag}
-                onDrop={handleDrop}
-                style={{
-                  border: '2px dashed var(--border)',
-                  borderRadius: 8,
-                  padding: 40,
-                  textAlign: 'center',
-                  background: dragActive ? 'var(--surface2)' : 'var(--surface1)',
-                  cursor: 'pointer'
-                }}
-              >
-                <input
-                  type="file"
-                  name="file"
-                  onChange={handleFileChange}
-                  accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-                  required
-                  style={{ display: 'none' }}
-                  id="file-input"
-                />
-                <label htmlFor="file-input" style={{ cursor: 'pointer', display: 'block' }}>
-                  {selectedFile ? (
-                    <div>
-                      <p style={{ fontWeight: 600, marginBottom: 4 }}>{selectedFile.name}</p>
-                      <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
-                      </p>
-                    </div>
-                  ) : (
-                    <div>
-                      <p style={{ fontSize: 32, marginBottom: 8 }}>📁</p>
-                      <p style={{ fontWeight: 600, marginBottom: 4 }}>Drop file here or click to browse</p>
-                      <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        Supported: PDF, DOC, DOCX, JPG, PNG (Max 10MB)
-                      </p>
-                    </div>
-                  )}
-                </label>
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label>Notes</label>
-              <textarea name="notes" rows="2" placeholder="Optional notes about this document" />
-            </div>
-          </div>
-          <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={uploading}>
-              {uploading ? 'Uploading...' : 'Upload'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  )
-}
-
-function AccessLogModal({ document, onClose }) {
-  const [logs, setLogs] = useState([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    const loadLogs = async () => {
-      try {
-        const data = await apiGet(`/documents/${document.id}/access-log`)
-        setLogs(data)
-      } catch (err) {
-        console.error('Error loading access log:', err)
-      } finally {
-        setLoading(false)
-      }
-    }
-    loadLogs()
-  }, [document.id])
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>Access Log: {document.filename}</h3>
-          <button className="close-btn" onClick={onClose}>×</button>
-        </div>
-        <div className="modal-body">
-          {loading ? (
-            <p style={{ textAlign: 'center', padding: 20 }}>Loading...</p>
-          ) : logs.length === 0 ? (
-            <p style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)' }}>No access logs</p>
-          ) : (
-            <div className="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Action</th>
-                    <th>User</th>
-                    <th>Timestamp</th>
-                    <th>IP Address</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {logs.map((log, idx) => {
-                    const action = log.action?.toUpperCase() || 'UNKNOWN'
-                    const badgeColor = action === 'DOWNLOAD' ? 'primary' : action === 'VIEW' ? 'success' : action === 'DELETE' ? 'danger' : action === 'UPLOAD' ? 'warning' : 'default'
-                    return (
-                      <tr key={idx}>
-                        <td>
-                          <span className={`badge badge-${badgeColor}`}>
-                            {action}
-                          </span>
-                        </td>
-                        <td>{log.accessed_by}</td>
-                        <td>{log.timestamp ? new Date(log.timestamp).toLocaleString() : '—'}</td>
-                        <td>{log.ip_address || '—'}</td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-        <div className="modal-footer">
-          <button className="btn btn-secondary" onClick={onClose}>Close</button>
-        </div>
-      </div>
-    </div>
   )
 }

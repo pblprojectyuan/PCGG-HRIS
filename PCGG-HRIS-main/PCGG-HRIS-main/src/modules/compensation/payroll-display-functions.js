@@ -13,7 +13,7 @@ export function formatDeductionName(code) {
 
 export function getEmployeeDeductions(deductions) {
   // Extract employee-specific deductions (excluding standard ones)
-  const standardKeys = ['tax', 'sss', 'philhealth', 'pagibig', 'late', 'undertime', 'lwop', 'tax_distribution']
+  const standardKeys = ['tax', 'gsis', 'sss', 'philhealth', 'pagibig', 'late', 'undertime', 'lwop', 'tax_distribution']
   const employeeDeductions = {}
 
   Object.keys(deductions).forEach(key => {

@@ -6,7 +6,16 @@ import { apiPost, apiGet } from '../../utils/api'
 import { FileCheckIcon, CoinsIcon, DollarSignIcon } from '../../components/Icons'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
-import Pagination from '../../components/Pagination'
+import EmployeeTable from '../../components/EmployeeTable'
+
+// The register opens on the month and status currently filtered on this page.
+function registerQuery(period, status) {
+  const params = new URLSearchParams()
+  if (period) params.set('period', period)
+  if (status) params.set('status', status)
+  const query = params.toString()
+  return query ? `?${query}` : ''
+}
 
 export default function PayrollList() {
   const { getPayrollRecords, getEmployees, updatePayroll } = useData()
@@ -23,14 +32,6 @@ export default function PayrollList() {
   const [loadingArchived, setLoadingArchived] = useState(false)
   const { modal, showConfirm, showError, showSuccess: showSuccessModal } = useModal()
   
-  // Pagination for Active table
-  const [currentPageActive, setCurrentPageActive] = useState(1)
-  const [itemsPerPageActive] = useState(15)
-  
-  // Pagination for Archive table
-  const [currentPageArchive, setCurrentPageArchive] = useState(1)
-  const [itemsPerPageArchive] = useState(15)
-
   const isFinanceAuditor = user?.role === 'Finance / Auditor'
   const isDeptSupervisor = user?.role === 'Department Supervisor'
   const isRegularEmployee = !isHR() && !isPayroll() && !isFinanceAuditor && !isDeptSupervisor
@@ -76,17 +77,6 @@ export default function PayrollList() {
     const matchEmp    = !empFilter    || p.emp_id === empFilter
     return matchPeriod && matchStatus && matchEmp
   })
-
-  // Pagination for Active table
-  const totalItemsActive = filtered.length
-  const startIndexActive = (currentPageActive - 1) * itemsPerPageActive
-  const endIndexActive = startIndexActive + itemsPerPageActive
-  const paginatedActive = filtered.slice(startIndexActive, endIndexActive)
-
-  // Reset to page 1 when filters change
-  useEffect(() => {
-    setCurrentPageActive(1)
-  }, [periodFilter, statusFilter, empFilter])
 
   const totalNet = filtered.reduce((s, p) => {
     const net = p.adjusted_net_pay != null ? parseFloat(p.adjusted_net_pay) : parseFloat(p.net_pay || 0)
@@ -202,17 +192,6 @@ export default function PayrollList() {
     return d.substring(0, 4)
   }))].sort((a, b) => b.localeCompare(a))
 
-  // Pagination for Archive table
-  const totalItemsArchive = archived.length
-  const startIndexArchive = (currentPageArchive - 1) * itemsPerPageArchive
-  const endIndexArchive = startIndexArchive + itemsPerPageArchive
-  const paginatedArchive = archived.slice(startIndexArchive, endIndexArchive)
-
-  // Reset archive page when filters change
-  useEffect(() => {
-    setCurrentPageArchive(1)
-  }, [yearFilter, empFilter])
-
   return (
     <>
       {modal}
@@ -224,6 +203,14 @@ export default function PayrollList() {
           <p>Semi-monthly payroll management</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
+          {!isRegularEmployee && (
+            <Link
+              to={`/payroll/register${registerQuery(periodFilter, statusFilter)}`}
+              className="btn btn-secondary"
+            >
+              Print Payroll Register
+            </Link>
+          )}
           {isPayroll() && activeTab === 'active' && periodFilter && filtered.some(p => p.status === 'Released') && (
             <button className="btn btn-secondary" onClick={handleArchivePeriod}>
               📦 Archive Period
@@ -305,7 +292,9 @@ export default function PayrollList() {
           )}
 
           <div className="card" style={!isRegularEmployee ? { borderTopLeftRadius: 0, borderTopRightRadius: 0 } : {}}>
-            <div className="table-wrapper">
+            <EmployeeTable rows={filtered.map(row => ({ ...row, employee_name: getEmpName(row.emp_id) }))}
+              label="payroll records" dateKey="period_start" dateLabel="payroll period start" defaultSort="newest">
+              {rows => (
               <table>
                 <thead>
                   <tr>
@@ -314,7 +303,7 @@ export default function PayrollList() {
                   </tr>
                 </thead>
                 <tbody>
-                  {paginatedActive.map(p => {
+                  {rows.map(p => {
                     const totalAllow = Object.values(p.allowances || {}).reduce((s, v) => s + v, 0)
                     const totalDed   = Object.values(p.deductions || {}).reduce((s, v) => s + v, 0)
                     const displayNet = p.adjusted_net_pay != null ? parseFloat(p.adjusted_net_pay) : parseFloat(p.net_pay)
@@ -358,7 +347,7 @@ export default function PayrollList() {
                       </tr>
                     )
                   })}
-                  {paginatedActive.length === 0 && (
+                  {rows.length === 0 && (
                     <tr>
                       <td colSpan={isRegularEmployee ? 7 : 8} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>
                         No payroll records found.
@@ -367,13 +356,8 @@ export default function PayrollList() {
                   )}
                 </tbody>
               </table>
-            </div>
-            <Pagination
-              currentPage={currentPageActive}
-              totalItems={totalItemsActive}
-              itemsPerPage={itemsPerPageActive}
-              onPageChange={setCurrentPageActive}
-            />
+              )}
+            </EmployeeTable>
           </div>
         </>
       )}
@@ -412,11 +396,9 @@ export default function PayrollList() {
           </div>
 
           <div className="card">
-            {loadingArchived ? (
-              <p style={{ padding: 32, textAlign: 'center', color: 'var(--text-muted)' }}>Loading archive...</p>
-            ) : (
-              <>
-                <div className="table-wrapper">
+                <EmployeeTable rows={archived} label="archived payroll records" dateKey="archived_at"
+                  dateLabel="archived date" loading={loadingArchived}>
+                  {rows => (
                   <table>
                     <thead>
                       <tr>
@@ -429,7 +411,7 @@ export default function PayrollList() {
                       </tr>
                     </thead>
                     <tbody>
-                      {paginatedArchive.map(p => (
+                      {rows.map(p => (
                         <tr key={p.payroll_id} style={{ opacity: 0.85 }}>
                           <td>
                             <div style={{ fontWeight: 500 }}>{p.first_name} {p.last_name}</div>
@@ -467,7 +449,7 @@ export default function PayrollList() {
                           )}
                         </tr>
                       ))}
-                      {paginatedArchive.length === 0 && (
+                      {rows.length === 0 && (
                         <tr>
                           <td colSpan={6} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
                             No archived payroll records found.
@@ -476,15 +458,8 @@ export default function PayrollList() {
                       )}
                     </tbody>
                   </table>
-                </div>
-                <Pagination
-                  currentPage={currentPageArchive}
-                  totalItems={totalItemsArchive}
-                  itemsPerPage={itemsPerPageArchive}
-                  onPageChange={setCurrentPageArchive}
-                />
-              </>
-            )}
+                  )}
+                </EmployeeTable>
           </div>
         </>
       )}

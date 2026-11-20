@@ -5,7 +5,9 @@
 -- (employees.deployed_department_id / deployed_division_id /
 -- deployed_sub_unit_id) now covers where staff actually sit, so the
 -- separate cost-center layer is retired.
--- Idempotent — safe to run on every startup.
+-- Idempotent — but destructive (removes a table and columns) with no paired
+-- rollback, so it is MANUAL ONLY since 2026-10-30 (AGENTS.md §6). Already
+-- applied wherever cost_centers existed; database/schema.sql has none.
 -- ============================================================================
 
 ALTER TABLE IF EXISTS employees         DROP COLUMN IF EXISTS cost_center_id;

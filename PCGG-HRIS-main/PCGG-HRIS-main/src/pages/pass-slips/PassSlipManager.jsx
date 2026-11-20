@@ -3,7 +3,7 @@ import { apiGet, apiPost, apiPut } from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
-import Pagination from '../../components/Pagination'
+import EmployeeTable from '../../components/EmployeeTable'
 import TimePicker from '../../components/TimePicker'
 
 function getStatusBadgeClass(status) {
@@ -40,8 +40,6 @@ export default function PassSlipManager() {
   const [showModal, setShowModal] = useState(false)
   const [approveModal, setApproveModal] = useState(null) // { slip, action: 'Approved'|'Rejected' }
   const { modal, showError } = useModal()
-  const [currentPage, setCurrentPage] = useState(1)
-  const [itemsPerPage] = useState(20)
 
   const canApprove = isHR() || isSupervisor()
 
@@ -65,12 +63,6 @@ export default function PassSlipManager() {
     setApproveModal({ slip, action })
   }
 
-  // Pagination
-  const totalItems = passSlips.length
-  const startIndex = (currentPage - 1) * itemsPerPage
-  const endIndex = startIndex + itemsPerPage
-  const paginatedPassSlips = passSlips.slice(startIndex, endIndex)
-
   if (loading) return <div className="page-content"><p>Loading...</p></div>
 
   return (
@@ -93,7 +85,8 @@ export default function PassSlipManager() {
 
       {/* O.B. Slip History Table */}
       <div className="card">
-        <div className="table-wrapper">
+        <EmployeeTable rows={passSlips} label="O.B. slips" dateLabel="request filed" defaultSort="newest">
+          {rows => (
           <table>
             <thead>
               <tr>
@@ -110,10 +103,10 @@ export default function PassSlipManager() {
               </tr>
             </thead>
             <tbody>
-              {paginatedPassSlips.map(slip => (
+              {rows.map(slip => (
                 <tr key={slip.id}>
                   <td>
-                    <span style={{ fontFamily: 'monospace', fontSize: 13 }}>{slip.pass_slip_id}</span>
+                    <span style={{ fontSize: 13 }}>{slip.pass_slip_id}</span>
                   </td>
                   {(isHR() || isSupervisor()) && (
                     <td>
@@ -165,7 +158,7 @@ export default function PassSlipManager() {
                   )}
                 </tr>
               ))}
-              {paginatedPassSlips.length === 0 && (
+              {rows.length === 0 && (
                 <tr>
                   <td
                     colSpan={canApprove ? ((isHR() || isSupervisor()) ? 10 : 9) : ((isHR() || isSupervisor()) ? 9 : 8)}
@@ -177,13 +170,8 @@ export default function PassSlipManager() {
               )}
             </tbody>
           </table>
-        </div>
-        <Pagination
-          currentPage={currentPage}
-          totalItems={totalItems}
-          itemsPerPage={itemsPerPage}
-          onPageChange={setCurrentPage}
-        />
+          )}
+        </EmployeeTable>
       </div>
 
       {showModal && (

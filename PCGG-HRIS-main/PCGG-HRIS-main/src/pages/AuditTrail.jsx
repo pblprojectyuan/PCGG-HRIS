@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useData } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
 import PageGuide from '../components/PageGuide'
-import Pagination from '../components/Pagination'
+import EmployeeTable from '../components/EmployeeTable'
 
 export default function AuditTrail() {
   const { getAuditLogs, getEmployees } = useData()
@@ -10,8 +10,6 @@ export default function AuditTrail() {
   const [logs, setLogs] = useState([])
   const [employees, setEmployees] = useState([])
   const [selectedLog, setSelectedLog] = useState(null)
-  const [currentPage, setCurrentPage] = useState(1)
-  const [itemsPerPage] = useState(20)
 
   useEffect(() => {
     const load = async () => {
@@ -25,12 +23,6 @@ export default function AuditTrail() {
   }, [])
 
   const getEmpName = (id) => { const e = employees.find(e => e.emp_id === id); return e ? `${e.first_name} ${e.last_name}` : id }
-
-  // Pagination
-  const totalItems = logs.length
-  const startIndex = (currentPage - 1) * itemsPerPage
-  const endIndex = startIndex + itemsPerPage
-  const paginatedLogs = logs.slice(startIndex, endIndex)
 
   const actionColor = {
     'LEAVE_APPROVED': 'success', 'LEAVE_REJECTED': 'danger', 'LEAVE_SUBMITTED': 'info', 'LEAVE_UPDATED': 'info',
@@ -121,13 +113,15 @@ export default function AuditTrail() {
       </div>
 
       <div className="card">
-        <div className="table-wrapper">
+        <EmployeeTable rows={logs.map(row => ({ ...row, employee_name: row.subject_name || row.performer_name }))}
+          label="audit records" dateLabel="action timestamp" defaultSort="newest" extraFields={['performer_name', 'performed_by']}>
+          {rows => (
           <table>
             <thead>
               <tr><th>ID</th><th>Timestamp</th><th>Performed By</th><th>Action</th><th>Entity</th><th>Subject</th><th>Details</th></tr>
             </thead>
             <tbody>
-              {paginatedLogs.map(log => (
+              {rows.map(log => (
                 <tr key={log.id}>
                   <td><code style={{ fontSize: 12 }}>{log.id}</code></td>
                   <td style={{ fontSize: 12 }}>{new Date(log.created_at).toLocaleString()}</td>
@@ -166,17 +160,11 @@ export default function AuditTrail() {
                   </td>
                 </tr>
               ))}
-              {paginatedLogs.length === 0 && <tr><td colSpan="7" style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>No audit logs.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan="7" style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>No audit logs.</td></tr>}
             </tbody>
           </table>
-        </div>
-        
-        <Pagination
-          currentPage={currentPage}
-          totalItems={totalItems}
-          itemsPerPage={itemsPerPage}
-          onPageChange={setCurrentPage}
-        />
+          )}
+        </EmployeeTable>
       </div>
 
       {selectedLog && (

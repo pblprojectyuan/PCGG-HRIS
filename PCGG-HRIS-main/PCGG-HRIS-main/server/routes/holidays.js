@@ -133,6 +133,7 @@ router.put(
       if (!holiday) return res.status(404).json({ error: 'Holiday not found.' });
       res.json(holiday);
     } catch (err) {
+      if (err.status === 400) return res.status(400).json({ error: err.message });
       // Unique constraint violation on holiday_date
       if (err.code === '23505') {
         return res.status(409).json({ error: 'A holiday already exists on this date.' });

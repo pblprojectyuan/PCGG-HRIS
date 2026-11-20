@@ -1,8 +1,11 @@
 import { useState, useEffect } from 'react'
 import { apiGet, apiPost, apiPut, apiBlob } from '../../utils/api'
+import { saveBlob } from '../../utils/download'
+import { fileExtension } from '../../modules/compliance-records/document-rules'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
+import EmployeeTable, { RecordWarning } from '../../components/EmployeeTable'
 
 const FIELD_OPTIONS = [
   { value: 'time_in', label: 'Time In' },
@@ -90,7 +93,8 @@ export default function DTRCorrection() {
 
       {/* Correction History Table */}
       <div className="card">
-        <div className="table-wrapper">
+        <EmployeeTable rows={corrections} label="DTR correction requests" dateLabel="request filed" defaultSort="newest">
+          {rows => (
           <table>
             <thead>
               <tr>
@@ -108,10 +112,10 @@ export default function DTRCorrection() {
               </tr>
             </thead>
             <tbody>
-              {corrections.map(corr => (
+              {rows.map(corr => (
                 <tr key={corr.id}>
                   <td>
-                    <span style={{ fontFamily: 'monospace', fontSize: 13 }}>{corr.correction_id}</span>
+                    <span style={{ fontSize: 13 }}>{corr.correction_id}</span>
                   </td>
                   {showEmployeeCol && (
                     <td>
@@ -135,20 +139,20 @@ export default function DTRCorrection() {
                       <button
                         className="btn btn-sm"
                         style={{ fontSize: 18, padding: '2px 6px', background: 'none', border: 'none', cursor: 'pointer' }}
-                        title={`View: ${corr.supporting_document}`}
+                        title={`Download: ${corr.supporting_document}`}
+                        aria-label={`Download supporting document for ${corr.correction_id}`}
                         onClick={() => {
                           apiBlob(`/dtr-corrections/${corr.id}/document`)
                             .then(blob => {
-                              const url = URL.createObjectURL(blob)
-                              window.open(url, '_blank')
+                              saveBlob(blob, corr.supporting_document)
                             })
-                            .catch(() => alert('Could not load document.'))
+                            .catch(err => showError(err.message, 'Download Failed'))
                         }}
                       >
                         📎
                       </button>
                     ) : (
-                      <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>—</span>
+                      <RecordWarning label="Missing supporting document" />
                     )}
                   </td>
                   <td style={{ textAlign: 'center' }}>
@@ -184,7 +188,7 @@ export default function DTRCorrection() {
                   )}
                 </tr>
               ))}
-              {corrections.length === 0 && (
+              {rows.length === 0 && (
                 <tr>
                   <td
                     colSpan={colCount()}
@@ -196,7 +200,8 @@ export default function DTRCorrection() {
               )}
             </tbody>
           </table>
-        </div>
+          )}
+        </EmployeeTable>
       </div>
 
       {showModal && (
@@ -320,9 +325,14 @@ function DTRCorrectionModal({ empId, onClose, onSuccess }) {
     const file = e.target.files[0]
     if (!file) return
 
-    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png']
-    if (!allowedTypes.includes(file.type)) {
+    if (!['.pdf', '.jpg', '.jpeg', '.png'].includes(fileExtension(file.name))) {
       showError('Invalid file type. Only PDF, JPG, and PNG are allowed.')
+      e.target.value = ''
+      return
+    }
+
+    if (file.size === 0) {
+      showError('The file is empty. Choose a file with content.')
       e.target.value = ''
       return
     }
@@ -393,7 +403,7 @@ function DTRCorrectionModal({ empId, onClose, onSuccess }) {
                 fontSize: 13,
               }}>
                 <div style={{ fontWeight: 600, marginBottom: 4 }}>✅ Attendance Record Found</div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+                <div className="form-grid" style={{ gap: 4 }}>
                   <div><strong>Date:</strong> {attendanceRecord.date?.split('T')[0]}</div>
                   <div><strong>Status:</strong> {attendanceRecord.status || '—'}</div>
                   <div><strong>Time In:</strong> {attendanceRecord.time_in ? String(attendanceRecord.time_in).substring(0, 5) : '—'}</div>
@@ -419,7 +429,7 @@ function DTRCorrectionModal({ empId, onClose, onSuccess }) {
                 </div>
 
                 {formData.field_to_correct && (
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                  <div className="form-grid" style={{ gap: 12 }}>
                     <div className="form-group">
                       <label>Current Value</label>
                       <input

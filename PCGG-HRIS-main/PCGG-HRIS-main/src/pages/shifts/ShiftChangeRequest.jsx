@@ -3,7 +3,7 @@ import { apiGet, apiPost, apiPut } from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
-import Pagination from '../../components/Pagination'
+import EmployeeTable from '../../components/EmployeeTable'
 
 function getStatusBadgeClass(status) {
   switch (status) {
@@ -35,8 +35,6 @@ export default function ShiftChangeRequest() {
   const [showModal, setShowModal] = useState(false)
   const [approveModal, setApproveModal] = useState(null) // { request, action: 'Approved'|'Rejected' }
   const { modal, showError } = useModal()
-  const [currentPage, setCurrentPage] = useState(1)
-  const [itemsPerPage] = useState(15)
 
   const canApprove = isHR() || isSupervisor()
   const showEmployeeCol = isHR() || isSupervisor()
@@ -64,12 +62,6 @@ export default function ShiftChangeRequest() {
   const handleApproveReject = (request, action) => {
     setApproveModal({ request, action })
   }
-
-  // Pagination
-  const totalItems = shiftChanges.length
-  const startIndex = (currentPage - 1) * itemsPerPage
-  const endIndex = startIndex + itemsPerPage
-  const paginatedShiftChanges = shiftChanges.slice(startIndex, endIndex)
 
   const colCount = () => {
     let count = 7 // base: request_id, current shift, requested shift, change_type, effective_date, end_date, status, approver
@@ -101,7 +93,8 @@ export default function ShiftChangeRequest() {
 
       {/* Shift Change History Table */}
       <div className="card">
-        <div className="table-wrapper">
+        <EmployeeTable rows={shiftChanges} label="shift change requests" dateLabel="request filed" defaultSort="newest">
+          {rows => (
           <table>
             <thead>
               <tr>
@@ -118,10 +111,10 @@ export default function ShiftChangeRequest() {
               </tr>
             </thead>
             <tbody>
-              {paginatedShiftChanges.map(req => (
+              {rows.map(req => (
                 <tr key={req.id}>
                   <td>
-                    <span style={{ fontFamily: 'monospace', fontSize: 13 }}>{req.request_id}</span>
+                    <span style={{ fontSize: 13 }}>{req.request_id}</span>
                   </td>
                   {showEmployeeCol && (
                     <td>
@@ -173,7 +166,7 @@ export default function ShiftChangeRequest() {
                   )}
                 </tr>
               ))}
-              {paginatedShiftChanges.length === 0 && (
+              {rows.length === 0 && (
                 <tr>
                   <td
                     colSpan={colCount()}
@@ -185,13 +178,8 @@ export default function ShiftChangeRequest() {
               )}
             </tbody>
           </table>
-        </div>
-        <Pagination
-          currentPage={currentPage}
-          totalItems={totalItems}
-          itemsPerPage={itemsPerPage}
-          onPageChange={setCurrentPage}
-        />
+          )}
+        </EmployeeTable>
       </div>
 
       {showModal && (

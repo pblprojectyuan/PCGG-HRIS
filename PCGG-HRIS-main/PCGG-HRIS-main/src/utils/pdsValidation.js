@@ -15,7 +15,7 @@
  */
 
 export const REGEX = {
-  TIN: /^\d{3}-\d{3}-\d{3}(-\d{4})?$/,
+  TIN: /^\d{9,12}$/,
   SSS: /^\d{2}-\d{7}-\d{1}$/,
   GSIS: /^\d{10}$/,
   PAGIBIG: /^\d{4}-\d{4}-\d{4}$/,
@@ -57,7 +57,7 @@ export function maxPossibleHours(fromDate, toDate) {
 export function fieldError(key, value) {
   if (isBlank(value)) return ''
   switch (key) {
-    case 'tin_no': return REGEX.TIN.test(value) ? '' : 'Format: 123-456-789 or 123-456-789-0001'
+    case 'tin_no': return REGEX.TIN.test(String(value).replace(/\D/g, '')) ? '' : 'Must contain 9 to 12 digits'
     case 'sss_no': return REGEX.SSS.test(value) ? '' : 'Format: 12-3456789-0'
     case 'gsis_no': return REGEX.GSIS.test(value) ? '' : 'Must be exactly 10 digits'
     case 'pagibig_id': return REGEX.PAGIBIG.test(value) ? '' : 'Format: 1234-5678-9012'
@@ -130,12 +130,22 @@ export function sanitizePDSForm(pdsInput) {
 
   // Government IDs — UMID and PhilSys (PCN) are intentionally unvalidated.
   const clearIfInvalid = (key, regex, label) => {
-    if (!isBlank(pds[key]) && !regex.test(String(pds[key]).trim())) {
+    const candidate = key === 'tin_no'
+      ? String(pds[key]).replace(/\D/g, '')
+      : String(pds[key]).trim()
+    if (!isBlank(pds[key]) && !regex.test(candidate)) {
       changes.push(`${label} "${pds[key]}" is an invalid format. Field cleared.`)
       pds[key] = ''
     }
   }
-  clearIfInvalid('tin_no', REGEX.TIN, 'TIN No.')
+  if (!isBlank(pds.tin_no)) {
+    const digits = String(pds.tin_no).replace(/\D/g, '')
+    if (REGEX.TIN.test(digits)) pds.tin_no = digits
+    else {
+      changes.push(`TIN No. "${pds.tin_no}" must contain 9 to 12 digits. Field cleared.`)
+      pds.tin_no = ''
+    }
+  }
   clearIfInvalid('sss_no', REGEX.SSS, 'SSS No.')
   clearIfInvalid('gsis_no', REGEX.GSIS, 'GSIS BP No.')
   clearIfInvalid('pagibig_id', REGEX.PAGIBIG, 'PAG-IBIG (MID) No.')

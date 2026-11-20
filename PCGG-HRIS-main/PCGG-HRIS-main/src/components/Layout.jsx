@@ -1,16 +1,58 @@
 import { Outlet, useLocation } from 'react-router-dom'
-import { useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import Sidebar from './Sidebar'
 import { useAuth } from '../context/AuthContext'
+import { useProfilePhoto } from '../context/ProfilePhotoContext'
+import ProfileAvatar from './ProfileAvatar'
 import { MenuIcon } from './Icons'
-import WhatsNewNotification from './WhatsNewNotification'
 
 export default function Layout() {
   const { user } = useAuth()
+  const { error: photoError, reload: reloadPhoto } = useProfilePhoto()
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
-  const path = '/' + location.pathname.split('/')[1]
-  const initials = user ? `${user.first_name[0]}${user.last_name[0]}` : '?'
+  const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 1023px)').matches)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuButton = useRef(null)
+  const closeMenu = () => setMenuOpen(false)
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 1023px)')
+    const update = () => { setMobile(media.matches); setMenuOpen(false) }
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+
+  useEffect(() => { setMenuOpen(false) }, [location.pathname])
+
+  useEffect(() => {
+    if (!mobile || !menuOpen) return
+    const sidebar = document.getElementById('primary-navigation')
+    const focusable = () => [...sidebar.querySelectorAll('a[href], button:not([disabled])')]
+      .filter(el => el.getClientRects().length > 0)
+    focusable()[0]?.focus()
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = event => {
+      if (event.key === 'Escape') { event.preventDefault(); setMenuOpen(false) }
+      if (event.key === 'Tab') {
+        const items = focusable()
+        const first = items[0]
+        const last = items[items.length - 1]
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault(); last?.focus()
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault(); first?.focus()
+        }
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = previousOverflow
+      menuButton.current?.focus()
+    }
+  }, [mobile, menuOpen])
   
   const statusLabel = (user?.role === 'HR Administrator' || user?.role === 'Super Administrator')
     ? 'ADMIN STATUS'
@@ -18,11 +60,13 @@ export default function Layout() {
 
   return (
     <div className="app-layout">
-      <WhatsNewNotification />
-      <Sidebar collapsed={collapsed} />
-      <div className={`main-content ${collapsed ? 'collapsed' : ''}`}>
+      <Sidebar collapsed={!mobile && collapsed} mobile={mobile} open={menuOpen} onClose={closeMenu} />
+      {mobile && menuOpen && <div className="sidebar-backdrop" onClick={closeMenu} aria-hidden="true" />}
+      <div className={`main-content ${collapsed ? 'collapsed' : ''}`} inert={mobile && menuOpen ? '' : undefined}>
         <header className={`header ${collapsed ? 'collapsed' : ''}`}>
-          <button className="hamburger-btn" onClick={() => setCollapsed(!collapsed)}>
+          <button ref={menuButton} className="hamburger-btn" aria-label={mobile ? 'Open navigation' : 'Toggle navigation'}
+            aria-controls="primary-navigation" aria-expanded={mobile ? menuOpen : !collapsed}
+            onClick={() => mobile ? setMenuOpen(true) : setCollapsed(!collapsed)}>
             <MenuIcon />
           </button>
           
@@ -31,9 +75,6 @@ export default function Layout() {
               <img src="/pcgg-logo.png" alt="PCGG Logo" className="header-logo" />
               <div>
                 <div className="header-top-title">PRESIDENTIAL COMMISSION ON GOOD GOVERNMENT</div>
-                <div className="header-main-title">
-                  Welcome, {user?.first_name} {user?.last_name}
-                </div>
                 <div className="header-subtitle">
                   PCGG Information and Service Request System — <span className="header-subtitle-status">{statusLabel}</span>
                 </div>
@@ -46,12 +87,19 @@ export default function Layout() {
               <p>{user?.first_name} {user?.last_name}</p>
               <span>{user?.role}</span>
             </div>
-            <div className="sidebar-avatar" style={{ width: 44, height: 44, fontSize: 16 }}>{initials}</div>
+            <ProfileAvatar className="sidebar-avatar" style={{ width: 44, height: 44, fontSize: 16 }} />
           </div>
         </header>
-        <div className="page-content">
-          <Outlet />
-        </div>
+        <main className="page-content" id="main-content">
+          {photoError && <div className="alert alert-warning" role="alert" style={{ marginBottom: 20 }}>
+            <p>{photoError}</p>
+            <button type="button" className="btn btn-secondary" onClick={reloadPhoto}>Retry profile photo</button>
+          </div>}
+          {/* Pages are lazy chunks (App.jsx); the shell stays rendered while one loads. */}
+          <Suspense fallback={<div className="page-loading" role="status" aria-live="polite">Loading…</div>}>
+            <Outlet />
+          </Suspense>
+        </main>
       </div>
     </div>
   )

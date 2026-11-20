@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import EmployeeSelect from '../../components/EmployeeSelect'
+import { todayManila } from '../../utils/dates'
+import EmployeeTable from '../../components/EmployeeTable'
 
 function getSeverityBadgeClass(severity) {
   switch (severity) {
@@ -38,6 +40,7 @@ export default function AdministrativeCases() {
   const [filterDateTo, setFilterDateTo] = useState('')
   const [allEmployees, setAllEmployees] = useState([])
   const { modal, showError, showConfirm } = useModal()
+  const loadSequence = useRef(0)
 
   useEffect(() => {
     apiGet('/employees').then(d => setAllEmployees(d || [])).catch(() => {})
@@ -48,6 +51,7 @@ export default function AdministrativeCases() {
   }, [filterEmployee, filterStatus, filterSeverity, filterDateFrom, filterDateTo])
 
   const loadCases = async () => {
+    const sequence = ++loadSequence.current
     setLoading(true)
     try {
       const params = new URLSearchParams()
@@ -58,11 +62,11 @@ export default function AdministrativeCases() {
       if (filterDateTo)   params.append('date_to', filterDateTo)
       const query = params.toString() ? `?${params.toString()}` : ''
       const data = await apiGet(`/administrative-cases${query}`)
-      setCases(data)
+      if (sequence === loadSequence.current) setCases(data)
     } catch (err) {
-      showError(err.message)
+      if (sequence === loadSequence.current) showError(err.message)
     } finally {
-      setLoading(false)
+      if (sequence === loadSequence.current) setLoading(false)
     }
   }
 
@@ -83,8 +87,6 @@ export default function AdministrativeCases() {
   }
 
   const hasFilters = filterEmployee || filterStatus || filterSeverity || filterDateFrom || filterDateTo
-
-  if (loading) return <div className="page-content"><p>Loading...</p></div>
 
   return (
     <>
@@ -107,64 +109,68 @@ export default function AdministrativeCases() {
       {/* Filter Bar */}
       <div className="card" style={{ marginBottom: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottom: 'none' }}>
         <div className="card-body" style={{ paddingBottom: 'var(--space-xs)' }}>
-          <div style={{ display: 'flex', gap: 'var(--space-sm)', alignItems: 'center' }}>
-            <EmployeeSelect
-              employees={allEmployees}
-              value={filterEmployee}
-              onChange={setFilterEmployee}
-              placeholder="Search employee..."
-              allLabel="All Employees"
-              style={{ width: 200, flexShrink: 0 }}
-            />
-            <select
-              className="filter-select"
-              value={filterStatus}
-              onChange={e => setFilterStatus(e.target.value)}
-              style={{ width: 140, flexShrink: 0 }}
-            >
-              <option value="">All Statuses</option>
-              <option value="Under Investigation">Under Investigation</option>
-              <option value="Hearing Scheduled">Hearing Scheduled</option>
-              <option value="Hearing Completed">Hearing Completed</option>
-              <option value="Resolved">Resolved</option>
-              <option value="Closed">Closed</option>
-              <option value="Dismissed">Dismissed</option>
-            </select>
-            <select
-              className="filter-select"
-              value={filterSeverity}
-              onChange={e => setFilterSeverity(e.target.value)}
-              style={{ width: 130, flexShrink: 0 }}
-            >
-              <option value="">All Severities</option>
-              <option value="Minor">Minor</option>
-              <option value="Moderate">Moderate</option>
-              <option value="Serious">Serious</option>
-              <option value="Grave">Grave</option>
-            </select>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <label style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 500 }}>From Date</label>
+          <div className="filter-bar-aligned">
+            <div className="filter-field">
+              <label>Employee</label>
+              <EmployeeSelect
+                employees={allEmployees}
+                value={filterEmployee}
+                onChange={setFilterEmployee}
+                placeholder="Search employee..."
+                allLabel="All Employees"
+              />
+            </div>
+            <div className="filter-field">
+              <label>Status</label>
+              <select
+                className="filter-select"
+                value={filterStatus}
+                onChange={e => setFilterStatus(e.target.value)}
+              >
+                <option value="">All Statuses</option>
+                <option value="Under Investigation">Under Investigation</option>
+                <option value="Hearing Scheduled">Hearing Scheduled</option>
+                <option value="Hearing Completed">Hearing Completed</option>
+                <option value="Resolved">Resolved</option>
+                <option value="Closed">Closed</option>
+                <option value="Dismissed">Dismissed</option>
+              </select>
+            </div>
+            <div className="filter-field">
+              <label>Severity</label>
+              <select
+                className="filter-select"
+                value={filterSeverity}
+                onChange={e => setFilterSeverity(e.target.value)}
+              >
+                <option value="">All Severities</option>
+                <option value="Minor">Minor</option>
+                <option value="Moderate">Moderate</option>
+                <option value="Serious">Serious</option>
+                <option value="Grave">Grave</option>
+              </select>
+            </div>
+            <div className="filter-field">
+              <label>From Date</label>
               <input
                 type="date"
                 className="filter-select"
                 value={filterDateFrom}
                 onChange={e => setFilterDateFrom(e.target.value)}
-                style={{ width: 130, flexShrink: 0 }}
               />
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <label style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 500 }}>To Date</label>
+            <div className="filter-field">
+              <label>To Date</label>
               <input
                 type="date"
                 className="filter-select"
                 value={filterDateTo}
                 onChange={e => setFilterDateTo(e.target.value)}
-                style={{ width: 130, flexShrink: 0 }}
               />
             </div>
             {hasFilters && (
               <button
-                className="btn btn-secondary btn-sm"
+                className="btn btn-secondary btn-sm filter-bar-clear"
                 onClick={() => {
                   setFilterEmployee('')
                   setFilterStatus('')
@@ -172,7 +178,6 @@ export default function AdministrativeCases() {
                   setFilterDateFrom('')
                   setFilterDateTo('')
                 }}
-                style={{ flexShrink: 0 }}
               >
                 Clear
               </button>
@@ -182,7 +187,8 @@ export default function AdministrativeCases() {
       </div>
 
       <div className="card" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
-        <div className="table-wrapper">
+        <EmployeeTable rows={cases} label="administrative cases" dateKey="filed_date" dateLabel="date filed" loading={loading}>
+          {rows => (
           <table>
             <thead>
               <tr>
@@ -196,7 +202,7 @@ export default function AdministrativeCases() {
               </tr>
             </thead>
             <tbody>
-              {cases.map(c => (
+              {rows.map(c => (
                 <tr key={c.id}>
                   <td><code style={{ fontSize: 12 }}>{c.case_number}</code></td>
                   <td>
@@ -237,7 +243,7 @@ export default function AdministrativeCases() {
                   </td>
                 </tr>
               ))}
-              {cases.length === 0 && (
+              {rows.length === 0 && (
                 <tr>
                   <td colSpan="7" style={{ textAlign: 'center', padding: 'var(--space-xxl)', color: 'var(--text-muted)' }}>
                     No administrative cases found. Add the first case to get started.
@@ -246,7 +252,8 @@ export default function AdministrativeCases() {
               )}
             </tbody>
           </table>
-        </div>
+          )}
+        </EmployeeTable>
       </div>
 
       {showModal && (
@@ -263,15 +270,22 @@ export default function AdministrativeCases() {
   )
 }
 
+const CASE_SEVERITIES = ['Minor', 'Moderate', 'Serious', 'Grave']
+const CASE_STATUSES = [
+  'Under Investigation', 'Hearing Scheduled', 'Hearing Completed',
+  'Resolved', 'Closed', 'Dismissed',
+]
+
 function CaseModal({ adminCase, onClose, onSuccess }) {
   const [employees, setEmployees] = useState([])
+  const [caseTypes, setCaseTypes] = useState([])
   const [formData, setFormData] = useState({
     emp_id:          adminCase?.emp_id          || '',
     case_type:       adminCase?.case_type       || '',
-    severity:        adminCase?.severity        || 'Minor',
+    severity:        adminCase?.severity        || '',
     filed_date:      adminCase?.filed_date      ? adminCase.filed_date.split('T')[0] : '',
     description:     adminCase?.description     || '',
-    status:          adminCase?.status          || 'Under Investigation',
+    status:          adminCase?.status          || '',
     resolution:      adminCase?.resolution      || '',
     resolution_date: adminCase?.resolution_date ? adminCase.resolution_date.split('T')[0] : '',
     penalty:         adminCase?.penalty         || ''
@@ -280,21 +294,46 @@ function CaseModal({ adminCase, onClose, onSuccess }) {
   const { modal, showError } = useModal()
 
   const showResolution = formData.status === 'Resolved' || formData.status === 'Closed'
+  const today = todayManila()
 
   useEffect(() => {
     apiGet('/employees')
       .then(data => setEmployees(data || []))
       .catch(err => console.error('Error loading employees:', err))
+    apiGet('/administrative-cases/types')
+      .then(data => setCaseTypes(data || []))
+      .catch(err => console.error('Error loading case types:', err))
   }, [])
+
+  const validateForm = () => {
+    if (!formData.emp_id) return 'Please select an employee.'
+    if (!formData.case_type.trim()) return 'Please enter a case type.'
+    if (!CASE_SEVERITIES.includes(formData.severity)) return 'Please select a severity.'
+    if (!formData.description.trim()) return 'Please enter a description.'
+    if (!CASE_STATUSES.includes(formData.status)) return 'Please select a status.'
+    if (!formData.filed_date) return 'Please enter the filed date.'
+    if (!adminCase && formData.filed_date < today) return 'Filed date cannot be in the past.'
+    return null
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    const validationError = validateForm()
+    if (validationError) {
+      showError(validationError)
+      return
+    }
     setLoading(true)
     try {
+      const payload = {
+        ...formData,
+        case_type: formData.case_type.trim().replace(/\s+/g, ' '),
+        description: formData.description.trim(),
+      }
       if (adminCase) {
-        await apiPut(`/administrative-cases/${adminCase.id}`, formData)
+        await apiPut(`/administrative-cases/${adminCase.id}`, payload)
       } else {
-        await apiPost('/administrative-cases', formData)
+        await apiPost('/administrative-cases', payload)
       }
       onSuccess()
     } catch (err) {
@@ -322,7 +361,7 @@ function CaseModal({ adminCase, onClose, onSuccess }) {
                 required
                 disabled={!!adminCase}
               >
-                <option value="">— Select Employee —</option>
+                <option value="" disabled>— Select Employee —</option>
                 {employees.map(emp => (
                   <option key={emp.emp_id} value={emp.emp_id}>
                     {emp.first_name} {emp.last_name} ({emp.emp_id})
@@ -339,14 +378,25 @@ function CaseModal({ adminCase, onClose, onSuccess }) {
             <div className="form-group">
               <label>Case Type *</label>
               <input
+                list="administrative-case-types"
                 value={formData.case_type}
                 onChange={e => setFormData({ ...formData, case_type: e.target.value })}
-                placeholder="e.g., Insubordination, Misconduct, Negligence"
+                placeholder="Select an existing type or type a new one"
+                maxLength={100}
+                autoComplete="off"
                 required
               />
+              <datalist id="administrative-case-types">
+                {caseTypes.map(t => (
+                  <option key={t.id} value={t.name} />
+                ))}
+              </datalist>
+              <small style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                An existing case type is reused automatically; a new one is added when you save.
+              </small>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="form-grid" style={{ gap: 12 }}>
               <div className="form-group">
                 <label>Severity *</label>
                 <select
@@ -354,10 +404,10 @@ function CaseModal({ adminCase, onClose, onSuccess }) {
                   onChange={e => setFormData({ ...formData, severity: e.target.value })}
                   required
                 >
-                  <option value="Minor">Minor</option>
-                  <option value="Moderate">Moderate</option>
-                  <option value="Serious">Serious</option>
-                  <option value="Grave">Grave</option>
+                  <option value="" disabled>Select severity...</option>
+                  {CASE_SEVERITIES.map(s => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
                 </select>
               </div>
               <div className="form-group">
@@ -365,19 +415,26 @@ function CaseModal({ adminCase, onClose, onSuccess }) {
                 <input
                   type="date"
                   value={formData.filed_date}
+                  min={adminCase ? undefined : today}
                   onChange={e => setFormData({ ...formData, filed_date: e.target.value })}
                   required
                 />
+                {!adminCase && (
+                  <small style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    Today or a future date only.
+                  </small>
+                )}
               </div>
             </div>
 
             <div className="form-group">
-              <label>Description</label>
+              <label>Description *</label>
               <textarea
                 value={formData.description}
                 onChange={e => setFormData({ ...formData, description: e.target.value })}
                 rows="3"
                 placeholder="Describe the nature of the case and relevant details"
+                required
               />
             </div>
 
@@ -388,12 +445,10 @@ function CaseModal({ adminCase, onClose, onSuccess }) {
                 onChange={e => setFormData({ ...formData, status: e.target.value })}
                 required
               >
-                <option value="Under Investigation">Under Investigation</option>
-                <option value="Hearing Scheduled">Hearing Scheduled</option>
-                <option value="Hearing Completed">Hearing Completed</option>
-                <option value="Resolved">Resolved</option>
-                <option value="Closed">Closed</option>
-                <option value="Dismissed">Dismissed</option>
+                <option value="" disabled>Select status...</option>
+                {CASE_STATUSES.map(s => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
               </select>
             </div>
 
@@ -412,7 +467,7 @@ function CaseModal({ adminCase, onClose, onSuccess }) {
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-grid" style={{ gap: 12 }}>
                   <div className="form-group">
                     <label>Resolution Date *</label>
                     <input

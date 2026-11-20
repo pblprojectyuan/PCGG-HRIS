@@ -36,15 +36,56 @@ const CONTRIBUTION_RATES = {
       { max: Infinity, ee: 900, er: 2000 }
     ]
   },
-  philhealth: {
-    rate: 0.05, // 5% of monthly salary (2.5% employee share)
-    min: 10000,
-    max: 100000
-  },
-  pagibig: {
-    rate: 0.02, // 2% of monthly salary
-    max: 100 // max 100 per month
+}
+
+// Deduction-type codes that carry the editable statutory rates (Payroll >
+// Deduction Types). The defaults below apply when a code is not configured.
+export const STATUTORY_DEDUCTION_CODES = { gsis: 'GSIS', philhealth: 'PHIC', pagibig: 'HDMF' }
+
+export const DEFAULT_STATUTORY_RULES = {
+  gsis: { enabled: true, method: 'PERCENTAGE_BASIC', rate: 9 },
+  philhealth: { enabled: true, method: 'PERCENTAGE_BASIC', rate: 2.5 },
+  pagibig: { enabled: true, method: 'FIXED', fixed_amount: 100 },
+}
+
+const round2 = value => Math.round(value * 100) / 100
+
+// GSIS covers regular government personnel; Job Order / Contract of Service
+// workers are covered by SSS instead.
+export function isJobOrderType(employeeType) {
+  return /job order|contract of service/i.test(String(employeeType || ''))
+}
+
+/**
+ * Builds statutory rules from the deduction types list. Without a list (for
+ * example when it could not be loaded) the defaults apply. A configured type
+ * that is deactivated switches that contribution off.
+ */
+export function resolveStatutoryRules(deductionTypes) {
+  if (!Array.isArray(deductionTypes)) return DEFAULT_STATUTORY_RULES
+  const rules = {}
+  for (const [key, code] of Object.entries(STATUTORY_DEDUCTION_CODES)) {
+    const type = deductionTypes.find(item => item.deduction_code === code)
+    const fallback = DEFAULT_STATUTORY_RULES[key]
+    if (!type) {
+      rules[key] = fallback
+      continue
+    }
+    rules[key] = {
+      enabled: type.is_active !== false,
+      method: type.calculation_method === 'FIXED' ? 'FIXED' : 'PERCENTAGE_BASIC',
+      rate: type.rate == null ? fallback.rate : parseFloat(type.rate),
+      fixed_amount: type.fixed_amount == null ? fallback.fixed_amount : parseFloat(type.fixed_amount),
+    }
   }
+  return rules
+}
+
+// Monthly contribution for one rule; fixed amounts do not depend on salary.
+function monthlyContribution(rule, monthlySalary) {
+  if (!rule?.enabled) return 0
+  if (rule.method === 'FIXED') return round2(parseFloat(rule.fixed_amount || 0))
+  return round2((monthlySalary * parseFloat(rule.rate || 0)) / 100)
 }
 
 const TAX_BRACKETS = [
@@ -57,7 +98,7 @@ const TAX_BRACKETS = [
 ]
 
 /**
- * Calculate SSS contribution based on monthly salary
+ * Calculate SSS contribution based on monthly salary (Job Order workers)
  */
 export function calculateSSS(monthlySalary) {
   const bracket = CONTRIBUTION_RATES.sss.brackets.find(b => monthlySalary <= b.max)
@@ -65,18 +106,24 @@ export function calculateSSS(monthlySalary) {
 }
 
 /**
- * Calculate PhilHealth contribution
+ * Monthly GSIS Life & Retirement contribution (default 9% of monthly basic)
  */
-export function calculatePhilHealth(monthlySalary) {
-  const baseSalary = Math.min(Math.max(monthlySalary, CONTRIBUTION_RATES.philhealth.min), CONTRIBUTION_RATES.philhealth.max)
-  return Math.round((baseSalary * CONTRIBUTION_RATES.philhealth.rate) / 2) // Employee share is half
+export function calculateGSIS(monthlySalary, rule = DEFAULT_STATUTORY_RULES.gsis) {
+  return monthlyContribution(rule, monthlySalary)
 }
 
 /**
- * Calculate Pag-IBIG contribution
+ * Monthly PhilHealth contribution (default 2.5% of monthly basic)
  */
-export function calculatePagIBIG(monthlySalary) {
-  return Math.min(monthlySalary * CONTRIBUTION_RATES.pagibig.rate, CONTRIBUTION_RATES.pagibig.max)
+export function calculatePhilHealth(monthlySalary, rule = DEFAULT_STATUTORY_RULES.philhealth) {
+  return monthlyContribution(rule, monthlySalary)
+}
+
+/**
+ * Monthly Pag-IBIG contribution (default fixed P100)
+ */
+export function calculatePagIBIG(monthlySalary, rule = DEFAULT_STATUTORY_RULES.pagibig) {
+  return monthlyContribution(rule, monthlySalary)
 }
 
 /**
@@ -93,10 +140,14 @@ export function calculateWithholdingTax(annualTaxableIncome) {
   return Math.round(tax / 24)
 }
 
-export function calculateStatutoryDeductions(monthlySalary) {
+// Monthly contributions are taken evenly across the two semi-monthly cut-offs.
+export function calculateStatutoryDeductions(monthlySalary, { employeeType, rules = DEFAULT_STATUTORY_RULES } = {}) {
+  const jobOrder = isJobOrderType(employeeType)
+  const half = amount => round2(amount / 2)
   return {
-    sss: calculateSSS(monthlySalary) / 2,
-    philhealth: calculatePhilHealth(monthlySalary) / 2,
-    pagibig: calculatePagIBIG(monthlySalary) / 2,
+    gsis: jobOrder ? 0 : half(calculateGSIS(monthlySalary, rules.gsis)),
+    sss: jobOrder ? half(calculateSSS(monthlySalary)) : 0,
+    philhealth: half(calculatePhilHealth(monthlySalary, rules.philhealth)),
+    pagibig: half(calculatePagIBIG(monthlySalary, rules.pagibig)),
   }
 }

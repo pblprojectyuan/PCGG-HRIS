@@ -1,0 +1,23 @@
+.attendance-analytics { min-width: 0; margin: 32px 0; }
+.attendance-section-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 24px; }
+.attendance-section-heading h2 { font-size: 20px; font-weight: 600; color: #002366; margin-bottom: 8px; }
+.attendance-section-heading p, .attendance-method { font-size: 12px; color: var(--text-muted); line-height: 1.6; }
+.attendance-month { display: grid; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.attendance-month :is(input, select) { min-height: 42px; width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; color: var(--text); }
+.attendance-filters { display: flex; flex-wrap: wrap; align-items: end; justify-content: flex-end; gap: 12px; width: 100%; }
+.attendance-metric-filter select { background: var(--surface2); color: var(--text); border-color: var(--border); border-radius: 4px; }
+.attendance-bars .workforce-line-canvas { min-width: 460px; }
+.attendance-averages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.attendance-averages .workforce-chart { display: grid; gap: 8px; }
+.attendance-averages span, .attendance-averages small { font-size: 12px; color: var(--text-muted); }
+.attendance-averages strong { font-size: 30px; color: var(--text); }
+.attendance-analytics .attendance-attendees { color: #2874a5; }
+.attendance-analytics .attendance-absentees { color: #ae405c; }
+.attendance-method { margin: 14px 0 20px; }
+.attendance-error { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; }
+@media screen {
+  :root[data-theme="dark"] .attendance-section-heading h2 { color: var(--text); }
+  :root[data-theme="dark"] .attendance-analytics .attendance-attendees { color: #64b1e4; }
+  :root[data-theme="dark"] .attendance-analytics .attendance-absentees { color: #e4849e; }
+}
+@media (max-width: 600px) { .attendance-averages { grid-template-columns: minmax(0, 1fr); } }

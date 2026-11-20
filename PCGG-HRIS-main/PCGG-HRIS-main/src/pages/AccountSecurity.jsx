@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiGet, apiPost } from '../utils/api'
 import PageGuide from '../components/PageGuide'
+import PasswordChangeForm from '../components/PasswordChangeForm'
 
 export default function AccountSecurity() {
-  const { user, refreshUser } = useAuth()
+  const { user, refreshUser, isHR } = useAuth()
   const [status, setStatus] = useState(null)
   const [qrDataUrl, setQrDataUrl] = useState('')
   const [manualKey, setManualKey] = useState('')
@@ -15,6 +16,22 @@ export default function AccountSecurity() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [showRequests, setShowRequests] = useState(false)
+  const [requests, setRequests] = useState(null)
+
+  const loadRequests = async () => {
+    setRequests(null)
+    try { setRequests(await apiGet('/auth/password-reset-requests')) }
+    catch (err) { setError(err.message); setShowRequests(false) }
+  }
+  const review = async (id, decision) => {
+    setLoading(true); setError(''); setMessage('')
+    try {
+      const result = await apiPost(`/auth/password-reset-requests/${id}/review`, { decision })
+      setMessage(result.message)
+      await loadRequests()
+    } catch (err) { setError(err.message) } finally { setLoading(false) }
+  }
 
   const loadStatus = async () => {
     try {
@@ -90,6 +107,23 @@ export default function AccountSecurity() {
 
       {message && <div className="alert alert-success" style={{ marginBottom: 16 }}>{message}</div>}
       {error && <div className="alert alert-danger" style={{ marginBottom: 16 }}>{error}</div>}
+
+      {isHR() && <div className="card" style={{ marginBottom: 24 }}>
+        <div className="card-header"><h3>Password reset requests</h3></div>
+        <div className="card-body">
+          <button type="button" className="btn btn-secondary" onClick={() => { setShowRequests(!showRequests); if (!showRequests) loadRequests() }}>Password Reset Requests</button>
+          {showRequests && (requests === null ? <p>Loading requests...</p> : requests.length ? <ul>{requests.map(request => <li key={request.id} style={{ marginTop: 12 }}>
+            {request.first_name} {request.last_name} ({request.emp_id})
+            {' '}<button type="button" disabled={loading} onClick={() => review(request.id, 'approve')}>Approve</button>
+            {' '}<button type="button" disabled={loading} onClick={() => review(request.id, 'reject')}>Reject</button>
+          </li>)}</ul> : <p>No pending requests.</p>)}
+        </div>
+      </div>}
+
+      <div className="card" style={{ marginBottom: 24 }}>
+        <div className="card-header"><h3>Change password</h3></div>
+        <div className="card-body"><PasswordChangeForm /></div>
+      </div>
 
       <div className="card" style={{ marginBottom: 24 }}>
         <div className="card-header"><h3>Email verification</h3></div>

@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import ProfileAvatar from './ProfileAvatar'
 
 const Icon = ({ name }) => {
   const icons = {
+    palette: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.5-3.3 1.5 1.5 0 0 1 1.1-2.5H17a4 4 0 0 0 4-4c0-4.4-4-8.2-9-8.2Z"/><circle cx="7.5" cy="10" r=".7"/><circle cx="11" cy="7" r=".7"/><circle cx="15.5" cy="8" r=".7"/></svg>,
     // Overview
     dashboard: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>,
     
@@ -48,7 +50,6 @@ const Icon = ({ name }) => {
     building: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg>,
     layers: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>,
     briefcase: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>,
-    trendingUp: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>,
     shield: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>,
     
     // Utility
@@ -62,7 +63,8 @@ const navConfig = [
   {
     label: 'Overview',
     links: [
-      { to: '/dashboard', label: 'Dashboard', icon: 'dashboard', roles: 'all' },
+      { to: '/dashboard', label: 'Updates', icon: 'dashboard', roles: 'all', end: true },
+      { to: '/dashboard/analytics', label: 'Analytics', icon: 'chartBar', roles: ['Super Administrator', 'HR Administrator', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor', 'Recruitment Officer'] },
     ]
   },
   {
@@ -81,8 +83,8 @@ const navConfig = [
           { to: '/employment-types', label: 'Employment Types', icon: 'idCard', roles: ['Super Administrator', 'HR Administrator'] },
         ]
       },
+      { to: '/employment-actions', label: 'Offboarding & Promotions', icon: 'briefcase', roles: ['Super Administrator', 'HR Administrator'] },
       { to: '/my-profile', label: 'My Profile', icon: 'user', roles: 'all' },
-      { to: '/account/security', label: 'Account Security', icon: 'shield', roles: 'all' },
       { to: '/attendance', label: 'Attendance', icon: 'fingerprint', roles: 'all' },
       { to: '/attendance/wfh-clock', label: 'WFH Time Clock', icon: 'clock', roles: 'all' },
       { to: '/pass-slips', label: 'O.B. Slips', icon: 'ticket', roles: 'all' },
@@ -110,7 +112,7 @@ const navConfig = [
   {
     label: 'Development',
     links: [
-      { to: '/training', label: 'Training & Certs', icon: 'graduation', roles: 'all' },
+      { to: '/training', label: 'Training & Development', icon: 'graduation', roles: 'all' },
     ]
   },
   {
@@ -143,10 +145,15 @@ const navConfig = [
         ]
       },
       { to: '/salary-grades', label: 'Salary Grades', icon: 'layers', roles: ['Super Administrator', 'HR Administrator'] },
-      { to: '/positions', label: 'Positions', icon: 'briefcase', roles: ['Super Administrator', 'HR Administrator'] },
-      { to: '/promotion-tracks', label: 'Promotion Tracks', icon: 'trendingUp', roles: ['Super Administrator', 'HR Administrator'] },
       { to: '/audit', label: 'Audit Trail', icon: 'shield', roles: ['Super Administrator', 'HR Administrator'] },
-      { to: '/migration', label: 'Migration Status', icon: 'layers', roles: ['Super Administrator'] },
+    ]
+  },
+  {
+    label: 'Settings',
+    links: [
+      { to: '/settings', label: 'Profile Management', icon: 'user', roles: 'all', end: true },
+      { to: '/account/security', label: 'Account Security', icon: 'shield', roles: 'all' },
+      { to: '/settings/appearance', label: 'Appearance', icon: 'palette', roles: 'all' },
     ]
   },
 ]
@@ -159,7 +166,7 @@ function SidebarLink({ link, collapsed }) {
 
   if (!link.children?.length) {
     return (
-      <NavLink to={link.to} className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`} title={collapsed ? link.label : ''}>
+      <NavLink end={link.end} to={link.to} className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`} title={collapsed ? link.label : ''}>
         <Icon name={link.icon} />
         <span className="sidebar-link-text">{link.label}</span>
       </NavLink>
@@ -198,7 +205,7 @@ function SidebarLink({ link, collapsed }) {
   )
 }
 
-export default function Sidebar({ collapsed }) {
+export default function Sidebar({ collapsed, mobile = false, open = false, onClose }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   // Removed unread announcement count feature
@@ -209,15 +216,20 @@ export default function Sidebar({ collapsed }) {
     navigate('/login')
   }
 
-  const initials = user ? `${user.first_name[0]}${user.last_name[0]}` : '?'
-
   const canSee = (roles) => {
     if (roles === 'all') return true
     return user && roles.includes(user.role)
   }
 
   return (
-    <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
+    <aside id="primary-navigation"
+      className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobile && open ? 'mobile-open' : ''}`}
+      role={mobile && open ? 'dialog' : undefined}
+      aria-modal={mobile && open ? 'true' : undefined}
+      aria-label="Primary navigation"
+      inert={mobile && !open ? '' : undefined}
+      onClick={event => { if (mobile && event.target.closest('a')) onClose() }}>
+      {mobile && <button className="sidebar-close-btn" onClick={onClose} aria-label="Close navigation">Close navigation</button>}
       <div className="sidebar-brand">
         <img src="/pcgg-logo.png" alt="PCGG Logo" className="sidebar-brand-logo-img" />
         <div className="sidebar-brand-text">
@@ -232,7 +244,7 @@ export default function Sidebar({ collapsed }) {
           .map(l => l.children ? { ...l, children: l.children.filter(c => canSee(c.roles)) } : l)
         if (!visibleLinks.length) return null
         return (
-          <div className="sidebar-section" key={section.label}>
+          <div className={`sidebar-section${section.label === 'Settings' ? ' sidebar-settings' : ''}`} key={section.label}>
             <div className="sidebar-section-label">{section.label}</div>
             {visibleLinks.map(link => (
               <SidebarLink key={link.to} link={link} collapsed={collapsed} />
@@ -243,7 +255,7 @@ export default function Sidebar({ collapsed }) {
 
       <div className="sidebar-footer">
         <div className="sidebar-user">
-          <div className="sidebar-avatar">{initials}</div>
+          <ProfileAvatar className="sidebar-avatar" />
           <div className="sidebar-user-info">
             <p>{user?.first_name} {user?.last_name}</p>
             <span>{user?.role}</span>

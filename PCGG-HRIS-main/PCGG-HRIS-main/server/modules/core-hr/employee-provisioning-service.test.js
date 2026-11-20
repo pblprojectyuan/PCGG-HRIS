@@ -1,7 +1,7 @@
 const { createEmployeeProvisioningService } = require('./employee-provisioning-service');
 const { createEmployeeCreatedEvent } = require('./employee-events');
 
-function makeFixture({ emailRows = [], seatRows = [], gradeRows = [], employmentTypeRows = [], departmentRows = [], identityError = null, outboxError = null } = {}) {
+function makeFixture({ emailRows = [], seatRows = [], gradeRows = [], employmentTypeRows = [], departmentRows = [], pdsRecordRows = [{ id: '42' }], identityError = null, outboxError = null, complianceError = null } = {}) {
   const client = { query: jest.fn(), release: jest.fn() };
   client.query.mockImplementation((sql) => {
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return Promise.resolve({ rows: [], rowCount: 1 });
@@ -10,6 +10,7 @@ function makeFixture({ emailRows = [], seatRows = [], gradeRows = [], employment
     if (/SELECT id FROM salary_grades WHERE grade/.test(sql)) return Promise.resolve({ rows: gradeRows });
     if (/SELECT name FROM employment_types/.test(sql)) return Promise.resolve({ rows: employmentTypeRows });
     if (/SELECT name FROM departments/.test(sql)) return Promise.resolve({ rows: departmentRows });
+    if (/UPDATE pds_records/.test(sql)) return Promise.resolve({ rows: pdsRecordRows });
     return Promise.resolve({ rows: [], rowCount: 1 });
   });
 
@@ -24,6 +25,10 @@ function makeFixture({ emailRows = [], seatRows = [], gradeRows = [], employment
   const leaveBalanceService = {
     initializeEmployeeBalances: jest.fn((tx, empId, balances) => tx.query('INSERT INTO leave_balances', [empId, balances])),
   };
+  const documentFolderService = {
+    initializeEmployeeFolders: jest.fn((tx, empId) => tx.query('INSERT INTO employee_document_folders', [empId])),
+    prepareEmployeeStorage: jest.fn().mockResolvedValue(4),
+  };
   const outboxService = {
     enqueue: jest.fn((tx, event) => {
       if (outboxError) throw outboxError;
@@ -31,17 +36,20 @@ function makeFixture({ emailRows = [], seatRows = [], gradeRows = [], employment
     }),
   };
   const issueEmailVerification = jest.fn().mockResolvedValue(undefined);
+  const complianceService = { initialize: jest.fn(async () => { if (complianceError) throw complianceError; }) };
   const service = createEmployeeProvisioningService({
     pool,
     resolveDeployment,
     identityService,
     leaveBalanceService,
+    documentFolderService,
+    complianceService,
     outboxService,
     createEmployeeCreatedEvent,
     issueEmailVerification,
   });
 
-  return { client, pool, resolveDeployment, identityService, leaveBalanceService, outboxService, issueEmailVerification, service }; 
+  return { client, pool, resolveDeployment, identityService, leaveBalanceService, documentFolderService, complianceService, outboxService, issueEmailVerification, service };
 }
 
 function basicInput(overrides = {}) {
@@ -65,6 +73,30 @@ function basicInput(overrides = {}) {
 }
 
 describe('employee provisioning service', () => {
+  test.each([undefined, 'csv_import', 'pds_xlsx_import'])('starts onboarding reminders for source %s inside the account transaction', async source => {
+    const fixture = makeFixture();
+    await fixture.service.create(basicInput({ creation_source: source }), [], 'HR-ACTOR');
+    expect(fixture.complianceService.initialize).toHaveBeenCalledWith(
+      fixture.client, 'EMP-001', source || 'manual', 'HR-ACTOR'
+    );
+    expect(fixture.complianceService.initialize.mock.invocationCallOrder[0])
+      .toBeLessThan(fixture.outboxService.enqueue.mock.invocationCallOrder[0]);
+  });
+
+  test.each([null, 'legacy', 'CSV', 'arbitrary'])('rejects invalid import origin %s before provisioning', async source => {
+    const fixture = makeFixture();
+    await expect(fixture.service.create(basicInput({ creation_source: source }))).rejects.toMatchObject({ status: 400 });
+    expect(fixture.pool.connect).not.toHaveBeenCalled();
+  });
+
+  test('rolls back the account if its persistent reminder cannot be created', async () => {
+    const fixture = makeFixture({ complianceError: new Error('deadline write failed') });
+    await expect(fixture.service.create(basicInput())).rejects.toThrow('deadline write failed');
+    expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+    expect(fixture.client.query).not.toHaveBeenCalledWith('COMMIT');
+    expect(fixture.issueEmailVerification).not.toHaveBeenCalled();
+  });
+
   test('creates employee and collaborators in one transaction, then requests verification email', async () => {
     const fixture = makeFixture();
 
@@ -84,7 +116,7 @@ describe('employee provisioning service', () => {
     ]);
     expect(fixture.identityService.createEmployeeUser).toHaveBeenCalledWith(
       fixture.client,
-      { emp_id: 'EMP-001', password: 'temporary-pass', role: 'Regular Employee' }
+      { emp_id: 'EMP-001', password: 'temporary-pass' }
     );
     expect(fixture.leaveBalanceService.initializeEmployeeBalances).toHaveBeenCalledWith(
       fixture.client, 'EMP-001', undefined
@@ -112,6 +144,89 @@ describe('employee provisioning service', () => {
     expect(commitQueryIndex).toBeGreaterThan(-1);
     expect(fixture.issueEmailVerification).toHaveBeenCalledWith('EMP-001', 'ada@example.test', 'Ada');
     expect(fixture.client.release).toHaveBeenCalledTimes(1);
+  });
+
+  test('assigns a non-plantilla employee salary from the reviewed grade and step', async () => {
+    const fixture = makeFixture({ gradeRows: [{ id: 912 }] });
+
+    await fixture.service.create(basicInput({ biometric_id: 1002, grade: 12, step: 3 }));
+
+    expect(fixture.client.query.mock.calls.find(([sql]) => /SELECT id FROM salary_grades WHERE grade/.test(sql))[1])
+      .toEqual([12, 3]);
+    const employeeInsert = fixture.client.query.mock.calls.find(([sql]) => /INSERT INTO employees/.test(sql));
+    expect(employeeInsert[1][1]).toBe(1002);
+    expect(employeeInsert[1].slice(12, 14)).toEqual([3, 912]);
+  });
+
+  test('rejects an invalid reviewed SG 33 step before employee insertion', async () => {
+    const fixture = makeFixture();
+
+    await expect(fixture.service.create(basicInput({ grade: 33, step: 3 })))
+      .rejects.toMatchObject({ status: 400, message: 'Invalid step for Salary Grade 33: must be 1-2 (provided: 3).' });
+
+    expect(fixture.client.query.mock.calls.some(([sql]) => /INSERT INTO employees/.test(sql))).toBe(false);
+    expect(fixture.client.query.mock.calls.some(([sql]) => sql === 'ROLLBACK')).toBe(true);
+  });
+
+  test('links the imported PDS JSON record to the employee in the same transaction', async () => {
+    const fixture = makeFixture();
+    const result = await fixture.service.create(basicInput({ creation_source: 'pds_xlsx_import', pds_record_id: '42' }));
+    const linkCall = fixture.client.query.mock.calls.find(([sql]) => /UPDATE pds_records/.test(sql));
+    const commitIndex = fixture.client.query.mock.calls.findIndex(([sql]) => sql === 'COMMIT');
+    const linkIndex = fixture.client.query.mock.calls.findIndex(([sql]) => /UPDATE pds_records/.test(sql));
+
+    expect(linkCall[1]).toEqual(['EMP-001', '42']);
+    expect(linkIndex).toBeGreaterThan(-1);
+    expect(linkIndex).toBeLessThan(commitIndex);
+    expect(result).toMatchObject({ emp_id: 'EMP-001', pds_record_id: '42' });
+  });
+
+  test('rolls back employee creation when the PDS record is already linked elsewhere', async () => {
+    const fixture = makeFixture({ pdsRecordRows: [] });
+    await expect(fixture.service.create(basicInput({ creation_source: 'pds_xlsx_import', pds_record_id: '42' })))
+      .rejects.toMatchObject({ status: 409 });
+    expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+    expect(fixture.client.query).not.toHaveBeenCalledWith('COMMIT');
+  });
+
+  test('does not allow manual employee creation to claim an imported PDS record', async () => {
+    const fixture = makeFixture();
+    await expect(fixture.service.create(basicInput({ pds_record_id: '42' })))
+      .rejects.toMatchObject({ status: 400 });
+    expect(fixture.pool.connect).not.toHaveBeenCalled();
+  });
+
+  test('creates the 201-file subfolders inside the transaction and prepares storage after commit', async () => {
+    const fixture = makeFixture();
+
+    await fixture.service.create(basicInput());
+
+    expect(fixture.documentFolderService.initializeEmployeeFolders).toHaveBeenCalledWith(fixture.client, 'EMP-001');
+    const folderIndex = fixture.client.query.mock.calls.findIndex(([sql]) => sql === 'INSERT INTO employee_document_folders');
+    const commitIndex = fixture.client.query.mock.calls.findIndex(([sql]) => sql === 'COMMIT');
+    expect(folderIndex).toBeGreaterThan(-1);
+    expect(folderIndex).toBeLessThan(commitIndex);
+    expect(fixture.documentFolderService.prepareEmployeeStorage).toHaveBeenCalledWith('EMP-001');
+  });
+
+  test('a storage preparation failure does not fail employee creation', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const fixture = makeFixture();
+    fixture.documentFolderService.prepareEmployeeStorage.mockRejectedValue(new Error('disk unavailable'));
+
+    await expect(fixture.service.create(basicInput())).resolves.toMatchObject({ emp_id: 'EMP-001' });
+
+    console.error.mockRestore();
+  });
+
+  test('a folder creation failure rolls back the whole employee creation', async () => {
+    const fixture = makeFixture();
+    fixture.documentFolderService.initializeEmployeeFolders.mockRejectedValue(Object.assign(new Error('boom'), { status: 500 }));
+
+    await expect(fixture.service.create(basicInput())).rejects.toThrow('boom');
+
+    expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+    expect(fixture.outboxService.enqueue).not.toHaveBeenCalled();
   });
 
   test('rejects duplicate email and rolls back before any module side effects', async () => {

@@ -432,9 +432,9 @@ const seedPresentationData = async () => {
     console.log('Creating deduction types...');
     
     const deductionTypes = [
-      { deduction_code: 'GSIS', name: 'GSIS Premium', calculation_method: 'PERCENTAGE', rate: 9.0, applies_to: 'ALL', is_mandatory: true },
-      { deduction_code: 'PHIC', name: 'PhilHealth', calculation_method: 'PERCENTAGE', rate: 2.5, applies_to: 'ALL', is_mandatory: true },
-      { deduction_code: 'HDMF', name: 'Pag-IBIG', calculation_method: 'FIXED', fixed_amount: 200, applies_to: 'ALL', is_mandatory: true },
+      { deduction_code: 'GSIS', name: 'GSIS Life & Retirement', calculation_method: 'PERCENTAGE_BASIC', rate: 9.0, applies_to: 'ALL', is_mandatory: true },
+      { deduction_code: 'PHIC', name: 'PhilHealth', calculation_method: 'PERCENTAGE_BASIC', rate: 2.5, applies_to: 'ALL', is_mandatory: true },
+      { deduction_code: 'HDMF', name: 'Pag-IBIG', calculation_method: 'FIXED', fixed_amount: 100, applies_to: 'ALL', is_mandatory: true },
       { deduction_code: 'WTAX', name: 'Withholding Tax', calculation_method: 'FORMULA', applies_to: 'ALL', is_mandatory: true },
       { deduction_code: 'LOAN', name: 'Salary Loan', calculation_method: 'FIXED', applies_to: 'INDIVIDUAL', is_mandatory: false },
       { deduction_code: 'COOP', name: 'Cooperative Contribution', calculation_method: 'FIXED', fixed_amount: 500, applies_to: 'INDIVIDUAL', is_mandatory: false }

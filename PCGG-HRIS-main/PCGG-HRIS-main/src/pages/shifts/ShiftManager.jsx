@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import EmployeeTable, { RecordWarning } from '../../components/EmployeeTable'
 import { apiGet, apiPost, apiPut } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import EmployeeSelect from '../../components/EmployeeSelect'
@@ -448,7 +449,8 @@ export default function ShiftManager() {
               <div style={{ padding: '8px 0', fontWeight: 600, fontSize: 13, marginBottom: 8 }}>
                 Employees Without Active Shift Assignment
               </div>
-              <div className="table-wrapper">
+              <EmployeeTable rows={unassigned} label="employees without shifts" dateKey="date_hired" dateLabel="hire date">
+                {rows => (
                 <table style={{ fontSize: 13 }}>
                   <thead>
                     <tr>
@@ -459,10 +461,10 @@ export default function ShiftManager() {
                     </tr>
                   </thead>
                   <tbody>
-                    {unassigned.map(emp => (
+                    {rows.map(emp => (
                       <tr key={emp.emp_id}>
                         <td>
-                          <div style={{ fontWeight: 500 }}>{emp.first_name} {emp.last_name}</div>
+                          <div style={{ fontWeight: 500 }}><RecordWarning label="Missing shift assignment" />{emp.first_name} {emp.last_name}</div>
                           <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{emp.emp_id}</div>
                         </td>
                         <td style={{ color: 'var(--text-muted)', fontSize: 13 }}>{emp.department || '—'}</td>
@@ -482,7 +484,8 @@ export default function ShiftManager() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+                )}
+              </EmployeeTable>
             </div>
           )}
           {/* Filter Bar */}
@@ -530,11 +533,10 @@ export default function ShiftManager() {
             </div>
           </div>
 
-          {loadingAssignments ? (
-            <div className="page-content"><p>Loading...</p></div>
-          ) : (
             <div className="card" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
-              <div className="table-wrapper">
+              <EmployeeTable rows={assignments} label="shift assignments" dateKey="effective_date"
+                dateLabel="effective date" loading={loadingAssignments}>
+                {rows => (
                 <table>
                   <thead>
                     <tr>
@@ -546,7 +548,7 @@ export default function ShiftManager() {
                     </tr>
                   </thead>
                   <tbody>
-                    {assignments.map(asgn => (
+                    {rows.map(asgn => (
                       <tr key={asgn.id}>
                         <td>
                           <div style={{ fontWeight: 500 }}>
@@ -577,7 +579,7 @@ export default function ShiftManager() {
                         </td>
                       </tr>
                     ))}
-                    {assignments.length === 0 && (
+                    {rows.length === 0 && (
                       <tr>
                         <td colSpan="5" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
                           No shift assignments found. Add the first assignment to get started.
@@ -586,9 +588,9 @@ export default function ShiftManager() {
                     )}
                   </tbody>
                 </table>
-              </div>
+                )}
+              </EmployeeTable>
             </div>
-          )}
         </>
       )}
 
@@ -804,7 +806,7 @@ function ShiftTemplateModal({ template, onClose, onSuccess }) {
             {isFlexiMode ? (
               /* ── FLEXI FIELDS ── */
               <>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-grid" style={{ gap: 12 }}>
                   <div className="form-group">
                     <label>Window Start (Earliest Clock-In) *</label>
                     <input
@@ -830,7 +832,7 @@ function ShiftTemplateModal({ template, onClose, onSuccess }) {
                     </small>
                   </div>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-grid" style={{ gap: 12 }}>
                   <div className="form-group">
                     <label>Required Hours per Day *</label>
                     <input
@@ -863,7 +865,7 @@ function ShiftTemplateModal({ template, onClose, onSuccess }) {
             ) : (
               /* ── FIXED FIELDS ── */
               <>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-grid" style={{ gap: 12 }}>
                   <div className="form-group">
                     <label>Time In *</label>
                     <input
@@ -1030,7 +1032,7 @@ function ShiftAssignmentModal({ assignment, onClose, onSuccess }) {
               </select>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="form-grid" style={{ gap: 12 }}>
               <div className="form-group">
                 <label>Effective Date *</label>
                 <input
@@ -1140,11 +1142,13 @@ function ShiftCalendar({ year, month, assignments, templates }) {
           </p>
         </div>
       ) : (
-        <div className="card" style={{ overflowX: 'auto' }}>
+        <div className="card">
+          <EmployeeTable rows={employees} label="monthly shift roster" dateKey="date_hired" dateLabel="hire date when recorded">
+            {rows => (
           <table style={{ fontSize: 12, borderCollapse: 'collapse', minWidth: 900 }}>
             <thead>
-              <tr style={{ background: 'var(--surface2)' }}>
-                <th style={{ padding: '8px 12px', textAlign: 'left', minWidth: 160, position: 'sticky', left: 0, background: 'var(--surface2)', zIndex: 1 }}>
+              <tr style={{ background: 'var(--table-head-bg)' }}>
+                <th style={{ padding: '8px 12px', textAlign: 'left', minWidth: 160, position: 'sticky', left: 0, background: 'var(--table-head-bg)', zIndex: 1 }}>
                   Employee
                 </th>
                 {Array.from({ length: daysInMonth }, (_, i) => {
@@ -1158,11 +1162,11 @@ function ShiftCalendar({ year, month, assignments, templates }) {
                         padding: '4px 2px',
                         textAlign: 'center',
                         minWidth: 28,
-                        color: isWeekend ? 'var(--text-muted)' : 'inherit',
-                        background: isWeekend ? '#f8fafc' : 'var(--surface2)',
+                        color: isWeekend ? 'rgba(255, 255, 255, 0.7)' : 'inherit',
+                        background: isWeekend ? 'var(--primary-dark)' : 'var(--table-head-bg)',
                       }}
                     >
-                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                      <div style={{ fontSize: 10, opacity: 0.75 }}>
                         {['Su','Mo','Tu','We','Th','Fr','Sa'][dow]}
                       </div>
                       <div>{i + 1}</div>
@@ -1172,8 +1176,8 @@ function ShiftCalendar({ year, month, assignments, templates }) {
               </tr>
             </thead>
             <tbody>
-              {departments.map(dept => {
-                const deptEmps = employees.filter(e => (e.department || 'Unassigned') === dept)
+              {[...new Set(rows.map(e => e.department || 'Unassigned'))].map(dept => {
+                const deptEmps = rows.filter(e => (e.department || 'Unassigned') === dept)
                 return [
                   <tr key={`dept-${dept}`}>
                     <td
@@ -1255,6 +1259,8 @@ function ShiftCalendar({ year, month, assignments, templates }) {
               })}
             </tbody>
           </table>
+            )}
+          </EmployeeTable>
         </div>
       )}
     </div>
@@ -1392,7 +1398,7 @@ function BatchAssignModal({ templates, onClose, onSuccess }) {
                 </select>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="form-grid" style={{ gap: 12 }}>
                 <div className="form-group">
                   <label>Effective Date *</label>
                   <input
@@ -1436,9 +1442,10 @@ function BatchAssignModal({ templates, onClose, onSuccess }) {
                 {loadingEmps ? (
                   <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Loading employees...</p>
                 ) : (
-                  <div style={{ maxHeight: 240, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 6 }}>
+                  <EmployeeTable rows={filteredEmps} label="batch shift employees" dateKey="date_hired" dateLabel="hire date">
+                    {rows => (
                     <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
-                      <thead style={{ position: 'sticky', top: 0, background: 'var(--surface2)' }}>
+                      <thead style={{ position: 'sticky', top: 0, background: 'var(--table-head-bg)' }}>
                         <tr>
                           <th style={{ padding: '6px 10px', width: 32 }}>
                             <input type="checkbox" checked={allSelected} onChange={toggleAll} />
@@ -1448,7 +1455,7 @@ function BatchAssignModal({ templates, onClose, onSuccess }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredEmps.map(emp => (
+                        {rows.map(emp => (
                           <tr
                             key={emp.emp_id}
                             style={{
@@ -1475,7 +1482,7 @@ function BatchAssignModal({ templates, onClose, onSuccess }) {
                             </td>
                           </tr>
                         ))}
-                        {filteredEmps.length === 0 && (
+                        {rows.length === 0 && (
                           <tr>
                             <td colSpan="3" style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted)' }}>
                               No employees found.
@@ -1484,7 +1491,8 @@ function BatchAssignModal({ templates, onClose, onSuccess }) {
                         )}
                       </tbody>
                     </table>
-                  </div>
+                    )}
+                  </EmployeeTable>
                 )}
               </div>
             </div>

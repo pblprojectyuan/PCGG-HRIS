@@ -1,24 +1,62 @@
 const { isHR } = require('../../middleware/access');
+const { boundedRows } = require('../../utils/resource-limits');
+
+// Result budgets (docs/api/openapi.yaml "Availability limits"). A query bounded
+// to a short date window is bounded by headcount x days, so it may return more
+// rows than an open-ended one: an org-wide month at 400 staff is ~8,800 rows.
+const ATTENDANCE_MAX_ROWS = 5000;
+const ATTENDANCE_WINDOW_MAX_ROWS = 20000;
+const ATTENDANCE_MAX_WINDOW_DAYS = 31;
+
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+function validationError(message) {
+  const err = new Error(message);
+  err.status = 400;
+  err.code = 'VALIDATION_FAILED';
+  return err;
+}
+
+function dayNumber(isoDate) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  return Date.UTC(y, m - 1, d) / 86400000;
+}
+
+// Role scope shared by list and month-index queries. Returns the FROM/WHERE
+// prefix plus its bound parameters.
+function scopedAttendanceQuery(user, select) {
+  if (user.role === 'Department Supervisor') {
+    return {
+      sql: `SELECT ${select} FROM attendance a JOIN employees e ON a.emp_id = e.emp_id WHERE e.department = $1`,
+      params: [user.department],
+    };
+  }
+  if (!isHR(user) && user.role !== 'Payroll Officer') {
+    return { sql: `SELECT ${select} FROM attendance a WHERE a.emp_id = $1`, params: [user.emp_id] };
+  }
+  return { sql: `SELECT ${select} FROM attendance a WHERE 1=1`, params: [] };
+}
 
 function createAttendanceService(pool, wfh) {
   async function listAttendance(user, filters = {}) {
-    let query = 'SELECT a.* FROM attendance a';
-    const params = [];
-    let paramCount = 0;
-
-    // SECURITY: Department Supervisors can only see their department's attendance
-    if (user.role === 'Department Supervisor') {
-      query += ' JOIN employees e ON a.emp_id = e.emp_id WHERE e.department = $1';
-      paramCount++;
-      params.push(user.department);
-    } else if (!isHR(user) && user.role !== 'Payroll Officer') {
-      query += ' WHERE 1=1';
-      paramCount++;
-      query += ` AND a.emp_id = $${paramCount}`;
-      params.push(user.emp_id);
-    } else {
-      query += ' WHERE 1=1';
+    const { month, date, from, to } = filters;
+    if (month !== undefined && !MONTH_RE.test(month)) throw validationError('month must be YYYY-MM.');
+    if (date !== undefined && !DATE_RE.test(date)) throw validationError('date must be YYYY-MM-DD.');
+    if ((from === undefined) !== (to === undefined)) throw validationError('from and to must be supplied together.');
+    if (from !== undefined) {
+      if (!DATE_RE.test(from) || !DATE_RE.test(to)) throw validationError('from and to must be YYYY-MM-DD.');
+      const days = dayNumber(to) - dayNumber(from) + 1;
+      if (days < 1) throw validationError('from must not be after to.');
+      if (days > ATTENDANCE_MAX_WINDOW_DAYS) {
+        throw validationError(`from/to may span at most ${ATTENDANCE_MAX_WINDOW_DAYS} days.`);
+      }
     }
+
+    const scoped = scopedAttendanceQuery(user, 'a.*');
+    let query = scoped.sql;
+    const params = [...scoped.params];
+    let paramCount = params.length;
 
     if (filters.emp_id) {
       if (!isHR(user) && user.role !== 'Payroll Officer' && filters.emp_id !== user.emp_id) {
@@ -31,23 +69,64 @@ function createAttendanceService(pool, wfh) {
       params.push(filters.emp_id);
     }
 
-    if (filters.month) {
+    // Plain range predicates on a.date (never a function of a.date) so the
+    // (emp_id, date) and (date) indexes can be used.
+    if (month) {
       paramCount++;
-      query += ` AND TO_CHAR(a.date, 'YYYY-MM') = $${paramCount}`;
-      params.push(filters.month);
+      query += ` AND a.date >= $${paramCount}::date AND a.date < ($${paramCount}::date + INTERVAL '1 month')`;
+      params.push(`${month}-01`);
+    }
+
+    if (from) {
+      query += ` AND a.date BETWEEN $${paramCount + 1}::date AND $${paramCount + 2}::date`;
+      params.push(from, to);
+      paramCount += 2;
     }
 
     // Exact date filter (used by DTR correction lookup)
-    if (filters.date) {
+    if (date) {
       paramCount++;
       query += ` AND a.date = $${paramCount}`;
-      params.push(filters.date);
+      params.push(date);
     }
 
+    const bounded = Boolean(month || date || from);
+    const maxRows = bounded ? ATTENDANCE_WINDOW_MAX_ROWS : ATTENDANCE_MAX_ROWS;
+
     query += ' AND a.archived_at IS NULL';
-    query += ' ORDER BY a.date DESC, a.time_in DESC';
+    query += ` ORDER BY a.date DESC, a.time_in DESC LIMIT ${maxRows + 1}`;
     const result = await pool.query(query, params);
-    return result.rows;
+    return boundedRows(result.rows, maxRows, 'Attendance list');
+  }
+
+  // Months (YYYY-MM, newest first) that hold at least one visible attendance
+  // row. Walks month boundaries and probes each with an index-backed EXISTS
+  // instead of reading every attendance row.
+  async function listMonths(user, filters = {}) {
+    const scoped = scopedAttendanceQuery(user, '1');
+    const params = [...scoped.params];
+    let probe = `${scoped.sql} AND a.archived_at IS NULL`;
+    if (filters.emp_id) {
+      if (!isHR(user) && user.role !== 'Payroll Officer' && filters.emp_id !== user.emp_id) {
+        const err = new Error('Access denied.');
+        err.status = 403;
+        throw err;
+      }
+      params.push(filters.emp_id);
+      probe += ` AND a.emp_id = $${params.length}`;
+    }
+    const result = await pool.query(
+      `WITH bounds AS (
+         SELECT date_trunc('month', MIN(date))::date AS first_month, MAX(date) AS last_day
+         FROM attendance WHERE archived_at IS NULL
+       )
+       SELECT to_char(m, 'YYYY-MM') AS month
+       FROM bounds, generate_series(bounds.first_month, bounds.last_day, INTERVAL '1 month') AS m
+       WHERE EXISTS (${probe} AND a.date >= m::date AND a.date < (m + INTERVAL '1 month')::date)
+       ORDER BY m DESC`,
+      params
+    );
+    return result.rows.map(row => row.month);
   }
 
   async function getWfhStatus(empId) {
@@ -166,12 +245,16 @@ function createAttendanceService(pool, wfh) {
   // corrections are archived together with their attendance row — nothing is
   // destroyed, and both stay recoverable for NAP-authorised review.
   async function bulkArchive({ date, month }, performedBy) {
+    if (date && !DATE_RE.test(date)) throw validationError('date must be YYYY-MM-DD.');
+    if (!date && !MONTH_RE.test(month || '')) throw validationError('month must be YYYY-MM.');
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
 
-      const filterQuery = date ? 'date = $1 AND archived_at IS NULL' : `TO_CHAR(date, 'YYYY-MM') = $1 AND archived_at IS NULL`;
-      const filterValue = date || month;
+      const filterQuery = date
+        ? 'date = $1 AND archived_at IS NULL'
+        : `date >= $1::date AND date < ($1::date + INTERVAL '1 month') AND archived_at IS NULL`;
+      const filterValue = date || `${month}-01`;
       const attendanceResult = await client.query(
         `SELECT id FROM attendance WHERE ${filterQuery}`,
         [filterValue]
@@ -267,6 +350,7 @@ function createAttendanceService(pool, wfh) {
 
   return {
     listAttendance,
+    listMonths,
     getWfhStatus,
     clockIn,
     clockOut,
@@ -276,4 +360,9 @@ function createAttendanceService(pool, wfh) {
   };
 }
 
-module.exports = { createAttendanceService };
+module.exports = {
+  createAttendanceService,
+  ATTENDANCE_MAX_ROWS,
+  ATTENDANCE_WINDOW_MAX_ROWS,
+  ATTENDANCE_MAX_WINDOW_DAYS,
+};

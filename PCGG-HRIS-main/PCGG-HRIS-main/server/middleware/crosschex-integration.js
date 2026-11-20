@@ -47,9 +47,8 @@ function verifyCrosschexWebhook(req, res, next) {
   // timingSafeEqual throws on mismatched lengths.
   const providedBuf = Buffer.from(String(provided));
   const expectedBuf = Buffer.from(expected);
-  const valid =
-    providedBuf.length === expectedBuf.length &&
-    crypto.timingSafeEqual(providedBuf, expectedBuf);
+  const valid = providedBuf.length === expectedBuf.length
+    && crypto.timingSafeEqual(providedBuf, expectedBuf);
 
   if (!valid) {
     return res.status(401).json({ error: 'Invalid webhook secret.' });

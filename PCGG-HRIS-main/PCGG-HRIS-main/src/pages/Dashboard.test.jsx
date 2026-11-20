@@ -1,0 +1,396 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Chart as ChartJS } from 'chart.js'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import Dashboard, { DashboardAnalytics } from './Dashboard'
+import { apiGet } from '../utils/api'
+import { ThemeProvider, THEME_STORAGE_KEY } from '../context/ThemeContext'
+
+const { auth, data, charts } = vi.hoisted(() => ({
+  auth: { user: null },
+  data: {
+    getEmployees: vi.fn(),
+    getAttendance: vi.fn(),
+    getPayrollRecords: vi.fn(),
+    getPayrollSummary: vi.fn(),
+  },
+  charts: [],
+}))
+
+vi.mock('../context/AuthContext', () => ({ useAuth: () => auth }))
+vi.mock('../context/DataContext', () => ({ useData: () => data }))
+vi.mock('../components/PageGuide', () => ({ default: () => null }))
+vi.mock('../components/PdsComplianceNotice', () => ({ default: () => <p>PDS dashboard reminder</p> }))
+vi.mock('../components/PdsOverduePanel', () => ({ default: () => <p>Overdue compliance follow-up</p> }))
+vi.mock('../utils/api', async importOriginal => ({
+  ...await importOriginal(),
+  apiGet: vi.fn(),
+}))
+vi.mock('react-chartjs-2', () => ({
+  Pie: props => { charts.push(props); return <div data-testid="pie-chart" /> },
+  Bar: props => { charts.push(props); return <div data-testid="bar-chart" /> },
+  Line: props => { charts.push(props); return <div data-testid="line-chart" /> },
+}))
+
+const user = {
+  emp_id: 'DEMO-001',
+  first_name: 'Sample',
+  department: 'Demo Office',
+  position: 'Analyst',
+  leave_balances: { vacation_leave: 12, sick_leave: 10 },
+}
+const employees = [
+  {
+    ...user, last_name: 'Reyes', status: 'Active', employee_type: 'Permanent',
+    plantilla_id: 1, official_department_name: 'Demo Office',
+    date_hired: `${new Date().getFullYear()}-01-01`,
+    pds: { sex: 'Female', date_of_birth: `${new Date().getFullYear() - 62}-01-01`, civil_status: 'Single' },
+  },
+  {
+    ...user, emp_id: 'DEMO-002', status: 'Active', employee_type: 'Casual',
+    pds: { sex: 'Male', date_of_birth: `${new Date().getFullYear() - 28}-01-01`, civil_status: 'Married' },
+  },
+]
+const payroll = { payroll_id: 'DEMO-PAY', emp_id: user.emp_id, period_start: '2026-11-01', period_end: '2026-11-15', net_pay: 15000, status: 'Draft' }
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
+  vi.clearAllMocks()
+  charts.length = 0
+  auth.user = { ...user, role: 'HR Administrator' }
+  data.getEmployees.mockResolvedValue(employees)
+  const firstMonday = new Date()
+  firstMonday.setDate(1)
+  firstMonday.setDate(1 + (8 - firstMonday.getDay()) % 7)
+  data.getAttendance.mockResolvedValue([{ emp_id: user.emp_id,
+    date: `${firstMonday.getFullYear()}-${String(firstMonday.getMonth() + 1).padStart(2, '0')}-${String(firstMonday.getDate()).padStart(2, '0')}`,
+    status: 'Present' }])
+  data.getPayrollRecords.mockResolvedValue([payroll])
+  data.getPayrollSummary.mockResolvedValue({ draft_count: 1, released_count: 2, released_net_total: 30000, recent: [payroll] })
+  apiGet.mockResolvedValue({
+    pending_total: 0,
+    queues: ['pass-slips', 'overtime', 'shift-changes', 'dtr-corrections'].map(key => ({ key, total: 0, rows: [] })),
+    incomplete_proofs: { total: 0, page: 1, per_page: 5, rows: [] },
+  })
+})
+afterEach(() => { cleanup(); localStorage.clear(); delete document.documentElement.dataset.theme })
+
+function openDashboard() {
+  return render(<ThemeProvider><MemoryRouter><Dashboard /></MemoryRouter></ThemeProvider>)
+}
+
+function openAnalytics({ demo = false } = {}) {
+  const view = render(<ThemeProvider><MemoryRouter><DashboardAnalytics /></MemoryRouter></ThemeProvider>)
+  const toggle = screen.queryByRole('checkbox', { name: 'Demo data' })
+  if (!demo && toggle) fireEvent.click(toggle)
+  return view
+}
+
+describe('dashboard modules', () => {
+  test('regular employee Updates emphasizes their reminder without showing other overdue personnel', () => {
+    auth.user.role = 'Regular Employee'
+    openDashboard()
+    expect(screen.getByText('PDS dashboard reminder')).toBeTruthy()
+    expect(screen.queryByText('Overdue compliance follow-up')).toBeNull()
+  })
+
+  test.each(['HR Administrator', 'Super Administrator'])('%s Updates presents overdue personnel separately from approval queues', role => {
+    auth.user.role = role
+    openDashboard()
+    expect(screen.getByText('Overdue compliance follow-up')).toBeTruthy()
+    expect(screen.queryByText('PDS dashboard reminder')).toBeNull()
+  })
+
+  test.each(['Department Supervisor', 'Payroll Officer', 'Finance / Auditor'])('%s does not see another role’s PDS reminder or HR overdue list', role => {
+    auth.user.role = role
+    openDashboard()
+    expect(screen.queryByText('PDS dashboard reminder')).toBeNull()
+    expect(screen.queryByText('Overdue compliance follow-up')).toBeNull()
+  })
+
+  test('dark appearance recolors the retirement forecast and pie canvases', () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'dark')
+    openAnalytics({ demo: true })
+    const forecast = charts.find(chart => chart.data.datasets.some(item => item.label === 'Retiring Employees'))
+    expect(forecast.data.datasets[0].borderColor).toBe('#64b1e4')
+    expect(forecast.data.datasets[0].pointBackgroundColor).toBe('#161d27')
+    expect(forecast.options.scales.y.ticks.color).toBe('#a7b4c5')
+    expect(forecast.options.scales.y.grid.color).toBe('#344253')
+    const pie = charts.find(chart => chart.data.labels.includes('Female'))
+    expect(pie.data.datasets[0].borderColor).toBe('#161d27')
+    expect(pie.options.plugins.workforcePieDepth).toEqual({ label: '#a7b4c5', line: '#4e5f73' })
+  })
+
+  test('Analytics defaults to isolated demo data for every chart and can switch back to actual records', async () => {
+    openAnalytics({ demo: true })
+    expect(screen.getByRole('checkbox', { name: 'Demo data' }).checked).toBe(true)
+    expect(screen.getByText('DEMO PREVIEW — fictional data across all Analytics')).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'ATTENDANCE & ABSENTEES' })).toBeNull()
+    expect(screen.getByText('Demo Employee 060')).toBeTruthy()
+    expect(data.getEmployees).not.toHaveBeenCalled()
+    expect(data.getAttendance).not.toHaveBeenCalled()
+    expect(apiGet).not.toHaveBeenCalled()
+    const gender = charts.findLast(chart => chart.data.labels.includes('Female'))
+    expect(gender.data.datasets[0].data.reduce((sum, value) => sum + value, 0)).toBe(60)
+    const ageFilter = screen.getByRole('combobox', { name: 'Filter age chart by department' })
+    fireEvent.change(ageFilter, { target: { value: 'Legal Department' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Demo data' }))
+    await screen.findByText('Sample Reyes')
+    expect(screen.queryByText('Demo Employee 060')).toBeNull()
+    expect(screen.getByText('RECORDED WORKFORCE DATA')).toBeTruthy()
+    expect(screen.getByRole('combobox', { name: 'Filter age chart by department' }).value).toBe('')
+    expect(data.getEmployees).toHaveBeenCalledTimes(1)
+    expect(data.getAttendance).not.toHaveBeenCalled()
+    const realGender = charts.findLast(chart => chart.data.labels.includes('Female'))
+    expect(realGender.data.datasets[0].data.reduce((sum, value) => sum + value, 0)).toBe(2)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Demo data' }))
+    expect(screen.getByText('Demo Employee 060')).toBeTruthy()
+    expect(screen.queryByText('Sample Reyes')).toBeNull()
+  })
+
+  test('hover and focus do not open details; clicking opens a modal with the correct employees', async () => {
+    data.getEmployees.mockResolvedValue([...employees, {
+      emp_id: 'INACTIVE-1', first_name: 'Inactive', last_name: 'Person', status: 'Inactive',
+    }])
+    openDashboard()
+    await screen.findByText('2 active')
+    const total = screen.getByRole('button', { name: 'Show Total Headcount details' })
+    fireEvent.mouseEnter(total.parentElement)
+    fireEvent.focus(total)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(total)
+    const panel = screen.getByRole('dialog', { name: 'Total Headcount details' })
+    expect(panel.getAttribute('aria-modal')).toBe('true')
+    expect(document.body.style.overflow).toBe('hidden')
+    expect(within(panel).getByText('Inactive Person')).toBeTruthy()
+    expect(within(panel).getByRole('table').querySelectorAll('tbody tr')).toHaveLength(3)
+    fireEvent.mouseLeave(total.parentElement)
+    expect(screen.getByRole('dialog')).toBe(panel)
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close Total Headcount details' }))
+    expect(panel.dataset.closing).toBe('true')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement).toBe(total)
+    expect(document.body.style.overflow).not.toBe('hidden')
+    const active = screen.getByRole('button', { name: 'Show Active Employees details' })
+    fireEvent.keyDown(active, { key: 'Enter' })
+    const activePanel = screen.getByRole('dialog', { name: 'Active Employees details' })
+    expect(within(activePanel).queryByText('Inactive Person')).toBeNull()
+    expect(within(activePanel).getByRole('table').querySelectorAll('tbody tr')).toHaveLength(2)
+    fireEvent(activePanel, new Event('cancel', { cancelable: true }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  test('Space opens the modal and backdrop click dismisses it', async () => {
+    openDashboard()
+    await screen.findByText('2 active')
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Show Total Headcount details' }), { key: ' ' })
+    const modal = screen.getByRole('dialog')
+    fireEvent.click(within(modal).getByRole('table'))
+    expect(modal.dataset.closing).toBe('false')
+    fireEvent.click(modal)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  test('draft details load the entire Draft-filtered list only when opened and support retry', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    data.getPayrollRecords.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([payroll])
+    openDashboard()
+    await screen.findByText('2 active')
+    expect(data.getPayrollRecords).not.toHaveBeenCalled()
+    const trigger = screen.getByRole('button', { name: 'Show Draft Payrolls details' })
+    fireEvent.click(trigger)
+    expect((await screen.findByRole('alert')).textContent).toContain('Draft payroll records could not be loaded.')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry drafts' }))
+    const record = await screen.findByRole('link', { name: 'DEMO-PAY' })
+    expect(record.getAttribute('href')).toBe('/payroll')
+    expect(data.getPayrollRecords).toHaveBeenLastCalledWith({ status: 'Draft' })
+    fireEvent.click(screen.getByRole('button', { name: 'Close Draft Payrolls details' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Draft Payrolls details' })).toBeNull())
+    log.mockRestore()
+  })
+
+  test('Updates shows the headcount, active and draft payroll cards without any charts', async () => {
+    openDashboard()
+    expect(screen.getByRole('heading', { name: 'Workforce Updates' })).toBeTruthy()
+    await screen.findByText('2 active')
+    expect(screen.getByText('Total Headcount')).toBeTruthy()
+    expect(screen.getByText('Active Employees')).toBeTruthy()
+    expect(screen.getByText('Draft Payrolls')).toBeTruthy()
+    expect(screen.getByText('100.0% of total')).toBeTruthy()
+    expect(screen.queryByTestId('pie-chart')).toBeNull()
+    expect(screen.queryByTestId('bar-chart')).toBeNull()
+    expect(screen.queryByText('WORKFORCE DEMOGRAPHICS')).toBeNull()
+  })
+
+  test('Analytics shows the charts without the summary cards', async () => {
+    openAnalytics()
+    expect(screen.getByRole('heading', { name: 'Workforce Analytics' })).toBeTruthy()
+    expect(await screen.findByText('WORKFORCE DEMOGRAPHICS')).toBeTruthy()
+    expect(screen.getAllByTestId('pie-chart').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Total Headcount')).toBeNull()
+    expect(screen.queryByText('Draft Payrolls')).toBeNull()
+    expect(apiGet).not.toHaveBeenCalled()
+  })
+
+  test('Active Employees reads sensibly before any employees load', async () => {
+    data.getEmployees.mockResolvedValue([])
+    openDashboard()
+    expect(await screen.findByText('No employees yet')).toBeTruthy()
+    expect(screen.queryByText(/NaN/)).toBeNull()
+  })
+
+  test('regular employee analytics redirects to their dashboard', async () => {
+    auth.user.role = 'Regular Employee'
+    render(<ThemeProvider><MemoryRouter initialEntries={['/dashboard/analytics']}>
+      <Routes>
+        <Route path="/dashboard/analytics" element={<DashboardAnalytics />} />
+        <Route path="/dashboard" element={<p>Personal dashboard</p>} />
+      </Routes>
+    </MemoryRouter></ThemeProvider>)
+    expect(await screen.findByText('Personal dashboard')).toBeTruthy()
+    expect(data.getEmployees).not.toHaveBeenCalled()
+  })
+
+  test.each(['Department Supervisor', 'Payroll Officer', 'Finance / Auditor'])(
+    'Analytics explains that %s has no charts yet and links back to Updates', role => {
+      auth.user = { ...user, role }
+      openAnalytics()
+      expect(screen.getByRole('heading', { name: 'No analytics for your role yet' })).toBeTruthy()
+      expect(screen.getByRole('link', { name: 'Updates' }).getAttribute('href')).toBe('/dashboard')
+      expect(data.getEmployees).not.toHaveBeenCalled()
+      expect(apiGet).not.toHaveBeenCalled()
+    })
+})
+
+describe('dashboard presentation', () => {
+  test('uses two layered pies, three department waves and only a linear retirement forecast', async () => {
+    openAnalytics()
+    await screen.findByText('WORKFORCE DEMOGRAPHICS')
+    await waitFor(() => expect(screen.getAllByTestId('pie-chart')).toHaveLength(2))
+    await screen.findByText('Sample Reyes')
+    await waitFor(() => expect(screen.getAllByTestId('line-chart')).toHaveLength(4))
+    expect(screen.queryByTestId('bar-chart')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Civil Status' })).toBeNull()
+    const retirement = charts.findLast(chart => chart.data.datasets[0].label === 'Retiring Employees')
+    expect(retirement.data.datasets).toHaveLength(1)
+    expect(retirement.data.datasets[0]).toMatchObject({ tension: 0, fill: false, borderColor: '#3181b9', pointBackgroundColor: '#ffffff' })
+    expect(retirement.options.scales.y.grid.color).toBe('#e1e4e9')
+    expect(retirement.options.scales.x.ticks.color).toBe('#69717e')
+    expect(screen.getByRole('heading', { name: 'Retirement Forecast (Next 5 Years)' })
+      .closest('.dashboard-retirement-card').classList.contains('workforce-chart')).toBe(true)
+    expect(retirement.data.labels).toHaveLength(5)
+    expect(retirement.data.datasets[0].data.reduce((sum, value) => sum + value, 0)).toBe(1)
+    expect(retirement.options.scales.x.title.text).toBe('Year')
+    expect(retirement.options.scales.y.title.text).toBe('Retiring employees')
+    for (const name of ['Tenure Distribution', 'Leave Utilization Rate', 'Attrition Risk Indicators']) {
+      expect(screen.queryByRole('heading', { name })).toBeNull()
+    }
+    const genderChart = charts.findLast(chart => chart.data.labels.includes('Female'))
+    expect(genderChart.data.labels).toEqual(['Female', 'Male'])
+    expect(genderChart.data.datasets[0].data).toEqual([1, 1])
+    expect(genderChart.plugins[0].id).toBe('workforcePieDepth')
+    expect(ChartJS.defaults.font.family).toContain('Mulish Variable')
+  })
+
+  test('keeps the navy and gold summary cards on Updates', async () => {
+    openDashboard()
+    await screen.findByText('2 active')
+    const card = screen.getByText('Total Headcount').parentElement
+    expect(card.style.background).toBe('rgb(0, 35, 102)')
+    expect(screen.getByText('2 active').style.color).toBe('rgb(225, 173, 1)')
+  })
+
+  test('lists employees reaching the CSC compulsory retirement age of 65', async () => {
+    const year = new Date().getFullYear()
+    data.getEmployees.mockResolvedValue([
+      ...employees,
+      { ...employees[1], emp_id: 'DEMO-003', first_name: 'Past', last_name: 'Retiree', pds: { date_of_birth: `${year - 66}-03-01` } },
+      { ...employees[1], emp_id: 'DEMO-004', first_name: 'Far', last_name: 'Future', pds: { date_of_birth: `${year - 40}-03-01` } },
+      { ...employees[1], emp_id: 'DEMO-005', first_name: 'Gone', last_name: 'Inactive', status: 'Inactive', pds: { date_of_birth: `${year - 62}-03-01` } },
+      { ...employees[1], emp_id: 'DEMO-006', first_name: 'No', last_name: 'Birthdate', pds: {} },
+    ])
+    openAnalytics()
+    expect(await screen.findByText('Sample Reyes')).toBeTruthy()
+    expect(screen.getByText('Past Retiree')).toBeTruthy()
+    expect(screen.getByText('PAST 65')).toBeTruthy()
+    expect(screen.queryByText('Far Future')).toBeNull()
+    expect(screen.queryByText('Gone Inactive')).toBeNull()
+    expect(screen.getByText(/Compulsory retirement at age 65/)).toBeTruthy()
+    expect(screen.getByText(/1 active employee without a valid birth date is excluded/)).toBeTruthy()
+  })
+
+  test('keeps every forecast employee below the single retirement chart', async () => {
+    const year = new Date().getFullYear()
+    data.getEmployees.mockResolvedValue(Array.from({ length: 30 }, (_, index) => ({
+      ...employees[0],
+      emp_id: `FORECAST-${index}`,
+      first_name: `Employee ${index}`,
+      pds: { date_of_birth: `${year - 62}-01-01` },
+    })))
+    openAnalytics()
+    const region = await screen.findByRole('region', { name: 'Employees in retirement forecast' })
+    expect(region.tabIndex).toBe(0)
+    const table = within(region).getByRole('table', { name: 'Compulsory retirement forecast' })
+    expect(within(table).getAllByRole('row')).toHaveLength(31)
+    expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual([
+      'Employee', 'Office', 'Retirement date',
+    ])
+    expect(within(table).getByText('Employee 29 Reyes')).toBeTruthy()
+    const retirementCard = screen.getByRole('heading', { name: 'Retirement Forecast (Next 5 Years)' }).closest('.dashboard-forecast-grid > div')
+    expect(retirementCard).toBeTruthy()
+    expect(retirementCard.parentElement.children).toHaveLength(1)
+    expect(retirementCard.querySelector('.dashboard-forecast-chart')).toBeTruthy()
+    expect(retirementCard.contains(region)).toBe(false)
+    const details = screen.getByRole('region', { name: 'Compulsory Retirement Employee List' })
+    expect(details.classList.contains('workforce-chart')).toBe(true)
+    expect(details.querySelectorAll('.retirement-stat')).toHaveLength(2)
+    expect(details.contains(region)).toBe(true)
+    expect(retirementCard.parentElement.nextElementSibling).toBe(details)
+  })
+
+  test.each([
+    ['Regular Employee', 'My Updates'],
+    ['Department Supervisor', 'Team Updates'],
+    ['HR Administrator', 'Workforce Updates'],
+    ['Super Administrator', 'Workforce Updates'],
+    ['Payroll Officer', 'Payroll Updates'],
+    ['Finance / Auditor', 'Payroll Updates'],
+  ])('preserves the %s dashboard and navy metric cards', async (role, heading) => {
+    auth.user = { ...user, role }
+    const { container } = openDashboard()
+    expect(screen.getByRole('heading', { name: heading })).toBeTruthy()
+    await waitFor(() => {
+      expect(data.getEmployees.mock.calls.length + data.getAttendance.mock.calls.length).toBeGreaterThan(0)
+    })
+    expect([...container.querySelectorAll('div')].some(element => element.style.background === 'rgb(0, 35, 102)')).toBe(true)
+  })
+
+  test('keeps status labels readable with navy text on gold', async () => {
+    auth.user = { ...user, role: 'Payroll Officer' }
+    openDashboard()
+    const badge = await screen.findByText('Draft', { selector: 'span' })
+    expect(badge.style.background).toBe('rgb(225, 173, 1)')
+    expect(badge.style.color).toBe('rgb(0, 35, 102)')
+    expect(screen.getByText('₱15,000')).toBeTruthy()
+  })
+
+  test('redraws canvas charts when Mulish finishes loading', async () => {
+    let finishLoading
+    const ready = new Promise(resolve => { finishLoading = resolve })
+    const previousFonts = Object.getOwnPropertyDescriptor(document, 'fonts')
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready } })
+    const update = vi.fn()
+    ChartJS.instances.fontTest = { update }
+    try {
+      openDashboard()
+      finishLoading()
+      await waitFor(() => expect(update).toHaveBeenCalledWith('none'))
+    } finally {
+      delete ChartJS.instances.fontTest
+      if (previousFonts) Object.defineProperty(document, 'fonts', previousFonts)
+      else delete document.fonts
+    }
+  })
+})

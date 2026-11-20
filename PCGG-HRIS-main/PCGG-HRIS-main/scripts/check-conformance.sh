@@ -73,13 +73,16 @@ report "5  (diff) only modules/identity writes users" "$(
     | grep -iE '(INSERT INTO|UPDATE|DELETE FROM) +users\b')"
 
 # 6. No internal error text returned on 500
+#    Also catches a dynamic status that can be 500, e.g.
+#    `const code = err.status || 500; res.status(code).json({ error: err.message })`.
 report "6  no err.message in 500 responses" "$(
-  git grep --untracked -nE "status\(500\).*err(or)?\.message" -- server/ 2>/dev/null)"
+  git grep --untracked -nE "status\(500\).*err(or)?\.message" -- server/ 2>/dev/null
+  git grep --untracked -nE "status\((code|status|statusCode|httpStatus)\)\.json\(\{ *error: *err(or)?\.message *\}\)" -- server/ 2>/dev/null)"
 
 # 7. Every service has a co-located test
 report "7  every service has a co-located test" "$(
   git ls-files --cached --others --exclude-standard -- ':(glob)server/modules/**/*-service.js' 2>/dev/null \
-    | while IFS= read -r f; do [ -f "${f%.js}.test.js" ] || echo "missing test: $f"; done)"
+    | while IFS= read -r f; do [ ! -f "$f" ] || [ -f "${f%.js}.test.js" ] || echo "missing test: $f"; done)"
 
 # 8. Every route is guarded (multi-line aware). Only routes/auth.js and
 #    routes/auth-mfa.js may hold public endpoints; /api/health and the SPA

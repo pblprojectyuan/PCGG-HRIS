@@ -31,7 +31,7 @@ import {
  * @param {Object} holidayMap - Map of date string (YYYY-MM-DD) → { holiday_type, holiday_name } - defaults to empty object
  * @returns {Object} Payroll computation result
  */
-export function computePayroll(employee, attendanceRecords, leaveRecords, periodStart, periodEnd, employeeDeductions = [], taxDistributions = [], shift = null, holidayMap = {}, overtimeRecords = [], employeeEarnings = []) {
+export function computePayroll(employee, attendanceRecords, leaveRecords, periodStart, periodEnd, employeeDeductions = [], taxDistributions = [], shift = null, holidayMap = {}, overtimeRecords = [], employeeEarnings = [], statutoryRules = undefined) {
   // Get monthly salary from salary grade system
   if (!employee.monthly_salary || !employee.salary_grade_id) {
     throw new Error(`Employee ${employee.emp_id} does not have a salary grade assignment. All employees must be assigned to a position with a salary grade.`)
@@ -69,7 +69,10 @@ export function computePayroll(employee, attendanceRecords, leaveRecords, period
   )
 
   // Government contributions (monthly, but deducted semi-monthly)
-  const { sss, philhealth, pagibig } = calculateStatutoryDeductions(monthlySalary)
+  const { gsis, sss, philhealth, pagibig } = calculateStatutoryDeductions(monthlySalary, {
+    employeeType: employee.employee_type,
+    rules: statutoryRules || undefined,
+  })
   
   // Calculate taxable income
   // -------------------------------------------------------------------------
@@ -78,7 +81,7 @@ export function computePayroll(employee, attendanceRecords, leaveRecords, period
   const { allowances, nonTaxableDynamic, grossPay } = calculateDynamicEarnings(
     employee, employeeEarnings, semiMonthlyBasic, holidayPayPremium, overtimePayTotal, periodStart, periodEnd
   )
-  const taxableIncome = grossPay - nonTaxableDynamic - sss - philhealth - pagibig
+  const taxableIncome = grossPay - nonTaxableDynamic - gsis - sss - philhealth - pagibig
   const annualTaxableIncome = taxableIncome * 24
   const tax = calculateWithholdingTax(annualTaxableIncome)
   
@@ -90,6 +93,7 @@ export function computePayroll(employee, attendanceRecords, leaveRecords, period
   // Total deductions
   const deductions = {
     tax: Math.round(tax * 100) / 100,
+    gsis: Math.round(gsis * 100) / 100,
     sss: Math.round(sss * 100) / 100,
     philhealth: Math.round(philhealth * 100) / 100,
     pagibig: Math.round(pagibig * 100) / 100,

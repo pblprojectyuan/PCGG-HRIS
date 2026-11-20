@@ -25,7 +25,7 @@ tasks for their own record.
 | File O.B. slips, overtime, shift-change requests and DTR corrections, and track their status | Sidebar → each module | [exists] |
 | Know when a FaceDeep 3 punch is missing or unmatched, and how to fix it | Attendance | [not built] — nothing is shown to employees; server-side sync varies by checkout (docs/CURRENT-STATE.md, AGENTS.md §7.1) |
 | View own payslip | Payroll → Payslip | [partial] — Payroll menu is not visible to Regular Employees today [to confirm] |
-| Submit own SALN, view own trainings/certificates | SALN, Training & Certs | [exists] |
+| Submit own SALN, view own training (Learning & Development from own PDS) | SALN, Training & Development | [exists] |
 | See leave/CTO balances (owned by HRDD) | My Profile | [partial] |
 | Read announcements | Announcements | [exists] |
 | Manage password and MFA | Account Security | [exists] |

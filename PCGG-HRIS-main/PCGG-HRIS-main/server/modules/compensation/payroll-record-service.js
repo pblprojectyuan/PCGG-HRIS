@@ -1,3 +1,5 @@
+const { boundedRows } = require('../../utils/resource-limits');
+
 const PAYROLL_ROLES = ['Super Administrator', 'HR Administrator', 'Payroll Officer'];
 const PAYROLL_VIEW_ALL_ROLES = [...PAYROLL_ROLES, 'Finance / Auditor'];
 
@@ -79,9 +81,51 @@ function createPayrollRecordService(pool) {
     }
 
     const orderCol = user.role === 'Department Supervisor' ? 'pr.payroll_id' : 'payroll_id';
-    query += ` ORDER BY ${orderCol} DESC`;
+    query += ` ORDER BY ${orderCol} DESC LIMIT 5001`;
     const result = await pool.query(query, params);
-    return result.rows;
+    return boundedRows(result.rows, 5000, 'Payroll list');
+  }
+
+  // Dashboard aggregates computed in SQL. Dashboards previously downloaded every
+  // active payroll record (~9,600 rows/year at 400 staff) to count drafts and
+  // sum net pay, which exceeds the 5000-row list budget within the first year.
+  // Visibility matches listActive: all for PAYROLL_VIEW_ALL_ROLES, own department
+  // for supervisors, own records for everyone else.
+  async function summary(user) {
+    let from = 'payroll_records pr WHERE pr.is_archived = FALSE';
+    const params = [];
+    if (user.role === 'Department Supervisor') {
+      from = `payroll_records pr JOIN employees e ON e.emp_id = pr.emp_id
+              WHERE pr.is_archived = FALSE
+                AND e.department = (SELECT department FROM employees WHERE emp_id = $1)`;
+      params.push(user.emp_id);
+    } else if (!PAYROLL_VIEW_ALL_ROLES.includes(user.role)) {
+      from += ' AND pr.emp_id = $1';
+      params.push(user.emp_id);
+    }
+
+    const [totals, recent] = await Promise.all([
+      pool.query(
+        `SELECT COUNT(*) FILTER (WHERE pr.status = 'Draft')::int AS draft_count,
+                COUNT(*) FILTER (WHERE pr.status = 'Released')::int AS released_count,
+                COALESCE(SUM(pr.net_pay) FILTER (WHERE pr.status = 'Released'), 0) AS released_net_total
+         FROM ${from}`,
+        params
+      ),
+      pool.query(
+        `SELECT pr.payroll_id, pr.emp_id, pr.period_start, pr.period_end, pr.net_pay, pr.status
+         FROM ${from}
+         ORDER BY pr.payroll_id DESC LIMIT 5`,
+        params
+      ),
+    ]);
+    const row = totals.rows[0] || {};
+    return {
+      draft_count: row.draft_count || 0,
+      released_count: row.released_count || 0,
+      released_net_total: parseFloat(row.released_net_total || 0),
+      recent: recent.rows,
+    };
   }
 
   async function listArchived(filters = {}) {
@@ -106,9 +150,9 @@ function createPayrollRecordService(pool) {
       query += ` AND EXTRACT(YEAR FROM pr.period_start) = $${++n}`;
     }
 
-    query += ' ORDER BY pr.archived_at DESC, pr.payroll_id DESC';
+    query += ' ORDER BY pr.archived_at DESC, pr.payroll_id DESC LIMIT 5001';
     const result = await pool.query(query, params);
-    return result.rows;
+    return boundedRows(result.rows, 5000, 'Archived payroll list');
   }
 
   async function getByPayrollId(user, payrollId) {
@@ -419,7 +463,7 @@ function createPayrollRecordService(pool) {
     }
   }
 
-  return { listActive, listArchived, getByPayrollId, createOrUpsert, update, employeesByType, archivePeriod, archiveDraft, archive, unarchive };
+  return { listActive, summary, listArchived, getByPayrollId, createOrUpsert, update, employeesByType, archivePeriod, archiveDraft, archive, unarchive };
 }
 
 async function rollback(client, operation) {

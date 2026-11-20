@@ -1,8 +1,22 @@
 const { canListEmployees } = require('../../middleware/access');
+const { boundedRows } = require('../../utils/resource-limits');
+
+// The list returns only the PDS keys list consumers read (HR dashboard
+// demographics, name display). The full CS Form 212 PDS averages ~10 KB per
+// employee; shipping it for every row made GET /api/employees ~4 MB at 400
+// employees and dominated event-loop JSON time. Full PDS: GET /employees/:id.
+const PDS_SUMMARY_KEYS = ['sex', 'date_of_birth', 'civil_status', 'middle_name', 'name_extension'];
+const PDS_SUMMARY_SQL = `CASE WHEN e.pds IS NULL THEN NULL ELSE jsonb_strip_nulls(jsonb_build_object(${
+  PDS_SUMMARY_KEYS.map(k => `'${k}', e.pds->'${k}'`).join(', ')
+})) END AS pds`;
 
 function createEmployeeDirectoryService(pool) {
   async function list(user, filters = {}) {
-    let query = `SELECT e.*, u.role, lb.vacation_leave, lb.sick_leave,
+    let query = `SELECT e.emp_id, e.biometric_id, e.first_name, e.last_name, e.email, e.department,
+              e.position, e.status, e.date_hired, e.salary, e.position_id, e.plantilla_id, e.step,
+              e.salary_grade_id, e.employee_type, e.official_department_id, e.official_division_id,
+              e.deployed_department_id, e.deployed_division_id, ${PDS_SUMMARY_SQL},
+              u.role, lb.vacation_leave, lb.sick_leave,
               COALESCE((SELECT pp.position_title FROM plantilla_positions pp WHERE pp.id = e.plantilla_id AND pp.archived_at IS NULL), p.title, e.position) AS position_title, p.salary_grade_id as pos_salary_grade_id,
               sg_base.grade as base_grade,
               sg_current.grade, sg_current.monthly_salary,
@@ -38,10 +52,10 @@ function createEmployeeDirectoryService(pool) {
       query += ` AND e.emp_id = $${params.length}`;
     }
 
-    query += ' ORDER BY e.emp_id DESC';
+    query += ' ORDER BY e.emp_id DESC LIMIT 1001';
     const result = await pool.query(query, params);
 
-    return result.rows.map(row => ({
+    return boundedRows(result.rows, 1000, 'Employee list').map(row => ({
       emp_id: row.emp_id,
       biometric_id: row.biometric_id,
       first_name: row.first_name,
@@ -84,4 +98,4 @@ function createEmployeeDirectoryService(pool) {
   return { list };
 }
 
-module.exports = { createEmployeeDirectoryService };
+module.exports = { createEmployeeDirectoryService, PDS_SUMMARY_KEYS };

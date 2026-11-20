@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { apiGet, apiPost } from '../../utils/api'
 import { useModal } from '../../components/AppModals'
 import DivisionRosterModal from './DivisionRosterModal'
+import './Organization.css'
 
 // ── Quick-add a division under a specific department ─────────────
 export function AddDivisionModal({ department, onClose, onSuccess }) {
@@ -131,7 +132,7 @@ export default function OrgStructure() {
 // View-only division table; shared with Department Management.
 export function DivisionTable({ divisions, onViewRoster }) {
   return (
-    <div className="table-wrapper">
+    <div className="table-wrapper table-gray">
       <table>
         <thead>
           <tr>

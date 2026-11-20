@@ -1,13 +1,16 @@
 import { useState, useEffect } from 'react'
 import { apiGet, apiPut } from '../../utils/api'
 import { useModal } from '../../components/AppModals'
+import './Organization.css'
+import EmployeeTable from '../../components/EmployeeTable'
 
 export function RosterTable({ employees }) {
   if (!employees.length) {
     return <p style={{ color:'var(--text-muted)', fontSize:13, margin:'8px 0' }}>No employees in this list.</p>
   }
   return (
-    <div className="table-wrapper" style={{ maxHeight:320, overflowY:'auto' }}>
+    <EmployeeTable rows={employees} label="division roster" className="table-gray" dateKey="date_hired" dateLabel="hire date when recorded">
+      {rows => (
       <table>
         <thead>
           <tr>
@@ -21,7 +24,7 @@ export function RosterTable({ employees }) {
           </tr>
         </thead>
         <tbody>
-          {employees.map(e => (
+          {rows.map(e => (
             <tr key={e.emp_id} style={e.is_detached_deployment ? { background:'rgba(255,193,7,.08)' } : undefined}>
               <td style={{ fontWeight:500 }}>{e.full_name}</td>
               <td>{e.position_title || '—'}</td>
@@ -42,7 +45,8 @@ export function RosterTable({ employees }) {
           ))}
         </tbody>
       </table>
-    </div>
+      )}
+    </EmployeeTable>
   )
 }
 

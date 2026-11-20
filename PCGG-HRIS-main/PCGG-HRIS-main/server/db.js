@@ -7,6 +7,9 @@
  * The `pg` library is the PostgreSQL equivalent of `mysql2` in Node.js.
  */
 const { Pool, types } = require('pg');
+const { databasePoolOptions, createBoundedPool } = require('./utils/database-pool');
+const { initializeDatabaseWithRetry, isTransientDatabaseError } = require('./utils/database-startup');
+const { integerSetting } = require('./utils/resource-config');
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 
 // --- FIX DATE AND TIMESTAMP PARSING ---
@@ -51,16 +54,32 @@ if (sslConfig && sslConfig.rejectUnauthorized === false) {
     'The database connection is vulnerable to MITM. Prefer DATABASE_SSL_CA instead.');
 }
 
-const pool = new Pool({
+const poolOptions = {
   connectionString,
   ssl: sslConfig,
+  ...databasePoolOptions(),
+};
+const pool = createBoundedPool(Pool, poolOptions,
+  integerSetting(process.env, 'DB_MAX_WAITING', 20, 1, 100));
+pool.isReady = false;
+pool.on('error', error => {
+  console.error('[DB] An idle database connection failed:', error.message);
 });
 
 // Idempotent migrations applied on every boot so feature tables always
 // exist in whichever database this server connects to (e.g. after a dump
 // re-import or when pointing at a fresh database).
+//
+// Deliberately NOT here (AGENTS.md §6 — one-off/destructive work is run
+// manually with `node server/run-migration.js <file>` after review):
+//   merge-duplicate-departments.sql — one-off data fix keyed on hard-coded
+//     department IDs (12/13/17); on any other database those IDs can be real,
+//     different departments that it would re-parent and delete.
+//   drop-cost-centers.sql — destructive table/column removal with no rollback;
+//     already applied where needed and absent from database/schema.sql.
 const STARTUP_MIGRATIONS = [
   'add-employment-types.sql',
+  'add-password-security.sql',
   'add-license-lookups.sql',
   'add-hrdd-leave-sync.sql',
   'add-pds-strict-validation.sql',
@@ -68,40 +87,72 @@ const STARTUP_MIGRATIONS = [
   'add-pds-hotfix-relaxed-ids-and-ranges.sql',
   'add-sub-units-rename.sql',  // must run BEFORE add-org-structure.sql
   'add-org-structure.sql',
-  'merge-duplicate-departments.sql',  // must run AFTER add-org-structure.sql
+  'add-employment-history.sql',
+  'add-employment-actions.sql',
   'seed-plantilla-from-legacy.sql',   // seats employees holding legacy position_id
   'seed-official-plantilla.sql',      // official 212-item PCGG plantilla from Employee-Plantilla.pdf
-  'drop-cost-centers.sql',            // retire legacy cost_centers — deployment fields cover it
   'add-crosschex-integration.sql',    // CrossChex Cloud (Anviz FaceDeep 3) punch tables
   'rename-biometric-punches-raw.sql', // punches -> biometric_punches_raw (§7.1 target schema)
   'add-domain-outbox.sql',            // transactional event persistence for modular modules
   'add-archive-columns.sql',          // records retention: archived_at/archived_by (§5)
+  'add-attendance-date-index.sql',    // date-window reads; must run AFTER add-archive-columns.sql
+  'add-attendance-remarks.sql',
+  'add-holiday-auto-calendar.sql',    // calendar_key / is_auto_generated for the generated PH holiday calendar
+  'add-administrative-case-types.sql', // administrative_case_types lookup + administrative_cases.case_type_id
+  'link-licenses-to-pds-eligibility.sql', // stable PDS eligibility IDs and renewal metadata link
+  'add-employee-document-folders.sql',    // 201-file subfolders + document archive columns (§5)
+  'add-pds-supporting-documents.sql',
+  'add-loan-catalog.sql',             // deduction categories, loan maximums/frequency, statutory + loan + dues seed rows
+  'add-profile-photos.sql',
+  'add-pds-compliance-deadlines.sql',
+  'add-pds-xlsx-import-source.sql',
+  'add-pds-records.sql',
+  'add-pds-source-workbook.sql',
+  'relax-pds-tin-range.sql',
+  'link-pds-records-to-employees.sql',
 ];
 
 async function runStartupMigrations() {
   const fs = require('fs');
   const path = require('path');
-  for (const file of STARTUP_MIGRATIONS) {
-    if (file.startsWith('seed-')) continue;
-    try {
-      const sql = fs.readFileSync(path.join(__dirname, 'migrations', file), 'utf-8');
-      await pool.query(sql);
-      console.log(`[DB] Migration verified: ${file}`);
-    } catch (err) {
-      console.error(`[DB] Migration ${file} failed:`, err.message);
+  const migrationPool = new Pool({
+    ...poolOptions, max: 1, statement_timeout: 120000, query_timeout: 125000,
+  });
+  try {
+    for (const file of STARTUP_MIGRATIONS) {
+      if (file.startsWith('seed-')) continue;
+      try {
+        const sql = fs.readFileSync(path.join(__dirname, 'migrations', file), 'utf-8');
+        await migrationPool.query(sql);
+        console.log(`[DB] Migration verified: ${file}`);
+      } catch (err) {
+        if (isTransientDatabaseError(err)) throw err;
+        console.error(`[DB] Migration ${file} failed:`, err.message);
+      }
     }
+  } finally {
+    await migrationPool.end();
   }
 }
 
-// Test connection on startup
-pool.query('SELECT NOW()')
-  .then(async res => {
-    console.log('Connected to PostgreSQL at:', res.rows[0].now);
+// Transient database startup outages should not terminate the HTTP process.
+// `pool.ready` remains pending with bounded exponential backoff until Postgres
+// accepts connections and the idempotent migrations have completed.
+pool.ready = initializeDatabaseWithRetry({
+  initialize: async () => {
+    const result = await pool.query('SELECT NOW()');
     await runStartupMigrations();
-  })
-  .catch(err => {
-    console.error('Database connection failed:', err.message);
-    process.exit(1);
-  });
+    pool.isReady = true;
+    console.log('Connected to PostgreSQL at:', result.rows[0].now);
+    return result;
+  },
+  onRetry: (error, delay) => {
+    pool.isReady = false;
+    console.error(`[DB] PostgreSQL is unavailable (${error.code || error.message}); retrying in ${Math.round(delay / 1000)}s.`);
+  },
+}).catch(error => {
+  console.error('[DB] Database startup failed due to a non-retryable error:', error.message);
+  process.exit(1);
+});
 
 module.exports = pool;

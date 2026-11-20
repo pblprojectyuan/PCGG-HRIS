@@ -1,4 +1,4 @@
-const { createEmployeeDirectoryService } = require('./employee-directory-service');
+const { createEmployeeDirectoryService, PDS_SUMMARY_KEYS } = require('./employee-directory-service');
 
 describe('employee directory service', () => {
   let pool;
@@ -7,6 +7,14 @@ describe('employee directory service', () => {
   beforeEach(() => {
     pool = { query: jest.fn() };
     service = createEmployeeDirectoryService(pool);
+  });
+
+  test.each([1000, 1001])('bounds the employee directory at 1000 rows (%i)', async count => {
+    pool.query.mockResolvedValue({ rows: Array.from({ length: count }, () => ({ emp_id: 'E1' })) });
+    const result = service.list({ emp_id: 'HR-1', role: 'HR Administrator' });
+    if (count === 1000) await expect(result).resolves.toHaveLength(1000);
+    else await expect(result).rejects.toMatchObject({ status: 413, code: 'RESOURCE_LIMIT' });
+    expect(pool.query.mock.calls[0][0]).toMatch(/ORDER BY e\.emp_id DESC LIMIT 1001$/);
   });
 
   test('scopes regular employees to their own record even if they request another ID', async () => {
@@ -59,5 +67,17 @@ describe('employee directory service', () => {
       deployed_division_name: 'Finance',
     });
     expect(pool.query.mock.calls[0][0]).toContain('LEFT JOIN salary_grades sg_current');
+  });
+
+  test('selects a PDS summary instead of the full PDS document', async () => {
+    pool.query.mockResolvedValue({ rows: [{ emp_id: 'EMP-1', pds: { sex: 'Female', civil_status: 'Single' } }] });
+
+    const result = await service.list({ emp_id: 'HR-1', role: 'HR Administrator' });
+    const sql = pool.query.mock.calls[0][0];
+
+    expect(sql).not.toMatch(/SELECT e\.\*/);
+    expect(sql).not.toMatch(/\be\.pds\b(?!->| IS NULL)/);
+    for (const key of PDS_SUMMARY_KEYS) expect(sql).toContain(`'${key}', e.pds->'${key}'`);
+    expect(result[0].pds).toEqual({ sex: 'Female', civil_status: 'Single' });
   });
 });

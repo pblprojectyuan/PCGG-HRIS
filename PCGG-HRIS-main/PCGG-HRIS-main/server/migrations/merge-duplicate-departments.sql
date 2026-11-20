@@ -20,6 +20,12 @@
 --
 -- Idempotent: once the duplicate id no longer exists, every UPDATE
 -- affects zero rows and the DELETE is a no-op.
+--
+-- MANUAL ONLY (not in STARTUP_MIGRATIONS since 2026-10-30): the pairs below
+-- are hard-coded surrogate IDs from the original development database. On
+-- any other database (e.g. production built from schema + reference data)
+-- those IDs may be different, real departments. Verify the pairs by name
+-- first, then run: node server/run-migration.js merge-duplicate-departments.sql
 -- ============================================================
 
 DO $$

@@ -1,238 +1,56 @@
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { apiPost } from '../utils/api'
 
 export default function PasswordReset() {
-  const [searchParams] = useSearchParams()
-  const tokenFromUrl = searchParams.get('token')
-  const navigate = useNavigate()
-
-  // If a token is in the URL (came from email link), go straight to reset step
-  const [step, setStep] = useState(tokenFromUrl ? 'reset' : 'request')
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
-
-  // Request form
+  const [step, setStep] = useState('request')
   const [empId, setEmpId] = useState('')
   const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  // Reset form — pre-fill token from URL if present
-  const [resetToken, setResetToken] = useState(tokenFromUrl || '')
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-
-  const handleRequestReset = async (e) => {
-    e.preventDefault()
-    setError('')
-    setSuccess('')
-    setLoading(true)
-
+  const submit = async event => {
+    event.preventDefault()
+    setError(''); setMessage('')
+    if (step === 'reset' && password !== confirm) { setError('Passwords do not match.'); return }
+    setBusy(true)
     try {
-      const data = await apiPost('/auth/request-reset', { emp_id: empId, email })
-      setSuccess(data.message)
-      // Don't auto-advance — user needs to check their email for the link
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
-    }
+      const result = step === 'request'
+        ? await apiPost('/auth/request-reset', { emp_id: empId.trim(), email: email.trim() })
+        : await apiPost('/auth/reset-password', { emp_id: empId.trim(), code, new_password: password })
+      setMessage(result.message)
+      if (step === 'reset') { setPassword(''); setConfirm(''); setCode('') }
+    } catch (err) { setError(err.message) } finally { setBusy(false) }
   }
-
-  const handleResetPassword = async (e) => {
-    e.preventDefault()
-    setError('')
-    setSuccess('')
-
-    if (newPassword !== confirmPassword) {
-      setError('Passwords do not match.')
-      return
-    }
-
-    if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters long.')
-      return
-    }
-
-    setLoading(true)
-
-    try {
-      await apiPost('/auth/reset-password', { token: resetToken, new_password: newPassword })
-      setSuccess('Password reset successfully! Redirecting to login...')
-      setTimeout(() => navigate('/login'), 2500)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
   return (
-    <div style={{
-      minHeight: '100vh',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      background: 'linear-gradient(180deg, #0A1F33 0%, #0F2F4F 100%)',
-      padding: 20,
-      fontFamily: "'Inter', 'Segoe UI', sans-serif",
-    }}>
-      <div className="card" style={{ width: '100%', maxWidth: 440, boxShadow: '0 10px 40px rgba(0,0,0,0.3)' }}>
-
-        {/* Header */}
-        <div style={{ textAlign: 'center', padding: '32px 32px 20px' }}>
-          <img src="/pcgg-logo.png" alt="PCGG Logo" style={{ height: 52, marginBottom: 14, borderRadius: '50%' }} />
-          <h2 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 6px', color: 'var(--primary)' }}>
-            {step === 'request' ? 'Reset Your Password' : 'Set New Password'}
-          </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: 13, margin: 0 }}>
-            {step === 'request'
-              ? 'Enter your Employee ID and email. We\'ll send a reset link.'
-              : tokenFromUrl
-                ? 'You arrived via email link. Enter your new password below.'
-                : 'Paste the reset token from your email, then enter a new password.'}
-          </p>
-        </div>
-
-        <div className="card-body" style={{ paddingTop: 8 }}>
-          {error && (
-            <div className="alert alert-danger" style={{ marginBottom: 16, fontSize: 13 }}>
-              {error}
-            </div>
-          )}
-          {success && (
-            <div className="alert alert-success" style={{ marginBottom: 16, fontSize: 13 }}>
-              {success}
-            </div>
-          )}
-
-          {/* ── REQUEST STEP ── */}
-          {step === 'request' && (
-            <form onSubmit={handleRequestReset}>
-              <div className="form-group">
-                <label>Employee ID</label>
-                <input
-                  type="text"
-                  value={empId}
-                  onChange={e => setEmpId(e.target.value)}
-                  placeholder="e.g. PCGG-2024-001"
-                  required
-                  autoFocus
-                />
-              </div>
-              <div className="form-group">
-                <label>Email Address</label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  placeholder="your.email@pcgg.gov.ph"
-                  required
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={loading}
-                style={{ width: '100%', marginTop: 4 }}
-              >
-                {loading ? 'Sending...' : 'Send Reset Link'}
-              </button>
-
-              <div style={{ textAlign: 'center', marginTop: 14 }}>
-                <Link to="/login" style={{ fontSize: 13, color: 'var(--primary)' }}>
-                  ← Back to Login
-                </Link>
-              </div>
-
-              {/* Fallback: already have a token */}
-              <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border)', textAlign: 'center' }}>
-                <button
-                  type="button"
-                  onClick={() => setStep('reset')}
-                  style={{ fontSize: 12, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}
-                >
-                  I already have a reset token
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* ── RESET STEP ── */}
-          {step === 'reset' && (
-            <form onSubmit={handleResetPassword}>
-              {/* Only show token field if not coming from email link */}
-              {!tokenFromUrl && (
-                <div className="form-group">
-                  <label>Reset Token</label>
-                  <textarea
-                    value={resetToken}
-                    onChange={e => setResetToken(e.target.value)}
-                    placeholder="Paste the token from your email here"
-                    rows={3}
-                    required
-                    style={{ fontFamily: 'monospace', fontSize: 11 }}
-                  />
-                  <small style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-                    Check your email for the reset link, or paste the token directly.
-                  </small>
-                </div>
-              )}
-
-              <div className="form-group">
-                <label>New Password</label>
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={e => setNewPassword(e.target.value)}
-                  placeholder="Minimum 8 characters"
-                  required
-                  minLength={8}
-                  autoFocus={!!tokenFromUrl}
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Confirm New Password</label>
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={e => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter new password"
-                  required
-                  minLength={8}
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={loading}
-                style={{ width: '100%', marginTop: 4 }}
-              >
-                {loading ? 'Resetting...' : 'Reset Password'}
-              </button>
-
-              <div style={{ textAlign: 'center', marginTop: 14 }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStep('request')
-                    setResetToken('')
-                    setNewPassword('')
-                    setConfirmPassword('')
-                    setError('')
-                    setSuccess('')
-                  }}
-                  style={{ fontSize: 13, color: 'var(--primary)', background: 'none', border: 'none', cursor: 'pointer' }}
-                >
-                  ← Request a new link
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0A1F33', padding: 20 }}>
+      <div className="card" style={{ width: '100%', maxWidth: 440, padding: 32 }}>
+        <h2>Password reset</h2>
+        <p>{step === 'request' ? 'Submit a request for HR review. If approved, a verification code will be emailed to you.' : 'Enter the verification code emailed after HR approved your request.'}</p>
+        {error && <p className="alert alert-danger" role="alert">{error}</p>}
+        {message && <p className="alert alert-success">{message}</p>}
+        <form onSubmit={submit}>
+          <div className="form-group"><label htmlFor="reset-emp">Employee ID</label>
+            <input id="reset-emp" value={empId} onChange={e => setEmpId(e.target.value)} required /></div>
+          {step === 'request' ? <div className="form-group"><label htmlFor="reset-email">Email</label>
+            <input id="reset-email" type="email" value={email} onChange={e => setEmail(e.target.value)} required /></div> : <>
+            <div className="form-group"><label htmlFor="reset-code">Verification code</label>
+              <input id="reset-code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} required /></div>
+            <div className="form-group"><label htmlFor="reset-password">New password</label>
+              <input id="reset-password" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} minLength={8} required /></div>
+            <div className="form-group"><label htmlFor="reset-confirm">Confirm password</label>
+              <input id="reset-confirm" type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} minLength={8} required /></div>
+          </>}
+          <button className="btn btn-primary" type="submit" disabled={busy}>{step === 'request' ? 'Submit request' : 'Reset password'}</button>
+        </form>
+        <button type="button" className="btn btn-secondary" style={{ marginTop: 16 }} onClick={() => { setStep(step === 'request' ? 'reset' : 'request'); setError(''); setMessage('') }}>
+          {step === 'request' ? 'I have an approved verification code' : 'Request a reset'}
+        </button>
+        <p><Link to="/login">Back to login</Link></p>
       </div>
     </div>
   )

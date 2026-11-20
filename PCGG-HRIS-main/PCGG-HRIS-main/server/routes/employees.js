@@ -10,6 +10,8 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
+const multer = require('multer');
+const XLSX = require('xlsx');
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const {
@@ -24,30 +26,56 @@ const { validateEmployee } = require('../middleware/validate');
 const { sanitizePDS } = require('../utils/pdsValidation');
 const { createEmployeeProfileService } = require('../modules/core-hr/employee-profile-service');
 const { createEmployeeProvisioningService } = require('../modules/core-hr/employee-provisioning-service');
+const { createEmployeePdsXlsxImportService } = require('../modules/core-hr/employee-pds-xlsx-import-service');
 const { createEmployeeDirectoryService } = require('../modules/core-hr/employee-directory-service');
 const { createEmployeeDeploymentService } = require('../modules/core-hr/employee-deployment-service');
 const { createEmployeeUpdateService } = require('../modules/core-hr/employee-update-service');
 const { createEmployeeLifecycleService } = require('../modules/core-hr/employee-lifecycle-service');
-const { createStepIncrementService } = require('../modules/compensation/step-increment-service');
+const { createEmployeeReferenceService } = require('../modules/core-hr/employee-reference-service');
 const { resolveDeployment } = require('../modules/core-hr/deployment-service');
 const { createIdentityService } = require('../modules/identity/identity-service');
 const { createLeaveBalanceService } = require('../modules/leave/leave-balance-service');
 const { createOutboxService } = require('../modules/outbox/outbox-service');
 const { createEmployeeCreatedEvent } = require('../modules/core-hr/employee-events');
+const { createDocumentStorage } = require('../modules/compliance-records/document-storage');
+const { createEmployeeDocumentFolderService } = require('../modules/compliance-records/employee-document-folder-service');
+const { createPdsComplianceService } = require('../modules/compliance-records/pds-compliance-service');
 
 const employeeProfileService = createEmployeeProfileService(pool);
+const employeePdsXlsxImportService = createEmployeePdsXlsxImportService(XLSX);
+const pdsXlsxUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024, files: 10 },
+  fileFilter: (req, file, callback) => {
+    if (file.originalname.toLowerCase().endsWith('.xlsx')) return callback(null, true);
+    callback(new Error('Only .xlsx files are accepted.'));
+  },
+});
+const parsePdsUpload = (req, res, next) => pdsXlsxUpload.array('files', 10)(req, res, error => {
+  if (!error) return next();
+  if (error.code === 'LIMIT_FILE_SIZE' || error.code === 'LIMIT_FILE_COUNT') {
+    return res.status(413).json({ error: 'PDS import accepts up to 10 files, each no larger than 2 MiB.' });
+  }
+  return res.status(400).json({ error: error.message || 'Invalid PDS upload.' });
+});
 const employeeDirectoryService = createEmployeeDirectoryService(pool);
 const employeeDeploymentService = createEmployeeDeploymentService(pool, resolveDeployment);
 const employeeIdentityService = createIdentityService({
   hashPassword: (password, rounds) => bcrypt.hash(password, rounds),
 });
 const employeeLeaveBalanceService = createLeaveBalanceService();
+const employeeDocumentFolderService = createEmployeeDocumentFolderService({
+  pool,
+  storage: createDocumentStorage({ rootDir: require('path').join(__dirname, '..', 'uploads', 'documents') }),
+});
 const employeeOutboxService = createOutboxService();
 const employeeProvisioningService = createEmployeeProvisioningService({
   pool,
   resolveDeployment,
   identityService: employeeIdentityService,
   leaveBalanceService: employeeLeaveBalanceService,
+  documentFolderService: employeeDocumentFolderService,
+  complianceService: createPdsComplianceService({ pool }),
   outboxService: employeeOutboxService,
   createEmployeeCreatedEvent,
   issueEmailVerification: (...args) => {
@@ -62,75 +90,22 @@ const employeeUpdateService = createEmployeeUpdateService({
   leaveBalanceService: employeeLeaveBalanceService,
 });
 const employeeLifecycleService = createEmployeeLifecycleService(pool, employeeIdentityService);
-const stepIncrementService = createStepIncrementService(pool);
+const employeeReferenceService = createEmployeeReferenceService(pool);
 
 // GET /api/employees
 router.get('/', authenticate, async (req, res) => {
   try {
     res.json(await employeeDirectoryService.list(req.user, req.query));
   } catch (err) {
-    console.error('GET /employees error:', err);
-    res.status(500).json({ error: 'An internal server error occurred.' });
-  }
-});
-
-// GET /api/employees/step-increment-report
-router.get('/step-increment-report', authenticate, requireRole(...HR_ROLES), async (req, res) => {
-  try {
-    const { from, to } = req.query;
-
-    // Try to query audit_trail for step increment records
-    try {
-      let query = `
-        SELECT at.id, at.emp_id, at.details, at.performed_by, at.created_at,
-               e.first_name, e.last_name, e.department,
-               p.title as position_title,
-               sg.grade, e.step as current_step
-        FROM audit_trail at
-        JOIN employees e ON e.emp_id = at.emp_id
-        LEFT JOIN positions p ON e.position_id = p.id
-        LEFT JOIN salary_grades sg ON sg.id = e.salary_grade_id AND sg.step = e.step
-        WHERE at.action = 'STEP_INCREMENT'
-      `;
-      const params = [];
-      if (from) {
-        params.push(from);
-        query += ` AND at.created_at >= $${params.length}`;
-      }
-      if (to) {
-        params.push(to);
-        query += ` AND at.created_at <= $${params.length}::date + interval '1 day'`;
-      }
-      query += ' ORDER BY at.created_at DESC';
-
-      const result = await pool.query(query, params);
-      return res.json(result.rows);
-    } catch (auditErr) {
-      // Fallback: return current employee step data as snapshot
-      const result = await pool.query(
-        `SELECT e.emp_id, e.first_name, e.last_name, e.department, e.step,
-                p.title as position_title,
-                sg.grade, sg.monthly_salary
-         FROM employees e
-         LEFT JOIN positions p ON e.position_id = p.id
-         LEFT JOIN salary_grades sg ON sg.id = e.salary_grade_id AND sg.step = e.step
-         WHERE e.position_id IS NOT NULL AND e.step IS NOT NULL
-         ORDER BY e.last_name ASC, e.first_name ASC`
-      );
-      return res.json(result.rows.map(row => ({
-        emp_id: row.emp_id,
-        first_name: row.first_name,
-        last_name: row.last_name,
-        department: row.department,
-        position_title: row.position_title,
-        grade: row.grade,
-        current_step: row.step,
-        monthly_salary: row.monthly_salary ? parseFloat(row.monthly_salary) : null,
-        note: 'Audit trail not available - showing current step snapshot'
-      })));
+    if (err.status === 413 && err.code === 'RESOURCE_LIMIT') {
+      return res.status(413).json({ error: err.message, code: 'RESOURCE_LIMIT' });
     }
-  } catch (err) {
-    console.error('GET /employees/step-increment-report error:', err);
+    // Pool/concurrency backpressure is a retryable 503, not a server fault.
+    if (err.status === 503) {
+      res.set('Retry-After', '5');
+      return res.status(503).json({ error: err.message, code: 'UNAVAILABLE' });
+    }
+    console.error('GET /employees error:', err);
     res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
@@ -138,42 +113,7 @@ router.get('/step-increment-report', authenticate, requireRole(...HR_ROLES), asy
 // GET /api/employees/next-id — Returns the next unused sequential employee ID
 router.get('/next-id', authenticate, requireRole(...HR_ROLES), async (req, res) => {
   try {
-    // Fetch all existing emp_ids that match the PCGG-YYYY-NNN pattern
-    const result = await pool.query(
-      `SELECT emp_id FROM employees WHERE emp_id ~ '^PCGG-\\d{4}-\\d+$' ORDER BY emp_id`
-    );
-
-    const usedNumbers = new Set(
-      result.rows.map(r => {
-        const parts = r.emp_id.split('-');
-        return parseInt(parts[2], 10);
-      }).filter(n => !isNaN(n))
-    );
-
-    // Find the lowest unused sequential number starting from 1
-    let next = 1;
-    while (usedNumbers.has(next)) {
-      next++;
-    }
-
-    // Use the year from the highest existing ID, or current year if none exist
-    let year = new Date().getFullYear();
-    if (result.rows.length > 0) {
-      const lastId = result.rows[result.rows.length - 1].emp_id;
-      const yearPart = parseInt(lastId.split('-')[1], 10);
-      if (!isNaN(yearPart)) year = yearPart;
-    }
-
-    // Also get the next biometric_id (max + 1)
-    const bioResult = await pool.query(
-      `SELECT COALESCE(MAX(biometric_id), 100) + 1 AS next_bio FROM employees`
-    );
-    const nextBiometric = parseInt(bioResult.rows[0].next_bio, 10);
-
-    res.json({
-      emp_id: `PCGG-${year}-${String(next).padStart(3, '0')}`,
-      biometric_id: nextBiometric
-    });
+    res.json(await employeeReferenceService.getNextIdentifiers());
   } catch (err) {
     console.error('GET /employees/next-id error:', err);
     res.status(500).json({ error: 'An internal server error occurred.' });
@@ -191,33 +131,22 @@ router.get('/next-id', authenticate, requireRole(...HR_ROLES), async (req, res) 
 // 'pds-suggestions' as an employee id.
 router.get('/pds-suggestions', authenticate, async (req, res) => {
   try {
-    const { rows } = await pool.query(`
-      SELECT 'skills' AS field, v.value AS value
-        FROM employees e, jsonb_array_elements_text(e.pds->'skills') v
-        WHERE jsonb_typeof(e.pds->'skills') = 'array'
-      UNION ALL
-      SELECT 'non_academic_distinctions', v.value
-        FROM employees e, jsonb_array_elements_text(e.pds->'non_academic_distinctions') v
-        WHERE jsonb_typeof(e.pds->'non_academic_distinctions') = 'array'
-      UNION ALL
-      SELECT 'memberships', v.value
-        FROM employees e, jsonb_array_elements_text(e.pds->'memberships') v
-        WHERE jsonb_typeof(e.pds->'memberships') = 'array'
-    `);
-    const suggestions = { skills: [], non_academic_distinctions: [], memberships: [] };
-    const seen = { skills: new Set(), non_academic_distinctions: new Set(), memberships: new Set() };
-    for (const { field, value } of rows) {
-      const trimmed = String(value || '').trim();
-      const key = trimmed.toLowerCase();
-      if (!trimmed || seen[field].has(key)) continue;
-      seen[field].add(key);
-      suggestions[field].push(trimmed);
-    }
-    Object.values(suggestions).forEach(list => list.sort((a, b) => a.localeCompare(b)));
-    res.json(suggestions);
+    res.json(await employeeReferenceService.getPdsSuggestions());
   } catch (err) {
     console.error('GET /employees/pds-suggestions error:', err);
     res.status(500).json({ error: 'An internal server error occurred.' });
+  }
+});
+
+router.post('/pds-import/preview', authenticate, requireRole(...HR_ROLES), parsePdsUpload, (req, res) => {
+  if (!req.files?.length) return res.status(400).json({ error: 'Select at least one PDS workbook.' });
+  try {
+    const files = req.files.map(file => employeePdsXlsxImportService.parseBuffer(file.buffer, file.originalname));
+    res.json({ files });
+  } catch (err) {
+    if (err.status === 400) return res.status(400).json({ error: err.message });
+    console.error('PDS workbook preview error:', err);
+    res.status(500).json({ error: 'Failed to process the PDS workbooks.' });
   }
 });
 
@@ -243,7 +172,7 @@ router.get('/:id', authenticate, async (req, res) => {
 // POST /api/employees
 router.post('/', authenticate, requireRole(...HR_ROLES), validateEmployee, async (req, res) => {
   try {
-    const result = await employeeProvisioningService.create(req.body, req.pdsChanges);
+    const result = await employeeProvisioningService.create(req.body, req.pdsChanges, req.user.emp_id);
     res.status(201).json(result);
   } catch (err) {
     if (err.log) console.error('POST /employees error:', err);
@@ -288,8 +217,8 @@ router.put('/:id', authenticate, validateEmployee, async (req, res) => {
     // (reverting date_of_birth can itself invalidate dates the user just
     // entered elsewhere in the form, e.g. a child's date of birth).
     if (req.body.pds !== undefined && req.body.pds !== null) {
-      const current = await pool.query('SELECT pds FROM employees WHERE emp_id = $1', [targetId]);
-      const restored = stripPrivilegedPDSFields(req.body.pds, current.rows[0]?.pds);
+      const currentPds = await employeeReferenceService.getStoredPds(targetId);
+      const restored = stripPrivilegedPDSFields(req.body.pds, currentPds);
       const { pds: sanitized, changes } = sanitizePDS(restored);
       req.body.pds = sanitized;
       req.pdsChanges = [...(req.pdsChanges || []), ...changes];
@@ -324,89 +253,5 @@ router.delete('/:id', authenticate, requireRole(...HR_ROLES), async (req, res) =
     res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
-
-// POST /api/employees/batch-increment-step
-router.post('/batch-increment-step', authenticate, async (req, res) => {
-  try {
-    // Restrict to HR Administrator role
-    if (!['HR Administrator', 'Super Administrator'].includes(req.user.role)) {
-      return res.status(403).json({ error: 'Access denied. HR Administrator role required.' });
-    }
-
-    res.json(await stepIncrementService.incrementBatch(
-      req.body?.empIds,
-      req.user.emp_id || req.user.id
-    ));
-  } catch (err) {
-    if (err.status) return res.status(err.status).json({ error: err.message });
-    console.error('POST /employees/batch-increment-step error:', err);
-    res.status(500).json({ error: 'An internal server error occurred.' });
-  }
-});
-
-// POST /api/employees/:empId/increment-step
-router.post('/:empId/increment-step', authenticate, async (req, res) => {
-  try {
-    // Restrict to HR Administrator role
-    if (!['HR Administrator', 'Super Administrator'].includes(req.user.role)) {
-      return res.status(403).json({ error: 'Access denied. HR Administrator role required.' });
-    }
-
-    const result = await stepIncrementService.increment(
-      req.params.empId,
-      req.user.emp_id || req.user.id
-    );
-    res.json(result);
-  } catch (err) {
-    console.error('POST /employees/:empId/increment-step error:', err);
-    if (err.status && (err.status === 400 || err.status === 404)) {
-      return res.status(err.status).json({ error: err.message });
-    }
-    if (err.expose) {
-      return res.status(err.status).json({ error: err.message });
-    }
-    res.status(500).json({ error: 'An internal server error occurred.' });
-  }
-});
-
-// POST /api/employees/:id/set-password — HR Admin sets a new password for an employee
-router.post(
-  '/:id/set-password',
-  authenticate,
-  requireRole('Super Administrator', 'HR Administrator'),
-  async (req, res) => {
-    const { new_password } = req.body;
-
-    if (!new_password) {
-      return res.status(400).json({ error: 'new_password is required.' });
-    }
-    if (new_password.length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
-    }
-    if (new_password.length > 128) {
-      return res.status(400).json({ error: 'Password must not exceed 128 characters.' });
-    }
-
-    try {
-      const employee = await employeeIdentityService.setEmployeePassword(
-        pool,
-        req.params.id,
-        new_password,
-        req.user.emp_id
-      );
-      if (!employee) {
-        return res.status(404).json({ error: 'Employee not found.' });
-      }
-
-      res.json({
-        success: true,
-        message: `Password for ${employee.first_name} ${employee.last_name} has been reset.`
-      });
-    } catch (err) {
-      console.error('HR set-password error:', err);
-      res.status(500).json({ error: 'An internal server error occurred.' });
-    }
-  }
-);
 
 module.exports = router;

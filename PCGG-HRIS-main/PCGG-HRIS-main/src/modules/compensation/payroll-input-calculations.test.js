@@ -90,13 +90,41 @@ describe('payroll input calculation functions', () => {
     expect(result).toEqual({ loan: 50 })
   })
 
+  test('splits monthly loans across both cut-offs and takes one-time dues in full', () => {
+    const result = calculateEmployeeDeductions([
+      { id: 1, deduction_code: 'GINHAWA_EMERG', status: 'Active', calculation_method: 'FIXED', frequency: 'MONTHLY', custom_amount: 2500, start_date: '2026-09-01', end_date: '2027-02-28' },
+      { id: 2, deduction_code: 'MEMBER_DUES', status: 'Active', calculation_method: 'FIXED', frequency: 'ONE_TIME', custom_amount: 300, start_date: '2026-10-05', end_date: '2026-10-05' },
+      { id: 3, deduction_code: 'COOP', status: 'Active', calculation_method: 'FIXED', frequency: 'PER_PERIOD', fixed_amount: 500 },
+    ], 1000, 2000, '2026-10-01', '2026-10-15')
+
+    expect(result).toEqual({ GINHAWA_EMERG: 1250, MEMBER_DUES: 300, COOP: 500 })
+  })
+
+  test('stops a loan after its end date and does not start it early', () => {
+    const loan = { id: 1, deduction_code: 'HDMF_MPL', status: 'Active', calculation_method: 'FIXED', frequency: 'MONTHLY', custom_amount: 1000 }
+    expect(calculateEmployeeDeductions([{ ...loan, start_date: '2026-10-16', end_date: '2027-03-31' }], 1000, 2000, '2026-10-01', '2026-10-15')).toEqual({})
+    expect(calculateEmployeeDeductions([{ ...loan, start_date: '2026-04-01', end_date: '2026-09-30' }], 1000, 2000, '2026-10-01', '2026-10-15')).toEqual({})
+    expect(calculateEmployeeDeductions([{ ...loan, start_date: '2026-04-01', end_date: '2026-10-15' }], 1000, 2000, '2026-10-01', '2026-10-15')).toEqual({ HDMF_MPL: 500 })
+  })
+
+  test('ignores assigned GSIS, PhilHealth and Pag-IBIG so they are not deducted twice', () => {
+    const result = calculateEmployeeDeductions([
+      { id: 1, deduction_code: 'GSIS', status: 'Active', calculation_method: 'PERCENTAGE_BASIC', rate: 9 },
+      { id: 2, deduction_code: 'PHIC', status: 'Active', calculation_method: 'PERCENTAGE_BASIC', rate: 2.5 },
+      { id: 3, deduction_code: 'HDMF', status: 'Active', calculation_method: 'FIXED', fixed_amount: 100 },
+      { id: 4, deduction_code: 'loan', status: 'Active', calculation_method: 'FIXED', fixed_amount: 50 },
+    ], 1000, 2000, '2026-10-01', '2026-10-15')
+
+    expect(result).toEqual({ loan: 50 })
+  })
+
   test('spreads active tax distributions semi-monthly and returns statutory contributions', () => {
     expect(calculateTaxDistributionDeduction([
       { status: 'Active', months_remaining: 3, monthly_deduction: 120 },
       { status: 'Inactive', months_remaining: 3, monthly_deduction: 200 },
       { status: 'Active', months_remaining: 0, monthly_deduction: 300 },
     ])).toBe(60)
-    expect(calculateStatutoryDeductions(22000)).toEqual({ sss: 450, philhealth: 275, pagibig: 50 })
+    expect(calculateStatutoryDeductions(22000)).toEqual({ gsis: 990, sss: 0, philhealth: 275, pagibig: 50 })
   })
 
   test('retains the payroll input calculation compatibility barrel', () => {

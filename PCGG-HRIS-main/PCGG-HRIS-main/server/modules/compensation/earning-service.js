@@ -1,3 +1,5 @@
+const { canAccessEmployee } = require('../../middleware/access');
+
 function createEarningService(pool) {
   async function audit(queryable, query, params) {
     try {
@@ -135,7 +137,10 @@ function createEarningService(pool) {
     return result.rows;
   }
 
-  async function listEmployeeEarnings(empId) {
+  // AGENTS.md §5: employee-keyed reads need an owner-or-HR check (self, HR,
+  // Payroll, Finance, or the employee's own-department supervisor).
+  async function listEmployeeEarnings(user, empId) {
+    if (!(await canAccessEmployee(pool, user, empId))) throw createError('Access denied.', 403);
     const result = await pool.query(
       `SELECT ee.*, et.name, et.earning_code, et.calculation_method, et.rate, et.fixed_amount, et.is_taxable
        FROM employee_earnings ee
@@ -237,6 +242,12 @@ function createEarningService(pool) {
     updateEmployeeEarning,
     removeEmployeeEarning,
   };
+}
+
+function createError(message, status = 400) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
 }
 
 module.exports = { createEarningService };

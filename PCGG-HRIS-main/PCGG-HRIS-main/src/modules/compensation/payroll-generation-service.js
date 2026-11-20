@@ -1,7 +1,32 @@
-export async function loadPayrollInputs({ getEmployees, getAttendance, apiGet, periodStart }) {
-  const [employees, allAttendance, allLeaves, employeeDeductions, employeeEarnings, earningTypes, taxDistributions, shiftAssignments, holidays, overtimeRecords] = await Promise.all([
+import { resolveStatutoryRules } from './statutory-deductions'
+
+const MAX_ATTENDANCE_WINDOW_DAYS = 31
+const DAY_MS = 86400000
+
+// Splits an inclusive YYYY-MM-DD range into windows of at most 31 days — the
+// server's bound for an org-wide attendance read (GET /attendance?from=&to=).
+export function attendanceWindows(periodStart, periodEnd) {
+  const toUtc = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10))
+  const fmt = ms => new Date(ms).toISOString().slice(0, 10)
+  const end = toUtc(periodEnd)
+  const windows = []
+  for (let start = toUtc(periodStart); start <= end; start += MAX_ATTENDANCE_WINDOW_DAYS * DAY_MS) {
+    windows.push({ from: fmt(start), to: fmt(Math.min(end, start + (MAX_ATTENDANCE_WINDOW_DAYS - 1) * DAY_MS)) })
+  }
+  return windows
+}
+
+// Only the payroll period's attendance is loaded: generateBatchPayroll uses
+// rows inside [periodStart, periodEnd] and nothing else.
+async function loadPeriodAttendance(getAttendance, periodStart, periodEnd) {
+  const chunks = await Promise.all(attendanceWindows(periodStart, periodEnd).map(w => getAttendance(w)))
+  return chunks.flat()
+}
+
+export async function loadPayrollInputs({ getEmployees, getAttendance, apiGet, periodStart, periodEnd }) {
+  const [employees, allAttendance, allLeaves, employeeDeductions, employeeEarnings, earningTypes, taxDistributions, shiftAssignments, holidays, overtimeRecords, deductionTypes] = await Promise.all([
     getEmployees(),
-    getAttendance(),
+    loadPeriodAttendance(getAttendance, periodStart, periodEnd),
     // Leave filing/approval now happens in HRDD's separate system; this
     // reads the mirror HRIS keeps in sync via /api/integrations/hrdd so
     // LWOP is still calculated correctly. Falls back to no LWOP records
@@ -14,6 +39,8 @@ export async function loadPayrollInputs({ getEmployees, getAttendance, apiGet, p
     apiGet('/shifts/assignments').catch(() => []),
     apiGet(`/holidays?year=${periodStart.substring(0, 4)}`).catch(() => []),
     apiGet('/overtime').catch(() => []),
+    // null (not []) on failure so the default statutory rates still apply.
+    apiGet('/deductions/types').catch(() => null),
   ])
 
   return {
@@ -27,6 +54,7 @@ export async function loadPayrollInputs({ getEmployees, getAttendance, apiGet, p
     shiftAssignments,
     holidays,
     overtimeRecords,
+    deductionTypes,
   }
 }
 
@@ -42,6 +70,7 @@ export function calculatePayrollPreview(inputs, generateBatchPayroll) {
     shiftAssignments,
     holidays,
     overtimeRecords,
+    deductionTypes,
     periodStart,
     periodEnd,
     filters,
@@ -106,7 +135,8 @@ export function calculatePayrollPreview(inputs, generateBatchPayroll) {
     holidayMap,
     overtimeRecords,
     employeeEarnings,
-    earningTypes
+    earningTypes,
+    resolveStatutoryRules(deductionTypes)
   )
 }
 

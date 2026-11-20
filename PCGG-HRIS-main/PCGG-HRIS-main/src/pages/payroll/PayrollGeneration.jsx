@@ -39,6 +39,7 @@ export default function PayrollGeneration() {
   const [filters, setFilters] = useState({ plantilla_office: '', employee_type: '' })
   const [detailsModal, setDetailsModal] = useState(null)
   const [replaceConfirm, setReplaceConfirm] = useState(null) // { count, onConfirm }
+  const [deductionLabels, setDeductionLabels] = useState({})
   const plantillaOffices = getPlantillaOffices(employees)
 
   useEffect(() => {
@@ -73,8 +74,11 @@ export default function PayrollGeneration() {
     setGenerating(true)
 
     try {
-      const inputs = await loadPayrollInputs({ getEmployees, getAttendance, apiGet, periodStart })
+      const inputs = await loadPayrollInputs({ getEmployees, getAttendance, apiGet, periodStart, periodEnd })
       const payrollRecords = calculatePayrollPreview({ ...inputs, periodStart, periodEnd, filters }, generateBatchPayroll)
+      setDeductionLabels(Object.fromEntries(
+        (inputs.deductionTypes || []).filter(type => type.deduction_code).map(type => [type.deduction_code, type.name])
+      ))
       setPreview(payrollRecords)
       setGenerating(false)
     } catch (err) {
@@ -202,6 +206,7 @@ export default function PayrollGeneration() {
           onClose={() => setDetailsModal(null)}
           formatDeductionName={formatDeductionName}
           getEmployeeDeductions={getEmployeeDeductions}
+          deductionLabels={deductionLabels}
         />
       )}
     </>

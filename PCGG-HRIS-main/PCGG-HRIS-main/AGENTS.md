@@ -240,16 +240,16 @@ The backend is organised by HR domain, not by technical layer. Each folder under
 | Context | Folder | Owns (tables) | API prefixes |
 |---------|--------|---------------|--------------|
 | Identity & Access | `modules/identity` | `users` (credentials, role, MFA, email verification, reset tokens) | `/api/auth`, `/api/auth/mfa` |
-| Core HR | `modules/core-hr` | `employees` (+ `pds` JSONB), `departments`, `divisions`, `sub_units`, `plantilla_positions`, `employment_types`, `employment_history`, `positions` | `/api/employees`, `/api/departments`, `/api/divisions`, `/api/sub-units`, `/api/plantilla`, `/api/organization`, `/api/positions`, `/api/employment-types`, `/api/employment-history`, `/api/promotions` |
-| Attendance & Time | `modules/attendance` | attendance logs, shifts/templates/assignments, shift changes, overtime, pass slips, DTR corrections, holidays, biometric imports | `/api/attendance`, `/api/shifts`, `/api/shift-changes`, `/api/overtime`, `/api/pass-slips`, `/api/dtr-corrections`, `/api/holidays`, `/api/biometric-import` |
-| Compensation & Payroll | `modules/compensation` + `src/modules/compensation` | payroll records/archives, adjustments, salary grades, step increments, deductions, earnings, tax distributions | `/api/payroll`, `/api/payroll-adjustments`, `/api/salary-grades`, `/api/deductions`, `/api/earnings`, `/api/tax-distributions` |
+| Core HR | `modules/core-hr` | `employees` (+ `pds` JSONB), `departments`, `divisions`, `sub_units`, `plantilla_positions`, `employment_types`, `employment_history`, employment actions, `positions` | `/api/employees`, `/api/departments`, `/api/divisions`, `/api/sub-units`, `/api/plantilla`, `/api/organization`, `/api/positions` (read-only legacy lookup), `/api/employment-types`, `/api/employment-history`, `/api/employment-actions` |
+| Attendance & Time | `modules/attendance` | attendance logs, shifts/templates/assignments, shift changes, overtime, pass slips, DTR corrections, holidays (Philippine calendar auto-generated for the current + next two years), biometric imports | `/api/attendance`, `/api/shifts`, `/api/shift-changes`, `/api/overtime`, `/api/pass-slips`, `/api/dtr-corrections`, `/api/holidays`, `/api/biometric-import` |
+| Compensation & Payroll | `modules/compensation` + `src/modules/compensation` | payroll records/archives, adjustments, salary grades, deductions, earnings, tax distributions | `/api/payroll`, `/api/payroll-adjustments`, `/api/salary-grades`, `/api/deductions`, `/api/earnings`, `/api/tax-distributions` |
 | Leave (balances only) | `modules/leave` | leave/CTO balances synced from HRDD | consumed via `/api/employees`, written by `/api/integrations/hrdd/*` |
-| Learning & Development | `modules/learning-development` | training records | `/api/training` |
+| Learning & Development | `modules/learning-development` | read-only overview of `employees.pds` L&D entries (legacy `training_records` retained, unused) | `/api/training` |
 | Compliance & Records | (routes only today) | `documents`, `saln`, `licenses` + lookups, `administrative_cases` | `/api/documents`, `/api/saln`, `/api/licenses`, `/api/license-types`, `/api/issuing-authorities`, `/api/administrative-cases` |
 | Communications | (routes only today) | `announcements` | `/api/announcements` |
 | Reporting & Audit | `modules/reporting` | `audit_trail`, report queries | `/api/reports`, `/api/audit-trail`, `/api/audit` |
 | Integrations | `modules/integrations` | HRDD inbound sync; CrossChex Cloud (Anviz FaceDeep 3) attendance sync — see §7.1 | `/api/integrations/hrdd`, `/api/integrations/crosschex` |
-| Platform | `modules/events`, `modules/outbox` | `domain_outbox` | `/api/health`, `/api/migration` |
+| Platform | `modules/events`, `modules/outbox` | `domain_outbox` | `/api/health` |
 
 Contexts marked "routes only today" still have SQL inside `server/routes/*.js`.
 When you touch one of those routes for any non-trivial change, **extract the logic into
@@ -455,6 +455,57 @@ Roles (string literals stored in `users.role`): `Super Administrator`,
   `server/uploads/<kind>/` and are git-ignored. Never trust `file.originalname`.
 - Print/HTML: any user data inserted into `src/utils/printTemplates.js` or
   `server/utils/email.js` goes through the `esc()` HTML escaper.
+
+#### SQL injection review and safe simulation
+
+- Trace caller-supplied values, including stored values reused in queries, to every
+  SQL execution site. Bind IDs, filters, upload metadata and audit JSON through
+  `$n` placeholders with a separate values array. JSON serialisation and string
+  escaping are not substitutes for parameter binding.
+- Dynamic queries may append fixed SQL clauses. Dynamic identifiers and sort
+  directions must come from compile-time allowlists, never raw request strings.
+- Regression exercise: pass the harmless string `' OR 1=1 --` as a document-type
+  filter. Assert that the SQL retains `ed.document_type = $2` and the exact string
+  appears only in the parameter array. Cover IDs, titles, filenames and stored
+  values similarly. Do not execute attack traffic against production.
+- Keep static review and runtime validation distinct: a mocked query assertion
+  verifies construction, not database behaviour. Integration tests require an
+  explicitly authorised isolated database containing synthetic records.
+- Record review scope, query count, evidence and untested assumptions in
+  `docs/CURRENT-STATE.md`. A clean service-level review is not a whole-system SQLi
+  guarantee. The document-service exercise and its limitations are recorded there.
+- Use a least-privilege runtime database role; separate migration credentials and
+  verify grants for startup migrations before changing the deployment workflow.
+
+#### HTTP resource budgets and availability review
+
+- Every endpoint must declare its body/file/row limits, execution budget,
+  authentication boundary and rate/concurrency class before implementation.
+  Reject over-budget input or results explicitly; never silently truncate records
+  or return success when work was dropped.
+- Apply coarse abuse controls before parsing. Identity JSON is limited to 32 KiB;
+  protected API JSON retains the 20 MB attachment ceiling only after session or
+  service authentication. Keep the independent CrossChex webhook mounting order.
+- Production rate counters must be shared across replicas, with IP, verified
+  account and expensive-operation budgets. Hash account identifiers in keys.
+  Missing or failed shared protection must fail explicitly, not fall back to
+  uncoordinated in-process production counters.
+- Bound actual password work, database checkouts/waiters, statements, lock waits,
+  multipart uploads and background synchronization. Account for every replica
+  and maintenance/lock connection before increasing pool size or autoscaling.
+- Cross-instance sync exclusion uses a dedicated direct session connection.
+  Keep its lock until non-cancellable work actually settles; fail incomplete
+  bounded fetches without advancing the attendance watermark.
+- Preserve health-check capacity without database/Redis dependencies. Configure
+  header/body/socket budgets and verify the edge's corresponding limits and
+  trusted proxy path; application limiters do not replace upstream DDoS defense.
+- Run `npm run test:availability --prefix server` when changing these controls;
+  the complete backend suite and conformance checks remain required by section 9.
+  Review deployment WAF/origin protection and aggregate connection capacity before
+  release. Never run flood or slow-client tests against production.
+- The source-based threat model, isolated staging test plan and telemetry/CI
+  recommendations are in `docs/SECURITY-AUDIT-2026-10-20-HTTP-RESILIENCE.md`.
+  Recommendations there are not evidence of deployed controls.
 
 ### Transport, headers, CORS (`server/index.js`)
 
@@ -1126,7 +1177,7 @@ Notes:
   real authentication or email delivery.
 - Unit tests for services inject a fake `pool` (`{ query: jest.fn(), connect: ... }`);
   follow the pattern in `server/modules/core-hr/department-service.test.js`.
-- `server/utils/system-audit.js` and `verify-migration-ready.js` are operator tools,
+- `server/utils/system-audit.js` is an operator tool,
   not part of CI.
 
 ---
@@ -1211,3 +1262,97 @@ Notes:
 - Assume every database is dummy **until** the production database exists; once it
   does, never connect to it from an agent session unless the user explicitly asks,
   and then only read-only.
+
+---
+
+## 13. Quality and standards guidance
+
+These standards supplement the project-specific requirements above; they do not
+replace them. In particular, follow the module ownership and service-owned SQL rules
+in §§2–3 and the database and records-retention rules in §§5–6. Generic examples or
+architecture patterns that conflict with those rules do not apply to this project.
+
+### 13.1 Baseline targets
+
+| Area | Target |
+|---|---|
+| Product quality | ISO/IEC 25010:2023 |
+| Web security | OWASP ASVS 5.0.0, Level 1 baseline; Level 2 for authentication and personal information handled by this HRIS |
+| Accessibility | WCAG 2.2 Level AA |
+| Usability and design process | ISO 9241-11, ISO 9241-110 and ISO 9241-210 |
+
+Apply these targets while building and changing features, even when the prompt does
+not mention them. Use the existing security rules in §5 and UI/product expectations
+in `docs/PRODUCT.md`; for new UI, also ensure semantic controls, visible keyboard
+focus, programmatically associated labels, text-based validation feedback, and
+announced loading and status updates. Prefer the safer and more accessible option
+when requirements allow. If a request conflicts with a material security or
+accessibility requirement, explain the risk and propose the safer alternative.
+
+When a decision depends on a standard, name the standard and criterion only when
+certain. Do not invent clause numbers or claim certification/compliance: report the
+specific scope reviewed and any checks or manual testing still needed.
+
+### 13.2 Review modes
+
+When asked to review, audit or evaluate, choose the mode indicated by the request:
+
+- **Quality (ISO/IEC 25010):** assess applicable product-quality characteristics
+  (functional suitability, performance efficiency, compatibility, interaction
+  capability, reliability, security, maintainability, flexibility and safety)
+  using concrete repository evidence. Mark real-world performance, user
+  satisfaction, or other unsupported areas as not assessable and suggest how to
+  measure them.
+- **Security (OWASP ASVS):** default to Level 1; use Level 2 for authentication or
+  personal information. Review only the authorized code and configuration. Do not
+  test live systems or run attacks unless the user has authorized the specific
+  environment.
+- **Accessibility (WCAG 2.2 AA):** review Perceivable, Operable, Understandable and
+  Robust. Include relevant 2.2 topics such as focus not obscured, alternatives to
+  dragging, target size, consistent help, redundant entry and accessible
+  authentication. Identify criteria by number only when certain; automated checks
+  do not replace keyboard, screen-reader, zoom and reflow testing.
+- **Usability (ISO 9241):** state the assumed users, tasks and context; assess
+  effectiveness, efficiency and satisfaction, and the ISO 9241-110 principles:
+  suitability for the task, self-descriptiveness, conformity with expectations,
+  learnability, controllability, error tolerance and user engagement. Say when real
+  user testing is needed.
+- **Architecture or database:** use the project-specific rules in §§2–3 and §6;
+  do not introduce a generic repository layer or other structure that conflicts
+  with this file.
+- **Full review:** combine the applicable quality, security, accessibility and
+  usability findings into one report; avoid repeating the same issue.
+
+For build requests, apply the baseline as relevant and briefly note security,
+accessibility, usability, quality checks, and any important unverified follow-up in
+the completion summary.
+
+### 13.3 Review report
+
+Use this format for reviews:
+
+```markdown
+# Review: <scope>
+Standards and targets: <applicable standards and levels>
+
+## Summary
+<Overall state and the most important risks>
+
+## Findings
+| # | Standard / area | Severity | Location | Issue | Recommended fix |
+|---|---|---|---|---|---|
+
+## What looks good
+<Evidence-based strengths>
+
+## Needs manual verification
+<Checks code review or automation cannot establish>
+
+## Suggested next steps
+<Ordered by impact>
+```
+
+Use Critical, High, Medium, Low or Info for severity. Base findings on evidence
+actually reviewed; do not present speculation as fact or pad the report with
+unsupported concerns. Keep fixes concrete and scoped, and state what could not be
+verified.

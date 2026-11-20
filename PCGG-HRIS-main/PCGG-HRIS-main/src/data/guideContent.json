@@ -1,7 +1,95 @@
 {
+  "settings": {
+    "title": "Personal Settings",
+    "purpose": "Manage your own profile photo and PDS contact details, or open account security and workspace appearance settings.",
+    "workflows": [
+      {
+        "name": "Changing your profile photo",
+        "steps": [
+          "Select Change profile photo and choose a JPEG or PNG up to 2 MB",
+          "Review the preview, then select Save profile photo; Cancel photo leaves the current photo unchanged",
+          "The saved photo updates your header and sidebar and follows your account across devices",
+          "If uploading fails, retry using the retained preview. If the photo was saved but cannot be displayed, select Retry profile photo instead of uploading again"
+        ]
+      },
+      {
+        "name": "Updating your contact details",
+        "steps": [
+          "Open Settings > Profile Management at the bottom of the sidebar",
+          "Review your profile summary and update PDS contact email, mobile number, or telephone / landline",
+          "Select Save contact details; invalid formats show messages without clearing your input",
+          "Wait for the saved confirmation; Cancel changes restores the last loaded details",
+          "If a save fails, your draft remains available to retry; if saving succeeded but reloading failed, select Reload profile before editing again"
+        ]
+      }
+    ],
+    "features": [
+      { "name": "Own profile only", "description": "Every signed-in role manages their own photo and contact details here. Photos are stored privately, resized for avatars, and stripped of image metadata. Name, role and employment details remain read-only and under existing HR controls. Open full PDS to view the rest of your personnel record." },
+      { "name": "Account security", "description": "Manage account security opens the existing email verification and MFA page. Password management remains in My Profile. PDS contact email is separate from registered account email." },
+      { "name": "Appearance", "description": "Change appearance opens the existing Classic, Soft Navy, Deep Navy and Dark theme selector. Appearance is saved in this browser; contact details are saved to your employee record." }
+    ],
+    "notes": [
+      { "message": "Contact fields are optional. Philippine mobile numbers use 09XXXXXXXXX or +639XXXXXXXXX and are saved in +63 format; telephone / landline accepts free text." },
+      { "message": "The latest full PDS is retrieved before saving to preserve its other sections. If existing PDS values require correction, the contact-only save stops without clearing them; ask HR to review your PDS." }
+    ]
+  },
+  "appearance": {
+    "title": "Appearance",
+    "purpose": "Choose a browser-local workspace palette while keeping the system's navy and gold branding.",
+    "workflows": [
+      {
+        "name": "Changing the workspace theme",
+        "steps": [
+          "Scroll to Settings at the bottom of the sidebar and select Appearance",
+          "Select Classic, Soft Navy or Deep Navy; the change applies immediately",
+          "Use Restore Classic theme to return to the original palette",
+          "If saving fails, allow browser storage and select the theme again to retry"
+        ]
+      }
+    ],
+    "notes": [
+      { "message": "Themes are saved only in this browser, not in your account. All options keep a light reading area; dashboard chart colors, printouts and record data are unchanged." },
+      { "message": "Theme changes fade smoothly unless your device requests reduced motion. Account Security is also available in the bottom Settings section; its existing address and MFA behavior are unchanged." }
+    ]
+  },
+  "holiday-manager": {
+    "title": "Holidays & Work Suspensions",
+    "purpose": "Review annual holiday calendars and record official holidays and work suspensions.",
+    "workflows": [
+      {
+        "name": "Adding a Work Suspension",
+        "steps": [
+          "Open the Work Suspensions tab and select the year",
+          "Click '+ Add Suspension' and choose a date within that year",
+          "Select Weather, Emergency, Government Order, or Other",
+          "Enter both the Reason and Affected Areas; blank or whitespace-only text is not accepted",
+          "Click 'Create Suspension'; correct any messages shown beside the fields"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Adding a Holiday",
+        "steps": [
+          "Open the Holidays tab, select the year, and click '+ Add Holiday'",
+          "Enter a date within that year, a holiday name, and a holiday type",
+          "Uncheck Nationwide for local coverage; Description is optional",
+          "Click 'Create Holiday'; each date can have only one holiday"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "notes": [
+      {
+        "message": "Historical dates are allowed within the selected year. Work suspensions require all four fields; the holiday Description remains optional."
+      },
+      {
+        "message": "Review automatically generated holidays against official proclamations and enter missing local, lunar, or one-off holidays manually."
+      }
+    ]
+  },
   "employee-list": {
     "title": "Employee Management",
-    "purpose": "View, search, filter, and manage employee records in the system.",
+    "purpose": "View, search, filter, and manage employee records. Click the search icon to reveal live name/ID search with keyboard-accessible suggestions. Sort A-Z or by hire date, and scroll inside the table instead of changing pages. Filtering does not reload the page.",
     "workflows": [
       {
         "name": "Adding a New Employee",
@@ -10,6 +98,17 @@
           "Fill in required fields: Employee ID, Name, Email, Department, Position",
           "Set the employee's role and monthly salary",
           "Click 'Save Employee' to create the record"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Importing PDS workbooks",
+        "steps": [
+          "Select Import PDS XLSX and choose up to 10 Revised 2026 CS Form No. 212 workbooks",
+          "Review each parsed PDS and complete the hire date, department, division or office, optional sub-unit, account email, and initial password",
+          "Select a vacant plantilla item when applicable; its position, appointment type, and salary step are linked to that item. Otherwise enter a position title and employment type",
+          "Select Create employees; the workbook is parsed into compact PDS JSON, its SHA-256 import record is stored, and the employee is provisioned. The XLSX file itself is not retained",
+          "Successful records appear in the employee directory with a PDS record ID; failed files remain available for retry"
         ],
         "requiredRole": "HR Administrator"
       },
@@ -83,9 +182,21 @@
         "name": "Uploading Employee Documents",
         "steps": [
           "Navigate to the 'Documents' tab",
-          "Click 'Quick Upload' button",
-          "Select the document file (PDF, DOC, JPG, PNG)",
-          "Document is automatically linked to the employee"
+          "Open the subfolder the document belongs in (or stay on the folder list)",
+          "Click 'Quick Upload' and choose the subfolder if it is not already selected",
+          "Select the document type, check the title, and choose the file (PDF, DOC, DOCX, JPG, PNG)",
+          "Click 'Upload'. The document is saved in that subfolder and the tab count updates"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Opening, Renaming and Archiving Documents",
+        "steps": [
+          "Open the 'Documents' tab and click a subfolder to list its files",
+          "Use 'Download' to retrieve a file, or 'Rename' to change its file name",
+          "Use 'View Log' to see who uploaded, downloaded, renamed or archived the file",
+          "Use 'Archive' to remove a file from the folder. It is kept in storage and logged",
+          "Use the breadcrumb or 'Back to folders' to return to the folder list"
         ],
         "requiredRole": "HR Administrator"
       }
@@ -97,7 +208,7 @@
       },
       {
         "name": "Documents Tab",
-        "description": "Manage employee documents with upload, download, and delete capabilities"
+        "description": "Browse the employee's document subfolders and manage files with upload, download, rename, view log and archive. The tab count is the total number of files in all subfolders"
       },
       {
         "name": "Personal Info Tab",
@@ -112,18 +223,18 @@
         "description": "CS Form 212 Section III - Educational Background"
       },
       {
-        "name": "Export PDS",
-        "description": "Generate printable Personal Data Sheet (CS Form 212)"
+        "name": "Download PDS XLSX",
+        "description": "Download the filed Personal Data Sheet workbook (CS Form 212)"
       }
     ],
     "warnings": [
       {
         "type": "important",
-        "message": "PDS information follows the official CS Form 212 Revised 2025 format. Ensure accuracy for government compliance."
+        "message": "Export opens the browser print dialog for CS Form 212 Revised 2026. Choose Save as PDF to download a local PDF; the browser requires your confirmation before saving files."
       },
       {
         "type": "info",
-        "message": "Regular employees have read-only access. Only HR Administrators can edit profiles, upload documents, or delete documents."
+        "message": "Regular employees have read-only access. Only HR Administrators can edit profiles, upload, rename or archive documents."
       }
     ],
     "notes": [
@@ -134,7 +245,7 @@
         "message": "All document access is logged for audit trail purposes"
       },
       {
-        "message": "The 'Edit Profile' button, 'Quick Upload' button, and document delete buttons are only visible to HR Administrators"
+        "message": "The 'Edit Profile' button, 'Quick Upload' button, and the Rename, View Log and Archive buttons are only visible to HR Administrators"
       }
     ]
   }
@@ -251,7 +362,7 @@
 ,
   "payroll-list": {
     "title": "Payroll Records",
-    "purpose": "View, filter, and manage semi-monthly payroll records for all employees.",
+    "purpose": "View, filter, and manage semi-monthly payroll records. Click a table's search icon for live name/ID suggestions; sort A-Z or by payroll period, and scroll through all matching records inside the table. Filters keep the page in place.",
     "workflows": [
       {
         "name": "Releasing Payroll",
@@ -784,31 +895,38 @@
 ,
   "document-repository": {
     "title": "Document Repository",
-    "purpose": "Centralized storage and management of employee 201 files and organizational documents.",
+    "purpose": "Employee index for the 201 files. Click the search icon for live name/ID suggestions; sort A-Z or by the latest document change. Scroll within the table; filtering does not refetch the index or close folders. Documents are managed in the employee's Documents tab.",
     "workflows": [
+      {
+        "name": "Opening an Employee's Documents",
+        "steps": [
+          "Type a name or employee ID in the search box (or browse the list)",
+          "Click the employee's name. Their profile opens on the Documents tab",
+          "Click a subfolder to see its files"
+        ]
+      },
       {
         "name": "Uploading Documents",
         "steps": [
           "Click 'Upload Document' button",
-          "Select employee from dropdown",
+          "Select the employee and the subfolder",
           "Choose document type (Birth Certificate, Diploma, NBI Clearance, etc.)",
-          "Enter document title and description",
+          "Check the document title and add optional notes",
           "Drag and drop file or click to browse (max 10MB)",
           "Click 'Upload' to save document"
         ],
         "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Finding Documents",
-        "steps": [
-          "Use employee filter to view documents for specific employee",
-          "Use document type filter to find specific document categories",
-          "Click 'Download' to retrieve document file",
-          "Click 'View Log' to see access history (HR only)"
-        ]
       }
     ],
     "features": [
+      {
+        "name": "Employee Index",
+        "description": "One row per employee with employee ID, position and office, and the date their files were last updated"
+      },
+      {
+        "name": "Overdue PDS Supporting Documents",
+        "description": "HR and Super Administrators see active employees who missed their stored 3-working-day deadline. The panel covers Civil Service Eligibility, Work Experience, Training and Voluntary Work, uses the existing per-entry proof rules, and links to each employee's Documents tab. Saturday/Sunday are excluded, but holidays are not. Late uploads remain allowed; complete obligations leave this list."
+      },
       {
         "name": "Multi-Format Support",
         "description": "Upload PDF, DOC, DOCX, JPG, PNG files up to 10MB"
@@ -819,7 +937,7 @@
       },
       {
         "name": "Access Logging",
-        "description": "Complete audit trail of who accessed, downloaded, or deleted documents (HR only)",
+        "description": "Complete log of who uploaded, downloaded, renamed or archived each document (HR only)",
         "requiredRole": "HR Administrator"
       },
       {
@@ -828,18 +946,14 @@
         "requiredRole": "HR Administrator"
       },
       {
-        "name": "Search and Filter",
-        "description": "Filter by employee, document type, or upload date"
-      },
-      {
-        "name": "Document Download",
-        "description": "All users can download documents they have access to"
+        "name": "Search",
+        "description": "Search employees by name or employee ID. Use 'Clear Filters' to start over"
       }
     ],
     "warnings": [
       {
-        "type": "critical",
-        "message": "Document deletion is permanent and cannot be undone. Ensure you have backups before deleting."
+        "type": "important",
+        "message": "Documents are archived, never permanently deleted. An archived file leaves the employee's folders but is kept in storage and recorded in the log, as required for public records."
       },
       {
         "type": "important",
@@ -847,12 +961,12 @@
       },
       {
         "type": "info",
-        "message": "Role-based access: All users can download documents. Only HR Administrators can upload documents, view access logs, and delete documents."
+        "message": "Role-based access: Only HR Administrators and Super Administrators can open this page, upload, rename, archive and view access logs. Employees can download their own documents from their profile."
       }
     ],
     "notes": [
       {
-        "message": "Documents are stored securely with access control based on user roles"
+        "message": "Files are stored privately and can only be downloaded through the system"
       },
       {
         "message": "File size limit: 10MB per document"
@@ -864,7 +978,7 @@
         "message": "The 'Upload Document' button is only visible to HR Administrators"
       },
       {
-        "message": "The 'View Log' and 'Delete' buttons in the Actions column are only visible to HR Administrators"
+        "message": "Subfolder names are set by ICT and apply to every employee"
       }
     ]
   }
@@ -994,7 +1108,7 @@
 ,
   "tax-distribution-manager": {
     "title": "Tax Distribution Manager",
-    "purpose": "Manage 13th/14th month pay tax distributions with automatic monthly deduction calculation.",
+    "purpose": "Manage 13th/14th month pay tax distributions with automatic monthly deduction calculation. Employee tables have an expandable search icon, live name/ID suggestions, A-Z/date sorting and internal scrolling without page changes.",
     "workflows": [
       {
         "name": "Creating Tax Distribution",
@@ -1067,7 +1181,7 @@
 ,
   "reports": {
     "title": "Reports Center",
-    "purpose": "Generate and export comprehensive HR reports including payroll register, DTR summary, government remittances, and leave utilization.",
+    "purpose": "Generate and export comprehensive HR reports including payroll register, DTR summary and government remittances. Employee tables support expandable live name/ID search, A-Z/date sorting and internal scrolling. Search filters only the displayed table; report exports and explicitly labeled grand totals retain the full report.",
     "workflows": [
       {
         "name": "Generating Reports",
@@ -1119,97 +1233,73 @@
   },
   "training-list": {
     "title": "Training & Development",
-    "purpose": "Track employee certifications, training hours, and assess promotion readiness based on training requirements.",
+    "purpose": "Read-only overview of Learning and Development entries in each employee's PDS. Expand the search icon for live name/ID, title, provider or certificate suggestions. Sort A-Z, by training date, or use existing column sorting. Department, type and date filters remain available without reloading.",
     "workflows": [
       {
-        "name": "Adding Training Record",
+        "name": "Finding Training Entries",
         "steps": [
-          "Click '+ Add Training Record' button",
-          "Select employee from dropdown",
-          "Enter training/certificate title and provider",
-          "Select type (Certificate, Seminar, Workshop, Degree)",
-          "Enter completion date and training hours",
-          "Add certificate number if applicable",
-          "Click 'Save Record' - status is set to 'Pending'"
-        ],
-        "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Verifying Training Records",
-        "steps": [
-          "Review pending training records in the list",
-          "Verify authenticity of certificate/training",
-          "Click 'Verify' button to approve",
-          "Verified records count toward promotion assessment"
-        ],
-        "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Assessing Promotion Readiness",
-        "steps": [
-          "Switch to 'Promotion Assessment' tab",
-          "Review viability table showing all employees",
-          "Check years of service, training hours, and certifications",
-          "Identify employees marked as 'Eligible' for promotion",
-          "Use assessment data for promotion decisions"
+          "Type in the search box to match title, provider, employee name, employee ID, or certificate number",
+          "Use the Employee, Department, and Type dropdowns to narrow the list",
+          "Set From and To dates to show entries whose training period overlaps that range",
+          "Click 'Clear' to reset all filters",
+          "Click a column header to sort"
         ]
+      },
+      {
+        "name": "Adding or Correcting a Training Entry",
+        "steps": [
+          "Find the entry (or the employee) in the list",
+          "Click 'View in PDS' to open the employee's PDS tab",
+          "Edit Section VI - Learning and Development and save the PDS",
+          "Return to this page - the overview reflects the saved PDS"
+        ],
+        "requiredRole": "HR Administrator"
       }
     ],
     "features": [
       {
-        "name": "Training Records Tab",
-        "description": "Complete list of all training, certifications, seminars, and degrees"
-      },
-      {
-        "name": "Promotion Assessment Tab",
-        "description": "Automated viability assessment comparing employees against promotion requirements"
+        "name": "PDS-Backed Overview",
+        "description": "Entries are read directly from each employee's PDS, so there is a single source of truth"
       },
       {
         "name": "Search and Filter",
-        "description": "Search by title/provider/cert number, filter by employee or training type"
+        "description": "Search by title, provider, employee, or certificate number; filter by employee, department, L&D type, and date range"
       },
       {
-        "name": "Statistics Dashboard",
-        "description": "View total records, verified certificates, total hours, and unique employees"
+        "name": "Statistics",
+        "description": "Total entries, total training hours, employees with entries, and entries for the current year"
       },
       {
-        "name": "Verification Workflow",
-        "description": "Pending → Verified status with HR approval"
-      },
-      {
-        "name": "Promotion Viability",
-        "description": "Automatic assessment showing which employees meet promotion criteria"
+        "name": "Link to PDS",
+        "description": "Each row links to the employee's PDS for editing"
       }
     ],
     "warnings": [
       {
         "type": "important",
-        "message": "Only verified training records count toward promotion eligibility. Pending records are excluded from calculations."
+        "message": "Entries are employee-declared PDS data. They are not verified - there is no verification step on this page."
       },
       {
         "type": "info",
-        "message": "The '+ Add Training Record' button and 'Verify' button in the Actions column are only visible to HR Administrators. Regular employees have read-only access to training records."
+        "message": "Regular employees only see their own entries. HR Administrators, Super Administrators, and Payroll Officers see all employees."
       }
     ],
     "notes": [
       {
-        "message": "Promotion assessment compares: years of service, training hours, and required certifications"
+        "message": "Training Type uses the PDS L&D classification: Managerial, Supervisory, Technical, Foundation, or Others"
       },
       {
-        "message": "Viability shows X/3 criteria met, with 'Eligible' badge when all 3 are satisfied"
+        "message": "Entries migrated from the former training register keep their certificate number, shown under the title"
       },
       {
-        "message": "Training hours accumulate across all verified records for each employee"
-      },
-      {
-        "message": "The Actions column with 'Verify' button is only visible to HR Administrators"
+        "message": "The Promotion Assessment tab and the separate Add Training Record / Verify workflow were retired"
       }
     ]
   }
 ,
   "audit-trail": {
     "title": "Audit Trail",
-    "purpose": "Immutable log of all system actions for compliance, security, and Data Privacy Act 2012 requirements.",
+    "purpose": "Immutable log of all system actions for compliance, security, and Data Privacy Act 2012 requirements. Click the search icon to find subjects or performers by name/ID, sort A-Z or by action timestamp, and scroll inside the table.",
     "workflows": [
       {
         "name": "Reviewing Audit Logs",
@@ -1322,24 +1412,43 @@
   },
   "dashboard": {
     "title": "Dashboard Overview",
-    "purpose": "View key metrics and statistics about employees, attendance, payroll, and system activity. Dashboard content varies based on your role.",
-    "workflows": [],
+    "purpose": "The dashboard is split into two pages. HR Updates shows total headcount, active employees and draft payrolls, alongside pending approvals and missing PDS certification proof. Analytics uses light gray/white asymmetric cards with layered gender and plantilla pies. Age, Headcount and Employment each have an independent top-right department selector listing every active department and All departments. Selection filters locally without reloading and softly fades the results in; reduced-motion preferences disable animations. Department and Employment charts have one horizontal decorative wave per category and only a visible Y-axis: each peak equals its active employee total. Wave shapes are not time trends or measurements between peaks; legends and tooltips always show actual totals. Department totals include staff without birth dates. Employment filtering shows only employment types within the selected department and recalculates mean/median and the most common type. The age chart has horizontal waves centered on each department's median, with age in years on X and Y hidden. Markers show exact median and mode ages; all tied modes are retained, and no mode is reported when no age repeats. Wave height and width are decorative, not employee counts, spread or an age-frequency distribution. Tooltips and expandable statistics show department summaries, not employee identities. Age filtering preserves colors and axis limits. Ages reflect birthdays; missing/invalid birth dates and ages outside 0-120 are excluded with a visible count. Civil Status has been retired from analytics. Predictive Analytics & Insights retains only Retirement Forecast, a straight-segment line chart of compulsory retirements by year over the next five years, with the employee list below. Other predictive panels are removed; the age-65 forecast calculation is unchanged. Content varies based on your role.",
+    "workflows": [
+      {
+        "name": "Responding to your PDS deadline reminder",
+        "steps": [
+          "Review the prominent reminder and deadline on your My Updates dashboard",
+          "Open your PDS, fill in the necessary information and save your entries before uploading",
+          "Attach supporting proof to each required entry in Civil Service Eligibility, Work Experience, Training and Voluntary Work",
+          "Confirm each entry is supported; an unrelated file or an archived, missing or outdated proof does not count",
+          "If overdue, upload as soon as possible. Your account remains accessible and late uploads are allowed"
+        ]
+      }
+    ],
     "features": [
       {
-        "name": "Employee Statistics",
-        "description": "View total active employees, new hires, and department distribution"
+        "name": "3-Working-Day PDS Deadline",
+        "description": "Existing accounts get a fresh deadline at first rollout; new accounts get one at creation. Count the three following Monday-Friday days at the same Philippine time of day. Weekends are excluded, not holidays. The reminder covers all four repository proof sections and does not reset on login, edits or uploads. Manual users are prompted to complete/save PDS information; CSV-origin users are prompted to upload missing proof. HR and Super Administrators get a separate overdue panel with document-review links."
       },
       {
-        "name": "Attendance Summary",
-        "description": "See today's attendance status and recent trends"
+        "name": "Employee Statistics",
+        "description": "Hover over a workforce card for a lift/highlight animation. Click, tap or press Enter/Space to open a centered detail popup: Total Headcount includes every employee, while Active Employees includes active employees only. Search by name/ID, sort and scroll inside the table, or open a profile. Close with Escape, Close or the shaded backdrop. Focus stays inside the popup and returns to the card afterward. Reduced-motion preferences disable animations."
+      },
+      {
+        "name": "Analytics Demo Preview",
+        "description": "Analytics opens with Demo data enabled, showing a fictional workforce across gender, employment, department, plantilla, age and retirement charts, including the retirement list. The banner clearly identifies synthetic data. Switch Demo data off to read authorized HR records; sample records are never mixed with recorded data. Preview data is generated only in the browser, is never saved to the database, and does not change Updates or any other module. Department filters and retirement search reset when changing data source. Attendance & Absence is on the Attendance page for HR Administrators and Super Administrators only, always using recorded attendance and unaffected by this demo switch."
       },
       {
         "name": "Payroll Overview",
-        "description": "View current month payroll status and pending actions"
+        "description": "Click, tap or press Enter/Space on Draft Payrolls to open an animated popup with all non-archived Draft records, employee names, IDs, payroll periods and links to Payroll. Records load only when the popup opens; failures display a retry action."
       },
       {
         "name": "Quick Actions",
-        "description": "Access frequently used features directly from the dashboard"
+        "description": "HR can open separate O.B., overtime, shift change and DTR correction queues. Expand each search icon for live name/ID suggestions, choose A-Z or filed-date sorting at the right, and see the record count below the filter. Scroll inside the table without pagination or refetching on every keystroke. View all opens the module for approval. Counts and tables update automatically every 15 seconds while this tab is visible and immediately when returning to the tab. Searches and scroll positions stay in place; update failures show a warning while retaining the last loaded data."
+      },
+      {
+        "name": "PDS Proof Follow-up",
+        "description": "Click the magnifier to smoothly expand live name/ID search. Suggestions appear as you type; use arrows and Enter or click to select an employee. Clear search restores all rows. Sort A-Z or by employee record last-updated date (not PDS-specific). Scroll inside the table with its header fixed; no page buttons or filter reloads. Yellow ? means missing certification proof, not an approval request. Use the separate Overdue PDS Supporting Documents panel for deadline follow-up across all four sections. Empty sections also require proof. The overall action-center count is unaffected by local filtering."
       }
     ],
     "warnings": [
@@ -1454,7 +1563,7 @@
   },
   "attendance-log": {
     "title": "Attendance Log",
-    "purpose": "View and manage daily attendance records captured from biometric devices.",
+    "purpose": "View and manage daily attendance records captured from biometric devices. The expandable table search offers live employee name/ID suggestions, A-Z or attendance-date sorting, and internal scrolling. Changing table search or sorting does not refetch attendance records.",
     "workflows": [
       {
         "name": "Viewing Attendance Records",
@@ -1462,6 +1571,16 @@
           "Select a date using the date picker",
           "View all time-in and time-out records for that day",
           "Use filters to find specific employee records"
+        ]
+      },
+      {
+        "name": "Reviewing Attendance & Absence",
+        "requiredRole": "HR Administrator",
+        "steps": [
+          "Scroll below the attendance records to Attendance & Absentees",
+          "Open the chart date-range button and choose dates or a month with recorded attendance, then select Done",
+          "Use the Show filter to display both series, Attendance only or Absence only",
+          "Review daily recorded employee counts and weekday averages; missing records are not absences"
         ]
       }
     ],
@@ -1481,6 +1600,11 @@
       {
         "name": "Export Records",
         "description": "Export attendance data for reporting purposes"
+      },
+      {
+        "name": "Attendance & Absence",
+        "requiredRole": "HR Administrator",
+        "description": "HR Administrators and Super Administrators see recorded organization-wide Attendance & Absentees below the log. The chart starts with the current month and has its own date range, independent of the log's employee and month filters. Slim grouped bars show blue Attendance and rose Absence per date; chart colors, cards and date picker match your appearance mode. Long ranges scroll horizontally while vertical scrolling over the chart continues down the page. Chart dates use abbreviations such as Nov 11 and include the new year when the range crosses years; the date picker keeps full dates. Choose start/end dates or Last 7/30/90/365 days, a year, recent month, 1-15 or 16-end. Done applies the draft; Escape or clicking outside cancels and restores focus. Dates use Philippine time (UTC+08:00), with up to 366 inclusive days. Requests cover only needed months, at most three concurrently; changing dates within loaded months or the Show filter does not refetch. Present and Late count as attendees; only explicit Absent records count as absences. Each employee counts once per day, with attendance overriding duplicate absence. Averages use recorded weekdays only; missing days and weekends remain gaps and are excluded from averages. Unsupported records appear in an exclusion notice. Loading, empty and failed requests are explicit, with Retry attendance for failures. Invalid or oversized ranges show a validation message. Reduced-motion preferences disable animations. This chart never uses Analytics demo data."
       }
     ],
     "warnings": [
@@ -1674,333 +1798,6 @@
       },
       {
         "message": "Inline editing is only enabled for HR Administrators - other users see read-only cells"
-      }
-    ]
-  },
-  "promotion-tracks-manager": {
-    "title": "Promotion Tracks Manager",
-    "purpose": "Define career progression paths and promotion requirements between positions. Set eligibility criteria including years of service, training hours, certifications, and performance ratings. Manage promotion tracks to guide employee career development and ensure qualified candidates for advancement.",
-    "workflows": [
-      {
-        "name": "Creating a Promotion Track",
-        "steps": [
-          "Click '+ Add Promotion Track' button in the top right",
-          "Select 'From Position' - the position employees are currently in",
-          "Select 'To Position' - the target position for promotion (only positions with higher salary grades are shown)",
-          "Set minimum years of service requirement (optional, e.g., 3 years)",
-          "Set minimum training hours requirement (optional, e.g., 40 hours)",
-          "Enter required certifications separated by commas (optional, e.g., 'PMP, CISSP')",
-          "Select minimum performance rating (optional: Outstanding, Very Satisfactory, or Satisfactory)",
-          "Enter education requirement (optional, e.g., 'Master's Degree')",
-          "Enter eligibility requirement (optional, e.g., 'Career Service Professional')",
-          "Click 'Create Track' to save the promotion path"
-        ],
-        "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Editing an Existing Track",
-        "steps": [
-          "Click 'Edit' button on the promotion track row",
-          "Update any requirement: years of service, training hours, certifications, etc.",
-          "System validates that target position still has higher salary grade",
-          "Click 'Update Track' to save changes",
-          "Updated requirements apply immediately to promotion eligibility assessments"
-        ],
-        "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Understanding Salary Increases",
-        "steps": [
-          "View the 'Salary Increase' column in the tracks table",
-          "Green amounts show the salary difference between from and to positions",
-          "Salary increase is calculated automatically based on salary grades",
-          "Use this information to communicate promotion benefits to employees",
-          "Note: Actual increase depends on employee's current step in the from position"
-        ]
-      },
-      {
-        "name": "Deleting a Promotion Track",
-        "steps": [
-          "Click 'Delete' button on the promotion track row",
-          "Confirm deletion in the dialog",
-          "Track is permanently removed from the system",
-          "Note: Deleting a track does not affect employees who were already promoted through it"
-        ],
-        "requiredRole": "HR Administrator"
-      }
-    ],
-    "features": [
-      {
-        "name": "Position-Based Tracks",
-        "description": "Define promotion paths from one position to another, creating clear career progression routes"
-      },
-      {
-        "name": "Automatic Grade Validation",
-        "description": "System ensures target position has higher salary grade than source position - invalid tracks cannot be created"
-      },
-      {
-        "name": "Flexible Requirements",
-        "description": "Set multiple criteria: years of service, training hours, certifications, performance ratings, education, and eligibility"
-      },
-      {
-        "name": "Salary Increase Display",
-        "description": "View automatic calculation of salary increase between positions based on their salary grades"
-      },
-      {
-        "name": "Requirements Summary",
-        "description": "See all requirements at a glance in the table view with clear formatting"
-      },
-      {
-        "name": "Smart Position Filtering",
-        "description": "When selecting 'From Position', the 'To Position' dropdown automatically filters to show only positions with higher salary grades"
-      },
-      {
-        "name": "Optional Requirements",
-        "description": "All requirement fields are optional - create tracks with only the criteria relevant to your organization"
-      },
-      {
-        "name": "Multiple Certifications",
-        "description": "Specify multiple required certifications separated by commas for positions requiring diverse qualifications"
-      }
-    ],
-    "warnings": [
-      {
-        "type": "critical",
-        "message": "Target position MUST have a higher salary grade than source position. The system validates this rule and will reject tracks that violate it. This ensures promotions always result in salary increases."
-      },
-      {
-        "type": "important",
-        "message": "From position and to position must be different. You cannot create a promotion track from a position to itself."
-      },
-      {
-        "type": "important",
-        "message": "Changing track requirements affects promotion eligibility immediately. Employees who previously met criteria may no longer qualify if requirements are increased."
-      },
-      {
-        "type": "info",
-        "message": "Only HR Administrators can create, edit, or delete promotion tracks. All users can view the tracks list to understand career progression paths."
-      }
-    ],
-    "notes": [
-      {
-        "message": "Promotion tracks define the 'rules' for career advancement - they specify what employees need to achieve to be eligible for promotion"
-      },
-      {
-        "message": "All requirement fields are optional - you can create a track with no specific requirements if promotions are based on other factors"
-      },
-      {
-        "message": "Years of service can include decimal values (e.g., 2.5 years) for more precise requirements"
-      },
-      {
-        "message": "Training hours accumulate across all verified training records for each employee"
-      },
-      {
-        "message": "Required certifications should be entered as comma-separated values (e.g., 'PMP, CISSP, ITIL')"
-      },
-      {
-        "message": "Performance ratings follow standard government ratings: Outstanding, Very Satisfactory, Satisfactory"
-      },
-      {
-        "message": "Education requirements are free-text fields - common values include 'Bachelor's Degree', 'Master's Degree', 'Doctorate'"
-      },
-      {
-        "message": "Eligibility requirements typically reference Civil Service eligibility (e.g., 'Career Service Professional', 'Career Service Sub-Professional')"
-      },
-      {
-        "message": "The salary increase shown is based on Step 1 of each position's salary grade - actual increase varies by employee's current step"
-      },
-      {
-        "message": "When a promotion is finalized, the employee's position changes and their step typically resets to Step 1 of the new position"
-      },
-      {
-        "message": "Multiple tracks can exist from the same source position to different target positions, creating branching career paths"
-      },
-      {
-        "message": "Tracks with no specific requirements set still enforce the salary grade validation rule"
-      },
-      {
-        "message": "The '+ Add Promotion Track' button is only visible to HR Administrators"
-      },
-      {
-        "message": "The 'Edit' and 'Delete' buttons in the Actions column are only visible to HR Administrators"
-      },
-      {
-        "message": "If no requirements are set, the requirements column shows 'No specific requirements' in muted text"
-      },
-      {
-        "message": "The 'To Position' dropdown is disabled until a 'From Position' is selected to enable smart filtering"
-      }
-    ]
-  },
-  "positions-manager": {
-    "title": "Positions Manager",
-    "purpose": "Create and manage organizational positions with salary grade assignments, position hierarchy, and employee tracking. Define job titles, requirements, and reporting relationships for the entire organization.",
-    "workflows": [
-      {
-        "name": "Creating a New Position",
-        "steps": [
-          "Click '+ Add Position' button in the top right",
-          "Enter position title (e.g., 'Administrative Aide VI')",
-          "Select salary grade and step from dropdown",
-          "Optionally select department from dropdown",
-          "Set position level (Entry, Mid, Senior, or Executive)",
-          "Optionally select 'Reports To' position for hierarchy",
-          "Add education requirement (e.g., 'Bachelor's Degree')",
-          "Add eligibility requirement (e.g., 'Career Service Professional')",
-          "Set active status (checked by default)",
-          "Click 'Create Position' to save"
-        ],
-        "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Editing an Existing Position",
-        "steps": [
-          "Click 'Edit' button on the position row",
-          "Update any field: title, salary grade, department, requirements, etc.",
-          "System validates that no circular reporting relationships are created",
-          "Click 'Update Position' to save changes",
-          "Changes affect all employees assigned to this position"
-        ],
-        "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Using Hierarchy View",
-        "steps": [
-          "Click '🌳 Hierarchy View' button to switch from list to tree view",
-          "View positions organized by reporting relationships",
-          "Click ▶ arrow to expand positions with direct reports",
-          "Click ▼ arrow to collapse expanded positions",
-          "See employee count and department for each position in the tree",
-          "Click '📋 List View' to return to table format"
-        ]
-      },
-      {
-        "name": "Filtering Positions",
-        "steps": [
-          "Use Department dropdown to filter by specific department",
-          "Use Salary Grade dropdown to filter by salary level",
-          "Use Status dropdown to show Active, Inactive, or All positions",
-          "Click 'Apply' to apply selected filters",
-          "Click 'Clear' to reset all filters and show all positions"
-        ]
-      },
-      {
-        "name": "Deleting a Position",
-        "steps": [
-          "Ensure no employees are assigned to the position (check employee count)",
-          "Click 'Delete' button on the position row",
-          "Confirm deletion in the dialog",
-          "Position is permanently removed from the system",
-          "Note: Cannot delete positions with assigned employees"
-        ],
-        "requiredRole": "HR Administrator"
-      }
-    ],
-    "features": [
-      {
-        "name": "Position List View",
-        "description": "Table view showing all positions with title, salary grade, department, level, employee count, and status"
-      },
-      {
-        "name": "Hierarchy View",
-        "description": "Tree view displaying organizational structure with reporting relationships and expandable/collapsible nodes",
-        "requiredRole": "HR Administrator"
-      },
-      {
-        "name": "Salary Grade Assignment",
-        "description": "Link each position to a specific salary grade and step, determining base pay for employees in that position"
-      },
-      {
-        "name": "Position Hierarchy",
-        "description": "Define 'Reports To' relationships to build organizational chart and reporting structure"
-      },
-      {
-        "name": "Employee Count Tracking",
-        "description": "See how many employees are currently assigned to each position"
-      },
-      {
-        "name": "Department Linking",
-        "description": "Associate positions with departments for organizational grouping"
-      },
-      {
-        "name": "Position Levels",
-        "description": "Categorize positions as Entry, Mid, Senior, or Executive for career progression tracking"
-      },
-      {
-        "name": "Requirements Documentation",
-        "description": "Record education and eligibility requirements for each position"
-      },
-      {
-        "name": "Active/Inactive Status",
-        "description": "Deactivate positions without deleting them - inactive positions won't appear in employee assignment dropdowns"
-      },
-      {
-        "name": "Advanced Filtering",
-        "description": "Filter positions by department, salary grade, or active status"
-      },
-      {
-        "name": "Deletion Protection",
-        "description": "System prevents deletion of positions with assigned employees to maintain data integrity"
-      }
-    ],
-    "warnings": [
-      {
-        "type": "critical",
-        "message": "Cannot delete positions with employees assigned. You must reassign all employees to other positions before deletion. The system shows employee count for each position to help you identify which positions have employees."
-      },
-      {
-        "type": "important",
-        "message": "Changing a position's salary grade affects all employees in that position. Their base pay will be recalculated based on the new grade and their current step."
-      },
-      {
-        "type": "important",
-        "message": "Position titles must be unique across the organization. The system will reject duplicate position titles."
-      },
-      {
-        "type": "important",
-        "message": "A position cannot report to itself. The system validates reporting relationships to prevent circular hierarchies."
-      },
-      {
-        "type": "info",
-        "message": "Only HR Administrators can create, edit, or delete positions. All users can view the positions list and hierarchy."
-      }
-    ],
-    "notes": [
-      {
-        "message": "Positions are the link between employees and salary grades - employees are assigned to positions, not directly to salary grades"
-      },
-      {
-        "message": "Step increments occur within the same position (e.g., moving from Step 1 to Step 2 without changing position)"
-      },
-      {
-        "message": "Position hierarchy is optional - positions without a 'Reports To' value appear as top-level positions in the hierarchy view"
-      },
-      {
-        "message": "Inactive positions remain in the database and historical data is preserved, but they won't appear in dropdowns for new employee assignments"
-      },
-      {
-        "message": "Education requirements are free-text fields - common values include 'Bachelor's Degree', 'Master's Degree', 'High School Diploma'"
-      },
-      {
-        "message": "Eligibility requirements typically reference Civil Service eligibility (e.g., 'Career Service Professional', 'Career Service Sub-Professional')"
-      },
-      {
-        "message": "The salary grade dropdown shows all grades with their steps and monthly salary amounts for easy selection"
-      },
-      {
-        "message": "The 'Reports To' dropdown excludes the current position being edited to prevent self-reporting"
-      },
-      {
-        "message": "The '+ Add Position' button is only visible to HR Administrators"
-      },
-      {
-        "message": "The 'Edit' and 'Delete' buttons in the Actions column are only visible to HR Administrators"
-      },
-      {
-        "message": "Position level helps categorize positions for career progression and promotion track management"
-      },
-      {
-        "message": "Department field is optional - positions can exist without department assignment for organization-wide roles"
       }
     ]
   }
