@@ -1,4 +1,4 @@
-# Current state — this checkout (3.3/3.5, branch `backup-3.4`)
+# Current state — this checkout (3.3/3.5, branch `main`)
 
 Per-checkout facts only. The **spec** (`AGENTS.md`, `docs/PRODUCT.md`,
 `docs/api/openapi.yaml`) normally stays byte-identical in every checkout; its canonical copy
@@ -6,7 +6,7 @@ lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
 
-## Announcements and dashboards - 2026-11-21
+## Announcements, dashboards and sample database - 2026-11-21
 
 - The announcement board refreshes every five seconds while visible and on
   returning to the tab; this is polling, not an instantaneous push. Failures are
@@ -20,8 +20,28 @@ describe only THIS checkout. Keep it updated as state changes.
   supplies the current department from the employee record, not the token.
 - The employee dashboard wraps position titles, formats activity, and displays
   payslips to the left of attendance on wide screens. HR can edit account email
-  in the PDS form using the existing email-change verification flow.
-- No live database, backup restore, or deployment was performed for these changes.
+  in the PDS form using the existing email-change verification flow. Duplicate
+  address headings and the PDS item 13 label were corrected.
+- Focused frontend tests (37) and backend tests (58) passed, as did the frontend
+  build, which reported existing CSS warnings. Conformance checks passed; the
+  canonical spec comparison was skipped because that checkout was unavailable.
+- The Neon `sample-data` branch's `pcgg_hris_demo` database was updated without
+  restoring `full-backup.sql`. All 24 existing user accounts were preserved; 22
+  are enabled. All primary keys in the 37 populated dummy-dump tables were
+  already present, so the dump was not reimported or used to overwrite records.
+- The sample database has six active official departments, 27 active divisions,
+  five active sub-units and 212 official plantilla items. All 24 employees have
+  sample division assignments; 21 active employees occupy sample plantilla items.
+  Three inactive employees remain unseated. Assigning sample items changed the
+  relevant sample job titles, salary grades and employment types. The reviewed
+  organization-integrity migration was applied to enforce assignment and
+  occupancy consistency. These counts were verified after reconnecting.
+- A `hris-merge-verification` Neon branch remains from testing the merge. No
+  deployment or authenticated end-to-end verification was performed; the
+  localhost and deployed backend database targets have not been verified.
+- The attendance CSV row-count error occurs before database access for an empty
+  CSV or one with more than 5,000 data rows. The reported CSV was not available,
+  so the specific cause was not confirmed.
 
 ## PDS supporting-document deadlines - 2026-11-14
 
@@ -583,13 +603,15 @@ Verification run 2026-10-10: Jest **37/37 suites, 278 tests**;
 
 ## Remaining gaps vs the spec
 
-1. **`database/full-backup.sql` still in history** — sample employee PII + password
-   hashes (commit `f4d3789`, `backup-3.3`/`backup-3.4`, pushed to the private
+1. **`database/full-backup.sql` still in history** — documented as containing
+   employee PII and password hashes (commit `f4d3789`, `backup-3.3`/`backup-3.4`, pushed to the private
    GitHub remote). Until it is removed: do not open, grep, copy, restore or
    attach it; do not push it elsewhere. Removal = history rewrite + force-push
    + password rotation + access review — destructive, needs explicit owner
-   approval. The live Neon database it came from holds real data — treat as
-   production under AGENTS.md §6.
+   approval. The owner described the data as sample, but the backup file matched
+   the tracked version on 2026-11-21 and `database/README.md` still identifies
+   it as real data. The historically documented source database must be treated
+   as production under AGENTS.md §6.
 2. **`DELETE` routes still exist on tables outside the archive set** —
    `employees`, `licenses`, `administrative_cases`,
    `announcements`, `salary_grades`, `positions`, `deductions`/`earnings`,
@@ -627,4 +649,4 @@ Verification run 2026-10-10: Jest **37/37 suites, 278 tests**;
   regenerate after the new migrations land (`add-archive-columns.sql`,
   `rename-biometric-punches-raw.sql`, `add-domain-outbox.sql`) and confirm no
   `COPY`/`INSERT` rows.
-- `full-backup.sql` — real data; see gap 1.
+- `full-backup.sql` — potentially sensitive data; see gap 1.
