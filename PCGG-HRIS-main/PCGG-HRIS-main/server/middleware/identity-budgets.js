@@ -46,7 +46,7 @@ function createIdentityBudgets(registry = getRateLimitRegistry(), jwtSecret = pr
     mfa: registry.limiter('mfa-account', { windowMs: 900000, limit: 20, keyGenerator: verifiedKey('mfaToken', 'mfa_challenge'), message: mfaMessage }),
     verifyEmail: registry.limiter('verify-email-account', { windowMs: 900000, limit: 20, keyGenerator: verifiedKey('token', 'email_verify') }),
     sensitiveAction: registry.limiter('identity-action', { limit: 5, keyGenerator: req => registry.subjectKey(req.user.emp_id) }),
-    resend: registry.limiter('verification-resend', { windowMs: 3600000, limit: 3, keyGenerator: req => registry.subjectKey(req.user.emp_id) }),
+    resend: registry.limiter('verification-resend', { windowMs: 3600000, limit: 100, keyGenerator: req => registry.subjectKey(req.user.emp_id) }),
   };
 }
 

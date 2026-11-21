@@ -21,6 +21,8 @@ describe only THIS checkout. Keep it updated as state changes.
   blocked SMTP ports. The user deployed and authorized a script, but the
   backend configuration and a real delivery have not yet been verified.
   The shared-secret endpoint is a controlled-demo option, not production mail.
+- Verification email resends are limited to 100 per account per hour. Other
+  identity request protections and the email provider's quotas still apply.
 
 ## Announcements, dashboards and sample database - 2026-11-21
 

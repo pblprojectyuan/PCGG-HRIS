@@ -49,3 +49,19 @@ test('uses a verified MFA account identity rather than attacker-controlled token
   const forged = jwt.sign({ emp_id: 'EMP-1', purpose: 'mfa_challenge' }, 'attacker-test-key');
   expect(key({ body: { mfaToken: forged }, ip: '127.0.0.1' })).toBe('invalid:127.0.0.1');
 });
+
+test('allows 100 verification resends per account per hour', async () => {
+  const registry = createRateLimitRegistry({ env: { NODE_ENV: 'test', JWT_SECRET: secret } });
+  const budgets = createIdentityBudgets(registry, secret);
+  const app = express();
+  app.post('/resend/:id', (req, res, next) => {
+    req.user = { emp_id: req.params.id };
+    next();
+  }, budgets.resend, (req, res) => res.sendStatus(204));
+
+  for (let attempt = 0; attempt < 100; attempt++) {
+    expect((await request(app).post('/resend/EMP-1')).status).toBe(204);
+  }
+  expect((await request(app).post('/resend/EMP-1')).status).toBe(429);
+  expect((await request(app).post('/resend/EMP-2')).status).toBe(204);
+});
