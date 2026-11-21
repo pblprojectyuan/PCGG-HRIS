@@ -12,7 +12,6 @@ import DashboardRequests from './DashboardRequests'
 import EmployeeTable from '../components/EmployeeTable'
 import DashboardMetricDetails from './DashboardMetricDetails'
 import WorkforceDemographics from './WorkforceDemographics'
-import { buildAnalyticsDemoEmployees } from '../modules/core-hr/analytics-demo'
 import { useTheme } from '../context/ThemeContext'
 import { CHART_THEMES } from '../utils/chart-theme'
 import PdsComplianceNotice from '../components/PdsComplianceNotice'
@@ -78,19 +77,13 @@ const MoneyIcon = () => (
   </svg>
 )
 
-const ChartIcon = () => (
-  <svg viewBox="0 0 24 24" fill="currentColor" width="28" height="28">
-    <path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z"/>
-  </svg>
-)
-
 const BuildingIcon = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" width="28" height="28">
     <path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z"/>
   </svg>
 )
 
-function MetricCard({ icon, value, label, subtitle, trend, status, detailTrigger }) {
+function MetricCard({ icon, value, label, subtitle, trend, status, detailTrigger, textValue = false }) {
   return (
     <div {...detailTrigger} style={{
       background: CHART_COLORS.navy,
@@ -148,7 +141,7 @@ function MetricCard({ icon, value, label, subtitle, trend, status, detailTrigger
           </div>
         )}
       </div>
-      <div style={{ fontSize: 32, fontWeight: 700, marginBottom: 6, lineHeight: 1, letterSpacing: '-0.5px' }}>{value}</div>
+      <div style={{ fontSize: textValue ? 20 : 32, fontWeight: 700, marginBottom: 6, lineHeight: textValue ? 1.3 : 1, letterSpacing: '-0.5px', overflowWrap: 'anywhere' }}>{value}</div>
       <div style={{ fontSize: 13, opacity: 0.7, marginBottom: 10, fontWeight: 500 }}>{label}</div>
       {subtitle && (
         <div style={{ 
@@ -238,6 +231,7 @@ function EmployeeDashboard({ user }) {
         <MetricCard
           icon={<BriefcaseIcon />} 
           value={user.position} 
+          textValue
           label="Current Position"
           subtitle={user.department}
           status="info"
@@ -271,7 +265,7 @@ function EmployeeDashboard({ user }) {
         </h2>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 400px), 1fr))', gap: 20 }}>
+      <div className="employee-activity-grid">
         <div className="card">
           <div className="card-header"><h3>Requirements and security</h3></div>
           <div className="card-body">
@@ -286,16 +280,8 @@ function EmployeeDashboard({ user }) {
           <div className="card-body">
             {activityError ? <p role="alert">{activityError}</p> : requests.length === 0
               ? <p>No recent activity.</p>
-              : <ul>{requests.map(item => <li key={`${item.type}-${item.id}`}>{item.type} — {formatDate(item.date)} — {item.status}</li>)}</ul>}
-            <Link to="/overtime">Overtime</Link> · <Link to="/dtr-corrections">DTR corrections</Link> · <Link to="/pass-slips">O.B. slips</Link>
-          </div>
-        </div>
-        <div className="card">
-          <div className="card-header"><h3>Recent attendance</h3></div>
-          <div className="card-body">
-            {recordsError ? <p>Attendance is unavailable.</p> : attendance.length === 0 ? <p>No attendance records this month.</p>
-              : <ul>{attendance.slice(0, 5).map(item => <li key={item.log_id}>{formatDate(item.date)} — {item.status}</li>)}</ul>}
-            <Link to="/attendance">View attendance</Link>
+              : <ul className="dashboard-activity-list">{requests.map(item => <li key={`${item.type}-${item.id}`}><strong>{item.type}</strong><span>{formatDate(item.date)}</span><span>{item.status}</span></li>)}</ul>}
+            <div className="dashboard-activity-links"><Link to="/overtime">Overtime</Link><Link to="/dtr-corrections">DTR corrections</Link><Link to="/pass-slips">O.B. slips</Link></div>
           </div>
         </div>
         <div style={{
@@ -339,6 +325,17 @@ function EmployeeDashboard({ user }) {
                 <StatusBadge status={p.status} />
               </div>
             ))}
+          </div>
+        </div>
+        <div className="card">
+          <div className="card-header"><h3>Recent attendance</h3></div>
+          <div className="card-body">
+            {recordsError ? <p>Attendance is unavailable.</p> : attendance.length === 0 ? <p>No attendance records this month.</p>
+              : <div className="dashboard-attendance-scroll"><table className="dashboard-attendance-table">
+                <thead><tr><th>Date</th><th>Name</th><th>Time in</th><th>Time out</th></tr></thead>
+                <tbody>{attendance.slice(0, 5).map(item => <tr key={item.log_id}><td>{formatDate(item.date)}</td><td>{[user.first_name, user.last_name].filter(Boolean).join(' ')}</td><td>{item.time_in || '—'}</td><td>{item.time_out || '—'}</td></tr>)}</tbody>
+              </table></div>}
+            <Link to="/attendance">View attendance</Link>
           </div>
         </div>
       </div>
@@ -480,8 +477,6 @@ function HRDashboard({ user, view = 'updates' }) {
   const [payrollSummary, setPayrollSummary] = useState({ draft_count: 0 })
   const [detailsLoading, setDetailsLoading] = useState(true)
   const [detailsError, setDetailsError] = useState('')
-  const [demo, setDemo] = useState(true)
-  const [demoEmployees] = useState(() => buildAnalyticsDemoEmployees())
   const [resetCount, setResetCount] = useState(null)
   const [resetError, setResetError] = useState('')
 
@@ -495,18 +490,17 @@ function HRDashboard({ user, view = 'updates' }) {
   }, [view])
 
   useEffect(() => {
-    if (view === 'analytics' && demo) return
     let cancelled = false
     const load = async () => {
       setDetailsLoading(true)
       setDetailsError('')
       try {
         const [emp, summary] = await Promise.all([
-          getEmployees(), getPayrollSummary()
+          getEmployees(), view === 'updates' ? getPayrollSummary() : Promise.resolve(null)
         ])
         if (cancelled) return
         setEmployees(emp)
-        setPayrollSummary(summary)
+        if (summary) setPayrollSummary(summary)
       } catch (err) {
         if (cancelled) return
         console.error('HR Dashboard load error:', err)
@@ -515,9 +509,9 @@ function HRDashboard({ user, view = 'updates' }) {
     }
     load()
     return () => { cancelled = true }
-  }, [view, demo])
+  }, [view])
 
-  const analyticsEmployees = demo && view === 'analytics' ? demoEmployees : employees
+  const analyticsEmployees = employees
   const active = analyticsEmployees.filter(e => e.status === 'Active')
   const retirementForecast = buildRetirementForecast(analyticsEmployees)
   const draftCount = payrollSummary.draft_count
@@ -597,24 +591,15 @@ function HRDashboard({ user, view = 'updates' }) {
       )}
 
       {view === 'analytics' && (<>
-      <div className="analytics-demo-banner">
-        <div><strong>{demo ? 'DEMO PREVIEW — fictional data across all Analytics' : 'RECORDED WORKFORCE DATA'}</strong>
-          <p>{demo ? 'Charts and the retirement list use synthetic browser-only data. Nothing is saved to the HR system.'
-            : 'Showing authorized HR records.'}</p></div>
-        <label className="analytics-demo-toggle">
-          <input type="checkbox" checked={demo} onChange={event => setDemo(event.target.checked)} />
-          Demo data
-        </label>
-      </div>
-      {!demo && detailsLoading && <p role="status">Loading workforce analytics...</p>}
-      {!demo && detailsError && <p role="alert">{detailsError}</p>}
+      {detailsLoading && <p role="status">Loading workforce analytics...</p>}
+      {detailsError && <p role="alert">{detailsError}</p>}
       <div style={{ marginBottom: 24 }}>
         <h2 className="dashboard-analytics-heading">
           WORKFORCE DEMOGRAPHICS
         </h2>
       </div>
 
-      <WorkforceDemographics key={demo ? 'demo' : 'recorded'} gender={byGender} employment={byType} plantilla={byPlantilla} employees={active} />
+      <WorkforceDemographics gender={byGender} employment={byType} plantilla={byPlantilla} employees={active} />
 
       <div style={{ marginBottom: 24, marginTop: 32 }}>
         <h2 className="dashboard-analytics-heading">
@@ -642,7 +627,7 @@ function HRDashboard({ user, view = 'updates' }) {
         <h3 id="retirement-employees-heading" style={{ fontSize: 16, fontWeight: 600, marginBottom: 16 }}>
           Compulsory Retirement Employee List
         </h3>
-        <RetirementForecastBody key={demo ? 'demo' : 'recorded'} forecast={retirementForecast} />
+        <RetirementForecastBody forecast={retirementForecast} />
       </section>
 
       </>)}
@@ -905,27 +890,6 @@ function useChartFontRedraw() {
   }, [])
 }
 
-function AnalyticsUnavailable() {
-  return (
-    <>
-      <PageGuide pageId="dashboard" />
-      <div className="page-header">
-        <div className="page-header-left">
-          <h1>Analytics</h1>
-          <p>Charts and trends for your role</p>
-        </div>
-      </div>
-      <div className="card">
-        <div className="card-body dashboard-analytics-empty">
-          <ChartIcon />
-          <h2>No analytics for your role yet</h2>
-          <p>Workforce charts are currently available to HR and Super Administrators. Your latest figures are on the <Link to="/dashboard">Updates</Link> page.</p>
-        </div>
-      </div>
-    </>
-  )
-}
-
 // Dashboard module 1 (/dashboard): current figures and recent items for each role.
 export default function Dashboard() {
   const { user } = useAuth()
@@ -943,7 +907,6 @@ export function DashboardAnalytics() {
   const { user } = useAuth()
   useChartFontRedraw()
   if (!user) return null
-  if (user.role === 'Regular Employee') return <Navigate to="/dashboard" replace />
-  if (isWorkforceRole(user.role)) return <HRDashboard user={user} view="analytics" />
-  return <AnalyticsUnavailable />
+  if (isWorkforceRole(user.role) || user.role === 'Department Supervisor') return <HRDashboard user={user} view="analytics" />
+  return <Navigate to="/dashboard" replace />
 }

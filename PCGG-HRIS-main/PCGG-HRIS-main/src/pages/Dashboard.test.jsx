@@ -81,14 +81,27 @@ function openDashboard() {
   return render(<ThemeProvider><MemoryRouter><Dashboard /></MemoryRouter></ThemeProvider>)
 }
 
-function openAnalytics({ demo = false } = {}) {
-  const view = render(<ThemeProvider><MemoryRouter><DashboardAnalytics /></MemoryRouter></ThemeProvider>)
-  const toggle = screen.queryByRole('checkbox', { name: 'Demo data' })
-  if (!demo && toggle) fireEvent.click(toggle)
-  return view
+function openAnalytics() {
+  return render(<ThemeProvider><MemoryRouter><DashboardAnalytics /></MemoryRouter></ThemeProvider>)
 }
 
 describe('dashboard modules', () => {
+  test('employee overview places payslips before attendance and wraps position text', async () => {
+    auth.user = { ...user, role: 'Regular Employee', position: 'A very long position title' }
+    data.getAttendance.mockResolvedValue([{ log_id: 'A1', date: '2026-11-01', time_in: '08:00', time_out: '17:00', status: 'Present' }])
+    apiGet.mockResolvedValue([])
+    const { container } = openDashboard()
+    await screen.findByText('08:00')
+    const position = screen.getByText('A very long position title')
+    expect(position.style.fontSize).toBe('20px')
+    expect(position.style.overflowWrap).toBe('anywhere')
+    expect(screen.getByText('Recent Payslips').compareDocumentPosition(screen.getByText('Recent attendance')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const attendanceCard = screen.getByText('Recent attendance').closest('.card')
+    const payslipCard = screen.getByText('Recent Payslips').parentElement.parentElement
+    expect(payslipCard.nextElementSibling).toBe(attendanceCard)
+    expect(container.querySelector('.dashboard-attendance-table').textContent).toContain('Time out')
+  })
+
   test('regular employee Updates emphasizes their reminder without showing other overdue personnel', () => {
     auth.user.role = 'Regular Employee'
     openDashboard()
@@ -110,9 +123,10 @@ describe('dashboard modules', () => {
     expect(screen.queryByText('Overdue compliance follow-up')).toBeNull()
   })
 
-  test('dark appearance recolors the retirement forecast and pie canvases', () => {
+  test('dark appearance recolors the retirement forecast and pie canvases', async () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'dark')
-    openAnalytics({ demo: true })
+    openAnalytics()
+    await screen.findByText('Sample Reyes')
     const forecast = charts.find(chart => chart.data.datasets.some(item => item.label === 'Retiring Employees'))
     expect(forecast.data.datasets[0].borderColor).toBe('#64b1e4')
     expect(forecast.data.datasets[0].pointBackgroundColor).toBe('#161d27')
@@ -123,31 +137,16 @@ describe('dashboard modules', () => {
     expect(pie.options.plugins.workforcePieDepth).toEqual({ label: '#a7b4c5', line: '#4e5f73' })
   })
 
-  test('Analytics defaults to isolated demo data for every chart and can switch back to actual records', async () => {
-    openAnalytics({ demo: true })
-    expect(screen.getByRole('checkbox', { name: 'Demo data' }).checked).toBe(true)
-    expect(screen.getByText('DEMO PREVIEW — fictional data across all Analytics')).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'ATTENDANCE & ABSENTEES' })).toBeNull()
-    expect(screen.getByText('Demo Employee 060')).toBeTruthy()
-    expect(data.getEmployees).not.toHaveBeenCalled()
-    expect(data.getAttendance).not.toHaveBeenCalled()
-    expect(apiGet).not.toHaveBeenCalled()
-    const gender = charts.findLast(chart => chart.data.labels.includes('Female'))
-    expect(gender.data.datasets[0].data.reduce((sum, value) => sum + value, 0)).toBe(60)
-    const ageFilter = screen.getByRole('combobox', { name: 'Filter age chart by department' })
-    fireEvent.change(ageFilter, { target: { value: 'Legal Department' } })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Demo data' }))
+  test('Analytics uses recorded data without a demo toggle', async () => {
+    openAnalytics()
     await screen.findByText('Sample Reyes')
+    expect(screen.queryByRole('checkbox', { name: 'Demo data' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'ATTENDANCE & ABSENTEES' })).toBeNull()
     expect(screen.queryByText('Demo Employee 060')).toBeNull()
-    expect(screen.getByText('RECORDED WORKFORCE DATA')).toBeTruthy()
-    expect(screen.getByRole('combobox', { name: 'Filter age chart by department' }).value).toBe('')
     expect(data.getEmployees).toHaveBeenCalledTimes(1)
     expect(data.getAttendance).not.toHaveBeenCalled()
     const realGender = charts.findLast(chart => chart.data.labels.includes('Female'))
     expect(realGender.data.datasets[0].data.reduce((sum, value) => sum + value, 0)).toBe(2)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Demo data' }))
-    expect(screen.getByText('Demo Employee 060')).toBeTruthy()
-    expect(screen.queryByText('Sample Reyes')).toBeNull()
   })
 
   test('hover and focus do not open details; clicking opens a modal with the correct employees', async () => {
@@ -253,12 +252,21 @@ describe('dashboard modules', () => {
     expect(data.getEmployees).not.toHaveBeenCalled()
   })
 
-  test.each(['Department Supervisor', 'Payroll Officer', 'Finance / Auditor'])(
-    'Analytics explains that %s has no charts yet and links back to Updates', role => {
+  test('supervisors use the server-scoped employee list without fetching payroll', async () => {
+    auth.user.role = 'Department Supervisor'
+    openAnalytics()
+    await screen.findByText('Sample Reyes')
+    expect(data.getEmployees).toHaveBeenCalledTimes(1)
+    expect(data.getPayrollSummary).not.toHaveBeenCalled()
+  })
+
+  test.each(['Payroll Officer', 'Finance / Auditor', 'Recruitment Officer'])(
+    'Analytics redirects %s to Updates', async role => {
       auth.user = { ...user, role }
-      openAnalytics()
-      expect(screen.getByRole('heading', { name: 'No analytics for your role yet' })).toBeTruthy()
-      expect(screen.getByRole('link', { name: 'Updates' }).getAttribute('href')).toBe('/dashboard')
+      render(<ThemeProvider><MemoryRouter initialEntries={['/dashboard/analytics']}>
+        <Routes><Route path="/dashboard/analytics" element={<DashboardAnalytics />} /><Route path="/dashboard" element={<p>Updates page</p>} /></Routes>
+      </MemoryRouter></ThemeProvider>)
+      expect(await screen.findByText('Updates page')).toBeTruthy()
       expect(data.getEmployees).not.toHaveBeenCalled()
       expect(apiGet).not.toHaveBeenCalled()
     })

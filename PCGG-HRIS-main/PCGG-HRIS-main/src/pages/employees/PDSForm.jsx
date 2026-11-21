@@ -110,13 +110,13 @@ export function AddressBlock({ label, addr, editing, onChange }) {
     ['barangay','Barangay'],['city_municipality','City/Municipality'],['province','Province'],['zip_code','ZIP Code']]
   if (!editing) return (
     <div className="info-item" style={{ gridColumn:'span 2' }}>
-      <label>{label}</label>
+      {label && <label>{label}</label>}
       <p>{addr ? `${addr.house_no} ${addr.street}, ${addr.subdivision}, ${addr.barangay}, ${addr.city_municipality}, ${addr.province} ${addr.zip_code}` : '—'}</p>
     </div>
   )
   return (
     <div style={{ gridColumn:'span 2' }}>
-      <label style={{ fontWeight:600, display:'block', marginBottom:8 }}>{label}</label>
+      {label && <label style={{ fontWeight:600, display:'block', marginBottom:8 }}>{label}</label>}
       <div className="form-grid" style={{ gridTemplateColumns:'repeat(3,1fr)' }}>
         {fields.map(([k,lbl]) => (
           <div className="form-group" key={k}>
@@ -505,8 +505,8 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
           {validatedField('10. UMID ID No.', 'umid_id', { placeholder:'0000-0000000-0' })}
           {validatedField('11. PAG-IBIG (MID) No.', 'pagibig_id', { placeholder:'1234-5678-9012' })}
           {validatedField('12. PhilHealth No.', 'philhealth_no', { placeholder:'12-345678901-2' })}
-          {field('13. PhilSys Card Number (PCN)', 'philsys_no')}
-          {validatedField('SSS No.', 'sss_no', { placeholder:'12-3456789-0' })}
+          {field('PhilSys Card Number (PCN)', 'philsys_no')}
+          {validatedField('13. SSS No.', 'sss_no', { placeholder:'12-3456789-0' })}
           {validatedField('GSIS BP No.', 'gsis_no', { placeholder:'10 digits' })}
           {validatedField('14. TIN No.', 'tin_no', { placeholder:'123-456-789' })}
           {validatedField('15. Agency Employee No.', 'agency_employee_no')}
@@ -530,15 +530,18 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
           )}
           {(pds.citizenship === 'Dual Citizenship' || pds.citizenship === 'Other') && field('Country', 'dual_citizenship_country')}
 
+          <SectionHeading>17. Residential Address</SectionHeading>
+          <AddressBlock addr={pds.residential_address} editing={editing} onChange={(k,v) => setNested('residential_address', k, v)} />
+          <SectionHeading>18. Permanent Address</SectionHeading>
+          <AddressBlock addr={pds.permanent_address} editing={editing} onChange={(k,v) => setNested('permanent_address', k, v)} />
           <SectionHeading>Contact</SectionHeading>
           {field('19. Telephone No.', 'telephone_no', 'text', { placeholder:'Landline number' })}
           {validatedField('20. Mobile No.', 'mobile_no', { placeholder:'09171234567' })}
-          <div className="form-group"><label>21. E-mail Address</label><p>{emp.email || '—'}</p></div>
-
-          <SectionHeading>17. Residential Address</SectionHeading>
-          <AddressBlock label="17. Residential Address" addr={pds.residential_address} editing={editing} onChange={(k,v) => setNested('residential_address', k, v)} />
-          <SectionHeading>18. Permanent Address</SectionHeading>
-          <AddressBlock label="18. Permanent Address" addr={pds.permanent_address} editing={editing} onChange={(k,v) => setNested('permanent_address', k, v)} />
+          <div className="form-group"><label>21. E-mail Address</label>
+            {identityEditable
+              ? <input type="email" value={form.email || ''} onChange={e => setForm(f => ({ ...f, email:e.target.value }))} />
+              : <p>{emp.email || '—'}</p>}
+          </div>
         </div>
       </SectionCard>
 

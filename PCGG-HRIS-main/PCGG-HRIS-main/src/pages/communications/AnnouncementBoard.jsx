@@ -42,6 +42,8 @@ export default function AnnouncementBoard() {
   const [announcements, setAnnouncements] = useState([])
   const [departments, setDepartments] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [reload, setReload] = useState(0)
   const [filterType, setFilterType] = useState('')
   const [filterPublished, setFilterPublished] = useState('')
   const [selected, setSelected] = useState(null)
@@ -53,26 +55,45 @@ export default function AnnouncementBoard() {
 
   const hrUser = isHR()
 
-  useEffect(() => { loadAnnouncements() }, [filterType, filterPublished])
-
-  const loadAnnouncements = async () => {
-    setLoading(true)
-    try {
-      const params = new URLSearchParams()
-      if (filterType) params.append('type', filterType)
-      if (hrUser && filterPublished !== '') params.append('published', filterPublished)
-      const [announcementsData, departmentsData] = await Promise.all([
-        apiGet(`/announcements?${params}`),
-        apiGet('/departments').catch(() => [])
-      ])
-      setAnnouncements(announcementsData)
-      setDepartments(departmentsData)
-    } catch (err) {
-      showError(err.message)
-    } finally {
-      setLoading(false)
+  useEffect(() => {
+    let cancelled = false
+    let inFlight = false
+    const load = async () => {
+      if (cancelled || inFlight) return
+      inFlight = true
+      try {
+        const params = new URLSearchParams()
+        if (filterType) params.append('type', filterType)
+        if (hrUser && filterPublished !== '') params.append('published', filterPublished)
+        const [announcementsData, departmentsData] = await Promise.all([
+          apiGet(`/announcements?${params}`),
+          apiGet('/departments')
+        ])
+        if (cancelled) return
+        setAnnouncements(announcementsData)
+        setDepartments(departmentsData)
+        setSelected(previous => previous ? announcementsData.find(item => item.id === previous.id) || null : null)
+        setLoadError('')
+      } catch (err) {
+        console.error('Announcement refresh failed:', err)
+        if (!cancelled) setLoadError('Announcements could not be refreshed. Automatic updates will retry.')
+      } finally {
+        inFlight = false
+        if (!cancelled) setLoading(false)
+      }
     }
-  }
+    const loadVisible = () => { if (document.visibilityState === 'visible') load() }
+    load()
+    const interval = setInterval(loadVisible, 5000)
+    document.addEventListener('visibilitychange', loadVisible)
+    return () => {
+      cancelled = true
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', loadVisible)
+    }
+  }, [filterType, filterPublished, hrUser, reload])
+
+  const loadAnnouncements = () => setReload(value => value + 1)
 
   const handleView = async (ann) => {
     setSelected(ann)
@@ -137,6 +158,7 @@ export default function AnnouncementBoard() {
     <>
       {modal}
       <PageGuide pageId="announcement-board" />
+      {loadError && <p role="alert">{loadError} <button type="button" onClick={loadAnnouncements}>Retry</button></p>}
 
       <div className="page-header">
         <div className="page-header-left">
@@ -414,12 +436,11 @@ function DetailModal({ ann, hrUser, onClose, onRefresh }) {
       formData.append('file', file)
 
       // Use the shared api() helper — it handles auth token + FormData automatically
-      const data = await api(`/announcements/${ann.id}/upload`, {
+      await api(`/announcements/${ann.id}/upload`, {
         method: 'POST',
         body: formData,
       })
 
-      ann.attachments = data.attachments
       onRefresh()
     } catch (err) {
       showError(err.message || 'Failed to upload file')
@@ -437,7 +458,6 @@ function DetailModal({ ann, hrUser, onClose, onRefresh }) {
       onConfirm: async () => {
         try {
           await apiDelete(`/announcements/${ann.id}/attachment/${idx}`)
-          ann.attachments.splice(idx, 1)
           onRefresh()
         } catch (err) {
           showError(err.message)
@@ -705,6 +725,10 @@ function DetailModal({ ann, hrUser, onClose, onRefresh }) {
                   No attachments available.
                 </p>
               )}
+              {ann.attachments?.map((att, idx) => (
+                ['.jpg', '.jpeg', '.png'].includes(fileExtension(att.originalName)) &&
+                <AttachmentImage key={`${att.filename}-${idx}`} annId={ann.id} index={idx} attachment={att} />
+              ))}
             </div>
           ) : null}
         </div>
@@ -716,6 +740,34 @@ function DetailModal({ ann, hrUser, onClose, onRefresh }) {
       </div>
     </div>
   )
+}
+
+function AttachmentImage({ annId, index, attachment }) {
+  const [image, setImage] = useState('')
+  const [error, setError] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    let url
+    setImage('')
+    setError(false)
+    apiBlob(`/announcements/${annId}/download/${index}`).then(blob => {
+      if (cancelled) return
+      url = URL.createObjectURL(blob)
+      setImage(url)
+    }).catch(err => {
+      console.error('Announcement image failed to load:', err)
+      if (!cancelled) setError(true)
+    })
+    return () => {
+      cancelled = true
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [annId, index, attachment.filename])
+
+  if (error) return <p role="alert">Could not load {attachment.originalName}.</p>
+  if (!image) return <p role="status">Loading {attachment.originalName}...</p>
+  return <img src={image} alt={attachment.originalName} style={{ display: 'block', maxWidth: '100%', maxHeight: 600, objectFit: 'contain', marginTop: 16 }} />
 }
 
 // ── Create / Edit Form Modal ──────────────────────────────────────────────────

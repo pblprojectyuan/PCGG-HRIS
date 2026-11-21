@@ -64,7 +64,7 @@ const navConfig = [
     label: 'Overview',
     links: [
       { to: '/dashboard', label: 'Updates', icon: 'dashboard', roles: 'all', end: true },
-      { to: '/dashboard/analytics', label: 'Analytics', icon: 'chartBar', roles: ['Super Administrator', 'HR Administrator', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor', 'Recruitment Officer'] },
+      { to: '/dashboard/analytics', label: 'Analytics', icon: 'chartBar', roles: ['Super Administrator', 'HR Administrator', 'Department Supervisor'] },
     ]
   },
   {

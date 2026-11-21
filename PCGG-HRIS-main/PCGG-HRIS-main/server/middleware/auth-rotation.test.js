@@ -52,6 +52,19 @@ test('rejects sessions after the account session version changes', async () => {
   expect((await request(app()).get('/protected').set('Authorization', `Bearer ${token}`)).status).toBe(401);
 });
 
+test('uses the current database department instead of a token claim', async () => {
+  const instance = express();
+  instance.get('/department', authenticate, (req, res) => res.json({ department: req.user.department }));
+  pool.query.mockResolvedValueOnce({ rows: [{
+    is_active: true, role: 'Department Supervisor', session_version: 0,
+    must_change_password: false, status: 'Active', department: 'Legal',
+  }] });
+  const token = jwt.sign({ emp_id: 'SUP-1', role: 'Department Supervisor', session_version: 0, department: 'Finance' }, process.env.JWT_SECRET);
+  const response = await request(instance).get('/department').set('Authorization', `Bearer ${token}`);
+  expect(response.status).toBe(200);
+  expect(response.body.department).toBe('Legal');
+});
+
 test('requires email verification on protected APIs while permitting verification requests', async () => {
   const state = { is_active: true, role: 'Regular Employee', session_version: 0, must_change_password: false, email_verified: false, status: 'Active' };
   pool.query.mockResolvedValue({ rows: [state] });

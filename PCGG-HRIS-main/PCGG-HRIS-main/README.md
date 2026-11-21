@@ -12,8 +12,10 @@ The documentation for this project lives in the spec, not in this file:
   is implemented vs the spec, and known gaps.
 - **[docs/api/openapi.yaml](docs/api/openapi.yaml)** + **[docs/api/endpoints.md](docs/api/endpoints.md)** —
   the API contract and endpoint catalogue.
-- `RENDER_DEPLOY_GUIDE.md`, `VERCEL_DEPLOY_GUIDE.md` — step-by-step deployment
-  runbooks (operational; AGENTS.md wins on any conflict).
+- `RENDER_DEPLOY_GUIDE.md`, `VERCEL_DEPLOY_GUIDE.md` — step-by-step split-host
+  deployment runbooks (operational; AGENTS.md wins on any conflict).
+- [`docs/DEPLOY-CONVERGE.md`](docs/DEPLOY-CONVERGE.md) — production Docker Compose
+  deployment runbook (single-origin app, PostgreSQL, Redis and NGINX).
 - `database/README.md` — the dummy database.
 
 This README used to be a handover guide; it described retired pages and the old

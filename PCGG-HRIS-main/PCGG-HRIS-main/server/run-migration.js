@@ -11,7 +11,16 @@ const { Pool } = require('pg');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const connectionString = process.env.DATABASE_URL;
 const useSSL = process.env.DATABASE_SSL === 'true' || /[?&]sslmode=require/i.test(connectionString || '');
-const pool = new Pool({ connectionString, ssl: useSSL ? { rejectUnauthorized: false } : false });
+const sslConfig = useSSL
+  ? {
+      rejectUnauthorized: process.env.DATABASE_SSL_INSECURE !== 'true',
+      ...(process.env.DATABASE_SSL_CA ? { ca: process.env.DATABASE_SSL_CA } : {}),
+    }
+  : false;
+if (sslConfig && sslConfig.rejectUnauthorized === false) {
+  console.warn('[DB] WARNING: DATABASE_SSL_INSECURE=true — TLS certificate verification is DISABLED.');
+}
+const pool = new Pool({ connectionString, ssl: sslConfig });
 
 async function runMigration() {
   console.log('=== Running Database Migration ===\n');

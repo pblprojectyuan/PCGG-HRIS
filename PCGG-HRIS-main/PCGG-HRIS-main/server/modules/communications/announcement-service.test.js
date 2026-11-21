@@ -197,13 +197,15 @@ describe('communications announcement service', () => {
 
   test('getAttachment returns the entry or 404s', async () => {
     pool.query.mockResolvedValueOnce({ rows: [{ attachments: [{ filename: 'a', originalName: 'A.pdf' }] }] });
-    expect(await service.getAttachment(1, '0')).toEqual({ filename: 'a', originalName: 'A.pdf' });
+    expect(await service.getAttachment(employee, 1, '0')).toEqual({ filename: 'a', originalName: 'A.pdf' });
+    expect(pool.query.mock.calls[0][1]).toEqual([1, false, 'IT']);
+    expect(pool.query.mock.calls[0][0]).toContain("a.target_audience = 'All Employees' OR a.department = $3");
 
     pool.query.mockResolvedValueOnce({ rows: [] });
-    await expect(service.getAttachment(1, '0')).rejects.toMatchObject({ status: 404, message: 'Announcement not found.' });
+    await expect(service.getAttachment(employee, 1, '0')).rejects.toMatchObject({ status: 404, message: 'Announcement not found.' });
 
     pool.query.mockResolvedValueOnce({ rows: [{ attachments: [] }] });
-    await expect(service.getAttachment(1, '0')).rejects.toMatchObject({ status: 404, message: 'Attachment not found.' });
+    await expect(service.getAttachment(employee, 1, '0')).rejects.toMatchObject({ status: 404, message: 'Attachment not found.' });
   });
 
   test('normalizes original display names on upload and legacy download without changing stored paths', async () => {
@@ -221,7 +223,7 @@ describe('communications announcement service', () => {
 
     const legacy = { filename: 'old-report.pdf', originalName: 'C:\\folder\\report\u0000.pdf' };
     pool.query.mockResolvedValueOnce({ rows: [{ attachments: [legacy] }] });
-    expect(await service.getAttachment(1, '0')).toEqual({
+    expect(await service.getAttachment(hr, 1, '0')).toEqual({
       filename: 'old-report.pdf', originalName: 'report_.pdf',
     });
     expect(legacy.originalName).toBe('C:\\folder\\report\u0000.pdf');

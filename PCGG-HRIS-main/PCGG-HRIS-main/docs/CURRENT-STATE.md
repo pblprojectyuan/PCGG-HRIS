@@ -6,6 +6,23 @@ lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
 
+## Announcements and dashboards - 2026-11-21
+
+- The announcement board refreshes every five seconds while visible and on
+  returning to the tab; this is polling, not an instantaneous push. Failures are
+  shown and retried. The target selector reads active departments from the API.
+- JPEG and PNG attachments appear below the attachment list using authenticated
+  downloads. The download route now applies the same publication, expiry and
+  department visibility rules as the announcement list.
+- Workforce Analytics uses recorded data only. HR and Super Administrators see
+  the organization; Department Supervisors use the server-scoped employee list
+  for their current department; other roles are redirected. Session authentication
+  supplies the current department from the employee record, not the token.
+- The employee dashboard wraps position titles, formats activity, and displays
+  payslips to the left of attendance on wide screens. HR can edit account email
+  in the PDS form using the existing email-change verification flow.
+- No live database, backup restore, or deployment was performed for these changes.
+
 ## PDS supporting-document deadlines - 2026-11-14
 
 - The owner approved a local API-contract update for this feature while the
@@ -566,7 +583,7 @@ Verification run 2026-10-10: Jest **37/37 suites, 278 tests**;
 
 ## Remaining gaps vs the spec
 
-1. **`database/full-backup.sql` still in history** — real employee PII + password
+1. **`database/full-backup.sql` still in history** — sample employee PII + password
    hashes (commit `f4d3789`, `backup-3.3`/`backup-3.4`, pushed to the private
    GitHub remote). Until it is removed: do not open, grep, copy, restore or
    attach it; do not push it elsewhere. Removal = history rewrite + force-push

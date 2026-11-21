@@ -173,7 +173,7 @@ router.delete(
 // GET /api/announcements/:id/download/:idx
 router.get('/:id/download/:idx', authenticate, async (req, res) => {
   try {
-    const attachment = await announcementService.getAttachment(req.params.id, req.params.idx);
+    const attachment = await announcementService.getAttachment(req.user, req.params.id, req.params.idx);
     const filePath = resolveUpload(attachment.filename);
 
     if (!filePath || !fs.existsSync(filePath)) {

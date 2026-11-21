@@ -1435,8 +1435,8 @@
         "description": "Hover over a workforce card for a lift/highlight animation. Click, tap or press Enter/Space to open a centered detail popup: Total Headcount includes every employee, while Active Employees includes active employees only. Search by name/ID, sort and scroll inside the table, or open a profile. Close with Escape, Close or the shaded backdrop. Focus stays inside the popup and returns to the card afterward. Reduced-motion preferences disable animations."
       },
       {
-        "name": "Analytics Demo Preview",
-        "description": "Analytics opens with Demo data enabled, showing a fictional workforce across gender, employment, department, plantilla, age and retirement charts, including the retirement list. The banner clearly identifies synthetic data. Switch Demo data off to read authorized HR records; sample records are never mixed with recorded data. Preview data is generated only in the browser, is never saved to the database, and does not change Updates or any other module. Department filters and retirement search reset when changing data source. Attendance & Absence is on the Attendance page for HR Administrators and Super Administrators only, always using recorded attendance and unaffected by this demo switch."
+        "name": "Workforce Analytics",
+        "description": "Analytics uses recorded workforce data only. HR and Super Administrators see the organization; Department Supervisors see only employees in their assigned department. Other roles do not have Analytics access. Attendance & Absence remains on the Attendance page for HR and Super Administrators."
       },
       {
         "name": "Payroll Overview",

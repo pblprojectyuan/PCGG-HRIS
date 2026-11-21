@@ -277,11 +277,19 @@ function createAnnouncementService(pool, { deleteStoredFile = () => {} } = {}) {
     return attachments;
   }
 
-  async function getAttachment(id, idxParam) {
-    const idx = parseInt(idxParam);
-    const attachments = await loadAttachments(id);
+  async function getAttachment(user, id, idxParam) {
+    const idx = Number(idxParam);
+    const result = await pool.query(
+      `SELECT attachments FROM announcements a WHERE a.id = $1
+       AND ($2::boolean OR (a.is_published = TRUE
+         AND (a.expiry_date IS NULL OR a.expiry_date >= CURRENT_DATE)
+         AND (a.target_audience = 'All Employees' OR a.department = $3)))`,
+      [id, HR_ROLES.includes(user.role), user.department || null]
+    );
+    if (!result.rows.length) throw createError('Announcement not found.', 404);
+    const attachments = result.rows[0].attachments || [];
 
-    if (idx < 0 || idx >= attachments.length) {
+    if (!Number.isInteger(idx) || idx < 0 || idx >= attachments.length) {
       throw createError('Attachment not found.', 404);
     }
 

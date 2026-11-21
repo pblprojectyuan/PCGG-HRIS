@@ -139,9 +139,9 @@ If a check cannot pass without changing a rule, stop and ask the user (rule 1).
 
 | Layer | Technology | Location | Deployed to |
 |-------|-----------|----------|-------------|
-| Frontend | React 18, React Router 6, Vite 5, Chart.js | `src/` | Vercel (`vercel.json`) |
-| Backend | Node 20, Express 4, CommonJS | `server/` | Render (`render.yaml`, `/api/health`) |
-| Database | PostgreSQL 17+ (Neon pooled in prod) | `server/migrations/`, `database/` | Neon |
+| Frontend | React 18, React Router 6, Vite 5, Chart.js | `src/` | Vercel (`vercel.json`) or Docker Compose (`Dockerfile`) |
+| Backend | Node 20, Express 4, CommonJS | `server/` | Render (`render.yaml`, `/api/health`) or Docker Compose (`Dockerfile`) |
+| Database | PostgreSQL 17+ | `server/migrations/`, `database/` | Neon (split deploy) or PostgreSQL service (Docker Compose) |
 | Auth | JWT HS256 + bcrypt(12) + TOTP MFA | `server/middleware/auth.js`, `server/routes/auth*.js` | — |
 | Integrations | HRDD leave/CTO webhook (API key) | `server/routes/integrations-hrdd.js` | — |
 | Events | Transactional outbox + in-process bus | `server/modules/outbox`, `server/modules/events` | — |
@@ -1184,19 +1184,30 @@ Notes:
 
 ## 10. Deployment
 
-- **Frontend (Vercel)**: `npm run build`, output `dist/`, SPA rewrite to
-  `/index.html`. Set `VITE_API_BASE=https://<render-api>/api` at build time.
-- **API (Render)**: `render.yaml` builds `npm install --prefix server`, starts
-  `node server/index.js`, health check `/api/health`. Required env: `DATABASE_URL`
-  (Neon pooled), `DATABASE_SSL=true`, `JWT_SECRET` (generated), `APP_URL`,
-  `CORS_ORIGINS` (Vercel domains, wildcard allowed), `FORCE_HTTPS=true`; optional
-  `SMTP_USER/SMTP_PASS`, `HRDD_API_KEY`, `DOMAIN_OUTBOX_*`, `CROSSCHEX_*` and `DATABASE_URL_DIRECT` (§7.1;
-  both secrets set with `sync: false`).
+- **Split deployment (Vercel + Render + Neon)**:
+  - **Frontend (Vercel)**: `npm run build`, output `dist/`, SPA rewrite to
+    `/index.html`. Set `VITE_API_BASE=https://<render-api>/api` at build time.
+  - **API (Render)**: `render.yaml` builds `npm install --prefix server`, starts
+    `node server/index.js`, health check `/api/health`. Required env:
+    `DATABASE_URL` (Neon pooled), `DATABASE_SSL=true`, `JWT_SECRET` (generated),
+    `APP_URL`, `CORS_ORIGINS` (Vercel domains, wildcard allowed),
+    `FORCE_HTTPS=true`; optional `SMTP_USER/SMTP_PASS`, `HRDD_API_KEY`,
+    `DOMAIN_OUTBOX_*`, `CROSSCHEX_*` and `DATABASE_URL_DIRECT` (§7.1; both
+    secrets set with `sync: false`).
 - CrossChex webhooks need a stable public HTTPS URL
   (`https://<render-api>/api/integrations/crosschex/webhook`). Render free tier sleeps
   and will miss pushes — use a paid always-on instance or rely on the pull sync.
 - Uploads on Render need a persistent disk at `server/uploads`; without it files are
   lost on redeploy.
+- **Single-origin Docker Compose deployment**: `Dockerfile` builds the Vite SPA and
+  Express API into one image; `docker-compose.yml` runs it behind NGINX with a
+  PostgreSQL service and Redis. This path does not use Vercel, Render, or Neon:
+  the Compose PostgreSQL volume stores data, and Redis is required for production
+  rate limits. Build the SPA with `VITE_API_BASE` unset so it uses relative `/api`.
+  Configure secrets in `.env.production` from `.env.production.example`; never put
+  production secrets in an image or commit them. Use `scripts/deploy.sh init` and
+  `scripts/deploy.sh deploy` for the supported host workflow. The full host,
+  firewall, TLS, backup, and recovery procedure is in `docs/DEPLOY-CONVERGE.md`.
 - Single-host alternative (on-prem Windows Server): build the SPA and let Express serve
   `dist/` — see `docs/Three-Layer-Network-Architecture-Guide.md`.
 - Startup migrations run automatically on deploy. Seeds never do.

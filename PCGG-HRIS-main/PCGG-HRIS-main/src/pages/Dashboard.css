@@ -1,3 +1,15 @@
+.employee-activity-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.employee-activity-grid > * { min-width: 0; }
+@media (max-width: 900px) { .employee-activity-grid { grid-template-columns: minmax(0, 1fr); } }
+.dashboard-activity-list { list-style: none; margin: 0 0 16px; padding: 0; }
+.dashboard-activity-list li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.dashboard-activity-list li strong { flex: 1 1 150px; }
+.dashboard-activity-list li span { color: var(--text-muted); font-size: 13px; }
+.dashboard-activity-links { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.dashboard-attendance-scroll { overflow-x: auto; margin-bottom: 12px; }
+.dashboard-attendance-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+.dashboard-attendance-table th, .dashboard-attendance-table td { padding: 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+
 .dashboard-updates-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

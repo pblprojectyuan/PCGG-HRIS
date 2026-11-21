@@ -598,8 +598,8 @@ export default function EmployeeDetail() {
               <div className="form-group"><label>10. UMID ID No.</label>{canEditPds?<input value={pds.umid_id} onChange={e=>setPDS('umid_id',e.target.value)}/>:<p>{pds.umid_id||'—'}</p>}</div>
               <div className="form-group"><label>11. PAG-IBIG ID No.</label>{canEditPds?<input value={pds.pagibig_id} onChange={e=>setPDS('pagibig_id',e.target.value)}/>:<p>{pds.pagibig_id||'—'}</p>}</div>
               <div className="form-group"><label>12. PhilHealth No.</label>{canEditPds?<input value={pds.philhealth_no} onChange={e=>setPDS('philhealth_no',e.target.value)}/>:<p>{pds.philhealth_no||'—'}</p>}</div>
-              <div className="form-group"><label>13. PhilSys Number (PSN)</label>{canEditPds?<input value={pds.philsys_no} onChange={e=>setPDS('philsys_no',e.target.value)}/>:<p>{pds.philsys_no||'—'}</p>}</div>
-              <div className="form-group"><label>SSS No.</label>{canEditPds?<input value={pds.sss_no} onChange={e=>setPDS('sss_no',e.target.value)}/>:<p>{pds.sss_no||'—'}</p>}</div>
+              <div className="form-group"><label>PhilSys Number (PSN)</label>{canEditPds?<input value={pds.philsys_no} onChange={e=>setPDS('philsys_no',e.target.value)}/>:<p>{pds.philsys_no||'—'}</p>}</div>
+              <div className="form-group"><label>13. SSS No.</label>{canEditPds?<input value={pds.sss_no} onChange={e=>setPDS('sss_no',e.target.value)}/>:<p>{pds.sss_no||'—'}</p>}</div>
               <div className="form-group"><label>GSIS BP No.</label>{canEditPds?<input value={pds.gsis_no} onChange={e=>setPDS('gsis_no',e.target.value)}/>:<p>{pds.gsis_no||'—'}</p>}</div>
               <div className="form-group"><label>14. TIN No.</label>{canEditPds?<input value={pds.tin_no} onChange={e=>setPDS('tin_no',e.target.value)}/>:<p>{pds.tin_no||'—'}</p>}</div>
               <div className="form-group"><label>15. Agency Employee No.</label>{canEditPds?<input value={pds.agency_employee_no} onChange={e=>setPDS('agency_employee_no',e.target.value)}/>:<p>{pds.agency_employee_no||'—'}</p>}</div>
@@ -626,9 +626,9 @@ export default function EmployeeDetail() {
               <div className="form-group"><label>20. Mobile No.</label>{canEditPds?<input value={pds.mobile_no} onChange={e=>setPDS('mobile_no',e.target.value)}/>:<p>{pds.mobile_no||'—'}</p>}</div>
 
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>17. Residential Address</p></div>
-              <AddressBlock label="17. Residential Address" addr={pds.residential_address} canEditPds={canEditPds} onChange={(k,v)=>setAddr('residential_address',k,v)}/>
+              <AddressBlock addr={pds.residential_address} editing={canEditPds} onChange={(k,v)=>setAddr('residential_address',k,v)}/>
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>18. Permanent Address</p></div>
-              <AddressBlock label="18. Permanent Address" addr={pds.permanent_address} canEditPds={canEditPds} onChange={(k,v)=>setAddr('permanent_address',k,v)}/>
+              <AddressBlock addr={pds.permanent_address} editing={canEditPds} onChange={(k,v)=>setAddr('permanent_address',k,v)}/>
             </div>
           </div>
         </div>

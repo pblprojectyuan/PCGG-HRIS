@@ -67,6 +67,7 @@ async function authenticate(req, res, next) {
     if (state.must_change_password && !restrictedPaths.has(pathname)) {
       return res.status(403).json({ error: 'You must change your password before continuing.', code: 'PASSWORD_CHANGE_REQUIRED' });
     }
+    req.user.department = state.department;
     req[checkedSession] = true;
     return requestBudgets(req, res, next);
   } catch (error) {

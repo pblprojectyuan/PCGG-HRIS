@@ -1,9 +1,10 @@
 # Deploying PCGG HRIS on Converge Cloud (Docker Compose)
 
 Operator guide for running the HRIS on a single Converge Cloud / enterprise cloud
-VM. It complements `AGENTS.md` §10 (which covers the Render + Vercel + Neon
-deployment) and must be read with `AGENTS.md` §5–§6 and §11 (pre-production
-security checklist). It contains no secrets.
+VM with Docker Compose. It complements `AGENTS.md` §10 (which covers both the
+split Render + Vercel + Neon path and this single-origin Docker alternative) and
+must be read with `AGENTS.md` §5–§6 and §11 (pre-production security checklist).
+It contains no secrets.
 
 ## 0. Application stack (determined from the repository)
 
