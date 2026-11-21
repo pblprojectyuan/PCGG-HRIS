@@ -206,6 +206,8 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
         deployed_sub_unit_id: deployment.sub_unit_id,
       }));
       await client.query('COMMIT');
+      client.release();
+      client = null;
 
       // The private storage directories are a convenience; uploads recreate
       // them on demand, so a failure here must not fail the hire.

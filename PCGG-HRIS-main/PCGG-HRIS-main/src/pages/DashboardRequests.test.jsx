@@ -29,9 +29,10 @@ test('shows a loading state instead of claiming there are no requests', () => {
 test('renders separate empty queues with module links', async () => {
   open()
   expect(await screen.findByText('No employees with missing certification proof.')).toBeTruthy()
-  expect(screen.getAllByText('No pending requests.')).toHaveLength(4)
-  expect(screen.getAllByRole('table')).toHaveLength(5)
+  expect(screen.getAllByText('No pending requests.')).toHaveLength(3)
+  expect(screen.getAllByRole('table')).toHaveLength(4)
   expect(screen.getByRole('link', { name: 'View all O.B. slips' }).getAttribute('href')).toBe('/pass-slips')
+  expect(screen.queryByRole('link', { name: 'View all Shift changes' })).toBeNull()
 })
 
 test('renders approval counts separately from PDS employees and links to the correct review module', async () => {

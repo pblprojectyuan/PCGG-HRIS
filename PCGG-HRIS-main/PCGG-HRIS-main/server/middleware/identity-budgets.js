@@ -6,12 +6,10 @@ const { getRateLimitRegistry } = require('./rate-limits');
 function createIdentityBudgets(registry = getRateLimitRegistry(), jwtSecret = process.env.JWT_SECRET) {
   const loginMessage = { success: false, error: 'Too many login attempts. Please wait 15 minutes before trying again.' };
   const resetMessage = { error: 'Too many password reset requests. Please wait 1 hour before trying again.' };
-  const mfaMessage = { success: false, error: 'Too many MFA attempts. Try again later.' };
   const ingress = registry.limiter('identity-ingress', { limit: 60 });
   const ipLimits = new Map([
     ['/login', registry.limiter('login-ip', { windowMs: 900000, limit: 10, skipSuccessfulRequests: true, message: loginMessage })],
     ['/request-reset', registry.limiter('reset-ip', { windowMs: 3600000, limit: 5, message: resetMessage })],
-    ['/login/mfa-verify', registry.limiter('mfa-ip', { windowMs: 900000, limit: 20, message: mfaMessage })],
   ]);
   const json = express.json({ limit: '32kb' });
   const bodyGuard = [
@@ -43,7 +41,6 @@ function createIdentityBudgets(registry = getRateLimitRegistry(), jwtSecret = pr
     login: registry.limiter('login-account', { windowMs: 900000, limit: 30, keyGenerator: employeeKey, message: loginMessage }),
     resetRequest: registry.limiter('reset-account', { windowMs: 3600000, limit: 3, keyGenerator: employeeKey, message: resetMessage }),
     resetPassword: registry.limiter('reset-token-account', { windowMs: 900000, limit: 10, keyGenerator: employeeKey }),
-    mfa: registry.limiter('mfa-account', { windowMs: 900000, limit: 20, keyGenerator: verifiedKey('mfaToken', 'mfa_challenge'), message: mfaMessage }),
     verifyEmail: registry.limiter('verify-email-account', { windowMs: 900000, limit: 20, keyGenerator: verifiedKey('token', 'email_verify') }),
     sensitiveAction: registry.limiter('identity-action', { limit: 5, keyGenerator: req => registry.subjectKey(req.user.emp_id) }),
     resend: registry.limiter('verification-resend', { windowMs: 3600000, limit: 100, keyGenerator: req => registry.subjectKey(req.user.emp_id) }),

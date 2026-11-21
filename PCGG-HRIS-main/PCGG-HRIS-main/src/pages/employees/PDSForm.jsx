@@ -521,7 +521,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
           {validatedField('13. SSS No.', 'sss_no', { placeholder:'12-3456789-0' })}
           {validatedField('GSIS BP No.', 'gsis_no', { placeholder:'10 digits' })}
           {validatedField('14. TIN No.', 'tin_no', { placeholder:'123-456-789' })}
-          {validatedField('15. Agency Employee No.', 'agency_employee_no')}
+          {validatedField('15. Agency Employee No.', 'agency_employee_no', { maxLength: 20 })}
 
           <SectionHeading>16. Citizenship</SectionHeading>
           <div className="form-group"><label>Type</label>

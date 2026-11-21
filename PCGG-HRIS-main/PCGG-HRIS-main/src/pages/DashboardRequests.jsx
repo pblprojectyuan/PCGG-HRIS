@@ -2,12 +2,11 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiGet, formatDate } from '../utils/api'
 import EmployeeTable, { RecordWarning } from '../components/EmployeeTable'
-import { BriefcaseIcon, CalendarIcon, ChevronRightIcon, ClockIcon, FileTextIcon } from '../components/Icons'
+import { BriefcaseIcon, ChevronRightIcon, ClockIcon, FileTextIcon } from '../components/Icons'
 
 const QUEUES = [
   { key: 'pass-slips', title: 'O.B. slips', className: 'dashboard-queue-ob', Icon: BriefcaseIcon },
   { key: 'overtime', title: 'Overtime filings', className: 'dashboard-queue-ot', Icon: ClockIcon },
-  { key: 'shift-changes', title: 'Shift changes', className: 'dashboard-queue-shifts', Icon: CalendarIcon },
   { key: 'dtr-corrections', title: 'DTR corrections', className: 'dashboard-queue-dtr', Icon: FileTextIcon },
 ]
 

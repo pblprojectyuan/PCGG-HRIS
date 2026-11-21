@@ -176,7 +176,7 @@ export default function AttendanceLog() {
         <div style={{ display: 'flex', gap: 10 }}>
           {!isHR() && (
             <Link to="/attendance/wfh-clock" className="btn btn-primary">
-              Time In / Out (Friday WFH)
+              WFH Time In / Out
             </Link>
           )}
           {isHR() && (

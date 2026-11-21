@@ -29,6 +29,7 @@ function createDashboardUpdatesService(pool) {
     const allRows = query.all_rows === 'true';
 
     const queues = await Promise.all(QUEUES.map(async queue => {
+      if (queue.key === 'shift-changes') return { key: queue.key, total: 0, rows: [] };
       // Identifiers come only from the compile-time queue definitions above.
       const { rows } = await pool.query(
         `SELECT r.id, r.emp_id, r.created_at, e.first_name || ' ' || e.last_name AS employee_name,

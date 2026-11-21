@@ -89,7 +89,7 @@ const navConfig = [
       { to: '/attendance/wfh-clock', label: 'WFH Time Clock', icon: 'clock', roles: 'all' },
       { to: '/pass-slips', label: 'O.B. Slips', icon: 'ticket', roles: 'all' },
       { to: '/overtime', label: 'Overtime Filing', icon: 'clockPlus', roles: 'all' },
-      { to: '/shift-changes', label: 'Shift Changes', icon: 'repeat', roles: 'all' },
+      { to: '/shift-changes', label: 'Shift Changes', icon: 'repeat', roles: 'all', retired: true },
       { to: '/dtr-corrections', label: 'DTR Corrections', icon: 'edit', roles: 'all' },
     ]
   },
@@ -163,6 +163,13 @@ function SidebarLink({ link, collapsed }) {
   const childPaths = (link.children || []).map(c => c.to)
   // Keep the group open when the user is already somewhere inside it.
   const [expanded, setExpanded] = useState(() => childPaths.includes(location.pathname))
+
+  if (link.retired) {
+    return <span className="sidebar-link sidebar-link-retired" aria-disabled="true" title={`${link.label} (temporarily retired)`}>
+      <Icon name={link.icon} />
+      <span className="sidebar-link-text">{link.label} (retired)</span>
+    </span>
+  }
 
   if (!link.children?.length) {
     return (

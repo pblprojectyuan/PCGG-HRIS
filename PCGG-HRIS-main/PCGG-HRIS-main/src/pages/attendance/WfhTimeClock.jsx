@@ -98,7 +98,7 @@ export default function WfhTimeClock() {
       <div className="page-header">
         <div className="page-header-left">
           <h2>WFH Time Clock</h2>
-          <p>Time in and time out on Fridays when working from home (Asia/Manila)</p>
+          <p>{status?.dailyDebug ? 'Daily access enabled temporarily for debugging' : 'Time in and time out on Fridays when working from home'} (Asia/Manila)</p>
         </div>
         <Link to="/attendance" className="btn btn-secondary">
           View Attendance Log
@@ -146,13 +146,13 @@ export default function WfhTimeClock() {
         </div>
       )}
 
-      {!isFriday && (
+      {status && !isFriday && !status.dailyDebug && (
         <div className="alert alert-info" style={{ marginTop: 'var(--space-md)' }}>
           WFH time clock is only available on Fridays. On other weekdays, use office biometric devices.
         </div>
       )}
 
-      {blocked && isFriday && (
+      {blocked && (isFriday || status?.dailyDebug) && (
         <div className="alert alert-warning" style={{ marginTop: 'var(--space-md)' }}>
           {status.blockedReason}
         </div>
@@ -193,7 +193,7 @@ export default function WfhTimeClock() {
         <div className="card-body">
           <div style={{ display: 'flex', gap: 'var(--space-md)', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
             <div>
-              <h3 style={{ margin: 0, fontSize: '1.05rem' }}>Friday WFH Attendance</h3>
+              <h3 style={{ margin: 0, fontSize: '1.05rem' }}>WFH Attendance</h3>
               <p style={{ margin: '4px 0 0', color: 'var(--text-muted)', fontSize: 13 }}>
                 {actionHint}
               </p>

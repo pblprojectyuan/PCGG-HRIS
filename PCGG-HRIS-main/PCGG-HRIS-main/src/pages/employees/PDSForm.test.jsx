@@ -29,6 +29,14 @@ test('a non-HR editor cannot change the account email in the PDS', () => {
   expect(screen.getByText('old@example.test')).toBeTruthy()
 })
 
+test('agency employee number accepts up to 20 letters, digits or hyphens', () => {
+  render(<Form isHR />)
+  const input = screen.getByText('15. Agency Employee No.').parentElement.querySelector('input')
+  expect(input.maxLength).toBe(20)
+  fireEvent.change(input, { target: { value: 'ABC-1234' } })
+  expect(input.value).toBe('ABC-1234')
+})
+
 test('copies and synchronizes addresses until the checkbox is unchecked', () => {
   render(<Form isHR />)
   const [residential, permanent] = screen.getAllByLabelText('Street')

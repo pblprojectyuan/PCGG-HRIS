@@ -60,7 +60,7 @@ export function formatComplianceDeadline(value) {
 }
 
 export function isPdsComplianceResponse(data) {
-  if (!data || !['manual', 'csv_import', 'legacy'].includes(data.source) ||
+  if (!data || !['manual', 'csv_import', 'pds_xlsx_import', 'legacy'].includes(data.source) ||
     !['pending', 'overdue', 'complete'].includes(data.status) ||
     typeof data.emp_id !== 'string' || typeof data.employee_name !== 'string' ||
     ![data.started_at, data.due_at, data.server_now].every(value => typeof value === 'string' && Number.isFinite(new Date(value).getTime())) ||

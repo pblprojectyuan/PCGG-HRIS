@@ -126,8 +126,8 @@ export function calculateOvertimePay(monthlySalary, overtimeRecords, periodStart
     if (ot.compensation_type !== 'Pay') return  // CTO type goes to CTO balance, not pay
     const otDate = ot.overtime_date?.split('T')[0] || ot.overtime_date
     if (!otDate || otDate < periodStart || otDate > periodEnd) return
-    const hours = parseFloat(ot.actual_hours || ot.planned_hours || 0)
-    if (hours <= 0) return
+    const hours = Number(ot.actual_hours)
+    if (!Number.isFinite(hours) || hours <= 0) return
     overtimeHoursTotal += hours
     overtimePayTotal += hourlyRate * hours
   })

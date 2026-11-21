@@ -1,4 +1,4 @@
-const OVERTIME_APPROVER_ROLES = ['Super Administrator', 'HR Administrator', 'Department Supervisor'];
+const OVERTIME_APPROVER_ROLES = ['Super Administrator', 'HR Administrator'];
 const OVERTIME_VIEW_ALL_ROLES = ['Super Administrator', 'HR Administrator'];
 
 function createOvertimeService(pool) {
@@ -121,16 +121,21 @@ function createOvertimeService(pool) {
        WHERE o.status = 'Approved'
          AND o.compensation_type = 'Pay'
          AND o.is_paid = FALSE
+         AND o.actual_hours > 0
        ORDER BY o.overtime_date ASC`
     );
     return result.rows;
   }
 
-  async function reviewRequest(id, user, { status, remarks } = {}) {
+  async function reviewRequest(id, user, { status, remarks, actual_hours } = {}) {
+    if (!OVERTIME_APPROVER_ROLES.includes(user.role)) throw createError('Access denied.', 403);
+    if (!['Approved', 'Rejected'].includes(status)) throw createError('Invalid review status.', 400);
+    if (status === 'Approved') validateActualHours(actual_hours);
     // Fetch the overtime request
     const fetchResult = await pool.query('SELECT * FROM overtime_requests WHERE id = $1', [id]);
     if (fetchResult.rows.length === 0) return null;
     const overtimeRequest = fetchResult.rows[0];
+    if (overtimeRequest.status !== 'Pending') throw createError('Only pending overtime requests can be reviewed.', 409);
 
     // UPDATE status, approved_by, approved_date
     const updateResult = await pool.query(
@@ -138,11 +143,13 @@ function createOvertimeService(pool) {
        SET status = $2,
            approved_by = $3,
            approved_date = CURRENT_DATE,
-           remarks = COALESCE($4, remarks)
-       WHERE id = $1
+           remarks = COALESCE($4, remarks),
+           actual_hours = CASE WHEN $2 = 'Approved' THEN $5 ELSE actual_hours END
+       WHERE id = $1 AND status = 'Pending'
        RETURNING *`,
-      [id, status, user.emp_id, remarks || null]
+      [id, status, user.emp_id, remarks || null, status === 'Approved' ? Number(actual_hours) : null]
     );
+    if (!updateResult.rows.length) throw createError('Only pending overtime requests can be reviewed.', 409);
 
     // Audit logging
     await audit(
@@ -151,47 +158,47 @@ function createOvertimeService(pool) {
        VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
       [overtimeRequest.emp_id, status === 'Approved' ? 'OVERTIME_APPROVED' : 'OVERTIME_REJECTED',
         'overtime_request', overtimeRequest.overtime_id,
-        JSON.stringify({ status, remarks, approved_by: user.emp_id }), user.emp_id]
+        JSON.stringify({ status, remarks, actual_hours: status === 'Approved' ? Number(actual_hours) : null, approved_by: user.emp_id }), user.emp_id]
     );
     return updateResult.rows[0];
   }
 
   async function recordActualHours(id, user, actualHours) {
+    if (!OVERTIME_APPROVER_ROLES.includes(user.role)) throw createError('Access denied.', 403);
+    validateActualHours(actualHours);
     // Fetch the overtime request
     const fetchResult = await pool.query('SELECT * FROM overtime_requests WHERE id = $1', [id]);
     if (fetchResult.rows.length === 0) return null;
     const overtimeRequest = fetchResult.rows[0];
 
-    // Access control: only the requester or an approver (HR / Supervisor) may
-    // record actual hours — an unrelated employee must not be able to inflate
-    // someone else's paid overtime.
-    const isOwner = overtimeRequest.emp_id === user.emp_id;
-    const isApprover = OVERTIME_APPROVER_ROLES.includes(user.role);
-    if (!isOwner && !isApprover) throw createError('Access denied.', 403);
-
     // Validate status = 'Approved'
     if (overtimeRequest.status !== 'Approved') {
       throw createError('Actual hours can only be recorded on approved overtime requests.', 400);
     }
-
-    // UPDATE actual_hours on the overtime record
-    await pool.query(
+    if (overtimeRequest.is_paid) throw createError('Paid overtime cannot be changed.', 409);
+    const updated = await pool.query(
       `UPDATE overtime_requests
        SET actual_hours = $2
-       WHERE id = $1`,
-      [id, actualHours]
+       WHERE id = $1 AND status = 'Approved' AND is_paid = FALSE
+       RETURNING *`,
+      [id, Number(actualHours)]
     );
+    if (!updated.rows.length) throw createError('Overtime request changed; reload and try again.', 409);
+    await audit(
+      `INSERT INTO audit_trail
+         (emp_id, action, entity_type, entity_id, details, performed_by, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
+      [overtimeRequest.emp_id, 'OVERTIME_ACTUAL_HOURS_UPDATED', 'overtime_request', overtimeRequest.overtime_id,
+        JSON.stringify({ previous_hours: overtimeRequest.actual_hours, actual_hours: Number(actualHours) }), user.emp_id]
+    );
+    return updated.rows[0];
+  }
 
-    // Historical records may still carry compensation_type = 'CTO' from before
-    // CTO Filing was removed — only 'Pay' records get the is_paid flag touched.
-    if (overtimeRequest.compensation_type === 'Pay') {
-      // Explicitly set is_paid = false (already default, but set it explicitly)
-      await pool.query('UPDATE overtime_requests SET is_paid = false WHERE id = $1', [id]);
+  function validateActualHours(value) {
+    const hours = Number(value);
+    if (value === '' || value == null || !Number.isFinite(hours) || hours <= 0 || hours > 99.99 || !/^\d+(?:\.\d{1,2})?$/.test(String(value))) {
+      throw createError('Actual hours must be between 0.01 and 99.99, with at most two decimal places.', 400);
     }
-
-    // Return the updated record (re-fetch to get latest state)
-    const result = await pool.query('SELECT * FROM overtime_requests WHERE id = $1', [id]);
-    return result.rows[0];
   }
 
   return { listRequests, createRequest, listPayrollPending, reviewRequest, recordActualHours };

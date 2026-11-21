@@ -91,7 +91,7 @@ describe('payroll generation service', () => {
       if (path === '/tax-distributions') return [{ emp_id: 'EMP-1' }]
       if (path === '/shifts/assignments') return [{ emp_id: 'EMP-1' }]
       if (path === '/holidays?year=2026') return [{ holiday_date: '2026-10-05' }]
-      if (path === '/overtime') return [{ emp_id: 'EMP-1' }]
+      if (path === '/overtime/payroll-pending') return [{ emp_id: 'EMP-1' }]
       if (path === '/deductions/types') return [{ deduction_code: 'GSIS' }]
       return []
     })

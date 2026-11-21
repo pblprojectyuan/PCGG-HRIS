@@ -1,5 +1,5 @@
 /**
- * WFH Friday web time clock helpers (Asia/Manila).
+ * WFH web time clock helpers (Asia/Manila).
  */
 const pool = require('../db');
 
@@ -119,10 +119,11 @@ function isBiometricConflict(record) {
 }
 
 function buildWfhStatus(empId, record, options = {}) {
-  const { date, time, isFriday } = options;
+  const { date, time, isFriday, dailyDebug = false } = options;
+  const availableDay = isFriday || dailyDebug;
   let blockedReason = null;
 
-  if (!isFriday) {
+  if (!availableDay) {
     blockedReason = 'WFH time clock is only available on Fridays.';
   } else if (options.onLeave) {
     blockedReason = 'You are on approved leave for this date.';
@@ -132,10 +133,11 @@ function buildWfhStatus(empId, record, options = {}) {
 
   const hasTimeIn = Boolean(record?.time_in);
   const hasTimeOut = Boolean(record?.time_out);
-  const allowed = isFriday && !options.onLeave && !isBiometricConflict(record);
+  const allowed = availableDay && !options.onLeave && !isBiometricConflict(record);
 
   return {
     isFriday,
+    dailyDebug,
     date,
     manilaTime: time,
     blockedReason,
@@ -152,12 +154,13 @@ async function getWfhTodayStatus(empId, now = new Date()) {
     getTodayAttendance(empId, date),
     hasApprovedLeaveOnDate(empId, date),
   ]);
-  return buildWfhStatus(empId, record, { date, time, isFriday, onLeave });
+  const dailyDebug = process.env.WFH_DEBUG_DAILY !== 'false';
+  return buildWfhStatus(empId, record, { date, time, isFriday, onLeave, dailyDebug });
 }
 
 async function assertCanClockIn(empId, now = new Date()) {
   const status = await getWfhTodayStatus(empId, now);
-  if (!status.isFriday) {
+  if (!status.isFriday && !status.dailyDebug) {
     const err = new Error('WFH time clock is only available on Fridays.');
     err.status = 403;
     throw err;
@@ -182,7 +185,7 @@ async function assertCanClockIn(empId, now = new Date()) {
 
 async function assertCanClockOut(empId, now = new Date()) {
   const status = await getWfhTodayStatus(empId, now);
-  if (!status.isFriday) {
+  if (!status.isFriday && !status.dailyDebug) {
     const err = new Error('WFH time clock is only available on Fridays.');
     err.status = 403;
     throw err;

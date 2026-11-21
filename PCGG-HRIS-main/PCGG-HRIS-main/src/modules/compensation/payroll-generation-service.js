@@ -38,7 +38,7 @@ export async function loadPayrollInputs({ getEmployees, getAttendance, apiGet, p
     apiGet('/tax-distributions').catch(() => []),
     apiGet('/shifts/assignments').catch(() => []),
     apiGet(`/holidays?year=${periodStart.substring(0, 4)}`).catch(() => []),
-    apiGet('/overtime').catch(() => []),
+    apiGet('/overtime/payroll-pending'),
     // null (not []) on failure so the default statutory rates still apply.
     apiGet('/deductions/types').catch(() => null),
   ])

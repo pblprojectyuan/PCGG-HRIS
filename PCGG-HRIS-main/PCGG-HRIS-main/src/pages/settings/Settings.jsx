@@ -177,7 +177,7 @@ export default function Settings() {
         <section className="card">
           <div className="card-header"><h3>Account security</h3></div>
           <div className="card-body">
-            <p>Review your registered email verification and protect sign-in with an authenticator app.</p>
+            <p>Review your registered email verification and manage your password.</p>
             <Link to="/account/security" className="btn btn-secondary">Manage account security</Link>
             <p className="settings-note">Password management remains available in <Link to="/my-profile">My Profile</Link>.</p>
           </div>

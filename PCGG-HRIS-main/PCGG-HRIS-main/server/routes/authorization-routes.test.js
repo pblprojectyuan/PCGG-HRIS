@@ -31,7 +31,7 @@ const wfh = require('../utils/wfh-attendance');
 
 const app = express();
 app.use(express.json());
-for (const route of ['deductions', 'earnings', 'licenses', 'reports', 'attendance', 'employment-actions']) {
+for (const route of ['deductions', 'earnings', 'licenses', 'reports', 'attendance', 'employment-actions', 'overtime', 'shift-changes']) {
   app.use(`/api/${route}`, require(`./${route}`));
 }
 
@@ -52,6 +52,22 @@ beforeEach(() => {
   pool.query.mockReset().mockResolvedValue({ rows: [] });
 });
 afterEach(() => jest.restoreAllMocks());
+
+test.each(['get', 'post', 'put'])('retired shift-change %s requests cannot access records', async method => {
+  const path = method === 'put' ? '/api/shift-changes/1/approve' : '/api/shift-changes';
+  expect((await request(app)[method](path)).status).toBe(401);
+  expect((await request(app)[method](path).set('Authorization', bearer('HR Administrator'))).status).toBe(410);
+  expect(pool.query).not.toHaveBeenCalled();
+});
+
+test.each(['Regular Employee', 'Department Supervisor'])('%s cannot review or record actual overtime', async role => {
+  for (const action of ['approve', 'actual-hours']) {
+    const response = await request(app).put(`/api/overtime/1/${action}`).set('Authorization', bearer(role))
+      .send({ status: 'Approved', actual_hours: 2 });
+    expect(response.status).toBe(403);
+  }
+  expect(pool.query).not.toHaveBeenCalled();
+});
 
 describe('C1 — deductions/earnings', () => {
   test.each(['deductions', 'earnings'])('/%s/employee/all is payroll-only', async kind => {

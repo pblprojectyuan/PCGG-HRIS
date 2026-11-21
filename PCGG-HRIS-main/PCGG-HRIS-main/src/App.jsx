@@ -51,7 +51,6 @@ const SALNManager = lazy(() => import('./pages/saln/SALNManager'))
 const ShiftManager = lazy(() => import('./pages/shifts/ShiftManager'))
 const PassSlipManager = lazy(() => import('./pages/pass-slips/PassSlipManager'))
 const OvertimeManager = lazy(() => import('./pages/overtime/OvertimeManager'))
-const ShiftChangeRequest = lazy(() => import('./pages/shifts/ShiftChangeRequest'))
 const DTRCorrection = lazy(() => import('./pages/attendance/DTRCorrection'))
 const WfhTimeClock = lazy(() => import('./pages/attendance/WfhTimeClock'))
 const AnnouncementBoard = lazy(() => import('./pages/communications/AnnouncementBoard'))
@@ -134,7 +133,7 @@ function AppRoutes() {
         <Route path="shifts" element={<HROnlyRoute><ShiftManager /></HROnlyRoute>} />
         <Route path="pass-slips" element={<ProtectedRoute><PassSlipManager /></ProtectedRoute>} />
         <Route path="overtime" element={<ProtectedRoute><OvertimeManager /></ProtectedRoute>} />
-        <Route path="shift-changes" element={<ProtectedRoute><ShiftChangeRequest /></ProtectedRoute>} />
+        <Route path="shift-changes" element={<ProtectedRoute><div className="card"><div className="card-body"><h2>Shift Changes</h2><p>Shift change requests are temporarily retired.</p></div></div></ProtectedRoute>} />
         <Route path="dtr-corrections" element={<ProtectedRoute><DTRCorrection /></ProtectedRoute>} />
         <Route path="announcements" element={<ProtectedRoute><AnnouncementBoard /></ProtectedRoute>} />
       </Route>

@@ -1,5 +1,14 @@
 .employee-activity-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .employee-activity-grid > * { min-width: 0; }
+.employee-activity-heading { margin: 0 0 16px; color: var(--text); font-size: 20px; font-weight: 700; }
+.employee-activity-grid .card { margin: 0; }
+.employee-activity-grid .card-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.employee-activity-grid .card-header h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.employee-activity-grid .card-body { font-size: 14px; line-height: 1.5; }
+.dashboard-payslips { display: grid; gap: 12px; }
+.dashboard-payslip { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); }
+.dashboard-payslip p { margin: 0 0 4px; color: var(--text-muted); font-size: 13px; }
+.dashboard-payslip strong { font-size: 15px; color: var(--text); }
 @media (max-width: 900px) { .employee-activity-grid { grid-template-columns: minmax(0, 1fr); } }
 .dashboard-activity-list { list-style: none; margin: 0 0 16px; padding: 0; }
 .dashboard-activity-list li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--border); }

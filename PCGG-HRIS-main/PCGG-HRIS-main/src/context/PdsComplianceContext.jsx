@@ -36,7 +36,7 @@ export function PdsComplianceProvider({ children }) {
       if (!cancelled) setState({ account, status: 'ready', data })
     }).catch(error => {
       console.error('PDS dashboard reminder load failed:', error)
-      if (!cancelled) setState({ account, status: 'error', data: null })
+      if (!cancelled) setState({ account, status: 'error', data: null, error: error.message })
     })
     return () => { cancelled = true }
   }, [account, pathname, search, user?.role, version])

@@ -17,7 +17,7 @@ if (!JWT_SECRET) {
 
 async function fetchUserProfile(empId) {
   const result = await pool.query(
-    `SELECT u.emp_id, u.role, u.email_verified, u.mfa_enabled, u.must_change_password,
+    `SELECT u.emp_id, u.role, u.email_verified, u.must_change_password,
             e.first_name, e.last_name, e.email, e.department, e.position,
             e.status, e.salary, e.biometric_id, e.date_hired,
             lb.vacation_leave, lb.sick_leave
@@ -42,7 +42,6 @@ async function fetchUserProfile(empId) {
     biometric_id: row.biometric_id,
     date_hired: row.date_hired,
     email_verified: Boolean(row.email_verified),
-    mfa_enabled: Boolean(row.mfa_enabled),
     must_change_password: Boolean(row.must_change_password),
     leave_balances: {
       vacation_leave: parseFloat(row.vacation_leave || 0),
@@ -53,10 +52,6 @@ async function fetchUserProfile(empId) {
 
 function signSessionToken(empId, role, sessionVersion) {
   return jwt.sign({ emp_id: empId, role, session_version: sessionVersion }, JWT_SECRET, { algorithm: 'HS256', expiresIn: '8h' });
-}
-
-function signMfaChallengeToken(empId, sessionVersion) {
-  return jwt.sign({ emp_id: empId, purpose: 'mfa_challenge', session_version: sessionVersion }, JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m' });
 }
 
 function signEmailVerificationToken(empId, email, sessionVersion) {
@@ -75,7 +70,6 @@ async function issueEmailVerification(empId, email, firstName) {
 module.exports = {
   fetchUserProfile,
   signSessionToken,
-  signMfaChallengeToken,
   signEmailVerificationToken,
   issueEmailVerification,
   JWT_SECRET,

@@ -1,13 +1,13 @@
 const { httpError } = require('./identity-errors');
 
-function createAuthService(pool, { comparePassword, fetchUserProfile, signSessionToken, signMfaChallengeToken }) {
+function createAuthService(pool, { comparePassword, fetchUserProfile, signSessionToken }) {
   async function login(body, ctx = {}) {
     const { emp_id, password } = body;
     if (!emp_id || !password) throw httpError(400, 'Employee ID and password are required.');
 
     const result = await pool.query(
       `SELECT u.emp_id, u.password_hash, u.role, u.is_active,
-              u.email_verified, u.mfa_enabled, u.mfa_secret, u.must_change_password, u.session_version,
+              u.email_verified, u.must_change_password, u.session_version,
               e.first_name, e.last_name, e.email, e.department, e.position,
               e.status, e.salary, e.biometric_id, e.date_hired
        FROM users u JOIN employees e ON u.emp_id = e.emp_id WHERE u.emp_id = $1`, [emp_id]
@@ -28,13 +28,6 @@ function createAuthService(pool, { comparePassword, fetchUserProfile, signSessio
         [emp_id, user.password_hash]
       );
       if (!flagged.rows.length) throw httpError(401, 'Please log in again.');
-    }
-    if (user.mfa_enabled && user.mfa_secret) {
-      return {
-        success: true, mfaRequired: true,
-        mfaToken: signMfaChallengeToken(user.emp_id, user.session_version),
-        email: user.email,
-      };
     }
     const token = signSessionToken(user.emp_id, user.role, user.session_version);
     const profile = await fetchUserProfile(user.emp_id);

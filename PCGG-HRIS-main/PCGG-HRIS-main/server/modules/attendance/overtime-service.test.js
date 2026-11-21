@@ -82,46 +82,62 @@ describe('attendance overtime service', () => {
 
   test('reviews a request and records the resulting action', async () => {
     pool.query
-      .mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-1', overtime_id: 'OT-1' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-1', overtime_id: 'OT-1', status: 'Pending' }] })
       .mockResolvedValueOnce({ rows: [{ id: 1, status: 'Approved' }] })
       .mockResolvedValueOnce({ rows: [] });
 
-    const result = await service.reviewRequest('1', { emp_id: 'HR-1' }, { status: 'Approved', remarks: 'Approved' });
+    const result = await service.reviewRequest('1', { emp_id: 'HR-1', role: 'HR Administrator' }, { status: 'Approved', remarks: 'Approved', actual_hours: 3 });
 
     expect(result).toEqual({ id: 1, status: 'Approved' });
-    expect(pool.query.mock.calls[1][1]).toEqual(['1', 'Approved', 'HR-1', 'Approved']);
+    expect(pool.query.mock.calls[1][1]).toEqual(['1', 'Approved', 'HR-1', 'Approved', 3]);
     expect(pool.query.mock.calls[2][1][1]).toBe('OVERTIME_APPROVED');
   });
 
   test('returns null when reviewing an unknown request', async () => {
     pool.query.mockResolvedValue({ rows: [] });
 
-    await expect(service.reviewRequest('missing', { emp_id: 'HR-1' }, {})).resolves.toBeNull();
+    await expect(service.reviewRequest('missing', { emp_id: 'HR-1', role: 'HR Administrator' }, { status: 'Rejected' })).resolves.toBeNull();
     expect(pool.query).toHaveBeenCalledTimes(1);
   });
 
-  test('restricts actual hours to owners/approvers and approved requests', async () => {
-    pool.query.mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-1', status: 'Approved' }] });
-    await expect(service.recordActualHours('1', { emp_id: 'EMP-2', role: 'Regular Employee' }, 2))
+  test('restricts actual hours to HR and approved requests', async () => {
+    await expect(service.recordActualHours('1', { emp_id: 'EMP-1', role: 'Regular Employee' }, 2))
+      .rejects.toMatchObject({ status: 403, message: 'Access denied.' });
+    await expect(service.recordActualHours('1', { emp_id: 'S1', role: 'Department Supervisor' }, 2))
       .rejects.toMatchObject({ status: 403, message: 'Access denied.' });
 
     pool.query.mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-1', status: 'Pending' }] });
-    await expect(service.recordActualHours('1', { emp_id: 'EMP-1', role: 'Regular Employee' }, 2))
+    await expect(service.recordActualHours('1', { emp_id: 'HR-1', role: 'HR Administrator' }, 2))
       .rejects.toMatchObject({ status: 400, message: 'Actual hours can only be recorded on approved overtime requests.' });
   });
 
-  test('records actual Pay hours and resets the payroll-paid state', async () => {
+  test('records actual hours for an existing unpaid approval without resetting payment', async () => {
     const updated = { id: 1, emp_id: 'EMP-1', status: 'Approved', actual_hours: 3 };
     pool.query
       .mockResolvedValueOnce({ rows: [{ id: 1, emp_id: 'EMP-1', status: 'Approved', compensation_type: 'Pay' }] })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [updated] });
+      .mockResolvedValueOnce({ rows: [updated] })
+      .mockResolvedValueOnce({ rows: [] });
 
-    await expect(service.recordActualHours('1', { emp_id: 'EMP-1', role: 'Regular Employee' }, 3)).resolves.toEqual(updated);
+    await expect(service.recordActualHours('1', { emp_id: 'HR-1', role: 'HR Administrator' }, 3)).resolves.toEqual(updated);
 
     expect(pool.query.mock.calls[1][1]).toEqual(['1', 3]);
-    expect(pool.query.mock.calls[2][0]).toContain('SET is_paid = false');
-    expect(pool.query.mock.calls[3][0]).toBe('SELECT * FROM overtime_requests WHERE id = $1');
+    expect(pool.query.mock.calls[1][0]).toContain('is_paid = FALSE');
+    expect(pool.query.mock.calls[2][1][1]).toBe('OVERTIME_ACTUAL_HOURS_UPDATED');
+  });
+
+  test('approval requires valid actual hours and only HR can review', async () => {
+    const hr = { emp_id: 'HR-1', role: 'HR Administrator' };
+    for (const hours of [undefined, 0, -1, 100, '1.234', 'abc']) {
+      await expect(service.reviewRequest('1', hr, { status: 'Approved', actual_hours: hours })).rejects.toMatchObject({ status: 400 });
+    }
+    await expect(service.reviewRequest('1', { role: 'Department Supervisor' }, { status: 'Approved', actual_hours: 1 }))
+      .rejects.toMatchObject({ status: 403 });
+    expect(pool.query).not.toHaveBeenCalled();
+  });
+
+  test('paid overtime cannot be changed', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [{ status: 'Approved', is_paid: true }] });
+    await expect(service.recordActualHours('1', { role: 'Super Administrator' }, 2))
+      .rejects.toMatchObject({ status: 409 });
   });
 });

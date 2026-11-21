@@ -53,7 +53,7 @@ async function api(endpoint, options = {}) {
 
   // Handle 401 — token expired or invalid
   // Skip redirect for the login endpoint itself (wrong password returns 401 too)
-  const isAuthFlow = /\/auth\/(login|login\/mfa-verify|verify-email)/.test(endpoint);
+  const isAuthFlow = /\/auth\/(login|verify-email)/.test(endpoint);
   if (response.status === 401 && !isAuthFlow) {
     clearToken();
     sessionStorage.removeItem('hris_user');

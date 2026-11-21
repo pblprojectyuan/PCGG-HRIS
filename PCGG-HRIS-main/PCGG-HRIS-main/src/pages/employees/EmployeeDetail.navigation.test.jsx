@@ -8,7 +8,7 @@ vi.mock('../../context/DataContext', () => ({
   useData: () => ({
     getEmployee: vi.fn().mockResolvedValue({
       emp_id: 'EMP-001', first_name: 'Sample', last_name: 'Employee',
-      status: 'Active', pds: {}, leave_balances: {},
+      status: 'Active', pds: {}, leave_balances: {}, grade: 11, step: 2, monthly_salary: 50500,
     }),
     updateEmployee: vi.fn(),
     getAttendance: vi.fn().mockResolvedValue([]),
@@ -39,6 +39,13 @@ vi.mock('../documents/EmployeeDocumentFolders', () => ({
 }))
 
 afterEach(cleanup)
+
+test('shows the salary from the employee profile without access to the HR salary schedule', async () => {
+  render(<MemoryRouter initialEntries={['/my-profile']}><Routes>
+    <Route path="/my-profile" element={<EmployeeDetail />} />
+  </Routes></MemoryRouter>)
+  expect(await screen.findByText('₱50,500')).toBeTruthy()
+})
 
 test('View PDS profile link switches the already-mounted employee page to the PDS tab', async () => {
   render(

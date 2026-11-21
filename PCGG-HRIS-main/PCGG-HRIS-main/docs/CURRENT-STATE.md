@@ -6,6 +6,35 @@ lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
 
+## Employee updates and temporary retirements
+
+- The owner approved this checkout's API-contract changes as a temporary
+  exception while the canonical spec checkout is unavailable; synchronize them
+  with the canonical spec when it becomes accessible.
+- Employee profiles display the current salary returned by the employee API,
+  rather than requiring access to the HR-only salary schedule. Existing
+  payslips remain historical records. The PDS editor caps agency numbers at
+  20 characters.
+- PDS reminders accept the workbook-import source and show the API error when
+  loading fails. The reported failure for a manually created account has not
+  been reproduced against the deployment; inspect its error and Render logs.
+- WFH clock access is temporarily enabled every day for debugging. Set
+  `WFH_DEBUG_DAILY=false` on the backend and restart to restore Friday-only
+  access. Approved-leave and biometric conflict checks remain in force. The
+  existing attendance source label is retained for compatibility.
+- Only HR and Super Administrators can approve overtime, with actual hours
+  required at approval. Older approved unpaid records without actual hours can
+  be updated by HR; paid records cannot be changed through that endpoint.
+  Payroll and DTR do not substitute planned hours for missing actual hours.
+  The paid-record guard relies on `is_paid`; this checkout does not set that
+  flag when generating payroll, so its payroll lifecycle requires verification.
+- Shift-change requests are temporarily unavailable, including direct API
+  access; stored records are retained and excluded from active queue totals.
+- Authenticator MFA has been retired: enrolled users sign in without a TOTP
+  challenge, and enrollment endpoints are removed. Existing MFA database
+  columns and historical migration files remain untouched; email verification
+  and password security remain enabled. This reduces sign-in protection.
+
 ## PDS identifiers, addresses and email delivery
 
 - PDS government identifiers and Philippine mobile numbers are formatted as
@@ -18,11 +47,16 @@ describe only THIS checkout. Keep it updated as state changes.
   option retains the last copy for independent editing. The government ID
   issuance field is labeled Place of Issuance; its stored value is unchanged.
 - An optional Google Apps Script HTTPS email transport avoids Render Free's
-  blocked SMTP ports. The user deployed and authorized a script, but the
-  backend configuration and a real delivery have not yet been verified.
+  blocked SMTP ports. The user reported that email delivery works.
   The shared-secret endpoint is a controlled-demo option, not production mail.
 - Verification email resends are limited to 100 per account per hour. Other
   identity request protections and the email provider's quotas still apply.
+- Account creation and HR email-address changes attempt verification delivery
+  after committing; delivery failures are reported without rolling back the
+  saved employee. An unverified sign-in requests a fresh link automatically,
+  invalidating earlier links; manual resend remains available. New links use a
+  URL fragment and the verification page removes both fragment and legacy query
+  tokens before submitting. The token remains necessary in the email link.
 
 ## Announcements, dashboards and sample database - 2026-11-21
 

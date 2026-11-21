@@ -259,18 +259,13 @@ function EmployeeDashboard({ user }) {
         />
       </div>
 
-      <div style={{ marginBottom: 24 }}>
-        <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 16, color: CHART_COLORS.navy }}>
-          RECENT ACTIVITY
-        </h2>
-      </div>
+      <h2 className="employee-activity-heading">Recent activity</h2>
 
       <div className="employee-activity-grid">
         <div className="card">
           <div className="card-header"><h3>Requirements and security</h3></div>
           <div className="card-body">
             <p>Email: {user.email_verified ? 'Verified' : 'Verification required'}</p>
-            <p>Authenticator: {user.mfa_enabled ? 'Enabled' : 'Not enabled (optional)'}</p>
             <Link to="/account/security" className="btn btn-secondary btn-sm">Account Security</Link>
             <p><Link to="/my-profile?tab=pds">Review your PDS and supporting documents</Link></p>
           </div>
@@ -284,43 +279,21 @@ function EmployeeDashboard({ user }) {
             <div className="dashboard-activity-links"><Link to="/overtime">Overtime</Link><Link to="/dtr-corrections">DTR corrections</Link><Link to="/pass-slips">O.B. slips</Link></div>
           </div>
         </div>
-        <div style={{
-          background: CHART_COLORS.navy,
-          borderRadius: 24,
-          padding: 28,
-          color: 'white',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-            <h3 style={{ fontSize: 16, fontWeight: 600 }}>Recent Payslips</h3>
-            <Link to="/payroll" style={{ 
-              color: CHART_COLORS.gold,
-              fontSize: 13, 
-              textDecoration: 'none',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4
-            }}>
+        <div className="card">
+          <div className="card-header">
+            <h3>Recent payslips</h3>
+            <Link to="/payroll">
               View All <span style={{ fontSize: 16 }}>→</span>
             </Link>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="card-body dashboard-payslips">
             {recordsError ? <p>Payroll records are unavailable.</p> : payrolls.slice(0, 4).length === 0 ? (
-              <p style={{ opacity: 0.6, fontSize: 14 }}>No payroll records.</p>
+              <p>No payroll records.</p>
             ) : payrolls.slice(0, 4).map(p => (
-              <div key={p.payroll_id} style={{
-                background: 'rgba(255,255,255,0.06)',
-                borderRadius: 12,
-                padding: 14,
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                border: '1px solid rgba(255,255,255,0.08)'
-              }}>
+              <div key={p.payroll_id} className="dashboard-payslip">
                 <div>
-                  <p style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>{p.period_start} – {p.period_end}</p>
-                  <p style={{ fontSize: 15, color: CHART_COLORS.gold, fontWeight: 700 }}>₱{parseFloat(p.net_pay).toLocaleString()}</p>
+                  <p>{p.period_start} – {p.period_end}</p>
+                  <strong>₱{parseFloat(p.net_pay).toLocaleString()}</strong>
                 </div>
                 <StatusBadge status={p.status} />
               </div>

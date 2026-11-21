@@ -59,6 +59,18 @@ test('CSV-origin users get document reminders and overdue wording explicitly all
   expect(screen.getByRole('link', { name: /Open PDS/ })).toBeTruthy()
 })
 
+test('PDS workbook imports receive their requirements reminder', async () => {
+  current = reminder({ source: 'pds_xlsx_import' })
+  open()
+  expect(await screen.findByRole('region', { name: 'PDS deadline reminder' })).toBeTruthy()
+})
+
+test('explains a missing deadline instead of hiding the server error', async () => {
+  apiGet.mockRejectedValueOnce(new Error('Your PDS deadline has not been initialized. Contact ICT.'))
+  open()
+  expect(await screen.findByText('Your PDS deadline has not been initialized. Contact ICT.')).toBeTruthy()
+})
+
 test('dashboard reminder clears after matching documents are uploaded without resetting the deadline', async () => {
   open()
   await screen.findByRole('region', { name: 'PDS deadline reminder' })

@@ -11,7 +11,6 @@ function build() {
   const app = express();
   app.use(...budgets.bodyGuard);
   app.post('/login', budgets.login, (req, res) => res.json({ ok: true }));
-  app.post('/login/mfa-verify', budgets.mfa, (req, res) => res.json({ ok: true }));
   app.use((error, req, res, next) => res.status(error.status || 500).json({ error: 'Rejected request.' }));
   return { app, budgets };
 }
@@ -34,20 +33,20 @@ test('applies the IP login limiter before JSON parsing, including route case/sla
   expect((await request(app).post('/login').type('json').send('{broken')).status).toBe(429);
 });
 
-test('uses a verified MFA account identity rather than attacker-controlled token claims', () => {
+test('uses a verified email token identity rather than attacker-controlled token claims', () => {
   const options = {};
   const registry = {
     subjectKey: id => `hashed:${id}`,
     limiter: (scope, config) => { options[scope] = config; return (req, res, next) => next(); },
   };
   createIdentityBudgets(registry, secret);
-  const key = options['mfa-account'].keyGenerator;
-  const token = jwt.sign({ emp_id: 'EMP-1', purpose: 'mfa_challenge' }, secret, { algorithm: 'HS256' });
-  expect(key({ body: { mfaToken: token }, ip: '127.0.0.1' })).toBe('hashed:EMP-1');
+  const key = options['verify-email-account'].keyGenerator;
+  const token = jwt.sign({ emp_id: 'EMP-1', purpose: 'email_verify' }, secret, { algorithm: 'HS256' });
+  expect(key({ body: { token }, ip: '127.0.0.1' })).toBe('hashed:EMP-1');
   const wrongPurpose = jwt.sign({ emp_id: 'EMP-1', purpose: 'password_reset' }, secret);
-  expect(key({ body: { mfaToken: wrongPurpose }, ip: '127.0.0.1' })).toBe('invalid:127.0.0.1');
-  const forged = jwt.sign({ emp_id: 'EMP-1', purpose: 'mfa_challenge' }, 'attacker-test-key');
-  expect(key({ body: { mfaToken: forged }, ip: '127.0.0.1' })).toBe('invalid:127.0.0.1');
+  expect(key({ body: { token: wrongPurpose }, ip: '127.0.0.1' })).toBe('invalid:127.0.0.1');
+  const forged = jwt.sign({ emp_id: 'EMP-1', purpose: 'email_verify' }, 'attacker-test-key');
+  expect(key({ body: { token: forged }, ip: '127.0.0.1' })).toBe('invalid:127.0.0.1');
 });
 
 test('allows 100 verification resends per account per hour', async () => {

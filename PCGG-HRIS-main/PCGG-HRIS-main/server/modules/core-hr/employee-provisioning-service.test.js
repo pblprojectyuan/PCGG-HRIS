@@ -143,6 +143,7 @@ describe('employee provisioning service', () => {
     expect(outboxQueryIndex).toBeLessThan(commitQueryIndex);
     expect(commitQueryIndex).toBeGreaterThan(-1);
     expect(fixture.issueEmailVerification).toHaveBeenCalledWith('EMP-001', 'ada@example.test', 'Ada');
+    expect(fixture.client.release.mock.invocationCallOrder[0]).toBeLessThan(fixture.issueEmailVerification.mock.invocationCallOrder[0]);
     expect(fixture.client.release).toHaveBeenCalledTimes(1);
   });
 

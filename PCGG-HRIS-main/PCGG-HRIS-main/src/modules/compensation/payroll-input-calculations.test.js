@@ -59,6 +59,7 @@ describe('payroll input calculation functions', () => {
       { status: 'Approved', compensation_type: 'CTO', overtime_date: '2026-10-05', actual_hours: 4 },
       { status: 'Pending', compensation_type: 'Pay', overtime_date: '2026-10-05', actual_hours: 3 },
       { status: 'Approved', compensation_type: 'Pay', overtime_date: '2026-09-30', planned_hours: 2 },
+      { status: 'Approved', compensation_type: 'Pay', overtime_date: '2026-10-05', planned_hours: 5, actual_hours: null },
     ], '2026-10-01', '2026-10-15')
 
     expect(result).toEqual({ overtimePayTotal: 250, overtimeHoursTotal: 2 })

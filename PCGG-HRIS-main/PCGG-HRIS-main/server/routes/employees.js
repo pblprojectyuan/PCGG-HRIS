@@ -69,6 +69,10 @@ const employeeDocumentFolderService = createEmployeeDocumentFolderService({
   storage: createDocumentStorage({ rootDir: require('path').join(__dirname, '..', 'uploads', 'documents') }),
 });
 const employeeOutboxService = createOutboxService();
+const issueEmployeeVerification = (...args) => {
+  const { issueEmailVerification } = require('../utils/auth-helpers');
+  return issueEmailVerification(...args);
+};
 const employeeProvisioningService = createEmployeeProvisioningService({
   pool,
   resolveDeployment,
@@ -78,16 +82,14 @@ const employeeProvisioningService = createEmployeeProvisioningService({
   complianceService: createPdsComplianceService({ pool }),
   outboxService: employeeOutboxService,
   createEmployeeCreatedEvent,
-  issueEmailVerification: (...args) => {
-    const { issueEmailVerification } = require('../utils/auth-helpers');
-    return issueEmailVerification(...args);
-  },
+  issueEmailVerification: issueEmployeeVerification,
 });
 const employeeUpdateService = createEmployeeUpdateService({
   pool,
   resolveDeployment,
   identityService: employeeIdentityService,
   leaveBalanceService: employeeLeaveBalanceService,
+  issueEmailVerification: issueEmployeeVerification,
 });
 const employeeLifecycleService = createEmployeeLifecycleService(pool, employeeIdentityService);
 const employeeReferenceService = createEmployeeReferenceService(pool);

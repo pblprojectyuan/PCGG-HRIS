@@ -6,7 +6,6 @@ function fixture() {
     comparePassword: jest.fn().mockResolvedValue(true),
     fetchUserProfile: jest.fn().mockResolvedValue({ emp_id: 'E1', email_verified: true }),
     signSessionToken: jest.fn().mockReturnValue('session'),
-    signMfaChallengeToken: jest.fn().mockReturnValue('challenge'),
   };
   return { pool, deps, service: createAuthService(pool, deps) };
 }
@@ -28,12 +27,11 @@ test('rejects login if the default password changed concurrently', async () => {
   expect(deps.signSessionToken).not.toHaveBeenCalled();
 });
 
-test('binds MFA challenges to the password session version', async () => {
+test('previously enrolled accounts receive a normal session after password verification', async () => {
   const { pool, deps, service } = fixture();
   pool.query.mockResolvedValueOnce({ rows: [{ ...user, mfa_enabled: true, mfa_secret: 'secret' }] });
-  await expect(service.login({ emp_id: 'E1', password: 'not-default' })).resolves.toMatchObject({ mfaRequired: true });
-  expect(deps.signMfaChallengeToken).toHaveBeenCalledWith('E1', 3);
-  expect(deps.signSessionToken).not.toHaveBeenCalled();
+  await expect(service.login({ emp_id: 'E1', password: 'not-default' })).resolves.toMatchObject({ success: true, token: 'session' });
+  expect(deps.signSessionToken).toHaveBeenCalledWith('E1', 'Regular Employee', 3);
 });
 
 test('rejects invalid credentials and inactive accounts', async () => {

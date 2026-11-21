@@ -20,7 +20,7 @@ info:
       are frozen; breaking changes ship as new paths, never edits in place.
     Availability limits:
     - Ordinary JSON remains capped at 20 MB for attachment compatibility.
-      Identity endpoints accept at most 32 KiB before password/MFA work.
+      Identity endpoints accept at most 32 KiB before password work.
     - Salary-grade CSV imports accept one file, at most 1 MiB, 1000 data rows
       and 16 KiB per CSV record. Oversized input is rejected, never truncated.
       The `.csv` extension check is case-insensitive, including with empty or
@@ -246,9 +246,10 @@ paths:
       summary: HR workforce approval queues and missing PDS certification proof
       x-context: core-hr
       description: |
-        HR Administrator and Super Administrator only. Counts Pending O.B.,
-        overtime, shift-change and DTR correction requests, excluding archived
-        requests. Each queue returns the five oldest requests by default;
+        HR Administrator and Super Administrator only. pending_total counts Pending
+        O.B., overtime and DTR correction requests, excluding retired shift-change
+        requests and archived requests. The shift-change queue remains empty in
+        the response for compatibility. Each active queue returns the five oldest requests by default;
         all_rows=true returns all rows within the declared budget for local search.
         Missing PDS proof uses the existing content-key matching rules for
         eligibility (slot 1) and learning/development (slot 3), including empty
@@ -310,7 +311,7 @@ paths:
   /auth/login:
     post:
       operationId: login
-      summary: Password login; returns a session JWT or an MFA challenge
+      summary: Password login; returns a session JWT
       tags: [identity]
       x-context: identity
       security: []
@@ -326,7 +327,7 @@ paths:
                 password: { type: string, format: password }
       responses:
         '200':
-          description: Session issued (or MFA challenge when TOTP is enrolled).
+          description: Session issued after password verification; authenticator MFA is retired.
           content:
             application/json:
               schema:
@@ -341,6 +342,101 @@ paths:
         '429': { description: IP or account login budget exceeded; includes Retry-After. }
         '503': { description: Password-work capacity or shared rate-limit storage unavailable. }
         '500': { $ref: '#/components/responses/Internal' }
+
+  /overtime/payroll-pending:
+    get:
+      operationId: listPayrollPendingOvertime
+      summary: List approved, unpaid pay overtime with recorded actual hours
+      x-context: attendance
+      responses:
+        '200': { description: Overtime records available for payroll. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: HR, Super Administrator, or Payroll Officer role required. }
+        '500': { $ref: '#/components/responses/Internal' }
+  /overtime/{id}/approve:
+    put:
+      operationId: reviewOvertime
+      summary: HR approves overtime with actual hours or rejects it
+      x-context: attendance
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [Approved, Rejected] }
+                actual_hours: { type: number, minimum: 0.01, maximum: 99.99, multipleOf: 0.01, description: Required when approving. }
+                remarks: { type: string, nullable: true }
+      responses:
+        '200': { description: Reviewed overtime request. }
+        '400': { description: Invalid status or actual hours. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: HR or Super Administrator role required. }
+        '404': { description: Request not found. }
+        '409': { description: Request is no longer pending. }
+        '500': { $ref: '#/components/responses/Internal' }
+  /overtime/{id}/actual-hours:
+    put:
+      operationId: recordOvertimeActualHours
+      summary: HR records actual hours on an approved, unpaid request
+      x-context: attendance
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [actual_hours]
+              properties:
+                actual_hours: { type: number, minimum: 0.01, maximum: 99.99, multipleOf: 0.01 }
+      responses:
+        '200': { description: Updated overtime request. }
+        '400': { description: Invalid hours or request is not approved. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: HR or Super Administrator role required. }
+        '404': { description: Request not found. }
+        '409': { description: Request is paid or changed concurrently. }
+        '500': { $ref: '#/components/responses/Internal' }
+  /shift-changes:
+    get:
+      operationId: retiredShiftChangesList
+      summary: Shift change requests are temporarily retired
+      x-context: attendance
+      responses:
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '410': { description: Shift change requests are temporarily unavailable. }
+    post:
+      operationId: retiredShiftChangesCreate
+      summary: Shift change requests are temporarily retired
+      x-context: attendance
+      responses:
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '410': { description: Shift change requests are temporarily unavailable. }
+  /shift-changes/{id}/approve:
+    put:
+      operationId: retiredShiftChangesReview
+      summary: Shift change requests are temporarily retired
+      x-context: attendance
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '410': { description: Shift change requests are temporarily unavailable. }
 
   /auth/request-reset:
     post:
@@ -794,6 +890,42 @@ paths:
         '413': { description: File count or file size exceeds the import limit. }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/Internal' }
+  /employees/{id}:
+    put:
+      operationId: updateEmployee
+      summary: Update an employee profile
+      description: |
+        HR or a Super Administrator can change the account email address. A
+        change invalidates existing sessions and attempts verification delivery
+        after the update commits.
+      tags: [core-hr]
+      x-context: core-hr
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200':
+          description: Update committed; verification_warning indicates delivery failed after the email change.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  email_verification_required: { type: boolean }
+                  verification_warning: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Employee not found. }
+        '500': { $ref: '#/components/responses/Internal' }
   /employees:
     post:
       operationId: createEmployee
@@ -825,7 +957,7 @@ paths:
                 pds_record_id: { type: string, pattern: '^[1-9][0-9]*$' }
               additionalProperties: true
       responses:
-        '201': { description: Employee, account and compliance deadline committed together. }
+        '201': { description: Employee, account and compliance deadline committed together. Includes verification_warning if email delivery fails after commit. }
         '400': { description: Invalid input, including invalid creation_source. }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }

@@ -25,7 +25,7 @@
     ],
     "features": [
       { "name": "Own profile only", "description": "Every signed-in role manages their own photo and contact details here. Photos are stored privately, resized for avatars, and stripped of image metadata. Name, role and employment details remain read-only and under existing HR controls. Open full PDS to view the rest of your personnel record." },
-      { "name": "Account security", "description": "Manage account security opens the existing email verification and MFA page. Password management remains in My Profile. PDS contact email is separate from registered account email." },
+      { "name": "Account security", "description": "Manage email verification and password security. PDS contact email is separate from registered account email." },
       { "name": "Appearance", "description": "Change appearance opens the existing Classic, Soft Navy, Deep Navy and Dark theme selector. Appearance is saved in this browser; contact details are saved to your employee record." }
     ],
     "notes": [
@@ -49,7 +49,7 @@
     ],
     "notes": [
       { "message": "Themes are saved only in this browser, not in your account. All options keep a light reading area; dashboard chart colors, printouts and record data are unchanged." },
-      { "message": "Theme changes fade smoothly unless your device requests reduced motion. Account Security is also available in the bottom Settings section; its existing address and MFA behavior are unchanged." }
+      { "message": "Theme changes fade smoothly unless your device requests reduced motion. Account Security is also available in the bottom Settings section." }
     ]
   },
   "holiday-manager": {
@@ -1523,12 +1523,12 @@
   },
   "wfh-time-clock": {
     "title": "WFH Time Clock",
-    "purpose": "Record time in and time out on Fridays when all employees work from home and cannot use office biometrics.",
+    "purpose": "Record time in and time out when working from home, using Asia/Manila time.",
     "workflows": [
       {
-        "name": "Friday WFH attendance",
+        "name": "WFH attendance",
         "steps": [
-          "Open WFH Time Clock on a Friday (Asia/Manila time)",
+          "Open WFH Time Clock on an available day (Asia/Manila time)",
           "Tap Time In when you start work",
           "Tap Time Out when you finish work for the day",
           "View your recorded times and Present/Late status on this page or in Attendance Log"
@@ -1537,16 +1537,16 @@
     ],
     "features": [
       {
-        "name": "Friday only",
-        "description": "Web clocking is enabled only on Fridays; other weekdays use office biometric devices"
+        "name": "Temporary debugging access",
+        "description": "Daily web clock access is temporarily enabled for debugging. When debugging is disabled, access returns to Fridays only."
       },
       {
         "name": "One time in and one time out",
-        "description": "Each employee may time in once and time out once per Friday"
+        "description": "Each employee may time in once and time out once per day"
       },
       {
         "name": "Leave blocking",
-        "description": "Employees on approved leave for that Friday cannot use the web time clock"
+        "description": "Employees on approved leave for the day cannot use the web time clock"
       }
     ],
     "warnings": [

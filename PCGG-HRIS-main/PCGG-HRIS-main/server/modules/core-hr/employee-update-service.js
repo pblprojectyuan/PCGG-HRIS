@@ -1,6 +1,6 @@
 const { validPCN } = require('../../utils/pdsValidation');
 
-function createEmployeeUpdateService({ pool, resolveDeployment, identityService, leaveBalanceService }) {
+function createEmployeeUpdateService({ pool, resolveDeployment, identityService, leaveBalanceService, issueEmailVerification }) {
   async function update(empId, input, performedBy, canManageEmployee, pdsChanges = []) {
     const {
       biometric_id,
@@ -34,7 +34,7 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
       await client.query('BEGIN');
 
       const currentEmp = await client.query(
-        'SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id, email FROM employees WHERE emp_id = $1 FOR UPDATE',
+        'SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id, email, first_name FROM employees WHERE emp_id = $1 FOR UPDATE',
         [empId]
       );
       if (!currentEmp.rows.length) {
@@ -550,9 +550,22 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
       }
       // ── End Employment History Logging ──────────────────────────────────────
 
+      let verificationWarning;
+      if (emailChanged) {
+        client.release();
+        client = null;
+        try {
+          await issueEmailVerification(empId, email, first_name || oldEmployeeData.first_name);
+        } catch (mailErr) {
+          console.error('Employee verification email error:', mailErr.message);
+          verificationWarning = 'The email address was changed, but the verification email could not be sent. Sign in to request another email.';
+        }
+      }
+
       return {
         message: 'Employee updated successfully.',
         ...(emailChanged ? { email_verification_required: true } : {}),
+        ...(verificationWarning ? { verification_warning: verificationWarning } : {}),
         ...(pdsChanges?.length ? { pds_warnings: pdsChanges } : {}),
       };
     } catch (err) {

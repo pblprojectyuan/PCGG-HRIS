@@ -60,7 +60,7 @@ const inputBase = {
 }
 
 export default function Login() {
-  const { login, completeMfaLogin } = useAuth()
+  const { login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [empId, setEmpId] = useState('')
@@ -70,15 +70,13 @@ export default function Login() {
   const [successMessage, setSuccessMessage] = useState('')
   const [loading, setLoading] = useState(false)
   const [currentQuoteIndex, setCurrentQuoteIndex] = useState(0)
-  const [mfaToken, setMfaToken] = useState(null)
-  const [mfaCode, setMfaCode] = useState('')
 
   useEffect(() => {
     if (location.state?.verified) {
       setSuccessMessage('Email verified. You can sign in now.')
       setError('')
     } else if (location.state?.emailChanged) {
-      setSuccessMessage('Your email changed. Sign in and request a verification email for the new address.')
+      setSuccessMessage(location.state.verificationWarning || 'Your email changed. Check your new address for a verification link.')
       setError('')
     }
   }, [location.state])
@@ -92,7 +90,7 @@ export default function Login() {
 
   const afterLogin = (result) => {
     if (result.emailVerificationRequired) {
-      navigate('/verify-email')
+      navigate('/verify-email', { state: { sendOnArrival: true } })
     } else {
       navigate('/dashboard')
     }
@@ -104,28 +102,10 @@ export default function Login() {
     setLoading(true)
     setError('')
     const result = await login(empId.trim(), password)
-    if (result.mfaRequired) {
-      setMfaToken(result.mfaToken)
-      setLoading(false)
-      return
-    }
     if (result.success) {
       afterLogin(result)
     } else {
       setError(result.error || 'Invalid Employee ID or password.')
-      setLoading(false)
-    }
-  }
-
-  const handleMfaSubmit = async (e) => {
-    e.preventDefault()
-    setLoading(true)
-    setError('')
-    const result = await completeMfaLogin(mfaToken, mfaCode)
-    if (result.success) {
-      afterLogin(result)
-    } else {
-      setError(result.error || 'Invalid authenticator code.')
       setLoading(false)
     }
   }
@@ -219,48 +199,6 @@ export default function Login() {
             </div>
           )}
 
-          {mfaToken ? (
-            <form onSubmit={handleMfaSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <p style={{ color: '#94A3B8', fontSize: 13, margin: 0 }}>
-                Enter the 6-digit code from your authenticator app.
-              </p>
-              <div>
-                <label style={labelStyle}>Authenticator code</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="000000"
-                  value={mfaCode}
-                  onChange={e => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  required
-                  maxLength={6}
-                  className="login-input"
-                  style={{ ...inputBase, paddingLeft: 14, letterSpacing: '0.2em' }}
-                />
-              </div>
-              <button type="submit" disabled={loading || mfaCode.length !== 6} className="login-submit-btn" style={{
-                width: '100%',
-                padding: '13px',
-                background: '#D9B12E',
-                border: 'none',
-                borderRadius: 10,
-                color: '#0A1F33',
-                fontWeight: 700,
-                fontSize: 15,
-                cursor: 'pointer',
-                fontFamily: 'inherit',
-              }}>
-                {loading ? 'Verifying…' : 'Verify code'}
-              </button>
-              <button
-                type="button"
-                onClick={() => { setMfaToken(null); setMfaCode(''); setError('') }}
-                style={{ background: 'none', border: 'none', color: '#94A3B8', cursor: 'pointer', fontSize: 13, textAlign: 'left', padding: 0 }}
-              >
-                ← Back to login
-              </button>
-            </form>
-          ) : (
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div>
                 <label style={labelStyle}>Employee ID</label>
@@ -379,7 +317,6 @@ export default function Login() {
                 {loading ? 'Signing in...' : 'Sign in'}
               </button>
             </form>
-          )}
 
           <p style={{
             color: 'rgba(148, 163, 184, 0.45)',

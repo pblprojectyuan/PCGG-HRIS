@@ -95,9 +95,9 @@ describe('dashboard modules', () => {
     const position = screen.getByText('A very long position title')
     expect(position.style.fontSize).toBe('20px')
     expect(position.style.overflowWrap).toBe('anywhere')
-    expect(screen.getByText('Recent Payslips').compareDocumentPosition(screen.getByText('Recent attendance')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText('Recent payslips').compareDocumentPosition(screen.getByText('Recent attendance')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const attendanceCard = screen.getByText('Recent attendance').closest('.card')
-    const payslipCard = screen.getByText('Recent Payslips').parentElement.parentElement
+    const payslipCard = screen.getByText('Recent payslips').closest('.card')
     expect(payslipCard.nextElementSibling).toBe(attendanceCard)
     expect(container.querySelector('.dashboard-attendance-table').textContent).toContain('Time out')
   })

@@ -13,6 +13,10 @@ const { createShiftChangeService } = require('../modules/attendance/shift-change
 
 const shiftChangeService = createShiftChangeService(pool);
 
+router.use(authenticate, (req, res) => {
+  res.status(410).json({ error: 'Shift change requests are temporarily retired.' });
+});
+
 // GET /api/shift-changes?status=...&change_type=...
 router.get('/', authenticate, async (req, res) => {
   try {

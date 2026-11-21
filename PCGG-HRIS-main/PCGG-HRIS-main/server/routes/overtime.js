@@ -5,7 +5,7 @@
  * POST /api/overtime                  — File a new overtime request
  * GET  /api/overtime/payroll-pending  — Approved unpaid Pay records (HR/Payroll only)
  * PUT  /api/overtime/:id/approve      — Approve or reject an overtime request
- * PUT  /api/overtime/:id/actual-hours — Record actual hours after completion
+ * PUT  /api/overtime/:id/actual-hours — HR records actual hours for unpaid approved requests
  *
  * IMPORTANT: payroll-pending is registered BEFORE /:id/approve so Express does
  * not treat the literal string "payroll-pending" as an :id parameter.
@@ -51,7 +51,7 @@ router.post('/', authenticate, async (req, res) => {
 
 // ---------------------------------------------------------------------------
 // GET /api/overtime/payroll-pending
-// Returns Approved + Pay + is_paid=false records for payroll processing.
+// Returns approved, unpaid Pay records with actual hours for payroll processing.
 // Registered BEFORE /:id/approve to avoid Express treating "payroll-pending"
 // as an :id parameter.
 // ---------------------------------------------------------------------------
@@ -71,18 +71,19 @@ router.get(
 
 // ---------------------------------------------------------------------------
 // PUT /api/overtime/:id/approve
-// Approve or reject an overtime request.
+// HR approves with actual hours or rejects an overtime request.
 // ---------------------------------------------------------------------------
 router.put(
   '/:id/approve',
   authenticate,
-  requireRole('Super Administrator', 'HR Administrator', 'Department Supervisor'),
+  requireRole('Super Administrator', 'HR Administrator'),
   async (req, res) => {
     try {
       const request = await overtimeService.reviewRequest(req.params.id, req.user, req.body);
       if (!request) return res.status(404).json({ error: 'Overtime request not found.' });
       res.json(request);
     } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message });
       console.error('PUT /overtime/:id/approve error:', err);
       res.status(500).json({ error: 'An internal server error occurred.' });
     }
@@ -91,12 +92,9 @@ router.put(
 
 // ---------------------------------------------------------------------------
 // PUT /api/overtime/:id/actual-hours
-// Record actual hours after overtime completion.
-// Only allowed when status = 'Approved'.
-// compensation_type is always 'Pay' (CTO Filing has been removed) — explicitly
-// set is_paid = false so it is picked up by /overtime/payroll-pending.
+// HR can record actual hours for unpaid approved records, including legacy records.
 // ---------------------------------------------------------------------------
-router.put('/:id/actual-hours', authenticate, async (req, res) => {
+router.put('/:id/actual-hours', authenticate, requireRole('Super Administrator', 'HR Administrator'), async (req, res) => {
   try {
     const record = await overtimeService.recordActualHours(req.params.id, req.user, req.body.actual_hours);
     if (!record) return res.status(404).json({ error: 'Overtime request not found.' });

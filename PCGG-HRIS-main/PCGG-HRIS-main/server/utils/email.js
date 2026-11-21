@@ -238,7 +238,7 @@ If you did not request a password reset, please ignore this email.
  * Send email address verification link.
  */
 async function sendEmailVerificationEmail(toEmail, firstName, verifyToken) {
-  const verifyLink = `${APP_URL}/verify-email?token=${encodeURIComponent(verifyToken)}`;
+  const verifyLink = `${APP_URL}/verify-email#token=${encodeURIComponent(verifyToken)}`;
 
   const html = `
 <!DOCTYPE html>
@@ -256,13 +256,12 @@ async function sendEmailVerificationEmail(toEmail, firstName, verifyToken) {
         <p style="text-align:center;margin:24px 0;">
           <a href="${verifyLink}" style="display:inline-block;background:#D9B12E;color:#0A1F33;font-weight:700;text-decoration:none;padding:12px 32px;border-radius:8px;">Verify Email</a>
         </p>
-        <p style="color:#64748B;font-size:11px;word-break:break-all;font-family:monospace;">${verifyToken}</p>
       </td></tr>
     </table>
   </td></tr></table>
 </body></html>`.trim();
 
-  const text = `Hello ${firstName},\n\nVerify your PCGG HRIS email (24h):\n${verifyLink}\n\nToken: ${verifyToken}\n`;
+  const text = `Hello ${firstName},\n\nVerify your PCGG HRIS email (24h):\n${verifyLink}\n`;
 
   await sendMail({
     from: FROM,

@@ -4,10 +4,11 @@ import { formatComplianceDeadline } from '../modules/compliance-records/document
 import './PdsCompliance.css'
 
 export default function PdsComplianceNotice() {
-  const { status, data, reload } = usePdsCompliance()
+  const { status, data, error, reload } = usePdsCompliance()
   if (status === 'loading') return <p className="pds-compliance-loading" role="status">Checking PDS requirements...</p>
   if (status === 'error') return <div className="alert alert-warning" role="alert">
     <p>Your PDS requirements could not be loaded.</p>
+    {error && <p>{error}</p>}
     <button type="button" className="btn btn-secondary" onClick={reload}>Retry PDS requirements</button>
   </div>
   if (!data) return null

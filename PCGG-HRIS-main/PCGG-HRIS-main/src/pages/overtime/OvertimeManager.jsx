@@ -38,7 +38,7 @@ export default function OvertimeManager() {
   const [actualHoursModal, setActualHoursModal] = useState(null) // request
   const { modal, showError } = useModal()
 
-  const canApprove = isHR() || isSupervisor()
+  const canApprove = isHR()
   const showEmployeeCol = isHR() || isSupervisor()
 
   useEffect(() => {
@@ -129,7 +129,7 @@ export default function OvertimeManager() {
                     {req.actual_hours != null ? (
                       parseFloat(req.actual_hours).toFixed(2)
                     ) : (
-                      req.status === 'Approved' ? (
+                      canApprove && req.status === 'Approved' && !req.is_paid ? (
                         <button
                           className="btn btn-sm"
                           style={{ fontSize: 11 }}
@@ -335,6 +335,7 @@ function OvertimeRequestModal({ empId, onClose, onSuccess }) {
 
 function ApproveModal({ request, action, onClose, onSuccess }) {
   const [remarks, setRemarks] = useState('')
+  const [actualHours, setActualHours] = useState('')
   const [loading, setLoading] = useState(false)
   const { modal, showError } = useModal()
 
@@ -347,6 +348,7 @@ function ApproveModal({ request, action, onClose, onSuccess }) {
       await apiPut(`/overtime/${request.id}/approve`, {
         status: action,
         remarks: remarks || null,
+        ...(isApprove ? { actual_hours: Number(actualHours) } : {}),
       })
       onSuccess()
     } catch (err) {
@@ -380,6 +382,11 @@ function ApproveModal({ request, action, onClose, onSuccess }) {
               {request.reason && <div><strong>Reason:</strong> {request.reason}</div>}
             </div>
 
+            {isApprove && <div className="form-group">
+              <label htmlFor="approval-actual-hours">Actual Hours *</label>
+              <input id="approval-actual-hours" type="number" min="0.01" max="99.99" step="0.01" required
+                value={actualHours} onChange={e => setActualHours(e.target.value)} />
+            </div>}
             <div className="form-group">
               <label>Remarks {isApprove ? '(optional)' : ''}</label>
               <textarea
@@ -458,6 +465,7 @@ function ActualHoursModal({ request, onClose, onSuccess }) {
                 value={actualHours}
                 onChange={e => setActualHours(e.target.value)}
                 min="0.01"
+                max="99.99"
                 step="0.01"
                 placeholder="0.00"
                 required

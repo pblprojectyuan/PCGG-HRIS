@@ -7,6 +7,7 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
+const jwt = require('jsonwebtoken');
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { sendPasswordVerificationCode } = require('../utils/email');
@@ -16,10 +17,11 @@ const { validateLogin, validateResetRequest } = require('../middleware/validate'
 const {
   fetchUserProfile,
   signSessionToken,
-  signMfaChallengeToken,
+  issueEmailVerification,
   JWT_SECRET,
 } = require('../utils/auth-helpers');
 const { createAuthService } = require('../modules/identity/auth-service');
+const { createEmailActionsService } = require('../modules/identity/email-actions-service');
 const { createPasswordSecurityService } = require('../modules/identity/password-security-service');
 const { HR_ROLES } = require('../middleware/access');
 
@@ -27,10 +29,10 @@ const authService = createAuthService(pool, {
   comparePassword: (plain, hash) => passwordWork(() => bcrypt.compare(plain, hash)),
   fetchUserProfile,
   signSessionToken,
-  signMfaChallengeToken,
 });
 
 const budgets = getIdentityBudgets();
+const emailActions = createEmailActionsService(pool, { jwt, jwtSecret: JWT_SECRET, issueEmailVerification });
 const passwordSecurity = createPasswordSecurityService(pool, {
   comparePassword: (plain, hash) => passwordWork(() => bcrypt.compare(plain, hash)),
   hashPassword: (plain, rounds) => passwordWork(() => bcrypt.hash(plain, rounds)),
@@ -128,6 +130,24 @@ router.post('/password-reset-requests/:id/review', authenticate, requireRole(...
   }
 });
 
-require('./auth-mfa')(router);
+router.post('/verify-email', budgets.verifyEmail, async (req, res) => {
+  try {
+    res.json(await emailActions.verifyEmail(req.body));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    console.error('verify-email error:', err);
+    res.status(500).json({ error: 'Server error during email verification.' });
+  }
+});
+
+router.post('/resend-verification', authenticate, budgets.resend, async (req, res) => {
+  try {
+    res.json(await emailActions.resendVerification(req.user.emp_id));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    console.error('resend-verification error:', err);
+    res.status(500).json({ error: 'Server error.' });
+  }
+});
 
 module.exports = router;

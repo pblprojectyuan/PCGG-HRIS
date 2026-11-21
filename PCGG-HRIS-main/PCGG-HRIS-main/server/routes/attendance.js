@@ -77,7 +77,7 @@ router.get('/months', authenticate, async (req, res) => {
   }
 });
 
-// GET /api/attendance/wfh/today — Friday WFH clock status for logged-in employee
+// GET /api/attendance/wfh/today — WFH clock status for logged-in employee
 router.get('/wfh/today', authenticate, async (req, res) => {
   try {
     res.json(await attendanceService.getWfhStatus(req.user.emp_id));

@@ -243,7 +243,7 @@ export default function EmployeeDetail() {
       if (result?.email_verification_required) {
         if (employeeId === user.emp_id) {
           logout()
-          navigate('/login', { state: { emailChanged: true } })
+          navigate('/login', { state: { emailChanged: true, verificationWarning: result.verification_warning } })
           return
         }
       }
@@ -258,13 +258,13 @@ export default function EmployeeDetail() {
       const documentsRefreshed = await reloadDocumentSummary()
       if (documentsRefreshed) {
         if (result?.email_verification_required) {
-          showAlert('The employee must sign in and request a verification email for the new address. Existing sessions were signed out.', 'Email verification required')
+          showAlert(result.verification_warning || 'A verification email was sent to the new address. Existing sessions were signed out.', 'Email verification required')
         } else {
           showSuccess('Employee record saved successfully.', 'Saved')
         }
       }
     } catch (err) {
-      const notice = emailVerificationRequired ? ' The employee must sign in and request verification for the new email.' : ''
+      const notice = emailVerificationRequired ? ' Check the new email address for verification or sign in to request another link.' : ''
       showError(saved ? `The employee was saved, but the page could not refresh. Reload to see the changes.${notice}` : (err.message || 'Failed to save changes.'), saved ? 'Refresh Failed' : 'Save Failed')
     }
   }
@@ -326,7 +326,7 @@ export default function EmployeeDetail() {
             title="Downloads the filed PDS workbook">Download PDS XLSX</button>
           {isHR() && !editing && <button className="btn btn-primary" onClick={()=>{setForm(emp);setEditing(true)}}>Edit Profile</button>}
           {isMyProfile && !editing && (
-            <Link to="/account/security" className="btn btn-secondary">Security (MFA)</Link>
+            <Link to="/account/security" className="btn btn-secondary">Account Security</Link>
           )}
           {editing && <>
             <button className="btn btn-secondary" onClick={()=>{setForm(emp);setEditing(false)}}>Cancel</button>
@@ -499,7 +499,7 @@ export default function EmployeeDetail() {
                     <div className="info-item"><label>Plantilla Item</label><p>{selectedPlantilla.position_title} ({selectedPlantilla.item_number})</p></div>
                   )}
                   <div className="info-item"><label>Salary Grade & Step</label><p>{selectedSalaryGrade ? `SG ${selectedSalaryGrade} - Step ${emp.step || 1}` : '—'}</p></div>
-                  <div className="info-item"><label>Current Salary</label><p>₱{getCurrentSalary().toLocaleString()}</p></div>
+                  <div className="info-item"><label>Current Salary</label><p>{emp.monthly_salary != null ? `₱${Number(emp.monthly_salary).toLocaleString()}` : emp.salary != null ? `₱${Number(emp.salary).toLocaleString()}` : '—'}</p></div>
                   <div className="info-item"><label>Role</label><p>{emp.role}</p></div>
                   <div className="info-item"><label>Employment Type</label>
                     <p>

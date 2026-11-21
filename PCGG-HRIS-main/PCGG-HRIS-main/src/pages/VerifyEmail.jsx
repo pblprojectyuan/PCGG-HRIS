@@ -1,95 +1,100 @@
-import { useState, useEffect } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiPost, getToken } from '../utils/api'
+import './VerifyEmail.css'
 
 export default function VerifyEmail() {
   const { user, logout, refreshUser, resendVerification } = useAuth()
-  const [searchParams] = useSearchParams()
+  const location = useLocation()
   const navigate = useNavigate()
-  const [token, setToken] = useState(searchParams.get('token') || '')
+  const started = useRef(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState('')
 
   useEffect(() => {
-    const urlToken = searchParams.get('token')
-    if (urlToken) handleVerify(urlToken)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    if (started.current) return
+    started.current = true
+    const query = new URLSearchParams(location.search)
+    const fragment = new URLSearchParams(location.hash.slice(1))
+    const token = fragment.get('token') || query.get('token')
 
-  const handleVerify = async (verifyToken) => {
-    setLoading(true)
-    setError('')
-    setMessage('')
-    try {
-      await apiPost('/auth/verify-email', { token: verifyToken || token })
-      if (getToken()) {
-        await refreshUser()
-        setMessage('Email verified! Redirecting to dashboard…')
-        setTimeout(() => navigate('/dashboard'), 1500)
-      } else {
-        setMessage('Email verified! Sign in to continue.')
-        setTimeout(() => navigate('/login', { state: { verified: true } }), 1500)
-      }
-    } catch (err) {
-      setError(err.message || 'Verification failed.')
-    } finally {
-      setLoading(false)
+    if (token) {
+      query.delete('token')
+      fragment.delete('token')
+      const search = query.toString()
+      const hash = fragment.toString()
+      navigate({ pathname: location.pathname, search: search ? `?${search}` : '', hash: hash ? `#${hash}` : '' }, { replace: true, state: null })
+      setLoading('verify')
+      apiPost('/auth/verify-email', { token }).then(async () => {
+        if (getToken()) {
+          try {
+            await refreshUser()
+            navigate('/dashboard', { replace: true })
+            return
+          } catch (refreshError) {
+            console.error('Could not refresh the verified session:', refreshError)
+            logout()
+          }
+        }
+        navigate('/login', { replace: true, state: { verified: true } })
+      }).catch(err => {
+        setError(err.message || 'Verification failed. Please request a new email.')
+        setLoading('')
+      })
+    } else if (location.state?.sendOnArrival && user) {
+      navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: null })
+      setLoading('send')
+      resendVerification().then(result => {
+        setMessage(result.message || 'Verification email sent.')
+      }).catch(err => {
+        setError(err.message || 'Could not send the verification email. Please try again.')
+      }).finally(() => setLoading(''))
     }
-  }
+  }, [location, navigate, user, logout, refreshUser, resendVerification])
 
   const handleResend = async () => {
-    setLoading(true)
+    setLoading('send')
     setError('')
+    setMessage('')
     try {
       const result = await resendVerification()
       setMessage(result.message || 'Verification email sent.')
     } catch (err) {
-      setError(err.message)
+      setError(err.message || 'Could not send the verification email. Please try again.')
     } finally {
-      setLoading(false)
+      setLoading('')
     }
   }
 
   return (
-    <div style={{
-      minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-      background: 'linear-gradient(180deg, #0A1F33 0%, #0F2F4F 100%)', padding: 24,
-    }}>
-      <div className="card" style={{ maxWidth: 440, width: '100%', padding: 32, background: '#fff', borderRadius: 12 }}>
-        <h2 style={{ marginTop: 0 }}>Verify your email</h2>
-        <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>
-          {user?.email ? (
-            <>Check <strong>{user.email}</strong> for a verification link, or request a new email below.</>
-          ) : (
-            'Enter the verification token from your email.'
-          )}
+    <main className="verify-page">
+      <section className="verify-card" aria-labelledby="verify-heading">
+        <div className="verify-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="5" width="18" height="14" rx="2" />
+            <path d="m3 7 9 6 9-6" />
+          </svg>
+        </div>
+        <span className="verify-eyebrow">PCGG HRIS &middot; ACCOUNT SECURITY</span>
+        <h1 id="verify-heading">{loading === 'verify' ? 'Verifying your email' : 'Check your inbox'}</h1>
+        <p className="verify-description">
+          {loading === 'verify' ? 'Please wait while we confirm your email address.' : user?.email
+            ? <>Check <strong>{user.email}</strong> for a verification link. Open the link to continue.</>
+            : 'Open the verification link in your email to confirm your address. If you need a new link, sign in first.'}
         </p>
-
-        {message && <div style={{ background: 'var(--success-bg)', color: 'var(--success)', padding: 12, borderRadius: 8, marginBottom: 16 }}>{message}</div>}
-        {error && <div style={{ background: 'var(--danger-bg)', color: 'var(--danger)', padding: 12, borderRadius: 8, marginBottom: 16 }}>{error}</div>}
-
-        <div className="form-group">
-          <label>Verification token</label>
-          <input
-            value={token}
-            onChange={e => setToken(e.target.value)}
-            placeholder="Paste token from email"
-            style={{ width: '100%' }}
-          />
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 16 }}>
-          <button type="button" className="btn btn-primary" disabled={loading || !token} onClick={() => handleVerify()}>
-            {loading ? 'Verifying…' : 'Verify email'}
-          </button>
-          {user && <button type="button" className="btn btn-secondary" disabled={loading} onClick={handleResend}>
-            Resend verification email
-          </button>}
-          {user ? <button type="button" className="btn btn-secondary" onClick={logout}>Sign out</button> : <Link to="/login">Sign in</Link>}
-        </div>
-      </div>
-    </div>
+        {loading === 'send' && <p className="verify-notice" role="status">Sending your verification email...</p>}
+        {message && <p className="verify-notice verify-notice--success" role="status">{message}</p>}
+        {error && <p className="verify-notice verify-notice--error" role="alert">{error}</p>}
+        {user && <button type="button" className="btn btn-primary verify-action" disabled={Boolean(loading)} onClick={handleResend}>
+          Resend verification email
+        </button>}
+        {user
+          ? <button type="button" className="verify-link" disabled={Boolean(loading)} onClick={logout}>Sign out</button>
+          : <Link className="verify-link" to="/login">Back to sign in</Link>}
+        <p className="verify-help">The link expires after 24 hours. Check your spam folder if it does not arrive.</p>
+      </section>
+    </main>
   )
 }

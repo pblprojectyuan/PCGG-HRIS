@@ -78,11 +78,11 @@ export default function DTRView() {
         // Build overtime map — approved overtime for this month
         const oMap = {}
         ;(overtimeData || []).forEach(ot => {
-          if (ot.status !== 'Approved') return
+          if (ot.status !== 'Approved' || ot.actual_hours == null || Number(ot.actual_hours) <= 0) return
           const d = ot.overtime_date?.split('T')[0] || ot.overtime_date
           if (!d || !d.startsWith(month)) return
           oMap[d] = {
-            hours: parseFloat(ot.actual_hours || ot.planned_hours || 0),
+            hours: Number(ot.actual_hours),
             compensation_type: ot.compensation_type || 'Pay',
             overtime_id: ot.overtime_id,
           }

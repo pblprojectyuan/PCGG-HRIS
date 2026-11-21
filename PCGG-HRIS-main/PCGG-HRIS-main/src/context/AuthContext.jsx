@@ -35,14 +35,6 @@ export function AuthProvider({ children }) {
     try {
       const data = await apiPost('/auth/login', { emp_id: empId, password })
 
-      if (data.mfaRequired && data.mfaToken) {
-        return {
-          success: true,
-          mfaRequired: true,
-          mfaToken: data.mfaToken,
-        }
-      }
-
       if (data.success && data.token) {
         applySession(data)
         return {
@@ -54,22 +46,6 @@ export function AuthProvider({ children }) {
       return { success: false, error: data.error || 'Login failed.' }
     } catch (err) {
       return { success: false, error: err.message || 'Unable to connect to server.' }
-    }
-  }
-
-  const completeMfaLogin = async (mfaToken, code) => {
-    try {
-      const data = await apiPost('/auth/login/mfa-verify', { mfaToken, code })
-      if (data.success && data.token) {
-        applySession(data)
-        return {
-          success: true,
-          emailVerificationRequired: Boolean(data.emailVerificationRequired),
-        }
-      }
-      return { success: false, error: data.error || 'MFA verification failed.' }
-    } catch (err) {
-      return { success: false, error: err.message || 'MFA verification failed.' }
     }
   }
 
@@ -130,7 +106,6 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider value={{
       user,
       login,
-      completeMfaLogin,
       logout,
       refreshUser,
       resendVerification,

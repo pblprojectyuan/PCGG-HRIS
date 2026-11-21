@@ -70,6 +70,10 @@ describe('Apps Script email', () => {
       expect.objectContaining({ maxRedirects: 0, timeout: 15000 }),
     );
     expect(axios.get).toHaveBeenCalledWith('https://script.googleusercontent.com/macros/echo?token=example', expect.objectContaining({ maxRedirects: 0 }));
+    const mail = axios.post.mock.calls[0][1];
+    expect(mail.html).toContain('/verify-email#token=test-token');
+    expect(mail.html).not.toContain('>test-token<');
+    expect(mail.text).not.toContain('Token: test-token');
   });
 
   test.each([

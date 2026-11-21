@@ -27,14 +27,15 @@ test.each(['Regular Employee', 'Department Supervisor', 'Payroll Officer', 'Fina
 test.each(['HR Administrator', 'Super Administrator'])('allows %s and keeps proof follow-up out of approval totals', async role => {
   const { pool, service } = setup();
   const result = await service.getUpdates({ role });
-  expect(result.pending_total).toBe(28);
+  expect(result.pending_total).toBe(21);
   expect(result.queues).toHaveLength(4);
+  expect(result.queues.find(queue => queue.key === 'shift-changes')).toEqual({ key: 'shift-changes', total: 0, rows: [] });
   expect(result.queues[0].rows[0]).not.toHaveProperty('total');
   expect(result.incomplete_proofs).toMatchObject({
     total: 1, page: 1, per_page: 5,
     rows: [{ emp_id: 'DEMO-1', missing_count: 2 }],
   });
-  for (const [sql, params] of pool.query.mock.calls.slice(0, 4)) {
+  for (const [sql, params] of pool.query.mock.calls.slice(0, 3)) {
     expect(sql).toContain('WHERE r.status = $1');
     expect(sql).toContain('ORDER BY r.created_at ASC, r.id ASC LIMIT $2');
     expect(params).toEqual(['Pending', 5]);
@@ -42,7 +43,7 @@ test.each(['HR Administrator', 'Super Administrator'])('allows %s and keeps proo
       expect(sql).toContain('r.archived_at IS NULL');
     }
   }
-  expect(pool.query.mock.calls[4][0]).toContain('WHERE archived_at IS NULL AND subfolder_slot IN (1, 3)');
+  expect(pool.query.mock.calls[3][0]).toContain('WHERE archived_at IS NULL AND subfolder_slot IN (1, 3)');
 });
 
 test('requires matching proof for every certification entry and ignores unrelated or stale keys', async () => {
@@ -89,7 +90,7 @@ test('returns genuine empty results and propagates database failures', async () 
 test('fails explicitly instead of silently omitting employees above the workforce budget', async () => {
   const { service, pool } = setup(Array.from({ length: 1001 }, () => employee));
   await expect(service.getUpdates(user)).rejects.toMatchObject({ status: 413, code: 'RESOURCE_LIMIT' });
-  expect(pool.query.mock.calls[4][0]).toContain('LIMIT 1001');
+  expect(pool.query.mock.calls[3][0]).toContain('LIMIT 1001');
 });
 
 test('searches names and IDs across all pages before paginating without changing overall totals', async () => {
@@ -102,7 +103,7 @@ test('searches names and IDs across all pages before paginating without changing
   });
   const byId = await service.getUpdates(user, { pds_search: 'demo-11' });
   expect(byId.incomplete_proofs.rows).toHaveLength(1);
-  expect(byId.pending_total).toBe(28);
+  expect(byId.pending_total).toBe(21);
   const noMatch = await service.getUpdates(user, { pds_search: '%' });
   expect(noMatch.incomplete_proofs).toMatchObject({ total: 0, overall_total: 12, page: 1, rows: [] });
   const cleared = await service.getUpdates(user, { pds_search: ' ' });
