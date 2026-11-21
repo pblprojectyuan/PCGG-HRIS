@@ -104,6 +104,12 @@ test('previews PDS workbooks and creates employees only after HR confirms requir
   expect(screen.getByLabelText('Biometric ID').value).toBe('1001')
   expect(screen.getByLabelText('Monthly salary').value).toBe('₱50,000')
   fireEvent.change(screen.getByLabelText('Initial password'), { target: { value: 'unique-temp-password' } })
+  const pcn = screen.getByText('PhilSys Card Number (PCN)').parentElement.querySelector('input')
+  fireEvent.change(pcn, { target: { value: '1234' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create 1 employee' }))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/PhilSys Card Number/)
+  expect(mocks.apiPost).toHaveBeenCalledTimes(1)
+  fireEvent.change(pcn, { target: { value: '1234567890123456' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create 1 employee' }))
 
   await screen.findByText('PCGG-2026-001', { exact: false })
@@ -114,7 +120,7 @@ test('previews PDS workbooks and creates employees only after HR confirms requir
     pds_record_id: '42',
     first_name: 'Ada',
     last_name: 'Lovelace',
-    pds: { middle_name: 'Augusta', tin_no: '123456789000' },
+    pds: { middle_name: 'Augusta', tin_no: '123-456-789-000', philsys_no: '1234-5678-9012-3456' },
     deployed_department_id: 2,
     deployed_division_id: 3,
     deployed_sub_unit_id: 4,
@@ -123,6 +129,33 @@ test('previews PDS workbooks and creates employees only after HR confirms requir
     position: 'Research Analyst I',
     password: 'unique-temp-password',
   }))
+})
+
+test('manual employee entry copies and synchronizes the permanent address', async () => {
+  render(<MemoryRouter><EmployeeList /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: '+ Add Employee' }))
+  const [residential, permanent] = screen.getAllByLabelText('Street')
+  fireEvent.change(residential, { target: { value: 'First Street' } })
+  const same = screen.getByRole('checkbox', { name: 'Permanent address is the same as residential address' })
+  fireEvent.click(same)
+  expect(permanent.value).toBe('First Street')
+  expect(permanent.disabled).toBe(true)
+  fireEvent.change(residential, { target: { value: 'Second Street' } })
+  expect(permanent.value).toBe('Second Street')
+  fireEvent.click(same)
+  fireEvent.change(residential, { target: { value: 'Third Street' } })
+  expect(permanent.value).toBe('Second Street')
+  expect(permanent.disabled).toBe(false)
+  const field = (label, selector = 'input') => screen.getByText(label, { selector: 'label' }).parentElement.querySelector(selector)
+  await waitFor(() => expect(field('Employee ID').value).toBe('PCGG-2026-001'))
+  await waitFor(() => expect(field('Employment Type', 'select').options.length).toBeGreaterThan(1))
+  fireEvent.change(field('Position Title'), { target: { value: 'Analyst' } })
+  fireEvent.change(field('Employment Type', 'select'), { target: { value: 'Permanent' } })
+  fireEvent.change(field('Salary Grade', 'select'), { target: { value: '11' } })
+  fireEvent.submit(screen.getByRole('button', { name: 'Save Employee' }).closest('form'))
+  await waitFor(() => expect(mocks.addEmployee).toHaveBeenCalledWith(expect.objectContaining({
+    pds: expect.objectContaining({ residential_address: { street: 'Third Street' }, permanent_address: { street: 'Second Street' } }),
+  })))
 })
 
 test('shows validation feedback immediately when Create is clicked with missing assignment fields', async () => {

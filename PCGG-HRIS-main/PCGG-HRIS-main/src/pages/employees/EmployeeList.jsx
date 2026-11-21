@@ -6,8 +6,8 @@ import { apiGet, apiPost } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import EmployeeTable from '../../components/EmployeeTable'
 import { useModal } from '../../components/AppModals'
-import { NAME_EXTENSIONS, NAME_EXTENSION_LABELS } from '../../utils/pdsValidation'
-import PDSForm from './PDSForm'
+import { NAME_EXTENSIONS, NAME_EXTENSION_LABELS, fieldError } from '../../utils/pdsValidation'
+import PDSForm, { AddressBlock } from './PDSForm'
 
 const normType = s => (s || '').replace(/[\s-]/g, '').toUpperCase()
 
@@ -26,6 +26,7 @@ function Modal({ onClose, onSave, departments, positions, existingEmails }) {
   const [employmentTypes, setEmploymentTypes] = useState([])
   const [salaryGrades, setSalaryGrades] = useState([])
   const [saving, setSaving] = useState(false)
+  const [sameAddress, setSameAddress] = useState(false)
   const [emailError, setEmailError] = useState('')
   const { modal, showAlert } = useModal()
 
@@ -43,6 +44,15 @@ function Modal({ onClose, onSave, departments, positions, existingEmails }) {
   }, [])
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+  const setAddress = (group, key, value) => setForm(f => {
+    const address = { ...(f.pds?.[group] || {}), [key]: value }
+    return { ...f, pds: { ...f.pds, [group]: address,
+      ...(group === 'residential_address' && sameAddress ? { permanent_address: { ...address } } : {}) } }
+  })
+  const changeSameAddress = checked => {
+    setSameAddress(checked)
+    if (checked) setForm(f => ({ ...f, pds: { ...f.pds, permanent_address: { ...(f.pds?.residential_address || {}) } } }))
+  }
 
   const seat = plantillaItems.find(p => String(p.id) === String(form.plantilla_id))
   const maxStep = seat?.salary_grade === 33 ? 2 : 8
@@ -290,6 +300,13 @@ function Modal({ onClose, onSave, departments, positions, existingEmails }) {
                 <input value="Regular Employee" readOnly />
                 <small>Assigned automatically. Authorized administrators may change it later.</small>
               </div>
+              <AddressBlock label="Residential Address" addr={form.pds?.residential_address} editing
+                onChange={(key, value) => setAddress('residential_address', key, value)} />
+              <div style={{ gridColumn: 'span 2' }}>
+                <label><input type="checkbox" checked={sameAddress} onChange={e => changeSameAddress(e.target.checked)} /> Permanent address is the same as residential address</label>
+              </div>
+              <AddressBlock label="Permanent Address" addr={form.pds?.permanent_address} editing disabled={sameAddress}
+                onChange={(key, value) => setAddress('permanent_address', key, value)} />
             </div>
           </div>
           <div className="modal-footer">
@@ -458,6 +475,11 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
     ))
     if (incomplete !== -1) {
       setError(`Complete required fields for ${imports[incomplete].file_name}; passwords must contain 8–128 characters.`)
+      return
+    }
+    const invalidPcn = imports.find(item => !created[item.import_id] && fieldError('philsys_no', item.pds?.philsys_no))
+    if (invalidPcn) {
+      setError(`Correct the PhilSys Card Number for ${invalidPcn.file_name}: ${fieldError('philsys_no', invalidPcn.pds.philsys_no)}.`)
       return
     }
     const duplicate = imports.find((item, index) => existingEmails.includes(item.email.trim().toLowerCase())

@@ -7,7 +7,7 @@ import { saveBlob } from '../../utils/download'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import PDSForm, { EMPTY_PDS, AddressBlock } from './PDSForm'
-import { sanitizePDSForm } from '../../utils/pdsValidation'
+import { fieldError, sanitizePDSForm } from '../../utils/pdsValidation'
 import EmployeeDocumentFolders from '../documents/EmployeeDocumentFolders'
 import { documentsTabLabel } from '../../modules/compliance-records/document-rules'
 
@@ -221,6 +221,10 @@ export default function EmployeeDetail() {
     // cleaned values, tell the user what changed, and let them review
     // before clicking Save again — this avoids surprising a saved record.
     if (form.pds) {
+      if (form.pds.philsys_no !== emp.pds?.philsys_no && fieldError('philsys_no', form.pds.philsys_no)) {
+        showError(fieldError('philsys_no', form.pds.philsys_no), 'Invalid PhilSys Card Number')
+        return
+      }
       const { pds: cleaned, changes } = sanitizePDSForm(form.pds)
       if (changes.length > 0) {
         setForm(f => ({ ...f, pds: cleaned }))

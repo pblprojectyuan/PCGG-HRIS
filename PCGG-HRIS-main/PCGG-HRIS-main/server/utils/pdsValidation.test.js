@@ -1,4 +1,17 @@
-const { sanitizePDS } = require('./pdsValidation');
+const { sanitizePDS, validPCN } = require('./pdsValidation');
+
+test.each(['0917-123-4567', '+63-917-123-4567', '+639171234567'])('preserves valid mobile %s', value => {
+  const { pds, changes } = sanitizePDS({ mobile_no: value });
+  expect(pds.mobile_no).toBe('+639171234567');
+  expect(changes).toEqual([]);
+});
+
+test('validates new PCNs while leaving legacy values untouched by sanitization', () => {
+  expect(validPCN('1234-5678-9012-3456')).toBe(true);
+  expect(validPCN('1234567890123456')).toBe(true);
+  expect(validPCN('legacy')).toBe(false);
+  expect(sanitizePDS({ philsys_no: 'legacy' }).pds.philsys_no).toBe('legacy');
+});
 
 test('normalizes TIN and mobile values containing separators and other non-digits', () => {
   const { pds, changes } = sanitizePDS({

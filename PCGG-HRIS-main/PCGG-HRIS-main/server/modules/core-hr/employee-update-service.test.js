@@ -7,6 +7,7 @@ function makeFixture({ employeeRows = [{
   const client = { query: jest.fn(), release: jest.fn() };
   client.query.mockImplementation((sql) => {
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return Promise.resolve({ rows: [], rowCount: 1 });
+    if (/SELECT pds->>'philsys_no'/.test(sql)) return Promise.resolve({ rows: [{ philsys_no: 'legacy-value' }] });
     if (/SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id, email FROM employees/.test(sql)) {
       return Promise.resolve({ rows: employeeRows });
     }
@@ -31,6 +32,13 @@ function makeFixture({ employeeRows = [{
 }
 
 describe('employee update service', () => {
+  test('preserves unchanged legacy PCNs but rejects changed invalid ones', async () => {
+    const unchanged = makeFixture();
+    await expect(unchanged.service.update('EMP-1', { pds: { philsys_no: 'legacy-value' } }, 'EMP-1', false)).resolves.toMatchObject({ message: 'Employee updated successfully.' });
+    const changed = makeFixture();
+    await expect(changed.service.update('EMP-1', { pds: { philsys_no: 'invalid-new' } }, 'EMP-1', false)).rejects.toMatchObject({ status: 400, message: 'PhilSys Card Number must contain 16 digits.' });
+    expect(changed.client.query.mock.calls.some(([sql]) => sql === 'ROLLBACK')).toBe(true);
+  });
   test('updates profile fields and returns the existing response shape', async () => {
     const fixture = makeFixture();
 

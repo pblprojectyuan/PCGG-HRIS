@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext'
 import { THEMES, useTheme } from '../../context/ThemeContext'
 import { apiGet, apiPut } from '../../utils/api'
 import { PROFILE_CONTACT_KEYS, prepareProfileContactUpdate, profileContactErrors, profileContactValues } from '../../modules/core-hr/profile-contact'
+import { updateFormattedPDSInput, pdsInputMaxLength } from '../../utils/pdsValidation'
 import PageGuide from '../../components/PageGuide'
 import ProfileAvatar from '../../components/ProfileAvatar'
 import ProfilePhotoControls from '../../components/ProfilePhotoControls'
@@ -11,7 +12,7 @@ import './Settings.css'
 
 const CONTACT_FIELDS = [
   { key: 'email', label: 'PDS contact email', type: 'email', autoComplete: 'email' },
-  { key: 'mobile_no', label: 'Mobile number', type: 'tel', autoComplete: 'tel', hint: 'Use 09171234567 or +639171234567.' },
+  { key: 'mobile_no', label: 'Mobile number', type: 'tel', autoComplete: 'tel', hint: 'Use 0917-123-4567 or +63-917-123-4567.' },
   { key: 'telephone_no', label: 'Telephone / landline', type: 'tel', autoComplete: 'off' },
 ]
 
@@ -157,7 +158,8 @@ export default function Settings() {
                   <input id={`settings-${field.key}`} name={field.key} type={field.type} autoComplete={field.autoComplete}
                     value={draft[field.key]} aria-invalid={submitted && !!errors[field.key]}
                     aria-describedby={submitted && errors[field.key] ? `settings-${field.key}-error` : field.hint ? `settings-${field.key}-hint` : undefined}
-                    onChange={event => { setDraft(current => ({ ...current, [field.key]: event.target.value })); setMessage(''); setSaveError('') }} />
+                    maxLength={pdsInputMaxLength(field.key)}
+                    onChange={event => { updateFormattedPDSInput(field.key, event, draft[field.key], value => setDraft(current => ({ ...current, [field.key]: value }))); setMessage(''); setSaveError('') }} />
                   {field.hint && <small id={`settings-${field.key}-hint`} className="settings-note">{field.hint}</small>}
                   {submitted && errors[field.key] && <p id={`settings-${field.key}-error`} className="settings-field-error" role="alert">{errors[field.key]}</p>}
                 </div>)}

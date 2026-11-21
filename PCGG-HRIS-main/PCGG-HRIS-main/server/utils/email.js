@@ -1,53 +1,101 @@
 /**
  * Email Service — PCGG HRIS
- * Uses Nodemailer with a configurable SMTP relay.
+ * Uses a configurable SMTP relay or a Google Apps Script HTTPS endpoint.
  *
  * Configuration via environment variables:
  *   SMTP_HOST, SMTP_PORT, SMTP_TLS — relay host, port and tls/starttls mode
  *   SMTP_USER, SMTP_PASS — relay credentials (optional for trusted relays)
  *   SMTP_FROM — authorized sender address
+ *   EMAIL_TRANSPORT — smtp (default) or apps-script
+ *   APPS_SCRIPT_MAIL_URL, APPS_SCRIPT_MAIL_SECRET — web app URL and shared secret
  *   APP_URL   — Base URL of the app (e.g. http://192.168.1.7:3000)
  */
 const nodemailer = require('nodemailer');
+const axios = require('axios');
 
-// ── Transporter ──────────────────────────────────────────────────────────────
-const smtpMode = process.env.SMTP_TLS || 'starttls';
-if (!['tls', 'starttls', 'none'].includes(smtpMode)) {
-  throw new Error('SMTP_TLS must be tls, starttls, or none.');
+const transportMode = process.env.EMAIL_TRANSPORT || 'smtp';
+if (!['smtp', 'apps-script'].includes(transportMode)) {
+  throw new Error('EMAIL_TRANSPORT must be smtp or apps-script.');
 }
-const smtpPort = Number(process.env.SMTP_PORT || (smtpMode === 'tls' ? 465 : 587));
-if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
-  throw new Error('SMTP_PORT must be a valid port number.');
-}
-if (Boolean(process.env.SMTP_USER) !== Boolean(process.env.SMTP_PASS)) {
-  throw new Error('SMTP_USER and SMTP_PASS must be configured together.');
-}
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST || 'smtp.gmail.com',
-  port: smtpPort,
-  secure: smtpMode === 'tls',
-  requireTLS: smtpMode === 'starttls',
-  ...(smtpMode === 'none' ? { ignoreTLS: true } : {}),
-  ...(process.env.SMTP_USER ? {
-    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-  } : {}),
-});
-
-/**
- * Verify SMTP connection on startup (non-fatal — just logs).
- */
-transporter.verify((err) => {
-  if (err) {
-    console.warn('[Email] SMTP connection failed:', err.message);
-    console.warn('[Email] Password reset emails will not be sent until SMTP is configured.');
-  } else {
-    console.log('[Email] SMTP ready — using', process.env.SMTP_USER);
+let transporter;
+let appsScriptUrl;
+if (transportMode === 'smtp') {
+  const smtpMode = process.env.SMTP_TLS || 'starttls';
+  if (!['tls', 'starttls', 'none'].includes(smtpMode)) {
+    throw new Error('SMTP_TLS must be tls, starttls, or none.');
   }
-});
+  const smtpPort = Number(process.env.SMTP_PORT || (smtpMode === 'tls' ? 465 : 587));
+  if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+    throw new Error('SMTP_PORT must be a valid port number.');
+  }
+  if (Boolean(process.env.SMTP_USER) !== Boolean(process.env.SMTP_PASS)) {
+    throw new Error('SMTP_USER and SMTP_PASS must be configured together.');
+  }
+  transporter = nodemailer.createTransport({
+    host: process.env.SMTP_HOST || 'smtp.gmail.com',
+    port: smtpPort,
+    secure: smtpMode === 'tls',
+    requireTLS: smtpMode === 'starttls',
+    ...(smtpMode === 'none' ? { ignoreTLS: true } : {}),
+    ...(process.env.SMTP_USER ? {
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+    } : {}),
+  });
+
+  transporter.verify((err) => {
+    if (err) {
+      console.warn('[Email] SMTP connection failed:', err.message);
+      console.warn('[Email] Password reset emails will not be sent until SMTP is configured.');
+    } else {
+      console.log('[Email] SMTP ready — using', process.env.SMTP_USER);
+    }
+  });
+} else {
+  try {
+    appsScriptUrl = new URL(process.env.APPS_SCRIPT_MAIL_URL);
+  } catch {
+    throw new Error('APPS_SCRIPT_MAIL_URL must be a valid Google Apps Script web app URL.');
+  }
+  if (appsScriptUrl.protocol !== 'https:' || appsScriptUrl.hostname !== 'script.google.com' ||
+      appsScriptUrl.port || appsScriptUrl.username || appsScriptUrl.password ||
+      appsScriptUrl.search || appsScriptUrl.hash ||
+      !/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(appsScriptUrl.pathname)) {
+    throw new Error('APPS_SCRIPT_MAIL_URL must be a valid Google Apps Script web app URL.');
+  }
+  if (!process.env.APPS_SCRIPT_MAIL_SECRET) {
+    throw new Error('APPS_SCRIPT_MAIL_SECRET is required for Apps Script email.');
+  }
+}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const APP_URL  = process.env.APP_URL  || 'http://localhost:3000';
 const FROM     = process.env.SMTP_FROM || process.env.SMTP_USER || '';
+
+async function sendMail(message) {
+  if (transportMode === 'smtp') return transporter.sendMail(message);
+
+  try {
+    const options = { timeout: 15000, maxRedirects: 0, maxContentLength: 65536,
+      validateStatus: status => status >= 200 && status < 400 };
+    let response = await axios.post(appsScriptUrl.href, {
+      secret: process.env.APPS_SCRIPT_MAIL_SECRET,
+      to: message.to, subject: message.subject, text: message.text, html: message.html,
+    }, options);
+    if (response.status === 302 || response.status === 303) {
+      const redirect = new URL(response.headers.location);
+      if (redirect.protocol !== 'https:' || redirect.hostname !== 'script.googleusercontent.com' ||
+          redirect.port || redirect.username || redirect.password) {
+        throw new Error('Invalid response redirect.');
+      }
+      response = await axios.get(redirect.href, options);
+    }
+    if (response.status !== 200 || response.data?.ok !== true) {
+      throw new Error('The email endpoint did not confirm sending.');
+    }
+  } catch {
+    throw new Error('Apps Script email sending failed. Check the endpoint, secret, authorization and Google quota.');
+  }
+}
 
 // Escape user-supplied values before embedding them in HTML email bodies.
 function escHtml(value) {
@@ -177,7 +225,7 @@ If you did not request a password reset, please ignore this email.
 — PCGG Human Resources Information System
   `.trim();
 
-  await transporter.sendMail({
+  await sendMail({
     from: FROM,
     to: toEmail,
     subject: 'PCGG HRIS — Password Reset Request',
@@ -216,7 +264,7 @@ async function sendEmailVerificationEmail(toEmail, firstName, verifyToken) {
 
   const text = `Hello ${firstName},\n\nVerify your PCGG HRIS email (24h):\n${verifyLink}\n\nToken: ${verifyToken}\n`;
 
-  await transporter.sendMail({
+  await sendMail({
     from: FROM,
     to: toEmail,
     subject: 'PCGG HRIS — Verify Your Email Address',
@@ -227,7 +275,7 @@ async function sendEmailVerificationEmail(toEmail, firstName, verifyToken) {
 
 async function sendPasswordVerificationCode(toEmail, firstName, code, purpose) {
   const action = purpose === 'reset' ? 'reset your password' : 'change your password';
-  await transporter.sendMail({
+  await sendMail({
     from: FROM,
     to: toEmail,
     subject: 'PCGG HRIS - Password verification code',

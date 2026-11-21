@@ -15,7 +15,7 @@
  * editable.
  */
 import { useState, useEffect, useId } from 'react'
-import { NAME_EXTENSIONS, NAME_EXTENSION_LABELS, CITIZENSHIP_TYPES, fieldError, maxPossibleHours } from '../../utils/pdsValidation'
+import { NAME_EXTENSIONS, NAME_EXTENSION_LABELS, CITIZENSHIP_TYPES, fieldError, updateFormattedPDSInput, pdsInputMaxLength, maxPossibleHours } from '../../utils/pdsValidation'
 import { apiGet } from '../../utils/api'
 import PDSProofPanel from '../documents/PDSProofPanel'
 
@@ -105,13 +105,14 @@ function SectionCard({ title, subtitle, children }) {
   )
 }
 
-export function AddressBlock({ label, addr, editing, onChange }) {
+export function AddressBlock({ label, addr, editing, onChange, disabled = false }) {
+  const id = useId()
   const fields = [['house_no','House/Block/Lot No.'],['street','Street'],['subdivision','Subdivision/Village'],
     ['barangay','Barangay'],['city_municipality','City/Municipality'],['province','Province'],['zip_code','ZIP Code']]
   if (!editing) return (
     <div className="info-item" style={{ gridColumn:'span 2' }}>
       {label && <label>{label}</label>}
-      <p>{addr ? `${addr.house_no} ${addr.street}, ${addr.subdivision}, ${addr.barangay}, ${addr.city_municipality}, ${addr.province} ${addr.zip_code}` : '—'}</p>
+      <p>{addr ? [[addr.house_no, addr.street].filter(Boolean).join(' '), addr.subdivision, addr.barangay, addr.city_municipality, [addr.province, addr.zip_code].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '—' : '—'}</p>
     </div>
   )
   return (
@@ -120,8 +121,8 @@ export function AddressBlock({ label, addr, editing, onChange }) {
       <div className="form-grid" style={{ gridTemplateColumns:'repeat(3,1fr)' }}>
         {fields.map(([k,lbl]) => (
           <div className="form-group" key={k}>
-            <label>{lbl}</label>
-            <input value={addr?.[k] || ''} onChange={e => onChange(k, e.target.value)} />
+            <label htmlFor={`${id}-${k}`}>{lbl}</label>
+            <input id={`${id}-${k}`} value={addr?.[k] || ''} disabled={disabled} onChange={e => onChange(k, e.target.value)} />
           </div>
         ))}
       </div>
@@ -308,6 +309,8 @@ function StringList({ items, editing, placeholder, emptyText, onAdd, onChange, o
 
 export default function PDSForm({ emp, form, setForm, editing, isHR = true, documentSummary, canUploadProof, onDocumentsChanged, importMode = false }) {
   const pds = form.pds || EMPTY_PDS
+  const [sameAddress, setSameAddress] = useState(false)
+  useEffect(() => { if (!editing) setSameAddress(false) }, [editing])
   // Items 1-5 are the official PDS identity record — lockable to HR only
   // (see the field-mutability note above the EMPTY_PDS export).
   const identityEditable = editing && isHR
@@ -315,7 +318,15 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
   // ── Setters ───────────────────────────────────────────────────────────────
   const base = f => f.pds || EMPTY_PDS
   const setPDS    = (k, v) => setForm(f => ({ ...f, pds:{ ...base(f), [k]:v } }))
-  const setNested = (group, k, v) => setForm(f => ({ ...f, pds:{ ...base(f), [group]:{ ...(f.pds?.[group] || {}), [k]:v } } }))
+  const setNested = (group, k, v) => setForm(f => {
+    const updated = { ...(f.pds?.[group] || {}), [k]:v }
+    return { ...f, pds:{ ...base(f), [group]:updated,
+      ...(group === 'residential_address' && sameAddress ? { permanent_address:{ ...updated } } : {}) } }
+  })
+  const changeSameAddress = checked => {
+    setSameAddress(checked)
+    if (checked) setForm(f => ({ ...f, pds:{ ...base(f), permanent_address:{ ...(f.pds?.residential_address || {}) } } }))
+  }
   const setEdu    = (i, k, v) => setForm(f => {
     const ed = [...(f.pds?.education || EMPTY_PDS.education)]
     ed[i] = { ...ed[i], [k]:v }
@@ -436,7 +447,8 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
         <label>{label}</label>
         {editing
           ? <>
-              <input value={pds[key] || ''} onChange={e => setPDS(key, e.target.value)} {...extra} />
+              <input value={pds[key] || ''} onChange={e => updateFormattedPDSInput(key, e, pds[key], value => setPDS(key, value))}
+                maxLength={pdsInputMaxLength(key)} inputMode={key === 'mobile_no' ? 'tel' : pdsInputMaxLength(key) ? 'numeric' : undefined} {...extra} />
               {err && <small style={{ color:'var(--danger, #dc3545)' }}>{err}</small>}
             </>
           : <p>{pds[key] || '—'}</p>}
@@ -505,7 +517,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
           {validatedField('10. UMID ID No.', 'umid_id', { placeholder:'0000-0000000-0' })}
           {validatedField('11. PAG-IBIG (MID) No.', 'pagibig_id', { placeholder:'1234-5678-9012' })}
           {validatedField('12. PhilHealth No.', 'philhealth_no', { placeholder:'12-345678901-2' })}
-          {field('PhilSys Card Number (PCN)', 'philsys_no')}
+          {validatedField('PhilSys Card Number (PCN)', 'philsys_no', { placeholder:'1234-5678-9012-3456' })}
           {validatedField('13. SSS No.', 'sss_no', { placeholder:'12-3456789-0' })}
           {validatedField('GSIS BP No.', 'gsis_no', { placeholder:'10 digits' })}
           {validatedField('14. TIN No.', 'tin_no', { placeholder:'123-456-789' })}
@@ -533,10 +545,13 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
           <SectionHeading>17. Residential Address</SectionHeading>
           <AddressBlock addr={pds.residential_address} editing={editing} onChange={(k,v) => setNested('residential_address', k, v)} />
           <SectionHeading>18. Permanent Address</SectionHeading>
-          <AddressBlock addr={pds.permanent_address} editing={editing} onChange={(k,v) => setNested('permanent_address', k, v)} />
+          {editing && <label style={{ gridColumn:'span 2' }}>
+            <input type="checkbox" checked={sameAddress} onChange={e => changeSameAddress(e.target.checked)} /> Same as residential address
+          </label>}
+          <AddressBlock addr={pds.permanent_address} editing={editing} disabled={sameAddress} onChange={(k,v) => setNested('permanent_address', k, v)} />
           <SectionHeading>Contact</SectionHeading>
           {field('19. Telephone No.', 'telephone_no', 'text', { placeholder:'Landline number' })}
-          {validatedField('20. Mobile No.', 'mobile_no', { placeholder:'09171234567' })}
+          {validatedField('20. Mobile No.', 'mobile_no', { type:'tel', placeholder:'0917-123-4567' })}
           <div className="form-group"><label>21. E-mail Address</label>
             {identityEditable
               ? <input type="email" value={form.email || ''} onChange={e => setForm(f => ({ ...f, email:e.target.value }))} />
@@ -893,7 +908,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
       <SectionCard title="42. Government Issued ID" subtitle="Required for the oath — e.g. Passport, GSIS, SSS, PRC, Driver's License">
         <div className="form-grid">
           {[['id_type','Government Issued ID'],['id_number','ID / License / Passport No.'],
-            ['date_place_issuance','Date / Place of Issuance']].map(([k,lbl]) => (
+            ['date_place_issuance','Place of Issuance']].map(([k,lbl]) => (
             <div className="form-group" key={k}>
               <label>{lbl}</label>
               {editing

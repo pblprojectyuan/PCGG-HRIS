@@ -899,6 +899,18 @@ The mail helper uses Nodemailer with `SMTP_HOST`, `SMTP_PORT`, and `SMTP_TLS`
 authorized by the organization. Never commit or share the app password.
 Messages use the authorized `SMTP_FROM` address without an application-supplied
 display name.
+Alternatively, `EMAIL_TRANSPORT=apps-script` uses HTTPS for a deployed Google
+Apps Script mail web app. Set `APPS_SCRIPT_MAIL_URL` to its `/exec` URL and
+`APPS_SCRIPT_MAIL_SECRET` to the same secret as its `MAIL_SECRET` script
+property. The web app must run as its authorized owner, accept POST JSON
+(`secret`, `to`, `subject`, `text`, `html`), and return `{ "ok": true }` only
+after `MailApp.sendEmail` succeeds. Google redirects the response to a one-time
+URL; the server follows only a Google content-service redirect. Keep the secret
+server-side, use a unique strong secret, and rotate it in both locations if
+exposed. The endpoint is publicly reachable and the shared secret allows sending
+as its owner; this setup is intended for a controlled demo, not production.
+Google account quotas apply, and a successful send is not proof of inbox delivery.
+Render Free blocks common SMTP ports; this option uses HTTPS instead.
 Set `APP_URL` to the browser-facing URL; replace the local development value
 when the application is deployed.
 Missing or invalid email configuration is a functional problem for these flows,
@@ -1008,6 +1020,7 @@ configuration or commit credentials.
 | `DB_*`, `HTTP_*` | Connection, queue, request, and timeout budgets |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_FROM` | SMTP relay, TLS mode and authorized sender |
 | `SMTP_USER`, `SMTP_PASS`, `MFA_ISSUER` | Email credentials and authenticator label |
+| `EMAIL_TRANSPORT`, `APPS_SCRIPT_MAIL_URL`, `APPS_SCRIPT_MAIL_SECRET` | Optional Google Apps Script HTTPS mail transport and server-only secret |
 | `HRDD_API_KEY` | Inbound leave-system integration secret |
 | `CROSSCHEX_*`, `DATABASE_URL_DIRECT` | Optional biometric integration and direct lock connection |
 | `DOMAIN_OUTBOX_*` | Optional event relay and retry configuration |

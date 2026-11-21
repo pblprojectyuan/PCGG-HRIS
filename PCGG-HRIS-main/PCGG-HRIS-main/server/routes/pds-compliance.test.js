@@ -55,3 +55,10 @@ test.each([
 ])('origin validation: %s %s returns %s', async (method, source, status) => {
   expect((await request(validation)[method]('/employee').send({ creation_source: source })).status).toBe(status);
 });
+
+test('employee creation rejects an invalid PCN without exposing it', async () => {
+  const response = await request(validation).post('/employee').send({ creation_source: 'manual', pds: { philsys_no: 'legacy-value' } });
+  expect(response.status).toBe(400);
+  expect(JSON.stringify(response.body)).not.toContain('legacy-value');
+  expect(JSON.stringify(response.body)).toMatch(/16 digits/);
+});

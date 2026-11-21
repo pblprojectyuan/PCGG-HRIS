@@ -5,7 +5,7 @@
  * Rejects requests with inputs that exceed safe length limits
  * or contain obviously invalid values.
  */
-const { sanitizePDS, checkEmail } = require('../utils/pdsValidation');
+const { sanitizePDS, checkEmail, validPCN } = require('../utils/pdsValidation');
 const { validateCreationSource } = require('../modules/compliance-records/pds-compliance-service');
 
 /**
@@ -86,6 +86,9 @@ function validateEmployee(req, res, next) {
     // fields that were cleared are surfaced back in the response so the
     // caller can inform the user (see routes/employees.js).
     if (req.body.pds !== undefined && req.body.pds !== null) {
+      if (req.method === 'POST' && !validPCN(req.body.pds.philsys_no)) {
+        throw new Error('PhilSys Card Number must contain 16 digits.');
+      }
       const { pds, changes } = sanitizePDS(req.body.pds);
       req.body.pds = pds;
       req.pdsChanges = changes;

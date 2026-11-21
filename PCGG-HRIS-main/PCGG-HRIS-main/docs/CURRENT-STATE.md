@@ -6,6 +6,22 @@ lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
 
+## PDS identifiers, addresses and email delivery
+
+- PDS government identifiers and Philippine mobile numbers are formatted as
+  entered and capped at their respective digit limits. Settings uses the same
+  mobile formatting; the server accepts local and +63 forms and stores E.164.
+- New or changed PhilSys Card Numbers must contain 16 digits. Unchanged legacy
+  PCNs are retained; invalid imported PCNs require correction before creation.
+- Manual employee creation and PDS editing allow the permanent address to be
+  copied from, and synchronized with, the residential address. Unchecking the
+  option retains the last copy for independent editing. The government ID
+  issuance field is labeled Place of Issuance; its stored value is unchanged.
+- An optional Google Apps Script HTTPS email transport avoids Render Free's
+  blocked SMTP ports. The user deployed and authorized a script, but the
+  backend configuration and a real delivery have not yet been verified.
+  The shared-secret endpoint is a controlled-demo option, not production mail.
+
 ## Announcements, dashboards and sample database - 2026-11-21
 
 - The announcement board refreshes every five seconds while visible and on

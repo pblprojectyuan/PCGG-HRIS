@@ -1,3 +1,5 @@
+const { validPCN } = require('../../utils/pdsValidation');
+
 function createEmployeeUpdateService({ pool, resolveDeployment, identityService, leaveBalanceService }) {
   async function update(empId, input, performedBy, canManageEmployee, pdsChanges = []) {
     const {
@@ -40,6 +42,12 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
         return null;
       }
       oldEmployeeData = currentEmp.rows[0];
+      if (pds && !validPCN(pds.philsys_no)) {
+        const existingPds = await client.query("SELECT pds->>'philsys_no' AS philsys_no FROM employees WHERE emp_id = $1", [empId]);
+        if (pds.philsys_no !== existingPds.rows[0]?.philsys_no) {
+          throw createError('PhilSys Card Number must contain 16 digits.');
+        }
+      }
       const emailChanged = email !== undefined && email !== oldEmployeeData.email;
       if (emailChanged && !canManageEmployee) throw createError('Only HR may change the account email address.', 403);
 

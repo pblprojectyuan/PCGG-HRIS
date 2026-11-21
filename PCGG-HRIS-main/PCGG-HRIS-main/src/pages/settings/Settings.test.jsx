@@ -88,7 +88,7 @@ test('invalid contact formats are reported without submitting or clearing input'
   edit('Mobile number', '123')
   save()
   expect(screen.getByText('Not a valid email address')).toBeTruthy()
-  expect(screen.getByText('Format: 09171234567 or +639171234567')).toBeTruthy()
+  expect(screen.getByText('Format: 0917-123-4567 or +63-917-123-4567')).toBeTruthy()
   expect(screen.getByLabelText('PDS contact email').getAttribute('aria-invalid')).toBe('true')
   expect(screen.getByLabelText('Mobile number').value).toBe('123')
   expect(apiPut).not.toHaveBeenCalled()

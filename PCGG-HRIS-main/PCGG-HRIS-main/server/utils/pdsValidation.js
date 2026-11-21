@@ -13,10 +13,7 @@
 const { randomUUID } = require('crypto');
 
 // ── Item 2.3 — Philippine Government ID formats ─────────────────────────────
-// NOTE: PhilSys Card Number (PCN) and landline/telephone numbers
-// intentionally have NO format regex — treated as flexible free text
-// (PCN layout isn't standardized here, and PH landline area codes vary
-// too much across regions to validate reliably).
+// Landline/telephone numbers remain flexible free text.
 const REGEX = {
   TIN: /^\d{9,12}$/,
   SSS: /^\d{2}-\d{7}-\d{1}$/,
@@ -26,6 +23,7 @@ const REGEX = {
   AGENCY_NO: /^[A-Za-z0-9-]{4,20}$/,
   // UMID Common Reference Number (CRN) — 12 digits, format ####-#######-#
   UMID: /^\d{4}-\d{7}-\d{1}$/,
+  PCN: /^(?:\d{16}|\d{4}(?:[- ]\d{4}){3})$/,
   // Item 2.9 — practical RFC 5322-style check with a plausible-TLD guard
   EMAIL: /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$/,
   YEAR: /^\d{4}$/,
@@ -39,6 +37,10 @@ const BLOCKED_TLDS = new Set(['con', 'cim', 'comm', 'gmial', 'yaho', 'test', 'in
 
 function isBlank(v) {
   return v === undefined || v === null || v === '';
+}
+
+function validPCN(value) {
+  return isBlank(value) || REGEX.PCN.test(String(value).trim());
 }
 
 function parseDate(value) {
@@ -61,6 +63,7 @@ function normalizeMobile(value) {
   if (isBlank(value)) return value;
   const raw = String(value).trim();
   const digits = raw.replace(/\D/g, '');
+  if (/^639\d{9}$/.test(digits)) return `+${digits}`;
   if (!/^09\d{9}$/.test(digits)) {
     throw new Error(`Mobile No. "${raw}" is not a valid Philippine mobile number (e.g. 09171234567 or +639171234567).`);
   }
@@ -132,8 +135,6 @@ function sanitizePDS(pdsInput) {
   }
 
   // ── 2.3 Government IDs ────────────────────────────────────────────────
-  // PhilSys Card Number (PCN) is intentionally NOT validated against a
-  // pattern — treated as flexible text.
   const clearIfInvalid = (key, regex, label) => {
     if (!isBlank(pds[key]) && !regex.test(String(pds[key]).trim())) {
       changes.push(`${label} "${pds[key]}" is an invalid format. Field cleared.`);
@@ -172,7 +173,7 @@ function sanitizePDS(pdsInput) {
   // ── 2.5 Mobile (validated + normalized). Telephone/landline: free text ─
   if (!isBlank(pds.mobile_no)) {
     const digits = String(pds.mobile_no).replace(/\D/g, '');
-    if (!/^09\d{9}$/.test(digits)) {
+    if (!/^(?:09\d{9}|639\d{9})$/.test(digits)) {
       changes.push(`Mobile No. "${pds.mobile_no}" is not a valid Philippine mobile number. Field cleared.`);
       pds.mobile_no = '';
     } else {
@@ -309,6 +310,7 @@ module.exports = {
   NAME_EXTENSIONS,
   CITIZENSHIP_TYPES,
   normalizeMobile,
+  validPCN,
   checkEmail,
   maxPossibleHours,
   sanitizePDS,

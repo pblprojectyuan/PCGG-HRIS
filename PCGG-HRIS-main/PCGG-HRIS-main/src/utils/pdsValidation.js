@@ -9,9 +9,7 @@
  * Hotfix policy: invalid values are *cleared*, not just flagged — see
  * `sanitizePDSForm`, used by EmployeeDetail's Save handler.
  *
- * NOTE: UMID ID No., PhilSys Card Number (PCN), and telephone/landline
- * numbers intentionally have NO format regex — treated as flexible free
- * text (layouts vary too much to validate reliably).
+ * Telephone/landline numbers remain flexible free text.
  */
 
 export const REGEX = {
@@ -23,6 +21,7 @@ export const REGEX = {
   AGENCY_NO: /^[A-Za-z0-9-]{4,20}$/,
   // UMID Common Reference Number (CRN) — 12 digits, format ####-#######-#
   UMID: /^\d{4}-\d{7}-\d{1}$/,
+  PCN: /^(?:\d{16}|\d{4}(?:[- ]\d{4}){3})$/,
   MOBILE: /^(?:\+63|0)9\d{9}$/,
   EMAIL: /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$/,
   YEAR: /^\d{4}$/,
@@ -37,6 +36,58 @@ export const CITIZENSHIP_TYPES = ['Filipino', 'Dual Citizenship', 'Other']
 const BLOCKED_TLDS = new Set(['con', 'cim', 'comm', 'gmial', 'yaho', 'test', 'invalid', 'example'])
 
 function isBlank(v) { return v === undefined || v === null || v === '' }
+
+const INPUT_GROUPS = {
+  umid_id: [4, 7, 1], pagibig_id: [4, 4, 4], philhealth_no: [2, 9, 1],
+  philsys_no: [4, 4, 4, 4], sss_no: [2, 7, 1], gsis_no: [10], tin_no: [3, 3, 3, 3],
+}
+
+export function formatPDSInput(key, value) {
+  const international = key === 'mobile_no' && String(value).trimStart().startsWith('+')
+  const groups = key === 'mobile_no' ? (international ? [2, 3, 3, 4] : [4, 3, 4]) : INPUT_GROUPS[key]
+  if (!groups) return value
+  const digits = String(value).replace(/\D/g, '').slice(0, groups.reduce((sum, size) => sum + size, 0))
+  let offset = 0
+  const parts = groups.map(size => {
+    const part = digits.slice(offset, offset + size)
+    offset += size
+    return part
+  }).filter(Boolean)
+  return (international ? '+' : '') + parts.join('-')
+}
+
+export function pdsInputMaxLength(key) {
+  if (key === 'mobile_no') return 16
+  const groups = INPUT_GROUPS[key]
+  return groups ? groups.reduce((sum, size) => sum + size, 0) + groups.length - 1 : undefined
+}
+
+export function updateFormattedPDSInput(key, event, previous, setValue) {
+  const input = event.target
+  let value = input.value
+  let cursor = input.selectionStart
+  if (pdsInputMaxLength(key) && cursor !== null && event.nativeEvent.inputType === 'deleteContentBackward' &&
+      previous?.[cursor] === '-' && previous.slice(0, cursor) + previous.slice(cursor + 1) === value && cursor > 0) {
+    value = value.slice(0, cursor - 1) + value.slice(cursor)
+    cursor--
+  }
+  const formatted = formatPDSInput(key, value)
+  setValue(formatted)
+  if (pdsInputMaxLength(key) && cursor !== null && document.activeElement === input) {
+    const charactersBeforeCursor = (value.slice(0, cursor).match(/[\d+]/g) || []).length
+    let position = 0
+    let count = 0
+    while (position < formatted.length && count < charactersBeforeCursor) {
+      if (/[\d+]/.test(formatted[position])) count++
+      position++
+    }
+    requestAnimationFrame(() => { if (document.activeElement === input) input.setSelectionRange(position, position) })
+  }
+}
+
+function mobileDigits(value) {
+  return String(value).trim().replace(/[\s()-]/g, '')
+}
 
 function parseDate(value) {
   if (isBlank(value)) return null
@@ -64,7 +115,8 @@ export function fieldError(key, value) {
     case 'philhealth_no': return REGEX.PHILHEALTH.test(value) ? '' : 'Format: 12-345678901-2'
     case 'agency_employee_no': return REGEX.AGENCY_NO.test(value) ? '' : '4-20 letters/numbers'
     case 'umid_id': return REGEX.UMID.test(value) ? '' : 'Format: 0000-0000000-0 (12-digit CRN)'
-    case 'mobile_no': return REGEX.MOBILE.test(value) ? '' : 'Format: 09171234567 or +639171234567'
+    case 'philsys_no': return REGEX.PCN.test(String(value).trim()) ? '' : 'Must contain 16 digits (e.g. 1234-5678-9012-3456)'
+    case 'mobile_no': return REGEX.MOBILE.test(mobileDigits(value)) ? '' : 'Format: 0917-123-4567 or +63-917-123-4567'
     case 'height_cm': {
       const h = Number(value)
       return (isNaN(h) || h < 50 || h > 250) ? 'Must be between 50 and 250 cm' : ''
@@ -75,15 +127,16 @@ export function fieldError(key, value) {
       const tld = value.split('.').pop().toLowerCase()
       return BLOCKED_TLDS.has(tld) ? `Invalid or misspelled domain (.${tld})` : ''
     }
-    // umid_id, philsys_no, telephone_no: intentionally unvalidated (free text)
     default: return ''
   }
 }
 
 /** Normalizes a mobile number to E.164, or returns the raw value if invalid (caller should clear it). */
 export function normalizeMobile(value) {
-  if (isBlank(value) || !REGEX.MOBILE.test(value)) return value
-  return value.startsWith('0') ? `+63${value.slice(1)}` : value
+  if (isBlank(value)) return value
+  const normalized = mobileDigits(value)
+  if (!REGEX.MOBILE.test(normalized)) return value
+  return normalized.startsWith('0') ? `+63${normalized.slice(1)}` : normalized
 }
 
 /** Sanitizes a `{ name_extension, name_extension_other }`-shaped object (self, father, spouse, mother). */
@@ -128,7 +181,7 @@ export function sanitizePDSForm(pdsInput) {
     }
   }
 
-  // Government IDs — UMID and PhilSys (PCN) are intentionally unvalidated.
+  // Government IDs
   const clearIfInvalid = (key, regex, label) => {
     const candidate = key === 'tin_no'
       ? String(pds[key]).replace(/\D/g, '')
@@ -151,6 +204,7 @@ export function sanitizePDSForm(pdsInput) {
   clearIfInvalid('pagibig_id', REGEX.PAGIBIG, 'PAG-IBIG (MID) No.')
   clearIfInvalid('philhealth_no', REGEX.PHILHEALTH, 'PhilHealth No.')
   clearIfInvalid('agency_employee_no', REGEX.AGENCY_NO, 'Agency Employee No.')
+  clearIfInvalid('umid_id', REGEX.UMID, 'UMID ID No.')
 
   // Citizenship
   if (!isBlank(pds.citizenship) && !CITIZENSHIP_TYPES.includes(pds.citizenship)) {
@@ -168,7 +222,7 @@ export function sanitizePDSForm(pdsInput) {
 
   // Mobile (validated + normalized). Telephone/landline: free text, no validation.
   if (!isBlank(pds.mobile_no)) {
-    if (!REGEX.MOBILE.test(String(pds.mobile_no).trim())) {
+    if (fieldError('mobile_no', pds.mobile_no)) {
       changes.push(`Mobile No. "${pds.mobile_no}" is not a valid Philippine mobile number. Field cleared.`)
       pds.mobile_no = ''
     } else {
