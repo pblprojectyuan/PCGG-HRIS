@@ -171,7 +171,7 @@ export default function AttendanceLog() {
       <div className="page-header">
         <div className="page-header-left">
           <h2>Attendance Log</h2>
-          <p>ZKTeco biometric attendance records</p>
+          <p>Employee attendance records</p>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           {!isHR() && (
@@ -330,7 +330,7 @@ export default function AttendanceLog() {
             <thead>
               <tr>
                 {isHR() && <th>Employee</th>}
-                <th>Date</th><th>Time In</th><th>Time Out</th><th>Status</th><th>Source</th>
+                <th>Date</th><th>Time In</th><th>Time Out</th><th>Status</th>
               </tr>
             </thead>
             <tbody>
@@ -341,11 +341,10 @@ export default function AttendanceLog() {
                   <td>{r.time_in || <span className="text-muted">—</span>}</td>
                   <td>{r.time_out || <span className="text-muted">—</span>}</td>
                   <td><span className={`badge badge-${r.status === 'Present' ? 'success' : r.status === 'Late' ? 'warning' : 'danger'}`}>{r.status}</span></td>
-                  <td><span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{r.source}</span></td>
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan={isHR() ? 6 : 5} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+                <tr><td colSpan={isHR() ? 5 : 4} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
                   No attendance records for this selection.
                 </td></tr>
               )}

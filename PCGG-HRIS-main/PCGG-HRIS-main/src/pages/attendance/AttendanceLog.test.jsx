@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ThemeProvider } from '../../context/ThemeContext'
@@ -37,6 +37,25 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 const open = () => render(<ThemeProvider><MemoryRouter><AttendanceLog /></MemoryRouter></ThemeProvider>)
+
+test.each(['Super Administrator', 'Employee'])('%s sees attendance without source or synthetic labels', async role => {
+  auth.user.role = role
+  data.getAttendance.mockResolvedValue([
+    { log_id: 'LOG-1', emp_id: 'SELF', date: '2026-11-02', time_in: '08:00', time_out: '17:00',
+      status: 'Present', source: 'Dummy attendance (synthetic)', remarks: 'Synthetic demo: regular workday.' },
+  ])
+  open()
+  await screen.findByText('2026-11-02')
+  const table = screen.getByRole('table')
+  expect(within(table).queryByRole('columnheader', { name: 'Source' })).toBeNull()
+  expect(screen.queryByText(/synthetic/i)).toBeNull()
+  expect(screen.getByText('Employee attendance records')).toBeTruthy()
+  const row = within(table).getByText('2026-11-02').closest('tr')
+  expect(within(row).getAllByRole('cell')).toHaveLength(role === 'Super Administrator' ? 5 : 4)
+  expect(within(row).getByText('08:00')).toBeTruthy()
+  expect(within(row).getByText('17:00')).toBeTruthy()
+  expect(within(row).getByText('Present')).toBeTruthy()
+})
 
 test.each(['HR Administrator', 'Super Administrator'])('%s sees recorded Attendance & Absence on the Attendance page', async role => {
   auth.user.role = role

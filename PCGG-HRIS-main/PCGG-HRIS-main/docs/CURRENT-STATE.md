@@ -8,6 +8,9 @@ describe only THIS checkout. Keep it updated as state changes.
 
 ## Employee updates and temporary retirements
 
+- The Attendance Log omits its source column and uses a neutral description.
+  Source provenance remains in the database and API, without synthetic labels
+  appearing in the attendance table.
 - Offboarding and internal promotion employee choices are sorted by surname,
   then given name and employee ID, and displayed as Last name, First name.
   Typing a name or ID shows only matching
