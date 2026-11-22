@@ -8,6 +8,9 @@ describe only THIS checkout. Keep it updated as state changes.
 
 ## Employee updates and temporary retirements
 
+- Offboarding and internal promotion employee choices are sorted by surname,
+  then given name and employee ID. Typing a name or ID shows only matching
+  active employees; a result must be selected before submitting either action.
 - The owner approved this checkout's API-contract changes as a temporary
   exception while the canonical spec checkout is unavailable; synchronize them
   with the canonical spec when it becomes accessible.

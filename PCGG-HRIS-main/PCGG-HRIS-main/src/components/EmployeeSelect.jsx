@@ -13,8 +13,10 @@
  *   showAll     — whether to show the "all" option (default: true)
  *   filterActive — only show Active employees (default: true)
  *   style       — optional style overrides for the wrapper div
+ *   id          — input ID for an associated label
+ *   required    — require a confirmed employee selection (default: false)
  */
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useId } from 'react'
 
 export default function EmployeeSelect({
   employees = [],
@@ -25,11 +27,15 @@ export default function EmployeeSelect({
   showAll = true,
   filterActive = true,
   style = {},
+  id,
+  required = false,
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const wrapperRef = useRef(null)
   const inputRef = useRef(null)
+  const listId = useId()
+  const [activeIndex, setActiveIndex] = useState(-1)
 
   // Derive display name from current value
   const selectedEmp = employees.find(e => e.emp_id === value)
@@ -44,7 +50,7 @@ export default function EmployeeSelect({
   const filtered = query.trim() === ''
     ? pool
     : pool.filter(e => {
-        const q = query.toLowerCase()
+        const q = query.trim().toLowerCase()
         return (
           e.first_name.toLowerCase().includes(q) ||
           e.last_name.toLowerCase().includes(q) ||
@@ -52,6 +58,12 @@ export default function EmployeeSelect({
           `${e.first_name} ${e.last_name}`.toLowerCase().includes(q)
         )
       })
+
+  useEffect(() => {
+    inputRef.current.setCustomValidity(required && !selectedEmp
+      ? 'Select an active employee from the matching results.'
+      : '')
+  }, [required, selectedEmp])
 
   // Close on outside click
   useEffect(() => {
@@ -68,8 +80,9 @@ export default function EmployeeSelect({
   const handleInputChange = (e) => {
     setQuery(e.target.value)
     setOpen(true)
-    // If user clears the input, also clear the selection
-    if (e.target.value === '') {
+    setActiveIndex(-1)
+    // Required selections cannot keep a previous employee while searching.
+    if (required || e.target.value === '') {
       onChange('')
     }
   }
@@ -78,11 +91,13 @@ export default function EmployeeSelect({
     onChange(empId)
     setQuery('')
     setOpen(false)
+    setActiveIndex(-1)
   }
 
   const handleFocus = () => {
     setQuery('')
     setOpen(true)
+    setActiveIndex(-1)
   }
 
   const handleKeyDown = (e) => {
@@ -90,16 +105,35 @@ export default function EmployeeSelect({
       setOpen(false)
       setQuery('')
     }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      setOpen(true)
+      setActiveIndex(current => e.key === 'ArrowDown'
+        ? Math.min(current + 1, filtered.length - 1)
+        : Math.max(current - 1, 0))
+    }
+    if (e.key === 'Enter' && open) {
+      e.preventDefault()
+      if (filtered[activeIndex]) handleSelect(filtered[activeIndex].emp_id)
+    }
   }
 
   return (
     <div ref={wrapperRef} style={{ position: 'relative', ...style }}>
       <input
         ref={inputRef}
+        id={id}
         type="text"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-activedescendant={open && filtered[activeIndex] ? `${listId}-${activeIndex}` : undefined}
+        required={required}
         value={displayValue}
         onChange={handleInputChange}
         onFocus={handleFocus}
+        onClick={() => { if (!open) handleFocus() }}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
         autoComplete="off"
@@ -118,7 +152,7 @@ export default function EmployeeSelect({
       </span>
 
       {open && (
-        <div style={{
+        <div id={listId} role="listbox" aria-label="Matching employees" style={{
           position: 'absolute',
           top: 'calc(100% + 4px)',
           left: 0,
@@ -134,6 +168,8 @@ export default function EmployeeSelect({
           {/* All employees option */}
           {showAll && (
             <div
+              role="option"
+              aria-selected={value === ''}
               onMouseDown={() => handleSelect('')}
               style={{
                 padding: '8px 12px',
@@ -155,15 +191,21 @@ export default function EmployeeSelect({
               No employees found
             </div>
           ) : (
-            filtered.map(emp => (
+            filtered.map((emp, index) => (
               <div
                 key={emp.emp_id}
-                onMouseDown={() => handleSelect(emp.emp_id)}
+                id={`${listId}-${index}`}
+                role="option"
+                aria-selected={emp.emp_id === value}
+                onMouseDown={event => { event.preventDefault(); handleSelect(emp.emp_id) }}
+                ref={element => {
+                  if (open && index === activeIndex) element?.scrollIntoView?.({ block: 'nearest' })
+                }}
                 style={{
                   padding: '8px 12px',
                   cursor: 'pointer',
                   fontSize: 13,
-                  background: emp.emp_id === value ? 'var(--surface2)' : 'transparent',
+                  background: emp.emp_id === value || index === activeIndex ? 'var(--surface2)' : 'transparent',
                   borderBottom: '1px solid var(--border)',
                   display: 'flex',
                   justifyContent: 'space-between',

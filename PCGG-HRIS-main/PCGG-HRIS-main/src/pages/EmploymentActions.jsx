@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
 import { apiGet, apiPost, apiPut } from '../utils/api'
+import EmployeeSelect from '../components/EmployeeSelect'
 
 const OFFBOARDING_CHECKLIST = [
   ['assets_returned', 'Assets returned'],
@@ -42,7 +43,11 @@ export default function EmploymentActions() {
   ), [plantilla])
   const selectedPosition = availablePositions.find(item => String(item.id) === targetPlantillaId)
   const maxStep = Number(selectedPosition?.salary_grade) === 33 ? 2 : 8
-  const activeEmployees = employees.filter(employee => String(employee.status).toLowerCase() === 'active')
+  const activeEmployees = useMemo(() => employees
+    .filter(employee => String(employee.status).toLowerCase() === 'active')
+    .sort((a, b) => a.last_name.localeCompare(b.last_name, undefined, { sensitivity: 'base' }) ||
+      a.first_name.localeCompare(b.first_name, undefined, { sensitivity: 'base' }) ||
+      a.emp_id.localeCompare(b.emp_id, undefined, { numeric: true })), [employees])
 
   const loadData = async () => {
     setError('')
@@ -78,6 +83,10 @@ export default function EmploymentActions() {
     event.preventDefault()
     setError('')
     setMessage('')
+    if (!activeEmployees.some(employee => employee.emp_id === employeeId)) {
+      setError('Select an active employee from the matching results.')
+      return
+    }
     if (actionType === 'PROMOTION' && !promotionCutoffDate(effectiveDate)) {
       setError('Promotion dates must be the 15th or 30th; February uses the 28th.')
       return
@@ -133,8 +142,8 @@ export default function EmploymentActions() {
     }
   }
 
-  const handleEmployeeChange = event => {
-    setEmployeeId(event.target.value)
+  const handleEmployeeChange = empId => {
+    setEmployeeId(empId)
     setTargetPlantillaId('')
     setTargetStep('1')
   }
@@ -170,14 +179,16 @@ export default function EmploymentActions() {
             </div>
             <div className="form-group">
               <label htmlFor="employment-action-employee">Employee</label>
-              <select id="employment-action-employee" value={employeeId} onChange={handleEmployeeChange} required>
-                <option value="">Select an active employee</option>
-                {activeEmployees.map(employee => (
-                  <option key={employee.emp_id} value={employee.emp_id}>
-                    {employee.last_name}, {employee.first_name} — {employee.emp_id}
-                  </option>
-                ))}
-              </select>
+              <EmployeeSelect
+                id="employment-action-employee"
+                employees={activeEmployees}
+                value={employeeId}
+                onChange={handleEmployeeChange}
+                placeholder="Search active employees by name or ID..."
+                showAll={false}
+                filterActive={false}
+                required
+              />
             </div>
             <div className="form-group">
               <label htmlFor="employment-action-date">
