@@ -582,12 +582,9 @@ Full-tree static audit plus manual tracing; report and refactoring blueprint in
   `scripts/deploy.sh` (init, deploy, redeploy, rollback, backup) with throwaway
   secrets; results are in `docs/DEPLOY-CONVERGE.md` §7. **Not verified:**
   deployment to a Converge VM, Let's Encrypt issuance, SMTP and integrations.
-- **Found — startup migration not idempotent on re-run:** on the second boot,
-  `add-sub-units-rename.sql` fails with `duplicate key value violates unique
-  constraint "uq_sections_division_name"` (step 3 renumbers `sub_units.name` in one
-  `UPDATE`, transiently colliding with the non-deferrable unique constraint once
-  rows exist). It is logged and skipped by `runStartupMigrations`, so boot
-  continues, but it errors on every restart in every environment. Not fixed here.
+- **Sub-unit migration:** the previously observed duplicate-key failure on restart
+  was addressed by limiting renumbering to legacy conversion. Existing sub-unit
+  labels are preserved on subsequent boots.
 - **Gap for go-live:** no first-administrator provisioning script exists yet
   (AGENTS.md §6 step 4), and no reviewed `reference-data.sql` exists yet (step 3).
 

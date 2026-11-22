@@ -1,9 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Link } from 'react-router-dom'
 import { Chart as ChartJS, Filler, LineElement, PointElement } from 'chart.js'
 import { Line, Pie } from 'react-chartjs-2'
 import { useTheme } from '../context/ThemeContext'
 import { CHART_THEMES } from '../utils/chart-theme'
-import { ageSummaryWavePoints, departmentAgeDistribution, distributionStatistics, totalWavePoints, workforceDepartmentCounts, workforceEmploymentCounts } from '../modules/core-hr/workforce-distribution'
+import EmployeeTable from '../components/EmployeeTable'
+import { ageSummaryWavePoints, categoryCounts, departmentAgeDistribution, distributionStatistics, genderCategory, plantillaCategory, totalWavePoints, workforceDepartmentCounts, workforceEmploymentCounts } from '../modules/core-hr/workforce-distribution'
 import './WorkforceDemographics.css'
 
 ChartJS.register(LineElement, PointElement, Filler)
@@ -216,14 +219,89 @@ function TotalWaves({ title, counts, departments, employees, statistics = false,
   </section>
 }
 
-function DistributionPie({ title, counts, className = '', colors: theme }) {
+const employeeFullName = employee => `${employee.first_name || ''} ${employee.last_name || ''}`.trim() || employee.emp_id
+
+function SummaryBreakdown({ title, counts }) {
+  const entries = Object.entries(counts).sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+  return <div className="workforce-category-breakdown">
+    <h3>{title}</h3>
+    <ul>{entries.map(([label, count]) => <li key={label}><span>{label}</span><strong>{count}</strong></li>)}</ul>
+  </div>
+}
+
+function CategoryDetails({ chartTitle, category, color, employees, total, onClose }) {
+  const dialog = useRef(null)
+  const [closing, setClosing] = useState(false)
+  const id = useId()
+  useEffect(() => {
+    const element = dialog.current
+    const previousOverflow = document.body.style.overflow
+    element.showModal()
+    document.body.style.overflow = 'hidden'
+    return () => {
+      element.close()
+      document.body.style.overflow = previousOverflow
+    }
+  }, [])
+  useEffect(() => {
+    if (!closing) return
+    const timeout = setTimeout(onClose, reducedMotion() ? 0 : 180)
+    return () => clearTimeout(timeout)
+  }, [closing, onClose])
+  const close = () => setClosing(true)
+  const share = total ? (employees.length / total * 100).toFixed(1) : '0.0'
+
+  return createPortal(<dialog ref={dialog} aria-modal="true" aria-labelledby={`${id}-title`}
+    className="dashboard-metric-panel workforce-category-panel" data-closing={closing}
+    onKeyDown={event => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        close()
+      }
+    }}
+    onCancel={event => { event.preventDefault(); close() }}
+    onClick={event => { if (event.target === event.currentTarget) close() }}>
+    <div className="dashboard-metric-content">
+      <header><div>
+        <p className="workforce-category-eyebrow">{chartTitle}</p>
+        <h2 id={`${id}-title`}><i style={{ backgroundColor: color }} aria-hidden="true" />{category}</h2>
+        <p>Summary of active employees in this group. Search and sort the list below.</p>
+      </div>
+      <button type="button" className="btn btn-secondary btn-sm" aria-label={`Close ${category} details`} onClick={close}>Close</button></header>
+      <div className="workforce-category-summary">
+        <div className="workforce-category-stat"><strong>{employees.length}</strong><span>{employees.length === 1 ? 'employee' : 'employees'}</span></div>
+        <div className="workforce-category-stat"><strong>{share}%</strong><span>of {total} active employees</span></div>
+        <SummaryBreakdown title="By department" counts={categoryCounts(employees, employee => employee.department || 'No department')} />
+        <SummaryBreakdown title="By employment type" counts={categoryCounts(employees, employee => employee.employee_type || 'Permanent')} />
+      </div>
+      <EmployeeTable rows={employees} label={`${category} employees`} dateKey="updated_at" dateLabel="employee record last updated">
+        {visible => <table>
+          <thead><tr><th>Employee / ID</th><th>Position / Office</th><th>Employment type</th></tr></thead>
+          <tbody>{visible.map(employee => <tr key={employee.emp_id}>
+            <td><Link to={`/employees/${encodeURIComponent(employee.emp_id)}`}>{employeeFullName(employee)}</Link><small>{employee.emp_id}</small></td>
+            <td>{employee.position || 'No position'}<small>{employee.department || 'No office'}</small></td>
+            <td>{employee.employee_type || 'Permanent'}</td>
+          </tr>)}
+          {!visible.length && <tr><td colSpan={3}>No matching employees.</td></tr>}
+          </tbody>
+        </table>}
+      </EmployeeTable>
+    </div>
+  </dialog>, document.body)
+}
+
+function DistributionPie({ title, counts, employees = [], categorize, className = '', colors: theme }) {
+  const [selected, setSelected] = useState(null)
   const labels = Object.keys(counts)
   const values = Object.values(counts)
   const total = values.reduce((sum, count) => sum + count, 0)
   const largest = Math.max(...values)
   const colors = labels.map((_, index) => index % COLORS.length === 0 ? theme.piePrimary : COLORS[index % COLORS.length])
+  const interactive = Boolean(categorize)
+  const selectedIndex = labels.indexOf(selected)
   return <section className={`workforce-chart workforce-pie-card ${className}`} aria-label={title}>
-    <header><div><h3>{title}</h3><p>{total} active employees · layered distribution</p></div></header>
+    <header><div><h3>{title}</h3><p>{total} active employees · {interactive ? 'select a slice or group for details' : 'layered distribution'}</p></div></header>
     {total ? <>
       <div className="workforce-pie-canvas">
         <Pie role="img" aria-label={`${title}: ${labels.map((label, index) => `${label} ${values[index]}`).join(', ')}`}
@@ -233,16 +311,29 @@ function DistributionPie({ title, counts, className = '', colors: theme }) {
           }] }} options={{
             responsive: true, maintainAspectRatio: false, layout: { padding: { top: 24, bottom: 40, left: 24, right: 24 } },
             animation: reducedMotion() ? false : { duration: 500 },
+            ...(interactive ? {
+              onClick: (event, elements) => { if (elements.length) setSelected(labels[elements[0].index]) },
+              onHover: (event, elements) => {
+                if (event.native?.target) event.native.target.style.cursor = elements.length ? 'pointer' : 'default'
+              },
+            } : {}),
             plugins: { legend: { display: false }, tooltip: { backgroundColor: '#232a36', padding: 12,
               callbacks: { label: context => `${context.label}: ${context.parsed} (${(context.parsed / total * 100).toFixed(1)}%)` } },
               workforcePieDepth: { label: theme.pieLabel, line: theme.pieLine } },
           }} />
       </div>
-      <ul className="workforce-pie-legend">{labels.map((label, index) => <li key={label}>
-        <i style={{ backgroundColor: colors[index] }} aria-hidden="true" /><span>{label}</span>
-        <strong>{values[index]}</strong><small>{(values[index] / total * 100).toFixed(1)}%</small>
-      </li>)}</ul>
+      <ul className="workforce-pie-legend">{labels.map((label, index) => {
+        const content = <><i style={{ backgroundColor: colors[index] }} aria-hidden="true" /><span>{label}</span>
+          <strong>{values[index]}</strong><small>{(values[index] / total * 100).toFixed(1)}%</small></>
+        return <li key={label}>{interactive
+          ? <button type="button" aria-haspopup="dialog" aria-label={`Show ${label} details, ${values[index]} employees`}
+            onClick={() => setSelected(label)}>{content}</button>
+          : content}</li>
+      })}</ul>
     </> : <p className="workforce-chart-empty">No active employee data to display.</p>}
+    {interactive && selectedIndex >= 0 && <CategoryDetails chartTitle={title} category={selected} color={colors[selectedIndex]}
+      employees={employees.filter(employee => categorize(employee) === selected)} total={total}
+      onClose={() => setSelected(null)} />}
   </section>
 }
 
@@ -253,10 +344,14 @@ export default function WorkforceDemographics({ gender, employment, plantilla, e
   const departments = workforceDepartmentCounts(employees)
   const departmentNames = Object.keys(departments).sort((a, b) => a.localeCompare(b))
   return <div className="workforce-demographics-grid">
-    <DistributionPie title="Gender Distribution" counts={gender} className="workforce-gender" colors={colors} />
-    <TotalWaves title="Employment Status" counts={employment} departments={departmentNames} employees={employees} statistics className="workforce-employment" colors={colors} />
-    <TotalWaves title="Headcount by Department" counts={departments} departments={departmentNames} className="workforce-departments" colors={colors} />
-    <DistributionPie title="Plantilla Distribution" counts={plantilla} className="workforce-plantilla" colors={colors} />
+    <div className="workforce-chart-group" role="group" aria-label="Gender and employment status">
+      <DistributionPie title="Gender Distribution" counts={gender} employees={employees} categorize={genderCategory} className="workforce-gender" colors={colors} />
+      <TotalWaves title="Employment Status" counts={employment} departments={departmentNames} employees={employees} statistics className="workforce-employment" colors={colors} />
+    </div>
+    <div className="workforce-chart-group" role="group" aria-label="Departments and plantilla">
+      <TotalWaves title="Headcount by Department" counts={departments} departments={departmentNames} className="workforce-departments" colors={colors} />
+      <DistributionPie title="Plantilla Distribution" counts={plantilla} employees={employees} categorize={plantillaCategory} className="workforce-plantilla" colors={colors} />
+    </div>
     <DepartmentAgeLine title="Age Group Distribution" distribution={ageDistribution} departments={departmentNames} className="workforce-age" colors={colors} />
   </div>
 }

@@ -1,21 +1,41 @@
-.workforce-demographics-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 24px; align-items: start; margin-bottom: 32px; }
+.workforce-demographics-grid { --analytics-outline: #000; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 24px; align-items: start; margin-bottom: 32px; }
+.workforce-analytics-outlined { --analytics-outline: #000; }
 .workforce-chart { min-width: 0; border: 1px solid #e4e7ec; border-radius: 20px; background: linear-gradient(145deg, #fff, #f8f9fb); color: #252b35; padding: 24px; box-shadow: 0 4px 18px rgba(34, 43, 62, .04); }
 .workforce-chart header { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .workforce-chart header > div { flex: 1 1 180px; min-width: 0; }
 .workforce-chart h3 { font-size: 17px; font-weight: 800; margin: 0 0 8px; }
 .workforce-chart p { font-size: 12px; color: #69717e; margin: 0; line-height: 1.6; }
 .workforce-chart-tag { font-size: 9px; letter-spacing: .1em; background: #edf0f4; color: #69717e; border-radius: 20px; padding: 7px 10px; white-space: nowrap; }
+/* Paired charts share one grouped row and stretch to the same height. */
+.workforce-chart-group { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; align-items: stretch; min-width: 0; padding: 16px; border: 2px solid transparent; border-radius: 24px; }
 .workforce-gender { grid-column: span 4; }
-.workforce-employment { grid-column: span 8; margin-top: 32px; }
+.workforce-employment { grid-column: span 8; }
 .workforce-departments { grid-column: span 8; }
-.workforce-plantilla { grid-column: span 4; margin-top: 28px; }
+.workforce-plantilla { grid-column: span 4; }
 .workforce-age { grid-column: 1 / -1; }
 .workforce-pie-canvas { height: 300px; }
 .workforce-pie-legend { padding: 0; margin: 12px 0 0; list-style: none; display: grid; gap: 12px; }
-.workforce-pie-legend li { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.workforce-pie-legend li, .workforce-pie-legend button { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.workforce-pie-legend button { width: 100%; padding: 8px 10px; border: 1px solid var(--analytics-outline); border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color 160ms ease, transform 160ms ease; }
+.workforce-pie-legend button:hover { background: rgba(49, 129, 185, .08); transform: translateY(-1px); }
+.workforce-pie-legend button:focus-visible { outline: 3px solid #e1ad01; outline-offset: 2px; }
 .workforce-pie-legend i { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
 .workforce-pie-legend span { flex: 1; overflow-wrap: anywhere; }
 .workforce-pie-legend small { color: #69717e; width: 44px; text-align: right; }
+.workforce-category-panel .dashboard-metric-content > header h2 { display: flex; align-items: center; gap: 10px; }
+.workforce-category-panel header h2 i { width: 14px; height: 14px; border-radius: 4px; flex-shrink: 0; }
+.workforce-category-eyebrow { margin: 0 0 6px !important; font-size: 10px !important; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.workforce-category-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 160px)) repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px 20px 0; }
+.workforce-category-stat, .workforce-category-breakdown { min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); }
+.workforce-category-stat strong { display: block; font-size: 24px; line-height: 1.2; }
+.workforce-category-stat span { font-size: 11px; color: var(--text-muted); }
+.workforce-category-breakdown h3 { margin: 0 0 8px; font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
+.workforce-category-breakdown ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 108px; overflow: auto; font-size: 12px; }
+.workforce-category-breakdown li { display: flex; justify-content: space-between; gap: 12px; }
+.workforce-category-breakdown span { overflow-wrap: anywhere; }
+.workforce-category-panel td a { color: var(--text-muted); text-decoration: underline; }
+.workforce-category-panel td a:hover,
+.workforce-category-panel td a:focus-visible { color: var(--text); }
 .workforce-line-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
 .workforce-line-canvas { position: relative; height: 330px; }
 .workforce-age .workforce-line-canvas { height: 360px; }
@@ -46,6 +66,11 @@
   .workforce-chart .workforce-department-filter select { color: var(--text); background: var(--surface2); border-color: var(--border); }
   .workforce-chart .workforce-age-excluded { color: var(--warning); }
   .workforce-chart-tag { background: var(--surface2); color: var(--text-muted); }
+  .workforce-demographics-grid .workforce-chart,
+  .workforce-chart.workforce-analytics-outlined { border: 2px solid var(--analytics-outline); }
+  /* Black would disappear against the dark theme surface. */
+  :root[data-theme="dark"] .workforce-demographics-grid,
+  :root[data-theme="dark"] .workforce-analytics-outlined { --analytics-outline: #c9d3df; }
 }
 .workforce-filter-result { animation: workforce-filter-fade 240ms ease-out; }
 @keyframes workforce-filter-fade {
@@ -54,6 +79,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .workforce-filter-result { animation: none; }
+  .workforce-pie-legend button { transition: none; }
+  .workforce-pie-legend button:hover { transform: none; }
 }
 .workforce-departments .workforce-line-canvas,
 .workforce-age .workforce-line-canvas { height: 420px; }
@@ -63,7 +90,10 @@
   .workforce-chart { padding: 20px; }
 }
 @media (max-width: 760px) {
-  .workforce-demographics-grid > * { grid-column: 1 / -1; margin-top: 0; }
+  .workforce-demographics-grid > *, .workforce-chart-group > * { grid-column: 1 / -1; margin-top: 0; }
+  .workforce-chart-group { padding: 10px; }
+  .workforce-category-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workforce-category-breakdown { grid-column: 1 / -1; }
   .workforce-chart header { flex-wrap: wrap; }
   .workforce-line-canvas, .workforce-age .workforce-line-canvas { height: 300px; }
 }

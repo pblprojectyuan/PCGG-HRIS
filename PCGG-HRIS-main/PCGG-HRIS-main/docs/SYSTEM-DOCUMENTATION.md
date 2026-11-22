@@ -813,8 +813,7 @@ in the list.
 
 Migration errors are logged individually and boot can continue. Successful
 process startup or a green liveness response does not prove that every migration
-completed. A repeated sub-unit rename constraint error is already documented in
-[CURRENT-STATE.md](CURRENT-STATE.md).
+completed. Check startup logs for individual failures.
 
 Use the data files only for their intended purposes:
 
@@ -1320,7 +1319,7 @@ not establish usability, official-form accuracy, or production readiness.
 | Payroll completeness | Supporting-data errors can become empty input sets; no complete synchronization/correction gate |
 | Payroll batch save | Sequential per-record requests can leave a partially saved period after failure |
 | Payroll reports | All-period registers can exceed the 5,000-row budget; a complete period-filtered solution remains needed |
-| Migration reliability | Individual startup failures can be logged without stopping boot; sub-unit rename rerun failure is documented |
+| Migration reliability | Individual startup failures can be logged without stopping boot; inspect startup logs |
 | Production bootstrap | Controlled first-admin automation and a reviewed reference-data package remain documented gaps |
 | Archive/disposal | No general restore UI, remaining hard-delete paths, and no complete authorized disposal workflow |
 | Files | Persistent storage and backup are operator responsibilities; no antivirus service is implemented |

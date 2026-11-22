@@ -7,6 +7,83 @@ This folder contains a ready-to-use PostgreSQL dump pre-loaded with sample data 
 > separately from schema + reference data — never from this file. See `AGENTS.md`
 > §6 "Data environments" for the rules.
 
+## Run locally with Docker
+
+Install and start Docker Desktop. In a terminal at the application root (the
+directory containing `compose.local.yaml`), run:
+
+```powershell
+docker compose -f compose.local.yaml up --build -d
+```
+
+Open [http://localhost:3000](http://localhost:3000). The first start builds the
+app and imports the dummy dump into a separate Docker volume; it may take a few
+minutes. Sign in with one of the dummy accounts below. To check startup or errors:
+
+```powershell
+docker compose -f compose.local.yaml ps
+docker compose -f compose.local.yaml logs -f app db
+```
+
+Stop the stack with `docker compose -f compose.local.yaml down`. The local
+database and uploads remain in Docker volumes for the next start. To pick up
+code changes, run the `up --build -d` command again. If port 3000 is occupied,
+set `$env:LOCAL_PORT = "3001"` in PowerShell before starting and use
+`http://localhost:3001`; use the same setting for subsequent Compose commands.
+
+This is a **local demo only**: the app is bound to localhost, uses development
+credentials and fictional data, and does not connect to the deployed database.
+CrossChex sync is disabled and email is not configured by default. Do not use this stack for real
+employee data or production. The dump is imported only when the local database
+volume is first created.
+
+### Align the dummy organization with the official list
+
+After startup has provisioned the official offices, explicitly run:
+
+```powershell
+docker compose --env-file .env.docker.local -f compose.local.yaml exec -T app node server/run-migration.js reconcile-dummy-organization.sql
+```
+
+This demo-only migration maps legacy Administration/Administrative, Finance,
+Human Resources, Executive Office, Legal, and IT/Information Technology employees
+to the corresponding official departments and divisions. It preserves employee
+IDs and HR records, archives extra departments/divisions, and deactivates sub-units
+absent from the supplied organization list. It rejects unmapped offices and seated
+employees rather than guessing. Only `pcgg_hris_demo` and disposable test databases
+are permitted; this is not a production migration and does not run on startup.
+Refresh the browser after applying it. Archived offices stay archived on restart.
+
+For the owner-approved permanent removal of fictional extra offices on localhost
+and the cloud demo, see the guarded manual
+[organization cleanup procedure](../RENDER_DEPLOY_GUIDE.md#approved-dummy-only-organization-cleanup).
+This is separate from reassignment and must never run on real employee data.
+
+### Email via Google Apps Script
+
+The existing Apps Script mail transport sends real email over HTTPS (port 443).
+It supports email verification and password-related codes, **not login 2FA**.
+
+1. Copy `.env.docker.example` to `.env.docker.local` in the application root.
+2. Privately fill in `APPS_SCRIPT_MAIL_URL` with the deployed Apps Script web
+   app's `https://script.google.com/macros/s/.../exec` URL, and
+   `APPS_SCRIPT_MAIL_SECRET` with its matching `MAIL_SECRET` script property.
+   The file is git-ignored; never commit or share the secret.
+3. Recreate the local app with:
+
+   ```powershell
+   docker compose --env-file .env.docker.local -f compose.local.yaml up -d
+   ```
+
+Use the same `--env-file .env.docker.local` on subsequent Compose commands.
+The web app must implement the mail contract described in
+[SYSTEM-DOCUMENTATION.md](../docs/SYSTEM-DOCUMENTATION.md#93-email); a publicly
+reachable endpoint with a shared secret is intended for a controlled demo, not
+production. Real email will be sent and Google quotas apply. Test with an
+address you control and fictional employee information only; the bundled demo
+addresses cannot receive mail. Verification links point to `localhost` and
+must be opened on this computer using the configured local port.
+
 | File | Description |
 |------|-------------|
 | `pcgg_hris_dummy.sql` | Full schema + demo employees, payroll data, shifts, leaves, etc. (sanitised, fictional) |
@@ -69,6 +146,34 @@ Log in with the **Employee ID** and the shared dev-only password `Demo@1234`:
 ---
 
 ## Re-seeding
+
+### Add varied attendance without resetting the demo
+
+`server/seed-dummy-attendance.js` adds synthetic attendance for November 1–20,
+2026 to `pcgg_hris_demo` only. It uses the shift effective on each date, or the
+standard 8 AM–5 PM schedule when unassigned. Most records are normal workdays,
+with occasional late arrivals, early departures and explicit absences.
+Weekends, recorded non-working holidays, suspensions, approved leave and dates
+before hiring are excluded. Existing employee/date attendance, including
+archived records, is never overwritten; repeat runs add no duplicates.
+Early departures retain `Present` status and carry a synthetic remark.
+No leave balances, payroll records, shifts, accounts or employment details are
+changed. The standard attendance trigger queues derived attendance statistics
+for recalculation; it is not disabled for synthetic data.
+
+The runtime image excludes manual seed scripts, so run it with an explicit
+read-only mount from the application root:
+
+```powershell
+$seed = Join-Path $PWD 'server\seed-dummy-attendance.js'
+docker compose --env-file .env.docker.local -f compose.local.yaml run --rm --no-deps -e CONFIRM_DUMMY_ATTENDANCE=fictional-data-only -v "${seed}:/app/server/seed-dummy-attendance.js:ro" app node server/seed-dummy-attendance.js
+```
+
+The same guarded script may be applied to the explicitly approved cloud
+`sample-data` branch with its connection supplied privately as `DATABASE_URL`.
+Never run it against the separate real production database.
+
+### Destructive legacy reset scripts
 
 If you want to reset to a clean state without reimporting the full dump, you can run the seed scripts.
 **These wipe employee, user, payroll and attendance tables — local dev databases only.**

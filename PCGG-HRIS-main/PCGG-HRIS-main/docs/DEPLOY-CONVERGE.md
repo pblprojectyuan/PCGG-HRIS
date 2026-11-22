@@ -284,7 +284,7 @@ removed afterwards. Not yet performed on a Converge VM.
 | Database init | App role created (non-superuser, no CREATEDB/CREATEROLE); schema loaded as app role; all tables owned by it; 0 user rows | Pass |
 | Database | SCRAM-SHA-256, data checksums on, no host port published, no internet egress | Pass |
 | Migrations | All `STARTUP_MIGRATIONS` verified on first boot as the app role; 48 PH holidays generated | Pass |
-| Migrations | Second boot | **Known issue** — `add-sub-units-rename.sql` duplicate key (§8) |
+| Migrations | Second boot | At the time, `add-sub-units-rename.sql` failed with a duplicate key; the migration has since been corrected. |
 | Redis | Password required; `FLUSHALL` disabled; runs as non-root | Pass |
 | App container | Read-only root FS, uploads writable, all capabilities dropped, no DB-superuser/Redis secrets in env | Pass |
 | NGINX | HTTP → HTTPS 301; HSTS, CSP, XFO, nosniff, Referrer/Permissions-Policy present | Pass |
@@ -298,15 +298,10 @@ issuance (needs public DNS), SMTP delivery, CrossChex/HRDD integrations, load.
 
 ## 8. Known issues and go-live gaps
 
-1. **`add-sub-units-rename.sql` fails on every boot after the first** with
-   `duplicate key value violates unique constraint "uq_sections_division_name"`
-   once sub-unit rows exist. The app logs it and continues. It is a pre-existing
-   migration bug that affects every environment (including Render); fix it
-   separately.
-2. **No first-administrator provisioning script** (AGENTS.md §6 step 4).
-3. **No reviewed reference data file** (salary grades, departments, holidays…;
+1. **No first-administrator provisioning script** (AGENTS.md §6 step 4).
+2. **No reviewed reference data file** (salary grades, departments, holidays…;
    AGENTS.md §6 step 3).
-4. **Executable bits**: commit the scripts with
+3. **Executable bits**: commit the scripts with
    `git add --chmod=+x scripts/deploy.sh scripts/docker/db-init/01-init-database.sh`
    (a Windows checkout does not record them).
 

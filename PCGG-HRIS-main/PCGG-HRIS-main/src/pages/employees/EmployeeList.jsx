@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect } from 'react'
+import { Fragment, useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
@@ -327,7 +327,13 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
   const [error, setError] = useState('')
   const [results, setResults] = useState([])
   const [created, setCreated] = useState({})
+  const bodyRef = useRef(null)
   const { modal } = useModal()
+
+  const showError = message => {
+    setError(message)
+    if (bodyRef.current) bodyRef.current.scrollTop = 0
+  }
 
   useEffect(() => {
     Promise.all([
@@ -413,7 +419,7 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
 
   const handlePreview = async () => {
     if (!files.length) {
-      setError('Select at least one .xlsx workbook.')
+      showError('Select at least one .xlsx workbook.')
       return
     }
     setLoading(true)
@@ -444,35 +450,42 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
         password: '',
       })))
     } catch (err) {
-      setError(err.message || 'Unable to read the selected PDS workbook.')
+      showError(err.message || 'Unable to read the selected PDS workbook.')
     } finally {
       setLoading(false)
     }
   }
 
   const handleCreate = async () => {
-    const incomplete = imports.findIndex(item => !created[item.import_id] && (
-      !item.first_name?.trim() || !item.last_name?.trim() || !item.email?.trim()
-      || !item.date_hired || !item.deployed_department_id || !item.position?.trim()
-      || (!item.plantilla_id && !item.employee_type)
-      || item.biometric_id === '' || item.biometric_id == null
-      || !Number.isInteger(Number(item.biometric_id)) || Number(item.biometric_id) < 0
-      || (!item.plantilla_id && (!item.grade || !item.step))
-      || !item.password || item.password.length < 8 || item.password.length > 128
-    ))
-    if (incomplete !== -1) {
-      setError(`Complete required fields for ${imports[incomplete].file_name}; passwords must contain 8–128 characters.`)
-      return
+    for (const item of imports) {
+      if (created[item.import_id]) continue
+      const missing = []
+      if (!item.first_name?.trim()) missing.push('First name')
+      if (!item.last_name?.trim()) missing.push('Surname')
+      if (!item.email?.trim()) missing.push('Account email')
+      if (!item.date_hired) missing.push('Hire date')
+      if (!item.deployed_department_id) missing.push('Department')
+      if (!item.position?.trim()) missing.push('Position title')
+      if (!item.plantilla_id && !item.employee_type) missing.push('Employment type')
+      if (item.biometric_id === '' || item.biometric_id == null
+        || !Number.isInteger(Number(item.biometric_id)) || Number(item.biometric_id) < 0) missing.push('valid Biometric ID')
+      if (!item.plantilla_id && !item.grade) missing.push('Salary grade')
+      if (!item.plantilla_id && !item.step) missing.push('Step')
+      if (!item.password || item.password.length < 8 || item.password.length > 128) missing.push('Initial password (8–128 characters)')
+      if (missing.length) {
+        showError(`Complete required fields for ${item.file_name}: ${missing.join(', ')}.`)
+        return
+      }
     }
     const invalidPcn = imports.find(item => !created[item.import_id] && fieldError('philsys_no', item.pds?.philsys_no))
     if (invalidPcn) {
-      setError(`Correct the PhilSys Card Number for ${invalidPcn.file_name}: ${fieldError('philsys_no', invalidPcn.pds.philsys_no)}.`)
+      showError(`Correct the PhilSys Card Number for ${invalidPcn.file_name}: ${fieldError('philsys_no', invalidPcn.pds.philsys_no)}.`)
       return
     }
     const duplicate = imports.find((item, index) => existingEmails.includes(item.email.trim().toLowerCase())
       || imports.some((other, otherIndex) => otherIndex < index && other.email.trim().toLowerCase() === item.email.trim().toLowerCase()))
     if (duplicate) {
-      setError(`The email address for ${duplicate.file_name} is already in use.`)
+      showError(`The email address for ${duplicate.file_name} is already in use.`)
       return
     }
 
@@ -534,6 +547,7 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
     }
     await onComplete()
     setCreating(false)
+    if (bodyRef.current) bodyRef.current.scrollTop = 0
   }
 
   const successfulCount = results.filter(result => result.success).length
@@ -561,7 +575,7 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
           <h3>Import Employees from PDS</h3>
           <button className="close-btn" onClick={onClose} disabled={creating}>✕</button>
         </div>
-        <div className="modal-body" style={{ maxHeight: 'calc(94vh - 130px)', overflowY: 'auto' }}>
+        <div ref={bodyRef} className="modal-body" style={{ maxHeight: 'calc(94vh - 130px)', overflowY: 'auto' }}>
           {error && <div className="alert alert-danger" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
           {creating && <div className="alert alert-info" role="status" style={{ marginBottom: 12 }}>Saving PDS data and creating employee accounts...</div>}
           {results.some(result => result.error) && (

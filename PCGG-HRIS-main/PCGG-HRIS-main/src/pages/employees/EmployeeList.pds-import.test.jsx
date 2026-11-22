@@ -176,8 +176,16 @@ test('shows validation feedback immediately when Create is clicked with missing 
   fireEvent.click(screen.getByRole('button', { name: 'Review PDS files' }))
   await screen.findByText('new-hire.xlsx')
 
+  const modalBody = screen.getByRole('button', { name: 'Create 1 employee' }).closest('.modal').querySelector('.modal-body')
+  modalBody.scrollTop = 1000
   fireEvent.click(screen.getByRole('button', { name: 'Create 1 employee' }))
-  expect((await screen.findByRole('alert')).textContent).toMatch(/Complete required fields for new-hire\.xlsx/)
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toMatch(/Complete required fields for new-hire\.xlsx/)
+  expect(alert.textContent).toMatch(/Hire date, Department, Position title, Employment type, Salary grade, Initial password/)
+  expect(modalBody.scrollTop).toBe(0)
+  modalBody.scrollTop = 1000
+  fireEvent.click(screen.getByRole('button', { name: 'Create 1 employee' }))
+  expect(modalBody.scrollTop).toBe(0)
   expect(mocks.apiPost).toHaveBeenCalledTimes(1)
 })
 

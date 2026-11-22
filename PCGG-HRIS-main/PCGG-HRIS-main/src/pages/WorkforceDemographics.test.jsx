@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import WorkforceDemographics from './WorkforceDemographics'
 import { ThemeProvider, useTheme } from '../context/ThemeContext'
@@ -173,6 +174,35 @@ test('pies use exploded slices and a local depth plugin, with accessible counts'
   expect(pie.data.datasets[0].offset).toEqual([18, 5])
   const card = screen.getByRole('region', { name: 'Gender Distribution', exact: true })
   expect(within(card).getByText('60.0%')).toBeTruthy()
+})
+
+test('pie slices and legend groups open a searchable summary of matching employees', () => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
+  const employees = [
+    { emp_id: 'E1', first_name: 'Ana', last_name: 'Reyes', status: 'Active', department: 'Legal', employee_type: 'Permanent', pds: { sex: 'Female' } },
+    { emp_id: 'E2', first_name: 'Ben', last_name: 'Cruz', status: 'Active', department: 'Finance', employee_type: 'Casual', pds: { sex: 'Male' } },
+    { emp_id: 'E3', first_name: 'Carl', last_name: 'Santos', status: 'Active', department: 'Legal', employee_type: 'Permanent', pds: { sex: 'Male' }, plantilla_id: 7, official_department_name: 'Legal' },
+  ]
+  render(<MemoryRouter><ThemeProvider><WorkforceDemographics gender={{ Female: 1, Male: 2 }} employment={{ Permanent: 2, Casual: 1 }}
+    plantilla={{ 'No Plantilla Item': 2, Legal: 1 }} employees={employees} /></ThemeProvider></MemoryRouter>)
+  const genderPie = charts.find(chart => chart.type === 'pie' && chart.data.labels.includes('Male'))
+  act(() => genderPie.options.onClick({}, [{ index: 1 }]))
+  let dialog = screen.getByRole('dialog', { name: 'Male' })
+  expect(within(dialog).getByText('Ben Cruz')).toBeTruthy()
+  expect(within(dialog).getByText('Carl Santos')).toBeTruthy()
+  expect(within(dialog).queryByText('Ana Reyes')).toBeNull()
+  expect(within(dialog).getByText('66.7%')).toBeTruthy()
+  expect(within(dialog).getByRole('button', { name: 'Search Male employees' })).toBeTruthy()
+  cleanup()
+  charts.length = 0
+  render(<MemoryRouter><ThemeProvider><WorkforceDemographics gender={{ Female: 1, Male: 2 }} employment={{ Permanent: 2, Casual: 1 }}
+    plantilla={{ 'No Plantilla Item': 2, Legal: 1 }} employees={employees} /></ThemeProvider></MemoryRouter>)
+  const plantilla = screen.getByRole('region', { name: 'Plantilla Distribution', exact: true })
+  fireEvent.click(within(plantilla).getByRole('button', { name: /Show Legal details/ }))
+  dialog = screen.getByRole('dialog', { name: 'Legal' })
+  expect(within(dialog).getByText('Carl Santos')).toBeTruthy()
+  expect(within(dialog).queryByText('Ben Cruz')).toBeNull()
 })
 
 test('empty distributions explain missing data and reduced motion disables chart animations', () => {

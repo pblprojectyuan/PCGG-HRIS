@@ -7,6 +7,7 @@ import PageGuide from '../components/PageGuide'
 import { Chart as ChartJS, ArcElement, CategoryScale, LinearScale, Title, Tooltip, Legend } from 'chart.js'
 import { Line } from 'react-chartjs-2'
 import { buildRetirementForecast, formatRetirementDate, COMPULSORY_RETIREMENT_AGE } from '../modules/core-hr/retirement-forecast'
+import { categoryCounts, genderCategory, plantillaCategory } from '../modules/core-hr/workforce-distribution'
 import './Dashboard.css'
 import DashboardRequests from './DashboardRequests'
 import EmployeeTable from '../components/EmployeeTable'
@@ -489,12 +490,7 @@ function HRDashboard({ user, view = 'updates' }) {
   const retirementForecast = buildRetirementForecast(analyticsEmployees)
   const draftCount = payrollSummary.draft_count
 
-  // Gender Distribution
-  const byGender = active.reduce((acc, e) => {
-    const gender = e.pds?.sex || 'Not Specified'
-    acc[gender] = (acc[gender] || 0) + 1
-    return acc
-  }, {})
+  const byGender = categoryCounts(active, genderCategory)
 
   // Employment Type Distribution
   const byType = active.reduce((acc, e) => {
@@ -503,12 +499,7 @@ function HRDashboard({ user, view = 'updates' }) {
     return acc
   }, {})
 
-  // Plantilla Distribution — by the seat's official department
-  const byPlantilla = active.reduce((acc, e) => {
-    const key = e.plantilla_id ? (e.official_department_name || 'Unassigned Office') : 'No Plantilla Item'
-    acc[key] = (acc[key] || 0) + 1
-    return acc
-  }, {})
+  const byPlantilla = categoryCounts(active, plantillaCategory)
 
   return (
     <>
@@ -581,7 +572,7 @@ function HRDashboard({ user, view = 'updates' }) {
       </div>
 
       <div className="dashboard-forecast-grid">
-        <div className="workforce-chart dashboard-retirement-card">
+        <div className="workforce-chart dashboard-retirement-card workforce-analytics-outlined">
           <div className="dashboard-retirement-header">
             <div>
               <h3>Retirement Forecast (Next 5 Years)</h3>
@@ -596,7 +587,7 @@ function HRDashboard({ user, view = 'updates' }) {
 
       </div>
 
-      <section className="workforce-chart dashboard-retirement-details" aria-labelledby="retirement-employees-heading">
+      <section className="workforce-chart dashboard-retirement-details workforce-analytics-outlined" aria-labelledby="retirement-employees-heading">
         <h3 id="retirement-employees-heading" style={{ fontSize: 16, fontWeight: 600, marginBottom: 16 }}>
           Compulsory Retirement Employee List
         </h3>

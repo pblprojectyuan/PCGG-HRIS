@@ -415,7 +415,6 @@ for 10 min, memory > 85 %, disk > 80 %, any app container restart.
 | Email via outbox | Refactor | When auth routes are moved into `modules/identity`. |
 | Self-hosted Inter font | UX/CSP | Google Fonts is CSP-blocked today. |
 | Multi-replica app | Scale-out | Only if CPU-bound after the above; verify background jobs first. |
-| `add-sub-units-rename.sql` re-run failure | Bug (pre-existing) | Fails on every boot after the first; see DEPLOY-CONVERGE.md §8. |
 
 ---
 

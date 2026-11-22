@@ -1,3 +1,19 @@
+export const genderCategory = employee => employee.pds?.sex || 'Not Specified'
+
+// Plantilla is grouped by the seat's official department.
+export const plantillaCategory = employee => employee.plantilla_id
+  ? (employee.official_department_name || 'Unassigned Office')
+  : 'No Plantilla Item'
+
+export function categoryCounts(employees, categorize) {
+  const counts = {}
+  for (const employee of employees) {
+    const category = categorize(employee)
+    counts[category] = (counts[category] || 0) + 1
+  }
+  return counts
+}
+
 export function distributionStatistics(counts) {
   const entries = Object.entries(counts)
   if (!entries.length) return { mean: 0, median: 0, modes: [] }

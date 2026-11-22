@@ -242,9 +242,22 @@
 
 .dashboard-missing-proofs { grid-column: 1 / 10; }
 .dashboard-queue-ob { grid-column: span 7; }
-.dashboard-queue-ot { grid-column: span 5; }
+.dashboard-queue-ot { grid-column: span 5; grid-row: span 2; align-self: stretch; display: flex; flex-direction: column; }
 .dashboard-queue-shifts { grid-column: span 5; }
 .dashboard-queue-dtr { grid-column: span 7; }
+
+/* Overtime spans the O.B. and DTR rows; its list scrolls within that height. */
+.dashboard-queue-ot .employee-table { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.dashboard-queue-ot .employee-table .employee-table-scroll { flex: 1 1 0; height: 0; min-height: 180px; max-height: none; padding: 0 12px 12px; }
+.dashboard-queue-ot table { border-collapse: separate; border-spacing: 0 8px; }
+.dashboard-queue-ot thead th { border-bottom: 0; }
+.dashboard-queue-ot tbody td { border-top: 1px solid #000; border-bottom: 1px solid #000; }
+.dashboard-queue-ot tbody td:first-child { border-left: 1px solid #000; border-radius: 10px 0 0 10px; }
+.dashboard-queue-ot tbody td:last-child { border-right: 1px solid #000; border-radius: 0 10px 10px 0; }
+.dashboard-queue-ot tbody td.dashboard-request-empty { border: 0; }
+@media screen {
+  :root[data-theme="dark"] .dashboard-queue-ot tbody td { border-color: #c9d3df; }
+}
 
 .dashboard-request-heading {
   padding: 20px;
@@ -334,6 +347,8 @@
 @media (max-width: 760px) {
   .dashboard-updates-grid { grid-template-columns: 1fr; }
   .dashboard-request-card { grid-column: 1 / -1; }
+  .dashboard-queue-ot { grid-row: auto; }
+  .dashboard-queue-ot .employee-table .employee-table-scroll { flex: none; height: auto; max-height: 420px; }
   .dashboard-request-heading { flex-wrap: wrap; }
 }
 
