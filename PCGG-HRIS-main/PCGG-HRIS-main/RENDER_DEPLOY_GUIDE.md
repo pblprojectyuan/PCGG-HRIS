@@ -188,6 +188,45 @@ git push
 
 Render auto-builds and redeploys (`autoDeploy: true`).
 
+### Approved dummy-only organization cleanup
+
+The reference seeds now create only the six official departments and their 27
+divisions. Legacy departments and special sub-units are no longer recreated on
+startup. Existing records are not automatically deleted.
+
+For the fictional `pcgg_hris_demo` database only, the owner approved a one-time
+retention exception to permanently remove the extra organization records:
+
+```powershell
+$env:CONFIRM_DUMMY_ORGANIZATION_REMOVAL = 'fictional-data-only'
+# Set DATABASE_URL privately to the intended demo database's direct connection.
+node server/seed-remove-extra-organization.js
+Remove-Item Env:\CONFIRM_DUMMY_ORGANIZATION_REMOVAL
+```
+
+The script refuses other database names, unknown departments and remaining
+employee/plantilla references to legacy offices. It clears sub-unit assignments
+to retain their existing parent offices, preserves employee and plantilla IDs,
+and rolls back if other employee/plantilla data changes. It then removes the
+extra departments, their divisions and all sub-units. It is manual, idempotent,
+and must never run on a database with real employee data or from startup/CI.
+
+For the local Docker demo, rebuild the app before running the same script:
+
+```powershell
+docker compose --env-file .env.docker.local -f compose.local.yaml up --build -d
+docker compose --env-file .env.docker.local -f compose.local.yaml run --rm --no-deps -T -e CONFIRM_DUMMY_ORGANIZATION_REMOVAL=fictional-data-only -v "${PWD}\server\seed-remove-extra-organization.js:/app/server/seed-remove-extra-organization.js:ro" app node server/seed-remove-extra-organization.js
+```
+
+The dev-only script is deliberately excluded from the runtime image; the
+one-off container mounts it read-only.
+
+For cloud, deploy the seed changes to the actual backend service branch before
+cleanup; otherwise the previous backend image can recreate the removed records.
+Verify six departments, 27 divisions, zero sub-units and unchanged employee
+counts after cleanup and a backend restart. The cloud demo is on Neon's
+`sample-data` branch, not its separate `production` branch.
+
 ---
 
 ## Troubleshooting

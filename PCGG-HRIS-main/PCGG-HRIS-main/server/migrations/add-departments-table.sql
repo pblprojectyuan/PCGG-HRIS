@@ -9,12 +9,4 @@ CREATE TABLE IF NOT EXISTS departments (
   updated_at TIMESTAMP DEFAULT NOW()
 );
 
--- Insert default departments
-INSERT INTO departments (code, name, description) VALUES
-  ('EXEC', 'Executive Office', 'Executive leadership and management'),
-  ('HR', 'Human Resources', 'Employee management and development'),
-  ('FIN', 'Finance', 'Financial management and accounting'),
-  ('LEGAL', 'Legal', 'Legal affairs and compliance'),
-  ('ADMIN', 'Administration', 'Administrative support and operations'),
-  ('IT', 'IT', 'Information technology and systems')
-ON CONFLICT (code) DO NOTHING;
+-- Official departments are seeded by add-org-structure.sql.

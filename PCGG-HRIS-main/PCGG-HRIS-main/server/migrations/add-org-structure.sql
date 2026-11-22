@@ -150,48 +150,5 @@ WHERE NOT EXISTS (
   SELECT 1 FROM divisions x WHERE x.department_id = d.id AND x.name = v.name
 );
 
--- ============================================================
--- SEED: Special deployment sub units
--- name = 'Sub Unit N' (numbered per parent); description = real
--- office name. NOT EXISTS guards match on description so they work
--- both before and after the rename/renumber migration.
--- ============================================================
--- Sub Units 1-3 under Office of the Chairperson (Executive Offices)
-INSERT INTO sub_units (department_id, division_id, name, description, code)
-SELECT dv.department_id, dv.id, 'Sub Unit ' || v.ord, v.description, v.code
-FROM divisions dv
-JOIN departments d ON d.id = dv.department_id AND d.name = 'Executive Offices'
-JOIN (VALUES
-  (1, 'Commission Secretariat',   'EXO-OC-CS'),
-  (2, 'Press Information Office', 'EXO-OC-PIO'),
-  (3, 'Message Center',           'EXO-OC-MC')
-) AS v(ord, description, code) ON TRUE
-WHERE dv.name = 'Office of the Chairperson'
-  AND NOT EXISTS (
-    SELECT 1 FROM sub_units s
-    WHERE s.division_id = dv.id
-      AND (s.description = v.description OR s.name = v.description)
-  );
-
--- Sub Unit 1 (Cash Section) under Budget and Disbursement Division (FAD)
-INSERT INTO sub_units (department_id, division_id, name, description, code)
-SELECT dv.department_id, dv.id, 'Sub Unit 1', 'Cash Section', 'FAD-BDD-CASH'
-FROM divisions dv
-JOIN departments d ON d.id = dv.department_id AND d.name = 'Finance and Administration Department'
-WHERE dv.name = 'Budget and Disbursement Division'
-  AND NOT EXISTS (
-    SELECT 1 FROM sub_units s
-    WHERE s.division_id = dv.id
-      AND (s.description = 'Cash Section' OR s.name = 'Cash Section')
-  );
-
--- Sub Unit 1 (Docket Section) attached directly to Legal Department
-INSERT INTO sub_units (department_id, division_id, name, description, code)
-SELECT d.id, NULL, 'Sub Unit 1', 'Docket Section', 'LEGD-DOCKET'
-FROM departments d
-WHERE d.name = 'Legal Department'
-  AND NOT EXISTS (
-    SELECT 1 FROM sub_units s
-    WHERE s.department_id = d.id AND s.division_id IS NULL
-      AND (s.description = 'Docket Section' OR s.name = 'Docket Section')
-  );
+-- Sub units are created explicitly through organization management, not seeded.
+-- The official reference list contains only departments and divisions.
