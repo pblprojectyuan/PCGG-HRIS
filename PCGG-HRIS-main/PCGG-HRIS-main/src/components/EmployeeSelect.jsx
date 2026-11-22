@@ -15,6 +15,7 @@
  *   style       — optional style overrides for the wrapper div
  *   id          — input ID for an associated label
  *   required    — require a confirmed employee selection (default: false)
+ *   lastNameFirst — display "Last name, First name" (default: false)
  */
 import { useState, useRef, useEffect, useId } from 'react'
 
@@ -29,6 +30,7 @@ export default function EmployeeSelect({
   style = {},
   id,
   required = false,
+  lastNameFirst = false,
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -36,13 +38,16 @@ export default function EmployeeSelect({
   const inputRef = useRef(null)
   const listId = useId()
   const [activeIndex, setActiveIndex] = useState(-1)
+  const formatName = employee => lastNameFirst
+    ? `${employee.last_name}, ${employee.first_name}`
+    : `${employee.first_name} ${employee.last_name}`
 
   // Derive display name from current value
   const selectedEmp = employees.find(e => e.emp_id === value)
   const displayValue = open
     ? query
     : selectedEmp
-      ? `${selectedEmp.first_name} ${selectedEmp.last_name}`
+      ? formatName(selectedEmp)
       : ''
 
   // Filter employees by query
@@ -55,7 +60,8 @@ export default function EmployeeSelect({
           e.first_name.toLowerCase().includes(q) ||
           e.last_name.toLowerCase().includes(q) ||
           e.emp_id.toLowerCase().includes(q) ||
-          `${e.first_name} ${e.last_name}`.toLowerCase().includes(q)
+          `${e.first_name} ${e.last_name}`.toLowerCase().includes(q) ||
+          `${e.last_name}, ${e.first_name}`.toLowerCase().includes(q)
         )
       })
 
@@ -217,7 +223,7 @@ export default function EmployeeSelect({
               >
                 <div>
                   <span style={{ fontWeight: 500 }}>
-                    {emp.first_name} {emp.last_name}
+                    {formatName(emp)}
                   </span>
                   {emp.department && (
                     <span style={{ color: 'var(--text-muted)', marginLeft: 6, fontSize: 11 }}>

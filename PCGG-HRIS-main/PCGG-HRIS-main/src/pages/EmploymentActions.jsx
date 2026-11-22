@@ -187,6 +187,7 @@ export default function EmploymentActions() {
                 placeholder="Search active employees by name or ID..."
                 showAll={false}
                 filterActive={false}
+                lastNameFirst
                 required
               />
             </div>
