@@ -190,9 +190,10 @@ Render auto-builds and redeploys (`autoDeploy: true`).
 
 ### Approved dummy-only organization cleanup
 
-The reference seeds now create only the six official departments and their 27
-divisions. Legacy departments and special sub-units are no longer recreated on
-startup. Existing records are not automatically deleted.
+**Historical procedure, superseded by the employee plantilla reference.**
+The authoritative list now requires Commission Secretariat, Press Information
+Office and Message Center under the Chairperson. The legacy cleanup refuses to
+remove those reference mother units. Do not run it on the aligned database.
 
 For the fictional `pcgg_hris_demo` database only, the owner approved a one-time
 retention exception to permanently remove the extra organization records:
@@ -223,9 +224,39 @@ one-off container mounts it read-only.
 
 For cloud, deploy the seed changes to the actual backend service branch before
 cleanup; otherwise the previous backend image can recreate the removed records.
-Verify six departments, 27 divisions, zero sub-units and unchanged employee
-counts after cleanup and a backend restart. The cloud demo is on Neon's
+The previous cleanup verified six departments, 27 divisions, zero sub-units and
+unchanged employee counts. The later plantilla alignment restores only the
+three source-listed mother units. The cloud demo is on Neon's
 `sample-data` branch, not its separate `production` branch.
+
+### Align the employee plantilla reference
+
+`Employee-Plantilla.md` contains 212 position records, not an employee roster.
+Assignment is optional: do not create employees or seats merely to fill it.
+The seed preserves original titles, numbers, appointment statuses and salary
+grades; unique item codes distinguish repeated printed casual item numbers.
+Policies and Plans belongs to RDD, and Special Projects and Investigation to
+the Sequestered Assets Group.
+
+After testing on an isolated clone, explicitly run the guarded reconciliation:
+
+```powershell
+$env:CONFIRM_DUMMY_PLANTILLA_ALIGNMENT = 'fictional-data-only'
+node server/seed-align-plantilla-reference.js 'C:\path\Employee-Plantilla.md'
+```
+
+Use the intended database's direct `DATABASE_URL`, set privately. On localhost,
+bind-mount this script and reference file into a one-off Compose app container
+(the production image excludes manual seed scripts). The reconciliation
+verifies every source row, employee IDs/seats/steps, existing item IDs and
+unrelated HR records before committing; a mismatch rolls back everything. The
+`align-plantilla-reference.sql` schema/reference migration runs on startup;
+the 212-item seed remains manual and updates by item code without changing
+item IDs or vacating occupants. Organization integrity synchronizes the seated
+employee's official office, title, employment type and SG/step salary.
+Unseated employees keep their independently reviewed employment information.
+Application access roles are separate from position titles and are not
+changed by selecting a plantilla item.
 
 ---
 

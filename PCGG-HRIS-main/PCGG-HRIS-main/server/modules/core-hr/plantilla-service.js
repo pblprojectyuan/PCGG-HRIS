@@ -31,7 +31,8 @@ function createPlantillaService(pool) {
     if (isNaN(sg) || sg < 1 || sg > 33) throw createError('salary_grade must be between 1 and 33.');
     if (!plantilla_department_id) throw createError('plantilla_department_id is required.');
 
-    const { rows } = await pool.query(`
+    try {
+      const { rows } = await pool.query(`
       INSERT INTO plantilla_positions
         (item_number, item_code, position_title, salary_grade, appointment_status,
          plantilla_department_id, plantilla_division_id, plantilla_sub_unit_id)
@@ -39,7 +40,15 @@ function createPlantillaService(pool) {
     `, [item_number, item_code || null, position_title, sg,
         appointment_status || 'PERMANENT', plantilla_department_id,
         plantilla_division_id || null, plantilla_sub_unit_id || null]);
-    return rows[0];
+      return rows[0];
+    } catch (error) {
+      if (error.code === '23505') {
+        throw createError(error.constraint === 'uq_plantilla_item_code'
+          ? 'A plantilla item with that item code already exists.'
+          : 'An uncoded plantilla item with that item number already exists.', 409);
+      }
+      throw error;
+    }
   }
 
   async function update(id, input) {
@@ -71,6 +80,11 @@ function createPlantillaService(pool) {
       if (!err.status) {
         err.status = err.code === '23505' ? 409 : ['23503', '23514', '22P02'].includes(err.code) ? 400 : 500;
         err.log = err.status === 500;
+      }
+      if (err.code === '23505') {
+        err.message = err.constraint === 'uq_plantilla_item_code'
+          ? 'A plantilla item with that item code already exists.'
+          : 'An uncoded plantilla item with that item number already exists.';
       }
       throw err;
     } finally {

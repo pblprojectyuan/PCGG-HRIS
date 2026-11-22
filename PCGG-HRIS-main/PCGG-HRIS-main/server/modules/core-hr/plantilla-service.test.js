@@ -23,6 +23,17 @@ const validItem = {
 };
 
 describe('Core HR plantilla service', () => {
+  test('reports a duplicate item code rather than blaming a repeated printed item number', async () => {
+    const { service } = makeService({ queryImpl: sql => {
+      if (/INSERT INTO plantilla_positions/.test(sql)) {
+        return Promise.reject(Object.assign(new Error('duplicate'), { code: '23505', constraint: 'uq_plantilla_item_code' }));
+      }
+      return Promise.resolve({ rows: [{ id: 1 }] });
+    } });
+    await expect(service.create(validItem)).rejects.toMatchObject({
+      status: 409, message: 'A plantilla item with that item code already exists.',
+    });
+  });
   test('validates required item fields and grade range', async () => {
     const { service, pool } = makeService();
 

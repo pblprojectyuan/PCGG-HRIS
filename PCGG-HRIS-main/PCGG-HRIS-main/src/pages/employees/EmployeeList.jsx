@@ -8,6 +8,7 @@ import EmployeeTable from '../../components/EmployeeTable'
 import { useModal } from '../../components/AppModals'
 import { NAME_EXTENSIONS, NAME_EXTENSION_LABELS, fieldError } from '../../utils/pdsValidation'
 import PDSForm, { AddressBlock } from './PDSForm'
+import { applyPlantillaSelection } from '../../modules/core-hr/plantilla-assignment'
 
 const normType = s => (s || '').replace(/[\s-]/g, '').toUpperCase()
 
@@ -55,7 +56,7 @@ function Modal({ onClose, onSave, departments, positions, existingEmails }) {
   }
 
   const seat = plantillaItems.find(p => String(p.id) === String(form.plantilla_id))
-  const maxStep = seat?.salary_grade === 33 ? 2 : 8
+  const maxStep = Number(seat?.salary_grade || form.grade) === 33 ? 2 : 8
   const deptDivisions = divisions.filter(dv => String(dv.department_id) === String(form.deployed_department_id))
   const availableSubUnits = subUnits.filter(s => form.deployed_division_id
     ? String(s.division_id) === String(form.deployed_division_id)
@@ -82,11 +83,8 @@ function Modal({ onClose, onSave, departments, positions, existingEmails }) {
     if (!item) { setForm(f => ({ ...f, plantilla_id: '', position: '', employee_type: '', grade: '', step: 1 })); return }
     const type = employmentTypes.find(t => normType(t.name) === normType(item.appointment_status))
     setForm(f => ({
-      ...f, plantilla_id: item.id, position: item.position_title,
-      grade: item.salary_grade,
+      ...applyPlantillaSelection(f, item),
       employee_type: type?.name || f.employee_type,
-      step: f.step > (item.salary_grade === 33 ? 2 : 8) ? 1 : f.step,
-      deployed_sub_unit_id: f.deployed_sub_unit_id || item.plantilla_sub_unit_id || '',
     }))
   }
 
@@ -234,11 +232,11 @@ function Modal({ onClose, onSave, departments, positions, existingEmails }) {
                       : availableItems.length ? '— Not seated on a plantilla item —' : '— No vacant items here —'}
                   </option>
                   {availableItems.map(p => (
-                    <option key={p.id} value={p.id}>{p.position_title} — {p.item_number} (SG {p.salary_grade})</option>
+                    <option key={p.id} value={p.id}>{p.item_code ? `${p.item_code} — ` : ''}{p.position_title} — {p.item_number} (SG {p.salary_grade})</option>
                   ))}
                 </select>
                 <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                  {seat ? `${seat.appointment_status} · Official office: ${[seat.department_name, seat.division_name].filter(Boolean).join(' › ')}`
+                  {seat ? `${seat.appointment_status} · Official office: ${[seat.department_name, seat.division_name, seat.sub_unit_desc].filter(Boolean).join(' › ')}`
                     : 'Leave blank for COS / JO / non-plantilla staff'}
                 </div>
               </div>
@@ -412,13 +410,8 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
     const seat = plantillaItems.find(entry => String(entry.id) === String(plantillaId))
     const employmentType = seat && employmentTypes.find(type => normType(type.name) === normType(seat.appointment_status))
     setImports(current => current.map((item, i) => i !== index ? item : seat ? {
-      ...item,
-      plantilla_id: String(seat.id),
-      grade: seat.salary_grade,
-      position: seat.position_title,
+      ...applyPlantillaSelection(item, seat),
       employee_type: employmentType?.name || item.employee_type,
-      step: Number(item.step) > (seat.salary_grade === 33 ? 2 : 8) ? 1 : Number(item.step) || 1,
-      deployed_sub_unit_id: item.deployed_sub_unit_id || String(seat.plantilla_sub_unit_id || ''),
     } : {
       ...item, plantilla_id: '', position: '', employee_type: '', grade: '', step: 1,
     }))
@@ -661,9 +654,9 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
                         <label htmlFor={`pds-plantilla-${index}`}>Plantilla Item (Optional)</label>
                         <select id={`pds-plantilla-${index}`} value={item.plantilla_id} disabled={created[item.import_id] || !item.deployed_department_id} onChange={e => selectPlantilla(index, e.target.value)}>
                           <option value="">{!item.deployed_department_id ? '— Select a department first —' : availablePlantillaItems.length ? '— Not seated on a plantilla item —' : '— No vacant items here —'}</option>
-                          {availablePlantillaItems.map(plantilla => <option key={plantilla.id} value={plantilla.id}>{plantilla.position_title} — {plantilla.item_number} (SG {plantilla.salary_grade})</option>)}
+                          {availablePlantillaItems.map(plantilla => <option key={plantilla.id} value={plantilla.id}>{plantilla.item_code ? `${plantilla.item_code} — ` : ''}{plantilla.position_title} — {plantilla.item_number} (SG {plantilla.salary_grade})</option>)}
                         </select>
-                        <small>{seat ? `${seat.appointment_status} · Official office: ${[seat.department_name, seat.division_name].filter(Boolean).join(' › ')}` : 'Leave blank for COS / JO / non-plantilla staff'}</small>
+                        <small>{seat ? `${seat.appointment_status} · Official office: ${[seat.department_name, seat.division_name, seat.sub_unit_desc].filter(Boolean).join(' › ')}` : 'Leave blank for COS / JO / non-plantilla staff'}</small>
                       </div>
                       <div className="form-group">
                         <label htmlFor={`pds-position-${index}`}>Position title</label>

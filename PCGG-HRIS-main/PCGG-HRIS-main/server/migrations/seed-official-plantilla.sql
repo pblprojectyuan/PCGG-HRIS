@@ -1,12 +1,13 @@
 -- ============================================================
 -- Official PCGG plantilla seed
--- Source: Employee-Plantilla.pdf ("EMPLOYEES PER PLANTILLA"), 212 items.
+-- Source: Employee-Plantilla.md ("Employees per Plantilla"), 212 items.
 -- Each row carries its real Item Number / Item Code / Position Title /
 -- Salary Grade / Position Status and official office (division, or a
 -- sub unit where the mother unit is one e.g. Commission Secretariat).
 -- All items seed as VACANT; seat employees via the Plantilla page or
 -- the employee form's Plantilla Item field.
--- Idempotent: item_number is UNIQUE -> ON CONFLICT DO NOTHING.
+-- Run align-plantilla-reference.sql first. Match by unique item code so
+-- repeated printed item numbers remain unchanged. Existing occupants stay seated.
 -- ============================================================
 
 ALTER TABLE plantilla_positions
@@ -32,7 +33,7 @@ BEGIN
       WHEN 5 THEN 'LEGD-LSD' WHEN 6 THEN 'EXO-OC1' WHEN 7 THEN 'RDD-LRD' WHEN 8 THEN 'EXO-OC3'
       WHEN 9 THEN 'FAD-HRDD' WHEN 10 THEN 'SUR-DPD' WHEN 11 THEN 'FAD-OD' WHEN 12 THEN 'FAD-ACCT'
       WHEN 13 THEN 'LEGD-CLD' WHEN 14 THEN 'FAD-IACD' WHEN 15 THEN 'FAD-ASD' WHEN 16 THEN 'RDD-OD'
-      WHEN 17 THEN 'SUR-OD' WHEN 18 THEN 'RDD-FSID' WHEN 19 THEN 'FAD-PPD' WHEN 20 THEN 'LEGD-OD'
+      WHEN 17 THEN 'SUR-OD' WHEN 18 THEN 'RDD-FSID' WHEN 19 THEN 'RDD-PPD' WHEN 20 THEN 'LEGD-OD'
       WHEN 21 THEN 'SAG-CMD' WHEN 22 THEN 'SUR-AMD' WHEN 23 THEN 'FAD-BDD' WHEN 24 THEN 'SAG-OD'
       WHEN 25 THEN 'EXO-OC4' WHEN 26 THEN 'SAG-SPD' WHEN 27 THEN 'LEGD-CRLD' END;
     SELECT id INTO STRICT result FROM divisions WHERE code = lookup;
@@ -101,17 +102,17 @@ WITH source(item_number, item_code, position_title, salary_grade, appointment_st
   ('PCGG-DOJB-SADOF 8-2004', 'FAD-L7A02', 'SUPERVISING ADMINISTRATIVE OFFICER', 22, 'PERMANENT', 3, 23, NULL, 'VACANT'),
   ('PCGG-DOJB-ADOF5-18-2004', 'FAD-L7A03', 'ADMINISTRATIVE OFFICER V', 18, 'PERMANENT', 3, 23, NULL, 'VACANT'),
   ('PCGG-DOJB-ADOF4-14-2004', 'FAD-L7A04', 'ADMINISTRATIVE OFFICER IV', 15, 'PERMANENT', 3, 23, NULL, 'VACANT'),
-  ('9 K (FAD-L7A05)', 'FAD-L7A05', 'CLERK III', 6, 'CASUAL', 3, 23, NULL, 'VACANT'),
+  ('9 K', 'FAD-L7A05', 'CLERK III', 6, 'CASUAL', 3, 23, NULL, 'VACANT'),
   ('10 K', 'FAD-L7A06', 'CLERK II', 4, 'CASUAL', 3, 23, NULL, 'VACANT'),
   ('PCGG-DOJB-CADOF 8-2004', 'FAD-L7B01', 'CHIEF ADMINISTRATIVE OFFICER', 24, 'PERMANENT', 3, 14, NULL, 'VACANT'),
   ('PCGG-DOJB-SADOF 2-2004', 'FAD-L7B02', 'SUPERVISING ADMINISTRATIVE OFFICER', 22, 'PERMANENT', 3, 14, NULL, 'VACANT'),
   ('48 C', 'FAD-L7B03', 'ACCOUNTANT II', 16, 'CONTRACTUAL', 3, 14, NULL, 'VACANT'),
-  ('1 K (FAD-L7B04)', 'FAD-L7B04', 'ACCOUNTANT I', 11, 'CASUAL', 3, 14, NULL, 'VACANT'),
+  ('1 K', 'FAD-L7B04', 'ACCOUNTANT I', 11, 'CASUAL', 3, 14, NULL, 'VACANT'),
   ('50 C', 'FAD-L7B05', 'ACCOUNTING CLERK III', 8, 'CONTRACTUAL', 3, 14, NULL, 'VACANT'),
   ('PCGG-DOJB-CACT 1-1998', 'FAD-L7C01', 'CHIEF ACCOUNTANT', 24, 'PERMANENT', 3, 12, NULL, 'VACANT'),
   ('PCGG-DOJB-SADOF 1-2004', 'FAD-L7C02', 'SUPERVISING ADMINISTRATIVE OFFCER', 22, 'PERMANENT', 3, 12, NULL, 'VACANT'),
   ('49 C', 'FAD-L7C03', 'BOOKKEEPER', 8, 'CONTRACTUAL', 3, 12, NULL, 'VACANT'),
-  ('10 K (FAD-L7C04)', 'FAD-L7C04', 'ACCOUNTING CLERK II', 6, 'CASUAL', 3, 12, NULL, 'VACANT'),
+  ('10 K', 'FAD-L7C04', 'ACCOUNTING CLERK II', 6, 'CASUAL', 3, 12, NULL, 'VACANT'),
   ('11 K', 'FAD-L7C05', 'ACCOUNTING CLERK II', 6, 'CASUAL', 3, 12, NULL, 'VACANT'),
   ('4 K', 'FAD-L7C06', 'CLERK II', 4, 'CASUAL', 3, 12, NULL, 'VACANT'),
   ('PCGG-DOJB-CADOF 3-2004', 'FAD-L7D01', 'CHIEF ADMINISTRATIVE OFFICER', 24, 'PERMANENT', 3, 9, NULL, 'VACANT'),
@@ -119,7 +120,7 @@ WITH source(item_number, item_code, position_title, salary_grade, appointment_st
   ('PCGGDOJB-ADOF5-11-2004', 'FAD-L7D03', 'ADMINISTRATIVE OFFICER V', 18, 'PERMANENT', 3, 9, NULL, 'VACANT'),
   ('PCGG-DOJB-ADOF4-13-2004', 'FAD-L7D04', 'ADMINISTRATIVE OFFICER IV', 15, 'PERMANENT', 3, 9, NULL, 'VACANT'),
   ('PCGG-DOJB-ADOF2-8-2004', 'FAD-L7D05', 'ADMNISTRATIVE OFFICER II', 11, 'PERMANENT', 3, 9, NULL, 'VACANT'),
-  ('4 K (FAD-L7D06)', 'FAD-L7D06', 'HUMAN RES. MGMT. ASSISTANT', 8, 'CASUAL', 3, 9, NULL, 'VACANT'),
+  ('4 K', 'FAD-L7D06', 'HUMAN RES. MGMT. ASSISTANT', 8, 'CASUAL', 3, 9, NULL, 'VACANT'),
   ('13 K', 'FAD-L7D07', 'CLERK II', 4, 'CASUAL', 3, 9, NULL, 'VACANT'),
   ('PCGG-DOJB-CADOF 7-2004', 'FAD-L7E01', 'CHIEF ADMINISTRATIVE OFFICER', 24, 'PERMANENT', 3, 15, NULL, 'VACANT'),
   ('PCGG-DOJB-SADOF 7-2004', 'FAD-L7E02', 'SUPERVISING ADMINISTRATIVE OFFICER', 22, 'PERMANENT', 3, 15, NULL, 'VACANT'),
@@ -143,7 +144,7 @@ WITH source(item_number, item_code, position_title, salary_grade, appointment_st
   ('PCGG-DOJB-ADA3-22-2004', 'FAD-L7E20', 'ADMINISTRATIVE AIDE III(UTILITY WORKER II)', 3, 'PERMANENT', 3, 15, NULL, 'VACANT'),
   ('PCGG-DOJB-ADA3-20-2004', 'FAD-L7E21', 'ADMINISTRATIVE AIDE III(DRIVER I)', 3, 'PERMANENT', 3, 15, NULL, 'VACANT'),
   ('PCGG-DOJB-ADA3-19-2004', 'FAD-L7E22', 'ADMINISTRATIVE AIDE III(DRIVER I)', 3, 'PERMANENT', 3, 15, NULL, 'VACANT'),
-  ('1 K (FAD-L7E23)', 'FAD-L7E23', 'DRIVER I', 3, 'CASUAL', 3, 15, NULL, 'VACANT'),
+  ('1 K', 'FAD-L7E23', 'DRIVER I', 3, 'CASUAL', 3, 15, NULL, 'VACANT'),
   ('PCGG-DOJB-DIR4-1-1998', 'RDD-L601', 'DIRECTOR IV', 28, 'PERMANENT', 16, 16, NULL, 'VACANT'),
   ('PCGG-DOJB-EXA1-1-1998', 'RDD-L602', 'EXECUTIVE ASSISTANT I', 14, 'PERMANENT', 16, 16, NULL, 'VACANT'),
   ('PCGG-DOJB-CADOF 6-2004', 'RDD-L7A01', 'CHIEF ADMINISTRATIVE OFFICER', 24, 'PERMANENT', 16, 18, NULL, 'VACANT'),
@@ -177,7 +178,7 @@ WITH source(item_number, item_code, position_title, salary_grade, appointment_st
   ('PCGG-DOJB-COMPRO2-3-1998', 'RDD-L7B08', 'COMPUTER PROGRAMMER II', 15, 'PERMANENT', 16, 4, NULL, 'VACANT'),
   ('PCGG-DOJB-ADAS6-8-2004', 'RDD-L7B09', 'ADMINISTRATIVE ASSISTANT VI', 12, 'PERMANENT', 16, 4, NULL, 'VACANT'),
   ('PCGG-DOJB-ADAS3-19-2004', 'RDD-L7B10', 'ADMINISTRATIVE ASSISTANT III', 9, 'PERMANENT', 16, 4, NULL, 'VACANT'),
-  ('11 K (RDD-L7B11)', 'RDD-L7B11', 'COMPUTER OPERATOR II', 9, 'CASUAL', 16, 4, NULL, 'VACANT'),
+  ('11 K', 'RDD-L7B11', 'COMPUTER OPERATOR II', 9, 'CASUAL', 16, 4, NULL, 'VACANT'),
   ('PCGG-DOJB-CADOF 4-2004', 'RDD-L7C01', 'CHIEF ADMINISTRATIVE OFFICER', 24, 'PERMANENT', 16, 7, NULL, 'VACANT'),
   ('PCGG-DOJB-ADOF5-10-2004', 'RDD-L7C02', 'ADMINISTRATIVE OFFICER V', 18, 'PERMANENT', 16, 7, NULL, 'VACANT'),
   ('PCGG-DOJB-ADOF5-15-2004', 'RDD-L7C03', 'ADMINISTRATIVE OFFICER V', 18, 'PERMANENT', 16, 7, NULL, 'VACANT'),
@@ -191,19 +192,19 @@ WITH source(item_number, item_code, position_title, salary_grade, appointment_st
   ('34 C', 'RDD-L7C11', 'RECORDS OFFICER I', 10, 'CONTRACTUAL', 16, 7, NULL, 'VACANT'),
   ('35 C', 'RDD-L7C12', 'RECORDS OFFICER I', 10, 'CONTRACTUAL', 16, 7, NULL, 'VACANT'),
   ('PCGG-DOJB-ADA3-12-2004', 'RDD-L7C13', 'ADMINISTRATIVE AIDE III(DRIVER I)', 3, 'PERMANENT', 16, 7, NULL, 'VACANT'),
-  ('PCGG-DOJB-PLO5-1-1998', 'RDD-L7D01', 'PLANNING OFFICER V', 24, 'PERMANENT', 3, 19, NULL, 'VACANT'),
-  ('PCGG-DOJB-PLO3-1-1998', 'RDD-L7D02', 'PLANNING OFFICER III', 18, 'PERMANENT', 3, 19, NULL, 'VACANT'),
-  ('4 C', 'RDD-L7D03', 'PLANNING OFFICER II', 15, 'CONTRACTUAL', 3, 19, NULL, 'VACANT'),
-  ('PCGG-DOJB-PLO2-1-1998', 'RDD-L7D04', 'PLANNING OFFICER II', 15, 'PERMANENT', 3, 19, NULL, 'VACANT'),
-  ('PCGG-DOJB-EXA1-6-1998', 'RDD-L7D05', 'EXECUTIVE ASSISTANT I', 14, 'PERMANENT', 3, 19, NULL, 'VACANT'),
-  ('PCGG-DOJB-PLO1-1-1998', 'RDD-L7D06', 'PLANNING OFFICER I', 11, 'PERMANENT', 3, 19, NULL, 'VACANT'),
-  ('5 C', 'RDD-L7D07', 'COMM. & EQUIPT. OPERATOR III', 9, 'CONTRACTUAL', 3, 19, NULL, 'VACANT'),
-  ('PCGG-DOJB-ADA6-6-2004', 'RDD-L7D08', 'ADMINISTRATIVE AIDE VI', 6, 'PERMANENT', 3, 19, NULL, 'VACANT'),
+  ('PCGG-DOJB-PLO5-1-1998', 'RDD-L7D01', 'PLANNING OFFICER V', 24, 'PERMANENT', 16, 19, NULL, 'VACANT'),
+  ('PCGG-DOJB-PLO3-1-1998', 'RDD-L7D02', 'PLANNING OFFICER III', 18, 'PERMANENT', 16, 19, NULL, 'VACANT'),
+  ('4 C', 'RDD-L7D03', 'PLANNING OFFICER II', 15, 'CONTRACTUAL', 16, 19, NULL, 'VACANT'),
+  ('PCGG-DOJB-PLO2-1-1998', 'RDD-L7D04', 'PLANNING OFFICER II', 15, 'PERMANENT', 16, 19, NULL, 'VACANT'),
+  ('PCGG-DOJB-EXA1-6-1998', 'RDD-L7D05', 'EXECUTIVE ASSISTANT I', 14, 'PERMANENT', 16, 19, NULL, 'VACANT'),
+  ('PCGG-DOJB-PLO1-1-1998', 'RDD-L7D06', 'PLANNING OFFICER I', 11, 'PERMANENT', 16, 19, NULL, 'VACANT'),
+  ('5 C', 'RDD-L7D07', 'COMM. & EQUIPT. OPERATOR III', 9, 'CONTRACTUAL', 16, 19, NULL, 'VACANT'),
+  ('PCGG-DOJB-ADA6-6-2004', 'RDD-L7D08', 'ADMINISTRATIVE AIDE VI', 6, 'PERMANENT', 16, 19, NULL, 'VACANT'),
   ('PCGG-DOJB-DIR 4-2-1998', 'LGL-L601', 'DIRECTOR IV', 28, 'PERMANENT', 4, 20, NULL, 'VACANT'),
   ('PCGG-DOJB-LEA1-2-1998', 'LGL-L602', 'LEGAL ASSISTANT I', 10, 'PERMANENT', 4, 20, NULL, 'VACANT'),
-  ('2 K (LGL-L603)', 'LGL-L603', 'RECORDS OFFICER I', 10, 'CASUAL', 4, 20, NULL, 'VACANT'),
+  ('2 K', 'LGL-L603', 'RECORDS OFFICER I', 10, 'CASUAL', 4, 20, NULL, 'VACANT'),
   ('PCGG-DOJB-ADA3-13-2004', 'LGL-L604', 'ADMINISTRATIVE AIDE III(DRIVER I)', 3, 'PERMANENT', 4, 20, NULL, 'VACANT'),
-  ('14 K (LGL-L605)', 'LGL-L605', 'CLERK II', 4, 'CASUAL', 4, 20, NULL, 'VACANT'),
+  ('14 K', 'LGL-L605', 'CLERK II', 4, 'CASUAL', 4, 20, NULL, 'VACANT'),
   ('43 C', 'LGL-L606', 'MESSENGER', 2, 'CONTRACTUAL', 4, 20, NULL, 'VACANT'),
   ('PCGG-DOJB-ATY5-2-1998', 'LGL-L7A01', 'ATTORNEY V', 25, 'PERMANENT', 4, 2, NULL, 'VACANT'),
   ('32 C', 'LGL-L7A02', 'ATTORNEY III', 21, 'CONTRACTUAL', 4, 2, NULL, 'VACANT'),
@@ -220,7 +221,7 @@ WITH source(item_number, item_code, position_title, salary_grade, appointment_st
   ('PCGG-DOJB-ADA6-7-2004', 'LGL-L7B06', 'ADMINISTRATIVE AIDE VI', 6, 'PERMANENT', 4, 13, NULL, 'VACANT'),
   ('42 C', 'LGL-L7B07', 'PROCESS SERVER', 5, 'CONTRACTUAL', 4, 13, NULL, 'VACANT'),
   ('7 K', 'LGL-L7B08', 'PROCESS SERVER', 5, 'CASUAL', 4, 13, NULL, 'VACANT'),
-  ('13 K (LGL-L7B09)', 'LGL-L7B09', 'CLERK II', 4, 'CASUAL', 4, 13, NULL, 'VACANT'),
+  ('13 K', 'LGL-L7B09', 'CLERK II', 4, 'CASUAL', 4, 13, NULL, 'VACANT'),
   ('PCGG-DOJB-ATY5-3-1998', 'LGL-L7C01', 'ATTORNEY V', 25, 'PERMANENT', 4, 5, NULL, 'VACANT'),
   ('PCGG-DOJB-SPI2-4-1998', 'LGL-L7C02', 'SPECIAL INVESTIGATOR II', 15, 'PERMANENT', 4, 5, NULL, 'VACANT'),
   ('40 C', 'LGL-L7C03', 'STENOGRAPHIC REPORTER II', 9, 'CONTRACTUAL', 4, 5, NULL, 'VACANT'),
@@ -271,4 +272,19 @@ SELECT item_number, item_code, position_title, salary_grade, appointment_status,
        pg_temp.plantilla_seed_id('divisions', division_source_id),
        pg_temp.plantilla_seed_id('sub_units', sub_unit_source_id), occupancy_status
 FROM source
-ON CONFLICT (item_number) DO NOTHING;
+ON CONFLICT (item_code) WHERE item_code IS NOT NULL DO UPDATE SET
+  item_number = EXCLUDED.item_number,
+  position_title = EXCLUDED.position_title,
+  salary_grade = EXCLUDED.salary_grade,
+  appointment_status = EXCLUDED.appointment_status,
+  plantilla_department_id = EXCLUDED.plantilla_department_id,
+  plantilla_division_id = EXCLUDED.plantilla_division_id,
+  plantilla_sub_unit_id = EXCLUDED.plantilla_sub_unit_id
+WHERE (plantilla_positions.item_number, plantilla_positions.position_title,
+       plantilla_positions.salary_grade, plantilla_positions.appointment_status,
+       plantilla_positions.plantilla_department_id, plantilla_positions.plantilla_division_id,
+       plantilla_positions.plantilla_sub_unit_id)
+  IS DISTINCT FROM (EXCLUDED.item_number, EXCLUDED.position_title,
+       EXCLUDED.salary_grade, EXCLUDED.appointment_status,
+       EXCLUDED.plantilla_department_id, EXCLUDED.plantilla_division_id,
+       EXCLUDED.plantilla_sub_unit_id);

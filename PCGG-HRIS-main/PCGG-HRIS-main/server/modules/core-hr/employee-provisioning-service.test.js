@@ -73,6 +73,18 @@ function basicInput(overrides = {}) {
 }
 
 describe('employee provisioning service', () => {
+  test('refuses to replace an unmapped plantilla appointment status with a submitted employment type', async () => {
+    const fixture = makeFixture({
+      seatRows: [{ id: 7, is_active: true, occupancy_status: 'VACANT',
+        salary_grade: 24, appointment_status: 'CO-TERMINUS', position_title: 'BOARD SECRETARY V *',
+        plantilla_department_id: 2, plantilla_division_id: 3 }],
+      gradeRows: [{ id: 24 }],
+    });
+    await expect(fixture.service.create(basicInput({ plantilla_id: 7, employee_type: 'Permanent' })))
+      .rejects.toMatchObject({ status: 400, message: 'Plantilla appointment status has no configured employment type.' });
+    expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+    expect(fixture.client.query.mock.calls.some(([sql]) => /INSERT INTO employees/.test(sql))).toBe(false);
+  });
   test.each([undefined, 'csv_import', 'pds_xlsx_import'])('starts onboarding reminders for source %s inside the account transaction', async source => {
     const fixture = makeFixture();
     await fixture.service.create(basicInput({ creation_source: source }), [], 'HR-ACTOR');

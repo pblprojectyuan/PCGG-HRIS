@@ -17,35 +17,57 @@
 -- add-org-structure.sql).
 -- ============================================================
 
--- 1. Rename the table (no-op when `sections` doesn't exist)
-ALTER TABLE IF EXISTS sections RENAME TO sub_units;
-
 DO $$
+DECLARE
+  convert_legacy BOOLEAN;
+  temp_prefix TEXT;
+  prefix_number INTEGER := 0;
 BEGIN
-  -- 2-4 only apply when sub_units exists (i.e. the rename just ran,
-  -- or a database that already has the table)
+  convert_legacy := EXISTS (
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = 'sections'
+  );
+  IF convert_legacy THEN
+    ALTER TABLE sections RENAME TO sub_units;
+  END IF;
+
   IF EXISTS (SELECT 1 FROM information_schema.tables
              WHERE table_schema = 'public' AND table_name = 'sub_units') THEN
+    convert_legacy := convert_legacy OR NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'sub_units'
+        AND column_name = 'description'
+    );
 
-    -- 2. Add description and move the descriptive names into it
-    ALTER TABLE sub_units ADD COLUMN IF NOT EXISTS description VARCHAR(160);
-    UPDATE sub_units SET description = name
-      WHERE description IS NULL AND name NOT LIKE 'Sub Unit %';
+    IF convert_legacy THEN
+      LOCK TABLE sub_units IN ACCESS EXCLUSIVE MODE;
+      ALTER TABLE sub_units ADD COLUMN IF NOT EXISTS description VARCHAR(160);
+      UPDATE sub_units SET description = name
+        WHERE description IS NULL AND name NOT LIKE 'Sub Unit %';
 
-    -- 3. Renumber: name = 'Sub Unit N' within each parent
-    WITH numbered AS (
-      SELECT id,
-             ROW_NUMBER() OVER (
-               PARTITION BY department_id, division_id
-               ORDER BY id
-             ) AS rn
-      FROM sub_units
-    )
-    UPDATE sub_units s
-    SET name = 'Sub Unit ' || n.rn
-    FROM numbered n
-    WHERE s.id = n.id
-      AND s.name <> 'Sub Unit ' || n.rn;
+      -- Clear the unique indexes before assigning final labels.
+      LOOP
+        temp_prefix := '__sub_unit_migration_' || prefix_number || '_';
+        EXIT WHEN NOT EXISTS (
+          SELECT 1 FROM sub_units WHERE left(name, length(temp_prefix)) = temp_prefix
+        );
+        prefix_number := prefix_number + 1;
+      END LOOP;
+      UPDATE sub_units SET name = temp_prefix || id;
+
+      WITH numbered AS (
+        SELECT id,
+               ROW_NUMBER() OVER (
+                 PARTITION BY division_id, CASE WHEN division_id IS NULL THEN department_id END
+                 ORDER BY id
+               ) AS rn
+        FROM sub_units
+      )
+      UPDATE sub_units s
+      SET name = 'Sub Unit ' || n.rn
+      FROM numbered n
+      WHERE s.id = n.id;
+    END IF;
   END IF;
 
   -- 5. Rename the employee FK column

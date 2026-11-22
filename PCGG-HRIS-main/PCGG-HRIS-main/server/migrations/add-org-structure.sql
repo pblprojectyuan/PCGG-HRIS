@@ -137,8 +137,8 @@ JOIN (VALUES
   ('Research and Development Department', 'Financial Studies and Investigation Division', 'RDD-FSID'),
   ('Research and Development Department', 'Library and Records Division',                 'RDD-LRD'),
   ('Research and Development Department', 'Management Information Services Division',     'RDD-MISD'),
+  ('Research and Development Department', 'Policies and Plans Division',                   'RDD-PPD'),
 
-  ('Finance and Administration Department', 'Policies and Plans Division',                  'FAD-PPD'),
   ('Finance and Administration Department', 'Office of the Director',                       'FAD-OD'),
   ('Finance and Administration Department', 'Accounting Division',                          'FAD-ACCT'),
   ('Finance and Administration Department', 'Administrative Services Division',             'FAD-ASD'),
@@ -147,8 +147,20 @@ JOIN (VALUES
   ('Finance and Administration Department', 'International Accounts and Collection Division','FAD-IACD')
 ) AS v(dept_name, name, code) ON d.name = v.dept_name
 WHERE NOT EXISTS (
-  SELECT 1 FROM divisions x WHERE x.department_id = d.id AND x.name = v.name
+  SELECT 1 FROM divisions x WHERE x.department_id = d.id AND (x.name = v.name OR x.code = v.code)
 );
 
--- Sub units are created explicitly through organization management, not seeded.
--- The official reference list contains only departments and divisions.
+-- These three mother units are explicitly listed in Employee-Plantilla.md.
+INSERT INTO sub_units (department_id, division_id, name, description, code)
+SELECT dv.department_id, dv.id, 'Sub Unit ' || v.ord, v.description, v.code
+FROM divisions dv
+JOIN departments d ON d.id = dv.department_id AND d.name = 'Executive Offices'
+JOIN (VALUES
+  (1, 'Commission Secretariat', 'EXO-OC-CS'),
+  (2, 'Press Information Office', 'EXO-OC-PIO'),
+  (3, 'Message Center', 'EXO-OC-MC')
+) AS v(ord, description, code) ON TRUE
+WHERE dv.code = 'EXO-OC' AND NOT EXISTS (
+  SELECT 1 FROM sub_units s WHERE s.division_id = dv.id
+    AND (s.code = v.code OR s.description = v.description OR s.name = v.description)
+);

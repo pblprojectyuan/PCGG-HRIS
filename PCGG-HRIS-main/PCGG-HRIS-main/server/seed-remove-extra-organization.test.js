@@ -15,6 +15,7 @@ async function check() {
       fs.readFileSync(path.join(__dirname, 'migrations', name), 'utf8'));
     for (const sql of startup) await client.query(sql);
     await client.query(`
+      DELETE FROM sub_units;
       INSERT INTO departments (code,name) VALUES ('IT','IT');
       INSERT INTO divisions(department_id,name) SELECT id,'Extra division' FROM departments WHERE code='IT';
       INSERT INTO sub_units(department_id,division_id,name,description)
@@ -56,10 +57,12 @@ async function check() {
     assert.deepEqual((await client.query("SELECT to_jsonb(p)-'plantilla_sub_unit_id' AS state FROM plantilla_positions p")).rows[0].state, item);
     assert.equal((await client.query('SELECT deployed_sub_unit_id FROM employees')).rows[0].deployed_sub_unit_id, null);
     assert.equal((await client.query('SELECT plantilla_sub_unit_id FROM plantilla_positions')).rows[0].plantilla_sub_unit_id, null);
-    for (const sql of startup) await client.query(sql);
     const repeat = await removeExtraOrganization(client);
     assert.equal(repeat.removedDepartments + repeat.removedDivisions + repeat.removedSubUnits, 0);
-    console.log('Dummy organization removal passed: reassignment, rollback guards, preserved seats, repeat run and startup persistence.');
+    for (const sql of startup) await client.query(sql);
+    await assert.rejects(removeExtraOrganization(client), /reference requires these mother units/);
+    assert.equal((await client.query('SELECT count(*)::int AS n FROM sub_units')).rows[0].n, 3);
+    console.log('Legacy dummy cleanup passed: rollback, preserved seats, repeat run and protection of authoritative mother units.');
   } finally {
     if (previous === undefined) delete process.env.CONFIRM_DUMMY_ORGANIZATION_REMOVAL;
     else process.env.CONFIRM_DUMMY_ORGANIZATION_REMOVAL = previous;

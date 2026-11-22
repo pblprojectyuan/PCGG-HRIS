@@ -176,7 +176,7 @@ function AssignModal({ item, departments, divisions, subUnits, employees, onClos
         <div style={{ background:'var(--bg-secondary, #f5f6fa)', padding:12, borderRadius:8, marginBottom:14, fontSize:13 }}>
           <strong>{item.position_title}</strong> · SG {item.salary_grade} · {item.appointment_status}<br/>
           <span style={{ color:'var(--text-muted)' }}>
-            Official office (plantilla): {[item.department_name, item.division_name].filter(Boolean).join(' › ')}
+            Official office (plantilla): {[item.department_name, item.division_name, item.sub_unit_desc].filter(Boolean).join(' › ')}
           </span>
           {item.occupant_name && (
             <div style={{ marginTop:6 }}>Current occupant: <strong>{item.occupant_name}</strong> ({item.occupant_emp_id})</div>

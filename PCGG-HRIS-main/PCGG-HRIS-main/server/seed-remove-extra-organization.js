@@ -34,6 +34,12 @@ async function removeExtraOrganization(client) {
     await client.query("SET LOCAL lock_timeout = '10s'");
     await client.query(`LOCK TABLE departments, divisions, sub_units, employees, plantilla_positions
       IN SHARE ROW EXCLUSIVE MODE`);
+    const protectedUnits = await client.query(`
+      SELECT 1 FROM sub_units WHERE code = ANY($1)
+    `, [['EXO-OC-CS', 'EXO-OC-PIO', 'EXO-OC-MC']]);
+    if (protectedUnits.rowCount) {
+      throw new Error('The employee plantilla reference requires these mother units; legacy cleanup is no longer applicable.');
+    }
     const offices = (await client.query('SELECT id, name, is_active FROM departments')).rows;
     if (officialDepartments.some(name => offices.filter(d => d.name === name && d.is_active).length !== 1)) {
       throw new Error('Provision the six official departments first.');

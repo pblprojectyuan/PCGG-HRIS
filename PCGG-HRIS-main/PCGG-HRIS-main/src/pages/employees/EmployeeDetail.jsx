@@ -10,6 +10,7 @@ import PDSForm, { EMPTY_PDS, AddressBlock } from './PDSForm'
 import { fieldError, sanitizePDSForm } from '../../utils/pdsValidation'
 import EmployeeDocumentFolders from '../documents/EmployeeDocumentFolders'
 import { documentsTabLabel } from '../../modules/compliance-records/document-rules'
+import { applyPlantillaSelection } from '../../modules/core-hr/plantilla-assignment'
 
 const TAB_IDS = ['201', 'documents', 'personal', 'family', 'education', 'service-record', 'pds']
 
@@ -189,7 +190,7 @@ export default function EmployeeDetail() {
         newStep = 1
         setStepWarning(`Step was reset to 1 because SG ${item.salary_grade} only allows steps 1-${maxStep}.`)
       }
-      setForm(f => ({ ...f, plantilla_id: item.id, grade: item.salary_grade, step: newStep, position: item.position_title }))
+      setForm(f => applyPlantillaSelection({ ...f, step: newStep }, item))
     } else {
       setForm(f => ({ ...f, plantilla_id: null, grade: null, step: 1 }))
     }
@@ -420,11 +421,11 @@ export default function EmployeeDetail() {
                         .filter(p => form.deployed_division_id
                           ? String(p.plantilla_division_id) === String(form.deployed_division_id)
                           : String(p.plantilla_department_id) === String(form.deployed_department_id))
-                        .map(p=><option key={p.id} value={p.id}>{p.position_title} — {p.item_number} (SG {p.salary_grade})</option>)}
+                        .map(p=><option key={p.id} value={p.id}>{p.item_code ? `${p.item_code} — ` : ''}{p.position_title} — {p.item_number} (SG {p.salary_grade})</option>)}
                     </select>
                     {form.plantilla_id && selectedPlantilla && (
                       <small style={{fontSize:11,color:'var(--text-muted)'}}>
-                        Official office: {[selectedPlantilla.department_name, selectedPlantilla.division_name].filter(Boolean).join(' › ')}
+                        Official office: {[selectedPlantilla.department_name, selectedPlantilla.division_name, selectedPlantilla.sub_unit_desc].filter(Boolean).join(' › ')}
                       </small>
                     )}
                   </div>

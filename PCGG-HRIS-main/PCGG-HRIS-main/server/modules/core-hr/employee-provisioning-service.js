@@ -101,7 +101,8 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
           `SELECT name FROM employment_types
            WHERE UPPER(REPLACE(REPLACE(name, '-', ''), ' ', '')) = UPPER(REPLACE(REPLACE($1, '-', ''), ' ', ''))`,
           [seat.appointment_status || '']);
-        empType = et.rows[0]?.name || empType;
+        if (!et.rows.length) throw createError('Plantilla appointment status has no configured employment type.');
+        empType = et.rows[0].name;
         // Default deployment to the item's official office if none chosen
         if (!deployment.department_id) {
           deployment = {
