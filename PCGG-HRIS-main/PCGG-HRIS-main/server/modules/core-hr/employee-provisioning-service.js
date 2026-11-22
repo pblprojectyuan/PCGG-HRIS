@@ -1,4 +1,5 @@
 const { validateCreationSource } = require('../compliance-records/pds-compliance-service');
+const { resolvePlantillaTitle } = require('./position-service');
 
 function createEmployeeProvisioningService({ pool, resolveDeployment, identityService, leaveBalanceService, documentFolderService, complianceService, outboxService, createEmployeeCreatedEvent, issueEmailVerification }) {
   async function create(input, pdsChanges = [], performedBy = input.emp_id) {
@@ -150,6 +151,10 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
       }
 
       if (!positionTitle) throw createError('Position title is required.');
+      if (!seat) {
+        positionTitle = await resolvePlantillaTitle(client, positionTitle);
+        legacyPositionId = null;
+      }
 
       // Legacy `department` varchar mirrors the deployed department name
       let deptName = department || null;

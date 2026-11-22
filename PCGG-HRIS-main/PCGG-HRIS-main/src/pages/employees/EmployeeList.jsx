@@ -12,7 +12,7 @@ import { applyPlantillaSelection } from '../../modules/core-hr/plantilla-assignm
 
 const normType = s => (s || '').replace(/[\s-]/g, '').toUpperCase()
 
-function Modal({ onClose, onSave, departments, positions, existingEmails }) {
+function Modal({ onClose, onSave, departments, existingEmails }) {
   const [form, setForm] = useState({
     emp_id: '', first_name: '', last_name: '', middle_name: '', name_extension: '', name_extension_other: '',
     email: '', password: 'pcgg1234', role: 'Regular Employee',
@@ -242,21 +242,18 @@ function Modal({ onClose, onSave, departments, positions, existingEmails }) {
               </div>
               <div className="form-group">
                 <label>Position Title</label>
-                <input
-                  list="add-emp-position-titles"
+                <select
                   value={form.position}
                   onChange={e => set('position', e.target.value)}
-                  placeholder="e.g., Administrative Assistant I"
                   disabled={!!seat}
                   required
                   style={seat ? { background: 'var(--surface-muted, #f3f4f6)', color: 'var(--text-muted)' } : undefined}
-                />
-                {seat
-                  ? <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>Locked — set by the plantilla item</div>
-                  : <datalist id="add-emp-position-titles">
-                      {[...new Set([...plantillaItems.map(p => p.position_title), ...positions.map(p => p.title)].filter(Boolean))]
-                        .sort().map(t => <option key={t} value={t} />)}
-                    </datalist>}
+                >
+                  <option value="">Select a plantilla position title...</option>
+                  {[...new Set(plantillaItems.filter(p => p.is_active).map(p => p.position_title))]
+                    .sort().map(title => <option key={title} value={title}>{title}</option>)}
+                </select>
+                {seat && <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>Locked — set by the plantilla item</div>}
               </div>
               <div className="form-group">
                 <label>Employment Type</label>
@@ -324,7 +321,6 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
   const [divisions, setDivisions] = useState([])
   const [subUnits, setSubUnits] = useState([])
   const [plantillaItems, setPlantillaItems] = useState([])
-  const [positions, setPositions] = useState([])
   const [salaryGrades, setSalaryGrades] = useState([])
   const [loading, setLoading] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -339,14 +335,12 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
       apiGet('/sub-units').catch(() => []),
       apiGet('/plantilla').catch(() => []),
       apiGet('/employment-types?is_active=true').catch(() => []),
-      apiGet('/positions').catch(() => []),
       apiGet('/salary-grades').catch(() => []),
-    ]).then(([divisionList, subUnitList, plantillaList, employmentTypeList, positionList, gradeList]) => {
+    ]).then(([divisionList, subUnitList, plantillaList, employmentTypeList, gradeList]) => {
       setDivisions(divisionList)
       setSubUnits(subUnitList)
       setPlantillaItems(plantillaList)
       setEmploymentTypes(employmentTypeList)
-      setPositions(positionList)
       setSalaryGrades(gradeList)
     })
   }, [])
@@ -660,10 +654,12 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
                       </div>
                       <div className="form-group">
                         <label htmlFor={`pds-position-${index}`}>Position title</label>
-                        <input id={`pds-position-${index}`} list={`pds-position-titles-${index}`} value={item.position} disabled={created[item.import_id] || !!seat} onChange={e => updateImport(index, 'position', e.target.value)} />
-                        {seat ? <small>Locked — set by the plantilla item</small> : <datalist id={`pds-position-titles-${index}`}>
-                          {[...new Set([...plantillaItems.map(entry => entry.position_title), ...positions.map(position => position.title)].filter(Boolean))].sort().map(title => <option key={title} value={title} />)}
-                        </datalist>}
+                        <select id={`pds-position-${index}`} value={item.position} disabled={created[item.import_id] || !!seat} onChange={e => updateImport(index, 'position', e.target.value)}>
+                          <option value="">Select a plantilla position title...</option>
+                          {[...new Set(plantillaItems.filter(entry => entry.is_active).map(entry => entry.position_title))].sort()
+                            .map(title => <option key={title} value={title}>{title}</option>)}
+                        </select>
+                        {seat && <small>Locked — set by the plantilla item</small>}
                       </div>
                       <div className="form-group">
                         <label htmlFor={`pds-employment-type-${index}`}>Employment type</label>
@@ -733,19 +729,16 @@ export default function EmployeeList() {
   const [showPdsImport, setShowPdsImport] = useState(false)
   const [employees, setEmployees] = useState([])
   const [departments, setDepartments] = useState([])
-  const [positions, setPositions] = useState([])
   const { modal, showConfirm, showAlert } = useModal()
 
   const loadEmployees = async () => {
     try {
-      const [empData, deptData, posData] = await Promise.all([
+      const [empData, deptData] = await Promise.all([
         getEmployees(),
-        apiGet('/departments').catch(() => []),
-        apiGet('/positions').catch(() => [])
+        apiGet('/departments').catch(() => [])
       ])
       setEmployees(empData)
       setDepartments(deptData)
-      setPositions(posData)
     } catch (err) { console.error('Load employees error:', err) }
   }
 
@@ -953,7 +946,7 @@ export default function EmployeeList() {
         </EmployeeTable>
       </div>
 
-      {showModal && <Modal onClose={() => setShowModal(false)} onSave={handleAdd} departments={departments} positions={positions} existingEmails={employees.map(e => e.email.toLowerCase())} />}
+      {showModal && <Modal onClose={() => setShowModal(false)} onSave={handleAdd} departments={departments} existingEmails={employees.map(e => e.email.toLowerCase())} />}
       {showPdsImport && <PDSImportModal onClose={() => setShowPdsImport(false)} onComplete={loadEmployees} departments={departments} existingEmails={employees.map(e => e.email.toLowerCase())} />}
     </>
   )

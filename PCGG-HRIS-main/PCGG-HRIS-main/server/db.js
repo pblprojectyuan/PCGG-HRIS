@@ -96,6 +96,7 @@ const STARTUP_MIGRATIONS = [
   'add-domain-outbox.sql',            // transactional event persistence for modular modules
   'add-archive-columns.sql',          // records retention: archived_at/archived_by (§5)
   'align-plantilla-reference.sql',    // source item identity and official mother offices
+  'restrict-legacy-position-titles.sql', // retain obsolete titles without offering them
   'add-attendance-date-index.sql',    // date-window reads; must run AFTER add-archive-columns.sql
   'add-attendance-remarks.sql',
   'add-holiday-auto-calendar.sql',    // calendar_key / is_auto_generated for the generated PH holiday calendar

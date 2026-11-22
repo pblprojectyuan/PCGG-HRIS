@@ -36,9 +36,11 @@ async function check() {
       createEmployeeCreatedEvent: value => value,
       issueEmailVerification: noOp,
     });
-    const base = { first_name: 'Synthetic', last_name: 'Test', date_hired: '2026-01-01', position: 'Reviewed manual title',
+    const base = { first_name: 'Synthetic', last_name: 'Test', date_hired: '2026-01-01', position: 'ACCOUNTANT I',
       employee_type: 'Permanent', grade: 11, step: 2 };
     await service.create({ ...base, emp_id: 'TEST-OPTIONAL', email: 'optional@example.invalid' });
+    await assert.rejects(service.create({ ...base, emp_id: 'TEST-UNLISTED', email: 'unlisted@example.invalid', position: 'Unlisted title' }),
+      /Select a position title from the active plantilla/);
     const seat = (await client.query("SELECT * FROM plantilla_positions WHERE item_code = 'L1-OTC03'")).rows[0];
     await service.create({ ...base, emp_id: 'TEST-SEATED', email: 'seated@example.invalid', plantilla_id: seat.id });
     const seated = (await client.query("SELECT * FROM employees WHERE emp_id = 'TEST-SEATED'")).rows[0];

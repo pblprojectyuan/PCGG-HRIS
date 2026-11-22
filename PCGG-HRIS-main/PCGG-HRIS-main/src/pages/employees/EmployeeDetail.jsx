@@ -38,7 +38,6 @@ export default function EmployeeDetail() {
   const [pdsRecords, setPdsRecords] = useState([])
   const [employmentHistory, setEmploymentHistory] = useState([])
   const [departments, setDepartments] = useState([])
-  const [positions, setPositions] = useState([])
   const [divisions, setDivisions] = useState([])
   const [subUnits, setSubUnits] = useState([])
   const [plantillaItems, setPlantillaItems] = useState([])
@@ -90,7 +89,6 @@ export default function EmployeeDetail() {
         setPdsRecords(Array.isArray(importedPds) ? importedPds : [])
         setEmploymentHistory(history || [])
         setDepartments(depts)
-        setPositions(pos)
         setDivisions(divs)
         setSubUnits(subs)
         setPlantillaItems(plantilla)
@@ -391,22 +389,19 @@ export default function EmployeeDetail() {
                     </select>
                   </div>
                   <div className="form-group"><label>Position Title</label>
-                    <input
-                      list="position-title-suggestions"
+                    <select
                       value={form.position || ''}
                       onChange={e=>set('position', e.target.value)}
-                      placeholder="e.g., Attorney IV, Administrative Assistant I"
                       disabled={!!form.plantilla_id}
                       style={form.plantilla_id ? { background:'var(--bg-secondary,#f5f6fa)', color:'var(--text-muted)' } : undefined}
-                    />
+                    >
+                      <option value="">Select a plantilla position title...</option>
+                      {[...new Set(plantillaItems.filter(p => p.is_active).map(p => p.position_title))]
+                        .sort().map(title => <option key={title} value={title}>{title}</option>)}
+                    </select>
                     {form.plantilla_id
                       ? <small style={{fontSize:11,color:'var(--text-muted)'}}>Locked — set by the selected plantilla item.</small>
-                      : <datalist id="position-title-suggestions">
-                          {[...new Set([
-                            ...plantillaItems.map(p => p.position_title),
-                            ...positions.map(p => p.title),
-                          ].filter(Boolean))].sort().map(t => <option key={t} value={t}/>)}
-                        </datalist>}
+                      : <small style={{fontSize:11,color:'var(--text-muted)'}}>Choose a title from the plantilla; item assignment remains optional.</small>}
                   </div>
                   <div className="form-group"><label>Plantilla Item (optional)</label>
                     <select value={form.plantilla_id || ''} onChange={e=>handlePlantillaChange(e.target.value)}

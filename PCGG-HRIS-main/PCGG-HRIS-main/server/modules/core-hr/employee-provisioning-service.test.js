@@ -1,11 +1,12 @@
 const { createEmployeeProvisioningService } = require('./employee-provisioning-service');
 const { createEmployeeCreatedEvent } = require('./employee-events');
 
-function makeFixture({ emailRows = [], seatRows = [], gradeRows = [], employmentTypeRows = [], departmentRows = [], pdsRecordRows = [{ id: '42' }], identityError = null, outboxError = null, complianceError = null } = {}) {
+function makeFixture({ emailRows = [], seatRows = [], titleRows = [{ position_title: 'Analyst' }], gradeRows = [], employmentTypeRows = [], departmentRows = [], pdsRecordRows = [{ id: '42' }], identityError = null, outboxError = null, complianceError = null } = {}) {
   const client = { query: jest.fn(), release: jest.fn() };
   client.query.mockImplementation((sql) => {
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return Promise.resolve({ rows: [], rowCount: 1 });
     if (/SELECT emp_id FROM employees WHERE LOWER\(email\)/.test(sql)) return Promise.resolve({ rows: emailRows });
+    if (/SELECT DISTINCT position_title/.test(sql)) return Promise.resolve({ rows: titleRows });
     if (/FROM plantilla_positions/.test(sql)) return Promise.resolve({ rows: seatRows });
     if (/SELECT id FROM salary_grades WHERE grade/.test(sql)) return Promise.resolve({ rows: gradeRows });
     if (/SELECT name FROM employment_types/.test(sql)) return Promise.resolve({ rows: employmentTypeRows });
@@ -73,6 +74,12 @@ function basicInput(overrides = {}) {
 }
 
 describe('employee provisioning service', () => {
+  test('rejects an unlisted unseated title before creating employee or account records', async () => {
+    const fixture = makeFixture({ titleRows: [] });
+    await expect(fixture.service.create(basicInput({ position: 'Unlisted' }))).rejects.toMatchObject({ status: 400 });
+    expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+    expect(fixture.identityService.createEmployeeUser).not.toHaveBeenCalled();
+  });
   test('refuses to replace an unmapped plantilla appointment status with a submitted employment type', async () => {
     const fixture = makeFixture({
       seatRows: [{ id: 7, is_active: true, occupancy_status: 'VACANT',
@@ -338,6 +345,7 @@ describe('employee provisioning service', () => {
     fixture.client.query.mockImplementation((sql) => {
       if (sql === 'BEGIN') return Promise.resolve({ rows: [], rowCount: 1 });
       if (/SELECT emp_id FROM employees WHERE LOWER/.test(sql)) return Promise.resolve({ rows: [] });
+      if (/SELECT DISTINCT position_title/.test(sql)) return Promise.resolve({ rows: [{ position_title: 'Analyst' }] });
       if (/INSERT INTO employees/.test(sql)) return Promise.reject(Object.assign(new Error('duplicate id'), { code: '23505' }));
       return Promise.resolve({ rows: [], rowCount: 1 });
     });

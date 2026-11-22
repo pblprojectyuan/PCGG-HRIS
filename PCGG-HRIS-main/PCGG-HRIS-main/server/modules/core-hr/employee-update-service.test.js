@@ -3,10 +3,11 @@ const { createEmployeeUpdateService } = require('./employee-update-service');
 function makeFixture({ employeeRows = [{
   position_id: null, step: 1, salary_grade_id: null, status: 'Active',
   employee_type: 'Permanent', department: 'HR', plantilla_id: null, email: 'self@example.test', first_name: 'Sample',
-}], plantillaRows = [], deploymentError = null, gradeRows = [{ id: 42 }], fullRows = [] } = {}) {
+}], plantillaRows = [], titleRows, deploymentError = null, gradeRows = [{ id: 42 }], fullRows = [] } = {}) {
   const client = { query: jest.fn(), release: jest.fn() };
-  client.query.mockImplementation((sql) => {
+  client.query.mockImplementation((sql, params) => {
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return Promise.resolve({ rows: [], rowCount: 1 });
+    if (/SELECT DISTINCT position_title/.test(sql)) return Promise.resolve({ rows: titleRows ?? [{ position_title: params[0] }] });
     if (/SELECT pds->>'philsys_no'/.test(sql)) return Promise.resolve({ rows: [{ philsys_no: 'legacy-value' }] });
     if (/SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id, email, first_name FROM employees/.test(sql)) {
       return Promise.resolve({ rows: employeeRows });
@@ -33,6 +34,16 @@ function makeFixture({ employeeRows = [{
 }
 
 describe('employee update service', () => {
+  test('rejects unlisted titles and writes canonical titles without keeping an overriding legacy link', async () => {
+    const invalid = makeFixture({ titleRows: [] });
+    await expect(invalid.service.update('EMP-1', { position: 'Unlisted' }, 'HR-1', true)).rejects.toMatchObject({ status: 400 });
+    expect(invalid.client.query).toHaveBeenCalledWith('ROLLBACK');
+    const valid = makeFixture({ titleRows: [{ position_title: 'LEGAL ASSISTANT I' }] });
+    await valid.service.update('EMP-1', { position: 'Legal Assistant I' }, 'HR-1', true);
+    const [sql, values] = valid.client.query.mock.calls.find(([query]) => /UPDATE employees SET/.test(query));
+    expect(sql).toContain('position_id = NULL');
+    expect(values).toEqual(['EMP-1', 'LEGAL ASSISTANT I']);
+  });
   test('preserves unchanged legacy PCNs but rejects changed invalid ones', async () => {
     const unchanged = makeFixture();
     await expect(unchanged.service.update('EMP-1', { pds: { philsys_no: 'legacy-value' } }, 'EMP-1', false)).resolves.toMatchObject({ message: 'Employee updated successfully.' });

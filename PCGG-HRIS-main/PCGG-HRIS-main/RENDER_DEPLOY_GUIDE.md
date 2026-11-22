@@ -258,6 +258,23 @@ Unseated employees keep their independently reviewed employment information.
 Application access roles are separate from position titles and are not
 changed by selecting a plantilla item.
 
+### Approved dummy employee title cleanup
+
+Employee create/edit/import choices now come only from active plantilla titles.
+Non-seated employees can select a title without occupying an item; their
+independently reviewed salary and deployment remain unchanged. The API rejects
+unlisted titles and resolves approved titles to their exact source spelling.
+Legacy position records outside the list are deactivated, not deleted.
+
+For the approved fictional-data replacement mapping, run the guarded
+`server/seed-align-position-titles.js` with the intended direct `DATABASE_URL`
+and `CONFIRM_DUMMY_POSITION_TITLES=fictional-data-only`. Bind-mount the script
+into a one-off localhost Docker container, as for the reference reconciliation.
+It preserves employee IDs, salary/step, seating, offices, account access roles
+and all other HR records, detaching obsolete legacy title links only where
+needed so they cannot override the new displayed title. Unknown titles abort
+and roll back for review. Do not use this dummy mapping for actual personnel.
+
 ---
 
 ## Troubleshooting

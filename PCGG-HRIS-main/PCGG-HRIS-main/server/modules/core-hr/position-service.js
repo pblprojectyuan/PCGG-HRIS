@@ -1,19 +1,32 @@
 const POSITION_LIST_ROLES = ['Super Administrator', 'HR Administrator', 'Payroll Officer', 'Department Supervisor'];
 
-// Read-only access to the legacy `positions` table. The employee pages still
-// use it for legacy position_id lookups; plantilla is the source of truth for
-// position management.
+async function resolvePlantillaTitle(db, title) {
+  const { rows } = await db.query(`
+    SELECT DISTINCT position_title FROM plantilla_positions
+    WHERE is_active AND archived_at IS NULL
+      AND upper(btrim(position_title)) = upper(btrim($1))
+  `, [title]);
+  if (!rows.length) {
+    throw Object.assign(new Error('Select a position title from the active plantilla.'), { status: 400 });
+  }
+  return rows[0].position_title;
+}
+
+// Keep legacy IDs available without offering titles outside the plantilla.
 function createPositionService(pool) {
   async function list(filters = {}) {
     const { department, active, salary_grade } = filters;
 
     let query = `
-      SELECT p.*, 
+      SELECT p.*, reference.position_title AS canonical_title,
              sg.grade, sg.step, sg.monthly_salary,
              COUNT(e.emp_id) as employee_count,
              rp.title as reports_to_title,
              et.name as employment_type
       FROM positions p
+      JOIN (SELECT DISTINCT position_title FROM plantilla_positions
+            WHERE is_active AND archived_at IS NULL) reference
+        ON upper(btrim(reference.position_title)) = upper(btrim(p.title))
       JOIN salary_grades sg ON p.salary_grade_id = sg.id
       LEFT JOIN employees e ON e.position_id = p.id AND e.status = 'Active'
       LEFT JOIN positions rp ON p.reports_to_position_id = rp.id
@@ -43,15 +56,15 @@ function createPositionService(pool) {
     }
 
     query += `
-      GROUP BY p.id, sg.grade, sg.step, sg.monthly_salary, rp.title, et.name
+      GROUP BY p.id, reference.position_title, sg.grade, sg.step, sg.monthly_salary, rp.title, et.name
       ORDER BY p.title ASC
     `;
 
     const result = await pool.query(query, params);
-    return result.rows;
+    return result.rows.map(({ canonical_title, ...position }) => ({ ...position, title: canonical_title }));
   }
 
   return { list };
 }
 
-module.exports = { createPositionService, POSITION_LIST_ROLES };
+module.exports = { createPositionService, resolvePlantillaTitle, POSITION_LIST_ROLES };

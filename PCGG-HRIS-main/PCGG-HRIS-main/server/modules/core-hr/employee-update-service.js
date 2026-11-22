@@ -1,4 +1,5 @@
 const { validPCN } = require('../../utils/pdsValidation');
+const { resolvePlantillaTitle } = require('./position-service');
 
 function createEmployeeUpdateService({ pool, resolveDeployment, identityService, leaveBalanceService, issueEmailVerification }) {
   async function update(empId, input, performedBy, canManageEmployee, pdsChanges = []) {
@@ -28,6 +29,7 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
     let oldEmployeeData = null;
     let derivedEmployeeType = null;
     let salary_grade_id;
+    let legacyPositionTitle;
 
     try {
       client = await pool.connect();
@@ -59,7 +61,7 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
         } else {
           // Validate position_id exists
           const positionCheck = await client.query(
-            `SELECT p.id, p.salary_grade_id, et.name AS employment_type
+            `SELECT p.id, p.title, p.salary_grade_id, et.name AS employment_type
              FROM positions p
              LEFT JOIN employment_types et ON p.employment_type_id = et.id
              WHERE p.id = $1`,
@@ -69,6 +71,7 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
           if (positionCheck.rows.length === 0) throw createError('Invalid position_id: Position does not exist.');
 
           const positionData = positionCheck.rows[0];
+          legacyPositionTitle = positionData.title;
 
           // Employment type is a property of the plantilla position, so the
           // employee always inherits it rather than it being set by the client.
@@ -281,7 +284,7 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
       // the field to the item's official title, so enforce it server-side
       // too regardless of what the client sends.
       let positionToWrite =
-        position !== undefined && position !== '' ? position : plantillaTitle;
+        position !== undefined && position !== '' ? position : plantillaTitle ?? legacyPositionTitle;
       const seatId = plantillaWrite !== undefined
         ? plantillaWrite.plantilla_id
         : (oldEmployeeData?.plantilla_id ?? null);
@@ -293,6 +296,10 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
           ?? positionToWrite;
       }
       if (positionToWrite !== undefined) {
+        if (!seatId) {
+          positionToWrite = await resolvePlantillaTitle(client, positionToWrite);
+          if (plantillaWrite === undefined) updates.push('position_id = NULL');
+        }
         updates.push(`position = $${paramCount}`);
         values.push(positionToWrite);
         paramCount++;
@@ -361,7 +368,7 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
         values.push(pds ? JSON.stringify(pds) : null);
         paramCount++;
       }
-      if (position_id !== undefined && plantillaWrite === undefined) {
+      if (position_id !== undefined && plantillaWrite === undefined && (seatId || positionToWrite === undefined)) {
         updates.push(`position_id = $${paramCount}`);
         values.push(position_id);
         paramCount++;

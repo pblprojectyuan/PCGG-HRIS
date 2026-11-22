@@ -70,6 +70,16 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
+test('offers only active plantilla titles for manual creation without forcing an item assignment', async () => {
+  render(<MemoryRouter><EmployeeList /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: /Add Employee/ }))
+  await waitFor(() => expect(screen.getByRole('option', { name: 'Research Analyst I' })).toBeTruthy())
+  const select = screen.getByRole('option', { name: 'Research Analyst I' }).parentElement
+  expect(select.tagName).toBe('SELECT')
+  expect(Array.from(select.options).map(option => option.value)).toEqual(['', 'Research Analyst I'])
+  expect(mocks.apiGet).not.toHaveBeenCalledWith('/positions')
+})
+
 test('previews PDS workbooks and creates employees only after HR confirms required fields', async () => {
   render(<MemoryRouter><EmployeeList /></MemoryRouter>)
   fireEvent.click(await screen.findByRole('button', { name: 'Import PDS XLSX' }))
@@ -149,7 +159,7 @@ test('manual employee entry copies and synchronizes the permanent address', asyn
   const field = (label, selector = 'input') => screen.getByText(label, { selector: 'label' }).parentElement.querySelector(selector)
   await waitFor(() => expect(field('Employee ID').value).toBe('PCGG-2026-001'))
   await waitFor(() => expect(field('Employment Type', 'select').options.length).toBeGreaterThan(1))
-  fireEvent.change(field('Position Title'), { target: { value: 'Analyst' } })
+  fireEvent.change(field('Position Title', 'select'), { target: { value: 'Research Analyst I' } })
   fireEvent.change(field('Employment Type', 'select'), { target: { value: 'Permanent' } })
   fireEvent.change(field('Salary Grade', 'select'), { target: { value: '11' } })
   fireEvent.submit(screen.getByRole('button', { name: 'Save Employee' }).closest('form'))
@@ -192,7 +202,7 @@ test('shows employee creation API errors at the top of the import modal', async 
   await screen.findByText('new-hire.xlsx')
   fireEvent.change(screen.getByLabelText('Hire date'), { target: { value: '2026-11-15' } })
   fireEvent.change(screen.getByLabelText('Department'), { target: { value: '2' } })
-  fireEvent.change(screen.getByLabelText('Position title'), { target: { value: 'Analyst' } })
+  fireEvent.change(screen.getByLabelText('Position title'), { target: { value: 'Research Analyst I' } })
   fireEvent.change(screen.getByLabelText('Employment type'), { target: { value: 'Permanent' } })
   fireEvent.change(screen.getByLabelText('Biometric ID'), { target: { value: '1002' } })
   fireEvent.change(screen.getByLabelText('Salary grade'), { target: { value: '12' } })
