@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ThemeProvider } from '../../context/ThemeContext'
@@ -76,4 +76,45 @@ test.each(['Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Au
   expect(screen.queryByRole('heading', { name: 'ATTENDANCE & ABSENTEES' })).toBeNull()
   expect(screen.queryByTestId('attendance-chart')).toBeNull()
   expect(data.getAttendance).toHaveBeenCalledTimes(1)
+})
+
+test.each(['Super Administrator', 'HR Administrator', 'Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor'])('%s filters with separate year and chronologically ordered months', async role => {
+  auth.user.role = role
+  data.getAttendanceMonths.mockResolvedValue(['2026-11', '2026-10', '2026-02', '2026-01', '2025-12', '2025-02'])
+  open()
+  const month = screen.getByRole('combobox', { name: 'Month' })
+  const year = screen.getByRole('combobox', { name: 'Year' })
+  await waitFor(() => expect(month.value).toBe('2026-11'))
+  expect(year.value).toBe('2026')
+  expect(within(month).getAllByRole('option').map(option => option.textContent)).toEqual(['January', 'February', 'October', 'November'])
+  expect(within(year).getAllByRole('option').map(option => option.textContent)).toEqual(['2026', '2025'])
+
+  const emp_id = ['Super Administrator', 'HR Administrator'].includes(role) ? undefined : 'SELF'
+  fireEvent.change(month, { target: { value: '2026-02' } })
+  await waitFor(() => expect(data.getAttendance).toHaveBeenLastCalledWith({ emp_id, month: '2026-02' }))
+  fireEvent.change(year, { target: { value: '2025' } })
+  await waitFor(() => expect(data.getAttendance).toHaveBeenLastCalledWith({ emp_id, month: '2025-02' }))
+  expect(month.value).toBe('2025-02')
+  expect(within(month).getAllByRole('option').map(option => option.textContent)).toEqual(['February', 'December'])
+
+  fireEvent.change(month, { target: { value: '2025-12' } })
+  await waitFor(() => expect(data.getAttendance).toHaveBeenLastCalledWith({ emp_id, month: '2025-12' }))
+  fireEvent.change(year, { target: { value: '2026' } })
+  await waitFor(() => expect(data.getAttendance).toHaveBeenLastCalledWith({ emp_id, month: '2026-11' }))
+  expect(month.value).toBe('2026-11')
+  expect(year.value).toBe('2026')
+})
+
+test('empty attendance leaves both period filters disabled without fetching all history', async () => {
+  auth.user.role = 'Employee'
+  data.getAttendanceMonths.mockResolvedValue([])
+  open()
+  await waitFor(() => expect(data.getAttendanceMonths).toHaveBeenCalled())
+  for (const name of ['Month', 'Year']) {
+    const filter = screen.getByRole('combobox', { name })
+    expect(filter.disabled).toBe(true)
+    expect(filter.value).toBe('')
+    expect(within(filter).getByRole('option').textContent).toBe('No attendance data')
+  }
+  expect(data.getAttendance).not.toHaveBeenCalled()
 })

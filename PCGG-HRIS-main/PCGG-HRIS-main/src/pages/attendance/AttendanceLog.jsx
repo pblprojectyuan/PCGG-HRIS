@@ -124,6 +124,13 @@ export default function AttendanceLog() {
     setShowSuggestions(false)
   }
 
+  const handleSelectYear = event => {
+    const year = event.target.value
+    const sameMonth = `${year}-${selectedMonth.slice(5)}`
+    const months = availableMonths.filter(month => month.startsWith(`${year}-`)).sort()
+    setSelectedMonth(months.includes(sameMonth) ? sameMonth : months[months.length - 1])
+  }
+
   const handleCsvImport = async event => {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -157,6 +164,9 @@ export default function AttendanceLog() {
   const present = records.filter(r => r.status === 'Present').length
   const late = records.filter(r => r.status === 'Late').length
   const absent = records.filter(r => r.status === 'Absent').length
+  const selectedYear = selectedMonth.slice(0, 4)
+  const availableYears = [...new Set(availableMonths.map(month => month.slice(0, 4)))].sort().reverse()
+  const monthsInSelectedYear = availableMonths.filter(month => month.startsWith(`${selectedYear}-`)).sort()
 
   const getEmpName = (id) => {
     const e = employees.find(e => e.emp_id === id)
@@ -313,14 +323,26 @@ export default function AttendanceLog() {
                 )}
               </div>
             )}
-            <select className="filter-select" style={{ width: '180px' }} value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)}>
-              {availableMonths.length === 0 && <option value="">No attendance data</option>}
-              {availableMonths.map(month => {
-                const [year, monthNum] = month.split('-')
-                const monthName = new Date(year, monthNum - 1).toLocaleString('default', { month: 'long', year: 'numeric' })
-                return <option key={month} value={month}>{monthName}</option>
-              })}
-            </select>
+            <div style={{ display: 'flex', gap: 'var(--space-sm)', alignItems: 'center', flexWrap: 'wrap' }}>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                Month
+                <select aria-label="Month" className="filter-select" style={{ width: '150px' }} value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} disabled={!availableMonths.length}>
+                  {availableMonths.length === 0 && <option value="">No attendance data</option>}
+                  {monthsInSelectedYear.map(month => {
+                    const [year, monthNum] = month.split('-')
+                    const monthName = new Date(year, monthNum - 1).toLocaleString('default', { month: 'long' })
+                    return <option key={month} value={month}>{monthName}</option>
+                  })}
+                </select>
+              </label>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                Year
+                <select aria-label="Year" className="filter-select" style={{ width: '100px' }} value={selectedYear} onChange={handleSelectYear} disabled={!availableMonths.length}>
+                  {availableYears.length === 0 && <option value="">No attendance data</option>}
+                  {availableYears.map(year => <option key={year} value={year}>{year}</option>)}
+                </select>
+              </label>
+            </div>
           </div>
         </div>
         <EmployeeTable rows={records.map(row => ({ ...row, employee_name: getEmpName(row.emp_id) }))}

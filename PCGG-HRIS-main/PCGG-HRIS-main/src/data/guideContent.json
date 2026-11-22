@@ -1568,8 +1568,10 @@
       {
         "name": "Viewing Attendance Records",
         "steps": [
-          "Select a date using the date picker",
-          "View all time-in and time-out records for that day",
+          "Select a year and month using the separate Year and Month filters",
+          "Months with recorded attendance appear in calendar order, January through December; the latest recorded period is selected initially",
+          "Changing year keeps the selected month when available, otherwise selects that year's latest recorded month",
+          "View all time-in and time-out records for the selected month",
           "Use filters to find specific employee records"
         ]
       },
@@ -1586,8 +1588,8 @@
     ],
     "features": [
       {
-        "name": "Date Selection",
-        "description": "Choose any date to view attendance records"
+        "name": "Month and Year Selection",
+        "description": "All employee roles and employment types can choose a recorded year and month separately. Months are ordered chronologically within the selected year. Existing attendance access permissions remain unchanged."
       },
       {
         "name": "Real-time Updates",

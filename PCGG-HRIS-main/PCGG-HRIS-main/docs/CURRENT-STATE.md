@@ -11,6 +11,12 @@ describe only THIS checkout. Keep it updated as state changes.
 - The Attendance Log omits its source column and uses a neutral description.
   Source provenance remains in the database and API, without synthetic labels
   appearing in the attendance table.
+- The Attendance Log has separate Month and Year filters. Recorded months are
+  ordered January through December within the selected year; the initial period
+  remains the latest recorded month. Changing year keeps the month when available,
+  otherwise selects that year's latest recorded month. These shared filters are
+  available to all six employee roles, regardless of employment type; non-HR
+  roles retain their personal attendance view and existing access permissions.
 - Offboarding and internal promotion employee choices are sorted by surname,
   then given name and employee ID, and displayed as Last name, First name.
   Typing a name or ID shows only matching
