@@ -38,7 +38,7 @@ function scopedAttendanceQuery(user, select) {
   return { sql: `SELECT ${select} FROM attendance a WHERE 1=1`, params: [] };
 }
 
-function createAttendanceService(pool, wfh) {
+function createAttendanceService(pool) {
   async function listAttendance(user, filters = {}) {
     const { month, date, from, to } = filters;
     if (month !== undefined && !MONTH_RE.test(month)) throw validationError('month must be YYYY-MM.');
@@ -127,87 +127,6 @@ function createAttendanceService(pool, wfh) {
       params
     );
     return result.rows.map(row => row.month);
-  }
-
-  async function getWfhStatus(empId) {
-    return wfh.getWfhTodayStatus(empId);
-  }
-
-  async function logWfhAudit(empId, action, entityId, details, performedBy) {
-    try {
-      await pool.query(
-        `INSERT INTO audit_trail (emp_id, action, entity_type, entity_id, details, performed_by, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
-        [empId, action, 'attendance', entityId, JSON.stringify(details), performedBy]
-      );
-    } catch (auditError) {
-      console.error('Error logging audit trail:', auditError);
-    }
-  }
-
-  async function clockIn(empId, now = new Date()) {
-    const status = await wfh.assertCanClockIn(empId, now);
-    const timeIn = wfh.getManilaTimeString(now);
-    const shift = await wfh.getCurrentShift(empId);
-    const attendanceStatus = wfh.determineStatus(timeIn, shift);
-    const date = status.date;
-
-    let record;
-    const existing = await wfh.getTodayAttendance(empId, date);
-
-    if (existing) {
-      const result = await pool.query(
-        `UPDATE attendance
-         SET time_in = $1, status = $2, source = $3
-         WHERE id = $4
-         RETURNING *`,
-        [timeIn, attendanceStatus, wfh.WFH_SOURCE, existing.id]
-      );
-      record = result.rows[0];
-    } else {
-      const logId = `WFH${Date.now()}`;
-      const result = await pool.query(
-        `INSERT INTO attendance (log_id, emp_id, date, time_in, time_out, status, source)
-         VALUES ($1, $2, $3::date, $4, NULL, $5, $6)
-         RETURNING *`,
-        [logId, empId, date, timeIn, attendanceStatus, wfh.WFH_SOURCE]
-      );
-      record = result.rows[0];
-    }
-
-    await logWfhAudit(
-      empId,
-      'WFH_CLOCK_IN',
-      record.id.toString(),
-      { date, time_in: timeIn, status: attendanceStatus, source: wfh.WFH_SOURCE },
-      empId
-    );
-
-    const updated = await wfh.getWfhTodayStatus(empId, now);
-    return { ...updated, record };
-  }
-
-  async function clockOut(empId, now = new Date()) {
-    const status = await wfh.assertCanClockOut(empId, now);
-    const timeOut = wfh.getManilaTimeString(now);
-    const record = status.record;
-
-    const result = await pool.query(
-      'UPDATE attendance SET time_out = $1 WHERE id = $2 RETURNING *',
-      [timeOut, record.id]
-    );
-    const updatedRecord = result.rows[0];
-
-    await logWfhAudit(
-      empId,
-      'WFH_CLOCK_OUT',
-      updatedRecord.id.toString(),
-      { date: status.date, time_out: timeOut, source: wfh.WFH_SOURCE },
-      empId
-    );
-
-    const updated = await wfh.getWfhTodayStatus(empId, now);
-    return { ...updated, record: updatedRecord };
   }
 
   async function createAttendance({ emp_id, date, time_in, time_out, status, source }, performedBy) {
@@ -351,9 +270,6 @@ function createAttendanceService(pool, wfh) {
   return {
     listAttendance,
     listMonths,
-    getWfhStatus,
-    clockIn,
-    clockOut,
     createAttendance,
     bulkArchive,
     archiveAttendance,

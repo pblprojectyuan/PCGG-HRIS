@@ -1,29 +1,14 @@
 const { createAttendanceService } = require('./attendance-service');
 
-function makeWfh() {
-  return {
-    WFH_SOURCE: 'Web WFH (Friday)',
-    assertCanClockIn: jest.fn(),
-    assertCanClockOut: jest.fn(),
-    getManilaTimeString: jest.fn(),
-    getCurrentShift: jest.fn(),
-    determineStatus: jest.fn(),
-    getTodayAttendance: jest.fn(),
-    getWfhTodayStatus: jest.fn(),
-  };
-}
-
 describe('attendance service', () => {
   let pool;
   let client;
-  let wfh;
   let service;
 
   beforeEach(() => {
     client = { query: jest.fn(), release: jest.fn() };
     pool = { query: jest.fn(), connect: jest.fn().mockResolvedValue(client) };
-    wfh = makeWfh();
-    service = createAttendanceService(pool, wfh);
+    service = createAttendanceService(pool);
   });
 
   test('lists a regular employee only their own attendance with requested filters', async () => {
@@ -129,44 +114,6 @@ describe('attendance service', () => {
 
     expect(pool.query.mock.calls[0][0]).toContain('e.department = $1');
     expect(pool.query.mock.calls[0][1]).toEqual(['Finance', '2026-10-01']);
-  });
-
-  test('clocks in through the WFH policy and persists/audits the record', async () => {
-    const now = new Date('2026-10-02T00:10:00.000Z');
-    wfh.assertCanClockIn.mockResolvedValue({ date: '2026-10-02' });
-    wfh.getManilaTimeString.mockReturnValue('08:10');
-    wfh.getCurrentShift.mockResolvedValue({ shift_type: 'REGULAR', time_in: '08:00' });
-    wfh.determineStatus.mockReturnValue('Present');
-    wfh.getTodayAttendance.mockResolvedValue(null);
-    pool.query
-      .mockResolvedValueOnce({ rows: [{ id: 5, emp_id: 'EMP-1' }] })
-      .mockResolvedValueOnce({ rows: [] });
-    wfh.getWfhTodayStatus.mockResolvedValue({ date: '2026-10-02', canClockOut: true });
-
-    const result = await service.clockIn('EMP-1', now);
-
-    expect(wfh.assertCanClockIn).toHaveBeenCalledWith('EMP-1', now);
-    expect(pool.query.mock.calls[0][0]).toContain('INSERT INTO attendance');
-    expect(pool.query.mock.calls[0][1].slice(1)).toEqual([
-      'EMP-1', '2026-10-02', '08:10', 'Present', 'Web WFH (Friday)',
-    ]);
-    expect(pool.query.mock.calls[1][0]).toContain('INSERT INTO audit_trail');
-    expect(result).toEqual({ date: '2026-10-02', canClockOut: true, record: { id: 5, emp_id: 'EMP-1' } });
-  });
-
-  test('clocks out the policy-approved WFH record', async () => {
-    const now = new Date('2026-10-02T09:00:00.000Z');
-    wfh.assertCanClockOut.mockResolvedValue({ date: '2026-10-02', record: { id: 5 } });
-    wfh.getManilaTimeString.mockReturnValue('17:00');
-    pool.query
-      .mockResolvedValueOnce({ rows: [{ id: 5, time_out: '17:00' }] })
-      .mockResolvedValueOnce({ rows: [] });
-    wfh.getWfhTodayStatus.mockResolvedValue({ date: '2026-10-02', canClockOut: false });
-
-    const result = await service.clockOut('EMP-1', now);
-
-    expect(pool.query.mock.calls[0][1]).toEqual(['17:00', 5]);
-    expect(result.record).toEqual({ id: 5, time_out: '17:00' });
   });
 
   test('creates a manual record with the legacy source default and audit', async () => {

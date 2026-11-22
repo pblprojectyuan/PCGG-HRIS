@@ -1,7 +1,7 @@
 // Route-level authorisation contracts (AGENTS.md §5) for the endpoints fixed by
 // docs/AUDIT-AGENTS-COMPLIANCE-2026-10-30.md (C1-C3, M3). Uses real signed
-// JWTs, the real `authenticate` and `requireRole`; only the database and the
-// WFH helper are mocked, so the guards themselves are under test.
+// JWTs, the real `authenticate` and `requireRole`; database and time-clock
+// operations are mocked, so the guards themselves are under test.
 process.env.JWT_SECRET = 'authorization-routes-test-only-secret';
 process.env.NODE_ENV = 'test';
 delete process.env.RATE_LIMIT_REDIS_URL;
@@ -12,22 +12,15 @@ const mockSessionStates = new Map();
 jest.mock('../modules/identity/session-security-service', () => ({
   createSessionSecurityService: () => ({ getSessionState: async empId => mockSessionStates.get(empId) }),
 }));
-jest.mock('../utils/wfh-attendance', () => ({
-  WFH_SOURCE: 'Web WFH (Friday)',
-  assertCanClockIn: jest.fn(),
-  assertCanClockOut: jest.fn(),
-  getManilaTimeString: jest.fn(),
-  getCurrentShift: jest.fn(),
-  determineStatus: jest.fn(),
-  getTodayAttendance: jest.fn(),
-  getWfhTodayStatus: jest.fn(),
+const mockTimeClock = { getTodayStatus: jest.fn(), clockIn: jest.fn(), clockOut: jest.fn() };
+jest.mock('../modules/attendance/time-clock-service', () => ({
+  createTimeClockService: () => mockTimeClock,
 }));
 
 const express = require('express');
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const pool = require('../db');
-const wfh = require('../utils/wfh-attendance');
 
 const app = express();
 app.use(express.json());
@@ -50,6 +43,7 @@ const REPORTS = [
 beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   pool.query.mockReset().mockResolvedValue({ rows: [] });
+  for (const method of Object.values(mockTimeClock)) method.mockReset().mockResolvedValue({ record: null, canClockIn: true });
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -132,20 +126,49 @@ describe('Employment actions — HR only', () => {
   });
 });
 
-describe('M3 — WFH clock-in/out never return internal error text', () => {
-  test.each([['clock-in', 'assertCanClockIn'], ['clock-out', 'assertCanClockOut']])(
-    '%s maps an unexpected failure to a generic 500', async (action, fn) => {
-      wfh[fn].mockRejectedValue(new Error('relation "secret_table" does not exist'));
-      const response = await request(app).post(`/api/attendance/wfh/${action}`).set('Authorization', bearer('Regular Employee'));
+describe('M3 — web clock-in/out never return internal error text', () => {
+  test.each([['wfh', 'clock-in', 'clockIn'], ['wfh', 'clock-out', 'clockOut'], ['clock', 'clock-in', 'clockIn'], ['clock', 'clock-out', 'clockOut']])(
+    '%s/%s maps an unexpected failure to a generic 500', async (mode, action, fn) => {
+      mockTimeClock[fn].mockRejectedValue(new Error('relation "secret_table" does not exist'));
+      const response = await request(app).post(`/api/attendance/${mode}/${action}`).set('Authorization', bearer('Regular Employee'));
       expect(response.status).toBe(500);
       expect(response.body).toEqual({ error: 'An internal server error occurred.' });
       expect(JSON.stringify(response.body)).not.toContain('secret_table');
     });
 
   test('keeps client-safe policy rejections (4xx) as-is', async () => {
-    wfh.assertCanClockIn.mockRejectedValue(Object.assign(new Error('Already clocked in today.'), { status: 409 }));
+    mockTimeClock.clockIn.mockRejectedValue(Object.assign(new Error('Already clocked in today.'), { status: 409 }));
     const response = await request(app).post('/api/attendance/wfh/clock-in').set('Authorization', bearer('Regular Employee'));
     expect(response.status).toBe(409);
     expect(response.body).toEqual({ error: 'Already clocked in today.' });
   });
+});
+
+test.each(['Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor', 'HR Administrator', 'Super Administrator'])(
+  '%s can use the regular clock only as their authenticated employee', async role => {
+    expect((await get('/api/attendance/clock/today?emp_id=EMP-OTHER', role)).status).toBe(200);
+    expect(mockTimeClock.getTodayStatus).toHaveBeenCalledWith('EMP-SELF', 'regular');
+    for (const [action, method, status] of [['clock-in', 'clockIn', 201], ['clock-out', 'clockOut', 200]]) {
+      const response = await request(app).post(`/api/attendance/clock/${action}`)
+        .set('Authorization', bearer(role)).send({ emp_id: 'EMP-OTHER', date: '2000-01-01', time_in: '01:00' });
+      expect(response.status).toBe(status);
+      expect(mockTimeClock[method]).toHaveBeenCalledWith('EMP-SELF', 'regular');
+    }
+  });
+
+test('regular clock status and mutations require authentication', async () => {
+  expect((await request(app).get('/api/attendance/clock/today')).status).toBe(401);
+  for (const action of ['clock-in', 'clock-out']) {
+    expect((await request(app).post(`/api/attendance/clock/${action}`)).status).toBe(401);
+  }
+  expect(mockTimeClock.getTodayStatus).not.toHaveBeenCalled();
+  expect(mockTimeClock.clockIn).not.toHaveBeenCalled();
+  expect(mockTimeClock.clockOut).not.toHaveBeenCalled();
+});
+
+test('a busy time clock responds with retryable 503 and Retry-After', async () => {
+  mockTimeClock.clockIn.mockRejectedValue(Object.assign(new Error('Time clock is busy.'), { status: 503 }));
+  const response = await request(app).post('/api/attendance/clock/clock-in').set('Authorization', bearer('Employee'));
+  expect(response.status).toBe(503);
+  expect(response.headers['retry-after']).toBe('5');
 });

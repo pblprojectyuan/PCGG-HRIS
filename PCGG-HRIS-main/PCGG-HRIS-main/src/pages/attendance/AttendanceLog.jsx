@@ -184,11 +184,9 @@ export default function AttendanceLog() {
           <p>Employee attendance records</p>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
-          {!isHR() && (
-            <Link to="/attendance/wfh-clock" className="btn btn-primary">
-              WFH Time In / Out
-            </Link>
-          )}
+          <Link to="/attendance/time-clock" className="btn btn-primary">
+            Time In / Out
+          </Link>
           {isHR() && (
             <>
               <button className="btn btn-secondary" onClick={() => downloadCsv('attendance-template.csv', [])}>CSV Template</button>

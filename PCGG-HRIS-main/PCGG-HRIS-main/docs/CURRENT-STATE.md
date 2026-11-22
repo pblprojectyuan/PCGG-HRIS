@@ -35,6 +35,12 @@ describe only THIS checkout. Keep it updated as state changes.
   `WFH_DEBUG_DAILY=false` on the backend and restart to restore Friday-only
   access. Approved-leave and biometric conflict checks remain in force. The
   existing attendance source label is retained for compatibility.
+- Attendance Log's Time In / Out opens a separate Regular Time Clock for every
+  signed-in role. WFH punches remain on the sidebar's WFH Time Clock; its day
+  restriction is not enabled. Both use server Manila time, effective shifts and
+  a shared employee/day lock with biometric ingestion. Attendance and audit save
+  atomically; the clocks cannot overwrite or finish each other's records, imported
+  or biometric attendance. Regular clocking has no weekday restriction.
 - Only HR and Super Administrators can approve overtime, with actual hours
   required at approval. Older approved unpaid records without actual hours can
   be updated by HR; paid records cannot be changed through that endpoint.

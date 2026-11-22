@@ -15,10 +15,12 @@ const { HR_ROLES } = require('../middleware/access');
 const wfhAttendance = require('../utils/wfh-attendance');
 const { createAttendanceService } = require('../modules/attendance/attendance-service');
 const { createAttendanceCsvService } = require('../modules/attendance/attendance-csv-service');
+const { createTimeClockService } = require('../modules/attendance/time-clock-service');
 const multer = require('multer');
 
-const attendanceService = createAttendanceService(pool, wfhAttendance);
+const attendanceService = createAttendanceService(pool);
 const attendanceCsvService = createAttendanceCsvService(pool);
+const timeClockService = createTimeClockService(pool, wfhAttendance);
 const csvUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
 
 router.post('/csv-import', authenticate, requireRole(...HR_ROLES), (req, res, next) => {
@@ -80,17 +82,16 @@ router.get('/months', authenticate, async (req, res) => {
 // GET /api/attendance/wfh/today — WFH clock status for logged-in employee
 router.get('/wfh/today', authenticate, async (req, res) => {
   try {
-    res.json(await attendanceService.getWfhStatus(req.user.emp_id));
+    res.json(await timeClockService.getTodayStatus(req.user.emp_id, 'wfh'));
   } catch (err) {
-    console.error('GET /attendance/wfh/today error:', err);
-    res.status(500).json({ error: 'An internal server error occurred.' });
+    sendClockError(res, err, 'GET /attendance/wfh/today');
   }
 });
 
-// WFH policy rejections (outside the Friday window, already clocked in, …) are
+// Clock policy rejections (outside the Friday window, already clocked in, …) are
 // client-safe 4xx messages; anything else is logged and returned generically
 // so database/internal error text never reaches the client (AGENTS.md §4).
-function sendWfhError(res, err, label) {
+function sendClockError(res, err, label) {
   if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: err.message });
   if (err.status === 503) {
     res.set('Retry-After', '5');
@@ -103,19 +104,43 @@ function sendWfhError(res, err, label) {
 // POST /api/attendance/wfh/clock-in
 router.post('/wfh/clock-in', authenticate, async (req, res) => {
   try {
-    const result = await attendanceService.clockIn(req.user.emp_id, new Date());
+    const result = await timeClockService.clockIn(req.user.emp_id, 'wfh');
     res.status(201).json(result);
   } catch (err) {
-    sendWfhError(res, err, 'POST /attendance/wfh/clock-in');
+    sendClockError(res, err, 'POST /attendance/wfh/clock-in');
   }
 });
 
 // POST /api/attendance/wfh/clock-out
 router.post('/wfh/clock-out', authenticate, async (req, res) => {
   try {
-    res.json(await attendanceService.clockOut(req.user.emp_id, new Date()));
+    res.json(await timeClockService.clockOut(req.user.emp_id, 'wfh'));
   } catch (err) {
-    sendWfhError(res, err, 'POST /attendance/wfh/clock-out');
+    sendClockError(res, err, 'POST /attendance/wfh/clock-out');
+  }
+});
+
+router.get('/clock/today', authenticate, async (req, res) => {
+  try {
+    res.json(await timeClockService.getTodayStatus(req.user.emp_id, 'regular'));
+  } catch (err) {
+    sendClockError(res, err, 'GET /attendance/clock/today');
+  }
+});
+
+router.post('/clock/clock-in', authenticate, async (req, res) => {
+  try {
+    res.status(201).json(await timeClockService.clockIn(req.user.emp_id, 'regular'));
+  } catch (err) {
+    sendClockError(res, err, 'POST /attendance/clock/clock-in');
+  }
+});
+
+router.post('/clock/clock-out', authenticate, async (req, res) => {
+  try {
+    res.json(await timeClockService.clockOut(req.user.emp_id, 'regular'));
+  } catch (err) {
+    sendClockError(res, err, 'POST /attendance/clock/clock-out');
   }
 });
 

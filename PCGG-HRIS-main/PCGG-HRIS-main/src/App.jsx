@@ -52,7 +52,7 @@ const ShiftManager = lazy(() => import('./pages/shifts/ShiftManager'))
 const PassSlipManager = lazy(() => import('./pages/pass-slips/PassSlipManager'))
 const OvertimeManager = lazy(() => import('./pages/overtime/OvertimeManager'))
 const DTRCorrection = lazy(() => import('./pages/attendance/DTRCorrection'))
-const WfhTimeClock = lazy(() => import('./pages/attendance/WfhTimeClock'))
+const TimeClock = lazy(() => import('./pages/attendance/TimeClock'))
 const AnnouncementBoard = lazy(() => import('./pages/communications/AnnouncementBoard'))
 
 
@@ -103,7 +103,8 @@ function AppRoutes() {
         <Route path="settings" element={<Settings />} />
         <Route path="settings/appearance" element={<Appearance />} />
         <Route path="attendance" element={<AttendanceLog />} />
-        <Route path="attendance/wfh-clock" element={<WfhTimeClock />} />
+        <Route path="attendance/time-clock" element={<TimeClock key="regular" />} />
+        <Route path="attendance/wfh-clock" element={<TimeClock key="wfh" wfh />} />
         <Route path="attendance/simulator" element={<BiometricImport />} />
         <Route path="attendance/dtr/:empId/:month" element={<DTRView />} />
         <Route path="payroll" element={<PayrollList />} />

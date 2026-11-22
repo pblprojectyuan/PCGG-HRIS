@@ -1528,7 +1528,7 @@
       {
         "name": "WFH attendance",
         "steps": [
-          "Open WFH Time Clock on an available day (Asia/Manila time)",
+          "Open WFH Time Clock from the sidebar when working from home (Asia/Manila time)",
           "Tap Time In when you start work",
           "Tap Time Out when you finish work for the day",
           "View your recorded times and Present/Late status on this page or in Attendance Log"
@@ -1538,11 +1538,11 @@
     "features": [
       {
         "name": "Temporary debugging access",
-        "description": "Daily web clock access is temporarily enabled for debugging. When debugging is disabled, access returns to Fridays only."
+        "description": "The WFH day restriction remains temporarily disabled. Do not use this clock for regular office attendance; use Attendance Log's Time In / Out instead. When debugging is disabled, WFH access returns to Fridays only."
       },
       {
         "name": "One time in and one time out",
-        "description": "Each employee may time in once and time out once per day"
+        "description": "Each employee may time in once and time out once per day. Regular, imported and biometric records cannot be completed or overwritten through the WFH clock."
       },
       {
         "name": "Leave blocking",
@@ -1561,6 +1561,41 @@
       }
     ]
   },
+  "regular-time-clock": {
+    "title": "Regular Time Clock",
+    "purpose": "Record your regular time in and time out using the server's Asia/Manila time.",
+    "workflows": [
+      {
+        "name": "Regular attendance",
+        "steps": [
+          "Open Attendance Log and select Time In / Out",
+          "Select Time In when you start work",
+          "Select Time Out when you finish work",
+          "View the saved attendance and Present/Late status in Attendance Log"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Server-recorded time",
+        "description": "All employee roles can clock only their own attendance. Date and time cannot be supplied or edited by the employee."
+      },
+      {
+        "name": "Separate WFH clock",
+        "description": "Use the sidebar's WFH Time Clock when working from home. Regular and WFH clock records cannot be mixed or overwritten."
+      },
+      {
+        "name": "Protected daily record",
+        "description": "Duplicate punches, imported or biometric attendance, inconsistent daily records and approved leave block clocking. Contact HR if a correction is needed."
+      }
+    ],
+    "warnings": [
+      {
+        "type": "info",
+        "message": "There is no weekday restriction on the regular clock. Present/Late follows the shift effective on today's Manila date."
+      }
+    ]
+  },
   "attendance-log": {
     "title": "Attendance Log",
     "purpose": "View and manage daily attendance records captured from biometric devices. The expandable table search offers live employee name/ID suggestions, A-Z or attendance-date sorting, and internal scrolling. Changing table search or sorting does not refetch attendance records.",
@@ -1573,6 +1608,14 @@
           "Changing year keeps the selected month when available, otherwise selects that year's latest recorded month",
           "View all time-in and time-out records for the selected month",
           "Use filters to find specific employee records"
+        ]
+      },
+      {
+        "name": "Recording regular attendance",
+        "steps": [
+          "Select Time In / Out to open the Regular Time Clock",
+          "Record your own time in and time out using the server clock",
+          "For work-from-home attendance, use WFH Time Clock from the sidebar instead; its day restriction remains disabled"
         ]
       },
       {

@@ -1115,6 +1115,156 @@ paths:
         '503': { description: Database capacity temporarily exhausted; includes Retry-After. }
         '500': { $ref: '#/components/responses/Internal' }
 
+  /attendance/clock/today:
+    get:
+      operationId: getRegularTimeClockStatus
+      summary: Own regular Time Clock status for today
+      description: |
+        All signed-in roles, own employee only. Dates and times use the server's
+        Asia/Manila clock. Regular clocking has no weekday restriction.
+        Approved leave, existing attendance from another source and inconsistent
+        daily records block clocking; records are never overwritten.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Own clock status and available actions.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TimeClockStatus' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '503': { description: Temporary database capacity exhaustion; includes Retry-After. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /attendance/clock/clock-in:
+    post:
+      operationId: regularClockIn
+      summary: Record own regular time in
+      description: |
+        All signed-in roles, own employee only. Identity, date and time come from
+        the authenticated session and server, not request fields. Saves source
+        Web Time Clock and shift-based Present/Late status. Employee/day locking
+        prevents duplicate web punches and races with biometric ingestion.
+        Attendance and audit are committed together.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201':
+          description: Updated clock status after time in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TimeClockStatus' }
+        '400': { description: Already timed in or invalid clock sequence. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Employee not found. }
+        '409': { description: Attendance changed during the request. }
+        '503': { description: Clock or database temporarily busy; includes Retry-After. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /attendance/clock/clock-out:
+    post:
+      operationId: regularClockOut
+      summary: Record own regular time out
+      description: |
+        All signed-in roles, own employee only, using server Asia/Manila time.
+        Requires an unfinished Web Time Clock record for today and a time after
+        time in. Cannot finish WFH, imported or biometric attendance.
+        Attendance and audit are committed together.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Updated clock status after time out.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TimeClockStatus' }
+        '400': { description: Missing time in, already timed out or time out not after time in. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Employee not found. }
+        '409': { description: Attendance changed during the request. }
+        '503': { description: Clock or database temporarily busy; includes Retry-After. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /attendance/wfh/today:
+    get:
+      operationId: getWfhTimeClockStatus
+      summary: Own WFH Time Clock status for today
+      description: |
+        All signed-in roles, own employee only. Uses Asia/Manila time.
+        WFH_DEBUG_DAILY remains enabled by default; setting it to false restores
+        the Friday-only gate. Leave and attendance-source conflict checks remain
+        active. WFH and regular clocks are separate views of the same daily record.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Own WFH clock status and available actions.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TimeClockStatus' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '503': { description: Temporary database capacity exhaustion; includes Retry-After. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /attendance/wfh/clock-in:
+    post:
+      operationId: wfhClockIn
+      summary: Record own WFH time in
+      description: |
+        All signed-in roles, own employee only, using server Asia/Manila time.
+        Daily access remains temporarily enabled through WFH_DEBUG_DAILY.
+        Source remains Web WFH (Friday) for compatibility. Regular, imported and
+        biometric attendance are not overwritten. Shares the regular clock's
+        employee/day lock and atomic audit.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201':
+          description: Updated WFH clock status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TimeClockStatus' }
+        '400': { description: Already timed in or invalid clock sequence. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Employee not found. }
+        '409': { description: Attendance changed during the request. }
+        '503': { description: Clock or database temporarily busy; includes Retry-After. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /attendance/wfh/clock-out:
+    post:
+      operationId: wfhClockOut
+      summary: Record own WFH time out
+      description: |
+        All signed-in roles, own employee only, using server Asia/Manila time.
+        Requires an unfinished WFH record for today and time after time in.
+        Daily access remains temporarily enabled. Does not finish regular,
+        imported or biometric attendance.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Updated WFH clock status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TimeClockStatus' }
+        '400': { description: Missing time in, already timed out or time out not after time in. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Employee not found. }
+        '409': { description: Attendance changed during the request. }
+        '503': { description: Clock or database temporarily busy; includes Retry-After. }
+        '500': { $ref: '#/components/responses/Internal' }
+
   /payroll/summary:
     get:
       operationId: getPayrollSummary
@@ -1983,6 +2133,18 @@ components:
         the stored response instead of applying the write again.
 
   schemas:
+    TimeClockStatus:
+      type: object
+      required: [date, manilaTime, record, blockedReason, canClockIn, canClockOut, isFriday, dailyDebug]
+      properties:
+        date: { type: string, format: date }
+        manilaTime: { type: string, example: '08:00' }
+        record: { type: object, nullable: true, additionalProperties: true }
+        blockedReason: { type: string, nullable: true }
+        canClockIn: { type: boolean }
+        canClockOut: { type: boolean }
+        isFriday: { type: boolean }
+        dailyDebug: { type: boolean }
     PdsCompliance:
       type: object
       required: [emp_id, employee_name, source, started_at, due_at, server_now, status, missing_count, sections]

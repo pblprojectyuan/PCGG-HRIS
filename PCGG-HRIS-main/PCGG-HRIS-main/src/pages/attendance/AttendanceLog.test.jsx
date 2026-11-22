@@ -85,6 +85,8 @@ test.each(['Super Administrator', 'HR Administrator', 'Employee', 'Department Su
   const month = screen.getByRole('combobox', { name: 'Month' })
   const year = screen.getByRole('combobox', { name: 'Year' })
   await waitFor(() => expect(month.value).toBe('2026-11'))
+  expect(screen.getByRole('link', { name: 'Time In / Out', exact: true }).getAttribute('href')).toBe('/attendance/time-clock')
+  expect(screen.queryByRole('link', { name: 'WFH Time In / Out', exact: true })).toBeNull()
   expect(year.value).toBe('2026')
   expect(within(month).getAllByRole('option').map(option => option.textContent)).toEqual(['January', 'February', 'October', 'November'])
   expect(within(year).getAllByRole('option').map(option => option.textContent)).toEqual(['2026', '2025'])

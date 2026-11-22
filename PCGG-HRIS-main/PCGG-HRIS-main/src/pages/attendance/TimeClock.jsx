@@ -20,7 +20,8 @@ function getStatusBadgeClass(status) {
   }
 }
 
-export default function WfhTimeClock() {
+export default function TimeClock({ wfh = false }) {
+  const endpoint = wfh ? '/attendance/wfh' : '/attendance/clock'
   const { user } = useAuth()
   const { modal, showError } = useModal()
   const [status, setStatus] = useState(null)
@@ -32,7 +33,7 @@ export default function WfhTimeClock() {
 
   const loadStatus = useCallback(async () => {
     try {
-      const data = await apiGet('/attendance/wfh/today')
+      const data = await apiGet(`${endpoint}/today`)
       setStatus(data)
       setLoadError(null)
     } catch (err) {
@@ -41,7 +42,7 @@ export default function WfhTimeClock() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [endpoint])
 
   useEffect(() => {
     loadStatus()
@@ -52,7 +53,7 @@ export default function WfhTimeClock() {
   const handleClockIn = async () => {
     setClocking(true)
     try {
-      const data = await apiPost('/attendance/wfh/clock-in', {})
+      const data = await apiPost(`${endpoint}/clock-in`, {})
       setStatus(data)
     } catch (err) {
       showError(err.message)
@@ -64,7 +65,7 @@ export default function WfhTimeClock() {
   const handleClockOut = async () => {
     setClocking(true)
     try {
-      const data = await apiPost('/attendance/wfh/clock-out', {})
+      const data = await apiPost(`${endpoint}/clock-out`, {})
       setStatus(data)
     } catch (err) {
       showError(err.message)
@@ -78,14 +79,14 @@ export default function WfhTimeClock() {
   const record = status?.record
   const isFriday = status?.isFriday
   const blocked = Boolean(status?.blockedReason)
-  const isWfhRecord = record?.source === 'Web WFH (Friday)'
-  const hasCompletedWfh = isWfhRecord && record?.time_in && record?.time_out
+  const isClockRecord = record?.source === (wfh ? 'Web WFH (Friday)' : 'Web Time Clock')
+  const hasCompletedClock = isClockRecord && record?.time_in && record?.time_out
   const actionHint = status?.canClockIn
     ? 'Tap Time In when you start work today.'
     : status?.canClockOut
       ? 'Tap Time Out when you finish work for the day.'
-      : hasCompletedWfh
-        ? 'You have completed today\'s WFH attendance.'
+      : hasCompletedClock
+        ? `You have completed today's ${wfh ? 'WFH ' : ''}attendance.`
         : blocked
           ? status.blockedReason
           : 'Clocking is disabled right now.'
@@ -93,12 +94,14 @@ export default function WfhTimeClock() {
   return (
     <>
       {modal}
-      <PageGuide pageId="wfh-time-clock" />
+      <PageGuide pageId={wfh ? 'wfh-time-clock' : 'regular-time-clock'} />
 
       <div className="page-header">
         <div className="page-header-left">
-          <h2>WFH Time Clock</h2>
-          <p>{status?.dailyDebug ? 'Daily access enabled temporarily for debugging' : 'Time in and time out on Fridays when working from home'} (Asia/Manila)</p>
+          <h2>{wfh ? 'WFH Time Clock' : 'Regular Time Clock'}</h2>
+          <p>{wfh
+            ? status?.dailyDebug ? 'WFH day restriction is temporarily disabled' : 'Time in and time out on Fridays when working from home'
+            : 'Record time in and time out for your regular attendance'} (Asia/Manila)</p>
         </div>
         <Link to="/attendance" className="btn btn-secondary">
           View Attendance Log
@@ -142,17 +145,18 @@ export default function WfhTimeClock() {
 
       {loadError && (
         <div className="alert alert-danger" style={{ marginTop: 'var(--space-md)' }}>
-          Could not load time clock status: {loadError}. Make sure the server has been restarted after the WFH update.
+          Could not load time clock status: {loadError}.
+          <button type="button" className="btn btn-secondary" onClick={loadStatus} style={{ marginLeft: 10 }}>Retry</button>
         </div>
       )}
 
-      {status && !isFriday && !status.dailyDebug && (
+      {wfh && status && !isFriday && !status.dailyDebug && (
         <div className="alert alert-info" style={{ marginTop: 'var(--space-md)' }}>
           WFH time clock is only available on Fridays. On other weekdays, use office biometric devices.
         </div>
       )}
 
-      {blocked && (isFriday || status?.dailyDebug) && (
+      {blocked && (!wfh || isFriday || status?.dailyDebug) && (
         <div className="alert alert-warning" style={{ marginTop: 'var(--space-md)' }}>
           {status.blockedReason}
         </div>
@@ -193,7 +197,7 @@ export default function WfhTimeClock() {
         <div className="card-body">
           <div style={{ display: 'flex', gap: 'var(--space-md)', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
             <div>
-              <h3 style={{ margin: 0, fontSize: '1.05rem' }}>WFH Attendance</h3>
+              <h3 style={{ margin: 0, fontSize: '1.05rem' }}>{wfh ? 'WFH Time In / Out' : 'Regular Time In / Out'}</h3>
               <p style={{ margin: '4px 0 0', color: 'var(--text-muted)', fontSize: 13 }}>
                 {actionHint}
               </p>
@@ -203,7 +207,7 @@ export default function WfhTimeClock() {
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={!status?.canClockIn || clocking}
+                disabled={!status?.canClockIn || clocking || Boolean(loadError)}
                 onClick={handleClockIn}
                 style={{ minWidth: 130 }}
               >
@@ -212,7 +216,7 @@ export default function WfhTimeClock() {
               <button
                 type="button"
                 className="btn btn-secondary"
-                disabled={!status?.canClockOut || clocking}
+                disabled={!status?.canClockOut || clocking || Boolean(loadError)}
                 onClick={handleClockOut}
                 style={{ minWidth: 130 }}
               >
