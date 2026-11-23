@@ -77,7 +77,7 @@ Its main objectives are to:
 | Attendance, DTR, WFH clocking, time-related requests | Face recognition performed by the HRIS itself |
 | Payroll preparation, stored payroll records, adjustments, payslips | Bank payment execution or a complete general ledger |
 | Leave/CTO balance display and HRDD integration | A replacement for HRDD leave filing and approval |
-| Documents, SALN records, administrative cases, licenses, PDS-based training overview | Fully automated compliance certification or legal determination |
+| Documents, administrative cases, licenses, PDS-based training overview | Fully automated compliance certification or legal determination; SALN records module is retired |
 | Reporting, audit, and announcements | A complete NAP-authorized records-disposal system |
 | CrossChex push/pull integration code | A complete CrossChex monitoring and unmatched-punch user interface |
 
@@ -108,8 +108,8 @@ self-service responsibilities.
 
 | Role | Main responsibilities | Important restrictions or caveats |
 |---|---|---|
-| Regular Employee | Maintain permitted parts of own PDS; inspect own attendance/DTR; use WFH clock; file O.B., overtime, shift changes, and DTR corrections; maintain own SALN records; view own training and announcements; manage password/MFA | Cannot change official identity, appointment, salary, role, or other employees' protected records. Payroll navigation is not exposed to this role even though owner-scoped payroll reads exist. |
-| Department Supervisor | Review department employees; approve/reject time-related requests; run department reports; perform own self-service tasks | Intended scope is the supervisor's department. Some department-scoped services have a documented session-department gap; validate before rollout. Not authorized to manage another employee's document folders. |
+| Regular Employee | Maintain permitted parts of own PDS; inspect own attendance/DTR; use WFH clock; file O.B., overtime and DTR corrections; view own training, released payslips and announcements; manage password/MFA | Cannot change official identity, appointment, salary, role, or other employees' protected records. My Payslips lists only the signed-in employee's released records. Shift changes are retired. |
+| Department Supervisor | Review department employees; approve/reject time-related requests; run department reports; perform own self-service tasks | My Payslips is personal; the sidebar does not offer a department payroll module. Not authorized to manage another employee's document folders. |
 | HR Administrator | Employee onb oarding and official-record correction; organization, plantilla, salary grades, shifts, holidays; document and compliance administration; announcements; audit review | HR authority is not blanket authority for every endpoint. Some operations, such as payroll unarchive, require Super Administrator specifically. |
 | Payroll Officer | Prepare and review payroll; maintain employee earnings/deductions and tax distributions; adjust and release payroll; print payslips | Does not receive HR-only document management, license administration, or organizational maintenance permissions. |
 | Finance / Auditor | Read payroll and reports for financial review and traceability | Financial visibility is not payroll mutation authority or access to private personnel document folders. Complete figure-to-input tracing remains partial. |
@@ -163,13 +163,13 @@ canonical product requirements.
 | FR-05 | Permit employee self-service edits while preserving HR-controlled identity and employment fields | Implemented |
 | FR-06 | Capture attendance through supported imports, CrossChex, and eligible WFH clocking | Implemented code; live CrossChex behavior requires verification |
 | FR-07 | Show attendance and print monthly DTR | Implemented; official-template acceptance still required |
-| FR-08 | Submit and review O.B. slips, overtime, shift changes, and DTR corrections | Implemented; approval ownership should be signed off by HR |
+| FR-08 | Submit and review O.B. slips, overtime, and DTR corrections | Implemented; Super Administrator filings require another HR Administrator's review. Shift changes are retired. |
 | FR-09 | Maintain shifts, holiday calendars, and work suspensions | Implemented; generated holidays require official-calendar review |
 | FR-10 | Receive HRDD leave/CTO updates and use mirrored leave in payroll preparation | Implemented integration; not a local leave-approval replacement |
 | FR-11 | Prepare payroll from salary and period inputs, save drafts, apply adjustments, release, and print payslips | Implemented workflow; computation and input-completeness caveats below |
 | FR-12 | Configure earnings, deductions, and tax distribution records | Implemented |
 | FR-13 | Organize employee document folders with authenticated access and action logging | Implemented; no general restore UI or antivirus scanning |
-| FR-14 | Maintain SALN records, administrative cases, and license renewal metadata | Implemented; prescribed SALN printing is not built |
+| FR-14 | Maintain administrative cases and license renewal metadata | Implemented; SALN module retired and prescribed SALN printing not built |
 | FR-15 | Display learning and development from PDS | Implemented read-only overview |
 | FR-16 | Publish announcements and generate authorized reports and audit views | Implemented |
 | FR-17 | Review unmatched biometric punches and sync health | API-only; no dedicated operational screen |
@@ -246,11 +246,11 @@ Implemented shared behavior:
   short screens. Screen breakpoints do not resize prescribed printed forms.
 - Existing signed-in upload/download flows remain private and permission-based.
   Downloads use a shared browser helper with portable suggested filenames and
-  delayed cleanup. DTR supporting files download instead of opening a
-  popup after an asynchronous request.
+  delayed cleanup. DTR review displays attached JPEG/PNG images inline and
+  offers a download for images and PDFs without opening a popup.
 - Browser MIME labels are not treated as authoritative file types. Supported
   filename extensions and server content signatures determine acceptance;
-  original size limits remain in force. Files such as HEIC must first be
+  DTR supporting files are limited to 10 MiB. Files such as HEIC must first be
   converted to an allowed format. This is not a malware-scanning service.
 - CSV exports/imports account for common cross-platform spreadsheet behavior.
 
@@ -349,7 +349,7 @@ React page -> src/utils/api.js -> /api/resource
 | Compensation | Payroll records/adjustments, salary grades, earnings, deductions, and tax distribution |
 | Leave | Employee balances mirrored from HRDD |
 | Learning and development | Read-only overview of PDS learning/development entries |
-| Compliance and records | Employee documents/folders, licenses, SALN, and administrative cases |
+| Compliance and records | Employee documents/folders, licenses, and administrative cases; SALN records retained but module retired |
 | Communications | Announcements |
 | Reporting | Report queries and audit-trail services |
 | Integrations | HRDD synchronization and CrossChex coordination |
@@ -420,7 +420,7 @@ actions depend on role and record ownership.
 | Document Repository | `/documents` | HR employee index; documents are organized under profile subfolders |
 | License Renewals | `/licenses`, `/licenses/reference-data` | PDS eligibility-linked overview, renewal metadata, and lookup maintenance |
 | Administrative Cases | `/administrative-cases` | Case records and case-type references |
-| SALN | `/saln` | SALN record capture/review; not a prescribed SALN print generator |
+| SALN | `/saln` | Retired and hidden; direct links redirect to the dashboard. Existing records are preserved. |
 | Training and Development | `/training` | Read-only overview sourced from PDS learning/development |
 | Announcements | `/announcements` | Employee communications and authorized publishing |
 | Reports | `/reports` | Role-scoped formal reports and analytics |
@@ -675,11 +675,14 @@ See [document routes](../server/routes/documents.js) and
 
 ### 7.8 Compliance, announcements, and reporting
 
-- **SALN:** Enter/review the filing record. Do not mistake record capture for an
-  implemented official SALN print form.
+- **SALN:** Retired and hidden from all users. Existing records are preserved,
+  but cannot be accessed through the application.
 - **Administrative cases:** HR maintains case details, case type, status, and
-  applicable resolution information.
-- **Licenses:** Review PDS-linked eligibility and maintain renewal metadata and lookups.
+  applicable resolution information. New cases submitted by Super Administrators
+  require approval by a different HR Administrator.
+- **Licenses:** Review PDS-linked eligibility and maintain renewal metadata and
+  lookups. New renewals submitted by Super Administrators require approval by a
+  different HR Administrator; changed eligibility requires a new submission.
 - **Announcements:** Authorized publishers enter the required audience/category/date
   information; employees read applicable posts.
 - **Reports:** Select an authorized report, scope, and available filters, inspect the
@@ -943,7 +946,8 @@ not merely an optional notification issue.
 | `/api/payroll`, `/api/payroll-adjustments`, `/api/salary-grades` | Payroll records, adjustments, and salary schedules |
 | `/api/earnings`, `/api/deductions`, `/api/tax-distributions` | Compensation components |
 | `/api/documents` | Folder/file metadata, uploads, authenticated downloads, archive, and access logs |
-| `/api/licenses`, `/api/license-types`, `/api/issuing-authorities`, `/api/administrative-cases`, `/api/saln` | Compliance records and references |
+| `/api/licenses`, `/api/license-types`, `/api/issuing-authorities`, `/api/administrative-cases` | Compliance records and references |
+| `/api/saln` | Retired; authenticated requests return 410, existing records are preserved |
 | `/api/training` | PDS-based training read model |
 | `/api/announcements` | Communications |
 | `/api/reports`, `/api/audit`, `/api/audit-trail` | Reporting and recorded actions |
@@ -1027,7 +1031,7 @@ configuration or commit credentials.
 
 Use [.env.example](../.env.example) as the detailed configuration reference.
 For local Vite development, `APP_URL` should identify the browser-facing URL,
-normally `http://localhost:5173`. For same-origin built hosting on the API server,
+normally `http://localhost:3000`. For same-origin built hosting on the API server,
 it normally identifies that public server URL.
 
 ### 11.3 Initialize an isolated demo database
@@ -1068,13 +1072,13 @@ In a second terminal at the same location:
 npm run dev
 ```
 
-Open `http://localhost:5173`. Vite proxies `/api` to port 3000 by default.
+Open `http://localhost:3000`. Vite proxies `/api` to the backend on port 3001.
 Changing only the API port without updating the development proxy causes failures.
 
 Check liveness:
 
 ```powershell
-Invoke-RestMethod 'http://localhost:3000/api/health'
+Invoke-RestMethod 'http://localhost:3001/api/health'
 ```
 
 Then check the startup migration logs, login, and an authenticated database-backed

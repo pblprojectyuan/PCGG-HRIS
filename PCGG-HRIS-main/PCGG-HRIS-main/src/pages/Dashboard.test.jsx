@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { Chart as ChartJS } from 'chart.js'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -69,11 +69,32 @@ beforeEach(() => {
     status: 'Present' }])
   data.getPayrollRecords.mockResolvedValue([payroll])
   data.getPayrollSummary.mockResolvedValue({ draft_count: 1, released_count: 2, released_net_total: 30000, recent: [payroll] })
-  apiGet.mockResolvedValue({
+  apiGet.mockImplementation(url => url === '/dashboard/qmodsim'
+    ? Promise.resolve({
+      scenario: { id: 'pcgg-demo-v1', version: 1, source: 'synthetic_test_fixture' },
+      model_inputs: { seed: 20261124 },
+      results: {
+        m1: { expected_arrivals: 10, peak_rate_per_min: 5, service_mean_seconds: 8 },
+        m2: { terminals: 4, capacity: 12, mean_wait_minutes: 0.1, blocking_probability: 0.01 },
+        m3: { stationary_state_share: { 'On-Time': 0.7 } },
+        m5: { synthetic_employee_strategy_mix: { Honest: 1 }, illustrative_game_value_php: 0 },
+        m6: {
+          synthetic_embedding_count: 100, quantized_marginal_entropy_bits: 32, equal_error_rate: 0.01,
+          roc_points: [{ false_match_rate: 0.01, false_non_match_rate: 0.02 }],
+        },
+        m7: {
+          single_unit_chain_availability: 0.99,
+          illustrative_two_unit_chain_availability: 0.999,
+          buffer_hours: 72,
+          buffered_sync_probability: 0.995,
+        },
+      },
+    })
+    : Promise.resolve({
     pending_total: 0,
-    queues: ['pass-slips', 'overtime', 'shift-changes', 'dtr-corrections'].map(key => ({ key, total: 0, rows: [] })),
+    queues: ['pass-slips', 'overtime', 'shift-changes', 'dtr-corrections', 'internal-reports', 'administrative-cases', 'licenses'].map(key => ({ key, total: 0, rows: [] })),
     incomplete_proofs: { total: 0, page: 1, per_page: 5, rows: [] },
-  })
+    }))
 })
 afterEach(() => { cleanup(); localStorage.clear(); delete document.documentElement.dataset.theme })
 
@@ -98,8 +119,30 @@ describe('dashboard modules', () => {
     expect(screen.getByText('Recent payslips').compareDocumentPosition(screen.getByText('Recent attendance')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const attendanceCard = screen.getByText('Recent attendance').closest('.card')
     const payslipCard = screen.getByText('Recent payslips').closest('.card')
+    expect(within(payslipCard).getByRole('link', { name: /View All/ }).getAttribute('href')).toBe('/my-payslips')
     expect(payslipCard.nextElementSibling).toBe(attendanceCard)
     expect(container.querySelector('.dashboard-attendance-table').textContent).toContain('Time out')
+  })
+
+  test('employee request activity updates without reopening the dashboard', async () => {
+    let refresh
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const original = window.setInterval
+    vi.spyOn(window, 'setInterval').mockImplementation((callback, delay, ...args) => {
+      if (delay === 20000) refresh = callback
+      return original(callback, delay, ...args)
+    })
+    auth.user = { ...user, role: 'Regular Employee' }
+    apiGet.mockResolvedValue([])
+    openDashboard()
+    await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/dtr-corrections'))
+    apiGet.mockImplementation(url => Promise.resolve(url === '/dtr-corrections'
+      ? [{ id: 1, emp_id: user.emp_id, correction_date: '2026-01-01', status: 'Approved' }]
+      : []))
+    await act(async () => { await refresh() })
+    expect(screen.getByText('DTR correction')).toBeTruthy()
+    expect(screen.getByText('Approved')).toBeTruthy()
+    vi.restoreAllMocks()
   })
 
   test('regular employee Updates emphasizes their reminder without showing other overdue personnel', () => {
@@ -230,7 +273,7 @@ describe('dashboard modules', () => {
     expect(screen.getAllByTestId('pie-chart').length).toBeGreaterThan(0)
     expect(screen.queryByText('Total Headcount')).toBeNull()
     expect(screen.queryByText('Draft Payrolls')).toBeNull()
-    expect(apiGet).not.toHaveBeenCalled()
+    expect(apiGet).toHaveBeenCalledWith('/dashboard/qmodsim')
   })
 
   test('Active Employees reads sensibly before any employees load', async () => {
@@ -276,6 +319,7 @@ describe('dashboard presentation', () => {
   test('uses two layered pies, three department waves and only a linear retirement forecast', async () => {
     openAnalytics()
     await screen.findByText('WORKFORCE DEMOGRAPHICS')
+    expect(screen.getByRole('heading', { name: 'PREDICTIVE ANALYSIS' })).toBeTruthy()
     await waitFor(() => expect(screen.getAllByTestId('pie-chart')).toHaveLength(2))
     await screen.findByText('Sample Reyes')
     await waitFor(() => expect(screen.getAllByTestId('line-chart')).toHaveLength(4))
@@ -355,7 +399,9 @@ describe('dashboard presentation', () => {
     expect(details.classList.contains('workforce-chart')).toBe(true)
     expect(details.querySelectorAll('.retirement-stat')).toHaveLength(2)
     expect(details.contains(region)).toBe(true)
-    expect(retirementCard.parentElement.nextElementSibling).toBe(details)
+    const models = retirementCard.parentElement.nextElementSibling
+    expect(models.getAttribute('aria-label')).toBe('Attendance and biometric predictive models')
+    expect(models.nextElementSibling).toBe(details)
   })
 
   test.each([

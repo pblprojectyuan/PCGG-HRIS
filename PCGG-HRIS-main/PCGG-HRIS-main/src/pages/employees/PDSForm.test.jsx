@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import PDSForm, { AddressBlock, EMPTY_PDS } from './PDSForm'
 
@@ -35,6 +35,20 @@ test('agency employee number accepts up to 20 letters, digits or hyphens', () =>
   expect(input.maxLength).toBe(20)
   fireEvent.change(input, { target: { value: 'ABC-1234' } })
   expect(input.value).toBe('ABC-1234')
+})
+
+test('question answers remain selectable and show details only for Yes', () => {
+  render(<Form isHR />)
+  const question = screen.getByText('Have you ever been found guilty of any administrative offense?').parentElement
+  const yes = within(question).getByRole('radio', { name: 'Yes' })
+  const no = within(question).getByRole('radio', { name: 'No' })
+  fireEvent.click(yes)
+  expect(yes.checked).toBe(true)
+  expect(question.querySelector('textarea')).toBeTruthy()
+  fireEvent.click(no)
+  expect(no.checked).toBe(true)
+  expect(yes.checked).toBe(false)
+  expect(question.querySelector('textarea')).toBeNull()
 })
 
 test('copies and synchronizes addresses until the checkbox is unchecked', () => {

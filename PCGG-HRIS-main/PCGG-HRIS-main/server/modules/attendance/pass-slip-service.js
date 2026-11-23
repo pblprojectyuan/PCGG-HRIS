@@ -1,4 +1,5 @@
 const ADMIN_ROLES = ['Super Administrator', 'HR Administrator'];
+const { canReviewRequest } = require('./request-review-policy');
 
 function createPassSlipService(pool) {
   async function audit(sql, params) {
@@ -58,7 +59,7 @@ function createPassSlipService(pool) {
     query += ' ORDER BY ps.date DESC';
 
     const result = await pool.query(query, params);
-    return result.rows;
+    return result.rows.map(slip => ({ ...slip, can_review: canReviewRequest(user, slip, true) }));
   }
 
   async function createPassSlip(user, data = {}) {
@@ -100,8 +101,8 @@ function createPassSlipService(pool) {
 
     const result = await pool.query(
       `INSERT INTO pass_slips
-         (pass_slip_id, emp_id, date, time_out, time_in, destination, purpose, remarks, status, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Pending', NOW())
+         (pass_slip_id, emp_id, date, time_out, time_in, destination, purpose, remarks, filed_by, filed_by_role, status, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'Pending', NOW())
        RETURNING *`,
       [
         pass_slip_id,
@@ -112,6 +113,8 @@ function createPassSlipService(pool) {
         destination || null,
         purpose,
         remarks || null,
+        user.emp_id,
+        user.role,
       ]
     );
 
@@ -134,12 +137,17 @@ function createPassSlipService(pool) {
 
   async function reviewPassSlip(user, id, data = {}) {
     const { status, remarks } = data;
+    if (!['Approved', 'Rejected'].includes(status)) throw createError('Invalid review status.', 400);
 
-    const fetchResult = await pool.query('SELECT * FROM pass_slips WHERE id = $1', [id]);
+    const fetchResult = await pool.query(
+      'SELECT ps.*, e.department FROM pass_slips ps JOIN employees e ON e.emp_id = ps.emp_id WHERE ps.id = $1', [id]
+    );
     if (fetchResult.rows.length === 0) {
       throw createError('Pass slip not found.', 404);
     }
     const passSlip = fetchResult.rows[0];
+    if (passSlip.status !== 'Pending') throw createError('Only pending O.B. slips can be reviewed.', 409);
+    if (!canReviewRequest(user, passSlip, true)) throw createError('Access denied.', 403);
 
     const updateResult = await pool.query(
       `UPDATE pass_slips
@@ -147,10 +155,11 @@ function createPassSlipService(pool) {
            approved_by = $3,
            approved_date = CURRENT_DATE,
            remarks = COALESCE($4, remarks)
-       WHERE id = $1
+       WHERE id = $1 AND status = 'Pending'
        RETURNING *`,
       [id, status, user.emp_id, remarks || null]
     );
+    if (!updateResult.rows.length) throw createError('Only pending O.B. slips can be reviewed.', 409);
 
     // On Approved: mark attendance record as official business using the status column
     if (status === 'Approved') {

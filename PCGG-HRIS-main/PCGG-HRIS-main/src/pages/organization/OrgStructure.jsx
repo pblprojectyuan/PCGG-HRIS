@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { apiGet, apiPost } from '../../utils/api'
 import { useModal } from '../../components/AppModals'
 import DivisionRosterModal from './DivisionRosterModal'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 import './Organization.css'
 
 // ── Quick-add a division under a specific department ─────────────
@@ -69,6 +70,7 @@ export function AddDivisionModal({ department, onClose, onSuccess }) {
 }
 
 export default function OrgStructure() {
+  const reconnectVersion = useReconnectVersion()
   const [departments, setDepartments] = useState([])
   const [divisions, setDivisions] = useState([])
   const [loading, setLoading] = useState(true)
@@ -76,13 +78,17 @@ export default function OrgStructure() {
   const [divisionFor, setDivisionFor] = useState(null)
   const { modal, showError } = useModal()
 
-  const load = () =>
+  const load = (isActive = () => true) =>
     Promise.all([apiGet('/departments'), apiGet('/divisions')])
-      .then(([depts, divs]) => { setDepartments(depts); setDivisions(divs) })
-      .catch(err => showError(err.message, 'Error Loading Organization'))
-      .finally(() => setLoading(false))
+      .then(([depts, divs]) => { if (isActive()) { setDepartments(depts); setDivisions(divs) } })
+      .catch(err => { if (isActive()) showError(err.message, 'Error Loading Organization') })
+      .finally(() => { if (isActive()) setLoading(false) })
 
-  useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let active = true
+    load(() => active)
+    return () => { active = false }
+  }, [reconnectVersion]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div className="page-content"><p>Loading...</p></div>
 

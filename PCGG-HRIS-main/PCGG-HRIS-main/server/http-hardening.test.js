@@ -31,6 +31,9 @@ beforeAll(async () => {
   jest.doMock('./modules/outbox/outbox-relay', () => ({
     createOutboxRelay: () => ({ start: jest.fn(), stop: jest.fn() }),
   }));
+  jest.doMock('./modules/events/live-refresh', () => ({
+    createLiveRefresh: () => ({ open: jest.fn(), start: jest.fn(), stop: jest.fn() }),
+  }));
   jest.doMock('./modules/attendance/holiday-calendar-sync', () => ({
     createHolidayCalendarSync: () => ({ start: jest.fn(), stop: jest.fn() }),
   }));

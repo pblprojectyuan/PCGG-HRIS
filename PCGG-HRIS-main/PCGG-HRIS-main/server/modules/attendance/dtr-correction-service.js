@@ -1,9 +1,37 @@
 const ADMIN_ROLES = ['Super Administrator', 'HR Administrator'];
-const DOCUMENT_VIEW_ROLES = ['Super Administrator', 'HR Administrator', 'Department Supervisor'];
+const REVIEW_ROLES = ['Super Administrator', 'HR Administrator', 'Payroll Officer'];
+const DOCUMENT_VIEW_ROLES = [...REVIEW_ROLES, 'Department Supervisor'];
+const ORDINARY_FILER_ROLES = ['Regular Employee', 'Department Supervisor', 'Finance / Auditor'];
 
 // Safe column whitelist for the dynamic attendance UPDATE (prevents SQL injection).
 // Only columns that actually exist in the attendance table.
 const ALLOWED_ATTENDANCE_FIELDS = ['time_in', 'time_out', 'status'];
+
+function canReview(user, correction) {
+  if (correction.status !== 'Pending' || !REVIEW_ROLES.includes(user.role)) return false;
+  if (correction.filed_by_role === 'Super Administrator') {
+    return user.role === 'HR Administrator' && correction.filed_by !== user.emp_id &&
+      correction.emp_id !== user.emp_id;
+  }
+  if (user.role === 'Super Administrator') return true;
+  return Boolean(correction.filed_by && correction.filed_by_role &&
+    correction.filed_by !== user.emp_id && correction.emp_id !== user.emp_id &&
+    ORDINARY_FILER_ROLES.includes(correction.filed_by_role));
+}
+
+function correctionValue(field, value) {
+  if (!ALLOWED_ATTENDANCE_FIELDS.includes(field)) {
+    throw createError('Invalid field to correct.', 400);
+  }
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 100) {
+    throw createError('Corrected value must be text of 1 to 100 characters.', 400);
+  }
+  const trimmed = value.trim();
+  if (field !== 'status' && !/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(trimmed)) {
+    throw createError('Time must use HH:MM or HH:MM:SS.', 400);
+  }
+  return trimmed;
+}
 
 function createDtrCorrectionService(pool) {
   async function audit(sql, params) {
@@ -41,7 +69,7 @@ function createDtrCorrectionService(pool) {
       paramCount++;
       query += ` WHERE e.department = $${paramCount}`;
       params.push(user.department);
-    } else if (!ADMIN_ROLES.includes(user.role)) {
+    } else if (!REVIEW_ROLES.includes(user.role)) {
       // Regular employee: see only own requests
       paramCount++;
       query += ` WHERE dc.emp_id = $${paramCount}`;
@@ -73,7 +101,7 @@ function createDtrCorrectionService(pool) {
     query += ' ORDER BY dc.created_at DESC';
 
     const result = await pool.query(query, params);
-    return result.rows;
+    return result.rows.map(correction => ({ ...correction, can_review: canReview(user, correction) }));
   }
 
   async function createCorrection(user, data = {}) {
@@ -92,16 +120,16 @@ function createDtrCorrectionService(pool) {
     if (user.emp_id !== emp_id && !ADMIN_ROLES.includes(user.role)) {
       throw createError('Access denied.', 403);
     }
-
     if (!attendance_id) throw createError('attendance_id is required.', 400);
     if (!correction_date) throw createError('correction_date is required.', 400);
     if (!field_to_correct) throw createError('field_to_correct is required.', 400);
     if (!corrected_value) throw createError('corrected_value is required.', 400);
     if (!reason) throw createError('reason is required.', 400);
+    const requestedValue = correctionValue(field_to_correct, corrected_value);
 
     // Verify attendance_id exists AND belongs to the requesting employee
     const attendanceCheck = await pool.query(
-      'SELECT id, emp_id FROM attendance WHERE id = $1 AND archived_at IS NULL',
+      'SELECT id, emp_id, date::text AS date FROM attendance WHERE id = $1 AND archived_at IS NULL',
       [attendance_id]
     );
 
@@ -113,6 +141,9 @@ function createDtrCorrectionService(pool) {
     if (attendanceCheck.rows[0].emp_id !== emp_id) {
       throw createError('Access denied. Attendance record does not belong to this employee.', 403);
     }
+    if (attendanceCheck.rows[0].date !== correction_date) {
+      throw createError('Correction date does not match the attendance record.', 400);
+    }
 
     // Generate correction_id: DTRC{empNum}{timestamp}
     const timestamp = Date.now().toString().slice(-8);
@@ -122,8 +153,8 @@ function createDtrCorrectionService(pool) {
     const result = await pool.query(
       `INSERT INTO dtr_corrections
          (correction_id, emp_id, attendance_id, correction_date, field_to_correct,
-          current_value, corrected_value, reason, remarks, status, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Pending', NOW())
+          current_value, corrected_value, reason, remarks, filed_by, filed_by_role, status, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'Pending', NOW())
        RETURNING *`,
       [
         correction_id,
@@ -132,9 +163,11 @@ function createDtrCorrectionService(pool) {
         correction_date,
         field_to_correct,
         current_value || null,
-        corrected_value,
+        requestedValue,
         reason,
         remarks || null,
+        user.emp_id,
+        user.role,
       ]
     );
 
@@ -179,62 +212,79 @@ function createDtrCorrectionService(pool) {
   }
 
   async function reviewCorrection(user, id, data = {}) {
-    const { status, remarks } = data;
+    const { status, remarks, approved_value } = data;
+    if (!REVIEW_ROLES.includes(user.role)) throw createError('Access denied.', 403);
+    if (!['Approved', 'Rejected'].includes(status)) throw createError('Invalid review status.', 400);
+    if (remarks != null && typeof remarks !== 'string') throw createError('Remarks must be text.', 400);
+    if (status === 'Rejected' && !(remarks || '').trim()) throw createError('Rejection remarks are required.', 400);
+    if (status === 'Rejected' && approved_value != null) throw createError('A rejected request cannot have an approved value.', 400);
 
-    const correction = await findActiveCorrection(id);
-    if (!correction) throw createError('DTR correction not found.', 404);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const found = await client.query(
+        'SELECT * FROM dtr_corrections WHERE id = $1 AND archived_at IS NULL FOR UPDATE',
+        [id]
+      );
+      const correction = found.rows[0];
+      if (!correction) throw createError('DTR correction not found.', 404);
+      if (correction.status !== 'Pending') throw createError('DTR correction has already been reviewed.', 409);
+      if (!canReview(user, correction)) throw createError('Access denied.', 403);
 
-    const updateResult = await pool.query(
-      `UPDATE dtr_corrections
-       SET status = $2,
-           approved_by = $3,
-           approved_date = CURRENT_DATE,
-           remarks = COALESCE($4, remarks)
-       WHERE id = $1
-       RETURNING *`,
-      [id, status, user.emp_id, remarks || null]
-    );
-
-    // On Approved: apply the corrected value to the attendance record
-    if (status === 'Approved') {
-      const fieldName = correction.field_to_correct;
-
-      if (!ALLOWED_ATTENDANCE_FIELDS.includes(fieldName)) {
-        throw createError(
-          `Invalid field_to_correct: "${fieldName}". Allowed fields: ${ALLOWED_ATTENDANCE_FIELDS.join(', ')}`,
-          400
+      const finalValue = status === 'Approved'
+        ? correctionValue(correction.field_to_correct, approved_value === undefined ? correction.corrected_value : approved_value)
+        : null;
+      if (status === 'Approved') {
+        const attendance = await client.query(
+          `UPDATE attendance SET ${correction.field_to_correct} = $2
+           WHERE id = $1 AND emp_id = $3 AND archived_at IS NULL RETURNING id`,
+          [correction.attendance_id, finalValue, correction.emp_id]
         );
+        if (!attendance.rows.length) throw createError('Attendance record not found.', 404);
       }
 
-      // Safe dynamic UPDATE using whitelisted column name
-      await pool.query(
-        `UPDATE attendance SET ${fieldName} = $2 WHERE id = $1`,
-        [correction.attendance_id, correction.corrected_value]
+      const updated = await client.query(
+        `UPDATE dtr_corrections
+         SET status = $2, approved_by = $3, approved_date = CURRENT_DATE,
+             review_remarks = $4, approved_value = $5
+         WHERE id = $1 RETURNING *`,
+        [id, status, user.emp_id, (remarks || '').trim() || null, finalValue]
       );
+      await client.query('SAVEPOINT dtr_review_audit');
+      try {
+        await client.query(
+          `INSERT INTO audit_trail
+             (emp_id, action, entity_type, entity_id, details, performed_by, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
+          [
+            correction.emp_id,
+            status === 'Approved' ? 'DTR_CORRECTION_APPROVED' : 'DTR_CORRECTION_REJECTED',
+            'dtr_correction',
+            correction.correction_id,
+            JSON.stringify({
+              status, remarks, field_to_correct: correction.field_to_correct,
+              current_value: correction.current_value, corrected_value: correction.corrected_value,
+              approved_value: finalValue, approved_by: user.emp_id,
+            }),
+            user.emp_id,
+          ]
+        );
+      } catch (auditError) {
+        await client.query('ROLLBACK TO SAVEPOINT dtr_review_audit');
+        console.error('Error logging audit trail:', auditError);
+      }
+      await client.query('COMMIT');
+      return updated.rows[0];
+    } catch (error) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('DTR correction rollback error:', rollbackError.message);
+      }
+      throw error;
+    } finally {
+      client.release();
     }
-
-    await audit(
-      `INSERT INTO audit_trail
-         (emp_id, action, entity_type, entity_id, details, performed_by, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
-      [
-        correction.emp_id,
-        status === 'Approved' ? 'DTR_CORRECTION_APPROVED' : 'DTR_CORRECTION_REJECTED',
-        'dtr_correction',
-        correction.correction_id,
-        JSON.stringify({
-          status,
-          remarks,
-          field_to_correct: correction.field_to_correct,
-          current_value: correction.current_value,
-          corrected_value: correction.corrected_value,
-          approved_by: user.emp_id,
-        }),
-        user.emp_id,
-      ]
-    );
-
-    return updateResult.rows[0];
   }
 
   // Returns the correction (with a non-empty supporting_document) after access checks.

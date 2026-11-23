@@ -251,6 +251,7 @@ router.delete('/:id', authenticate, requireRole(...HR_ROLES), async (req, res) =
     if (!result) return res.status(404).json({ error: 'Employee not found.' });
     res.json(result);
   } catch (err) {
+    if (err.status && err.status < 500) return res.status(err.status).json({ error: err.message });
     console.error('DELETE /employees/:id error:', err);
     res.status(500).json({ error: 'An internal server error occurred.' });
   }

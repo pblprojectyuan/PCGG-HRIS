@@ -4,6 +4,7 @@ import { apiGet, apiBlob } from '../../utils/api'
 import { saveBlob } from '../../utils/download'
 import { useModal } from '../../components/AppModals'
 import Pagination from '../../components/Pagination'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 import { FolderIcon } from '../../components/Icons'
 import {
   folderLabel,
@@ -29,6 +30,7 @@ const FILES_PER_PAGE = 10
  * onChanged  — reloads the summary after a change so the tab count stays correct
  */
 export default function EmployeeDocumentFolders({ employeeId, employeeName, summary, pdsRecords = [], canManage, canUpload = canManage, onChanged, onRetry }) {
+  const reconnectVersion = useReconnectVersion()
   const { modal, showError, showSuccess } = useModal()
   const [openSlot, setOpenSlot] = useState(null)
   const [page, setPage] = useState(1)
@@ -61,7 +63,7 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
         if (!cancelled) setFiles({ status: 'error', data: [], total: 0, message: err.message })
       })
     return () => { cancelled = true }
-  }, [employeeId, openSlot, page, reloadKey])
+  }, [employeeId, openSlot, page, reloadKey, reconnectVersion])
 
   // Return keyboard focus to the folder that was just closed.
   useEffect(() => {

@@ -1,17 +1,23 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { apiGet, apiPost, apiPut, apiBlob } from '../../utils/api'
 import { saveBlob } from '../../utils/download'
-import { fileExtension } from '../../modules/compliance-records/document-rules'
+import { fileExtension, MAX_FILE_SIZE_BYTES } from '../../modules/compliance-records/document-rules'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import EmployeeTable, { RecordWarning } from '../../components/EmployeeTable'
+import TimePicker from '../../components/TimePicker'
+import { formatTime12Hour } from '../../utils/dates'
+import useVisibleRefresh from '../../hooks/useVisibleRefresh'
+import RequestEmployeeSelect from '../../components/RequestEmployeeSelect'
 
 const FIELD_OPTIONS = [
   { value: 'time_in', label: 'Time In' },
   { value: 'time_out', label: 'Time Out' },
   { value: 'status', label: 'Status' },
 ]
+
+const CORRECTED_STATUS_OPTIONS = ['Late', 'Present', 'Absent']
 
 function getStatusBadgeClass(status) {
   switch (status) {
@@ -32,32 +38,57 @@ function getFieldLabel(fieldValue) {
   return found ? found.label : fieldValue
 }
 
+function isTimeField(field) {
+  return field === 'time_in' || field === 'time_out'
+}
+
+function isValidTime(value) {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value)
+}
+
+function displayValue(field, value) {
+  if (!value) return '—'
+  if (!isTimeField(field)) return value
+  return isValidTime(value) ? formatTime12Hour(value, { showSeconds: true }) : `Invalid time: ${value}`
+}
+
 export default function DTRCorrection() {
   const { user, isHR, isSupervisor } = useAuth()
   const [corrections, setCorrections] = useState([])
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [approveModal, setApproveModal] = useState(null) // { correction, action }
+  const [refreshError, setRefreshError] = useState('')
+  const requestSequence = useRef(0)
   const { modal, showError } = useModal()
 
-  const canApprove = isHR() || isSupervisor()
-  const showEmployeeCol = isHR() || isSupervisor()
+  const canApprove = isHR() || user.role === 'Payroll Officer'
+  const showEmployeeCol = canApprove || isSupervisor()
 
   useEffect(() => {
     loadData()
   }, [])
 
-  const loadData = async () => {
-    setLoading(true)
+  const loadData = async (background = false) => {
+    const sequence = ++requestSequence.current
+    if (!background) setLoading(true)
     try {
       const data = await apiGet('/dtr-corrections')
-      setCorrections(data)
+      if (sequence === requestSequence.current) {
+        setCorrections(data)
+        setRefreshError('')
+      }
     } catch (err) {
-      showError(err.message)
+      if (sequence === requestSequence.current) {
+        if (background) setRefreshError('Automatic refresh failed. Retrying shortly.')
+        else showError(err.message)
+      }
     } finally {
-      setLoading(false)
+      if (sequence === requestSequence.current) setLoading(false)
     }
   }
+
+  useVisibleRefresh(() => loadData(true), 10000, ['dtr'], Boolean(refreshError))
 
   const handleApproveReject = (correction, action) => {
     setApproveModal({ correction, action })
@@ -65,7 +96,7 @@ export default function DTRCorrection() {
 
   const colCount = () => {
     let count = 8 // correction_id, date, field, current, corrected, reason, doc, status
-    if (showEmployeeCol) count += 1
+    if (showEmployeeCol) count += 2
     if (canApprove) count += 1
     count += 1 // approver column
     return count
@@ -76,6 +107,7 @@ export default function DTRCorrection() {
   return (
     <>
       {modal}
+      {refreshError && <p role="alert">{refreshError}</p>}
       <PageGuide pageId="dtr-correction" />
 
       <div className="page-header">
@@ -83,12 +115,12 @@ export default function DTRCorrection() {
           <h2>DTR Correction Requests</h2>
           <p>Request and manage Daily Time Record corrections</p>
         </div>
-        <button
-          className="btn btn-primary"
-          onClick={() => setShowModal(true)}
-        >
-          + File DTR Correction
-        </button>
+          <button
+            className="btn btn-primary"
+            onClick={() => setShowModal(true)}
+          >
+            + File DTR Correction
+          </button>
       </div>
 
       {/* Correction History Table */}
@@ -100,6 +132,7 @@ export default function DTRCorrection() {
               <tr>
                 <th>Correction ID</th>
                 {showEmployeeCol && <th>Employee</th>}
+                {showEmployeeCol && <th>Filed By</th>}
                 <th>Correction Date</th>
                 <th>Field</th>
                 <th>Current Value</th>
@@ -123,16 +156,33 @@ export default function DTRCorrection() {
                       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{corr.emp_id}</div>
                     </td>
                   )}
+                  {showEmployeeCol && (
+                    <td style={{ fontSize: 13 }}>
+                      {corr.filed_by || 'Unknown (legacy request)'}
+                      {corr.filed_by_role && <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{corr.filed_by_role}</div>}
+                    </td>
+                  )}
                   <td style={{ fontSize: 13 }}>{formatDate(corr.correction_date)}</td>
                   <td style={{ fontSize: 13 }}>{getFieldLabel(corr.field_to_correct)}</td>
-                  <td style={{ fontSize: 13, color: 'var(--text-muted)' }}>{corr.current_value || '—'}</td>
-                  <td style={{ fontSize: 13, fontWeight: 500 }}>{corr.corrected_value}</td>
+                  <td style={{ fontSize: 13, color: 'var(--text-muted)' }}>{displayValue(corr.field_to_correct, corr.current_value)}</td>
+                  <td style={{ fontSize: 13, fontWeight: 500 }}>
+                    {displayValue(corr.field_to_correct, corr.corrected_value)}
+                    {corr.status === 'Approved' && corr.approved_value && corr.approved_value !== corr.corrected_value && (
+                      <div>Approved: {displayValue(corr.field_to_correct, corr.approved_value)}</div>
+                    )}
+                  </td>
                   <td style={{ fontSize: 13, maxWidth: 200 }}>
                     <span title={corr.reason}>
                       {corr.reason && corr.reason.length > 60
                         ? corr.reason.substring(0, 60) + '…'
                         : corr.reason}
                     </span>
+                    {corr.remarks && (
+                      <div style={{ color: 'var(--text-muted)' }}>Remarks: {corr.remarks}</div>
+                    )}
+                    {corr.review_remarks && (
+                      <div style={{ color: 'var(--text-muted)' }}>Review: {corr.review_remarks}</div>
+                    )}
                   </td>
                   <td style={{ textAlign: 'center' }}>
                     {corr.supporting_document ? (
@@ -168,7 +218,7 @@ export default function DTRCorrection() {
                   </td>
                   {canApprove && (
                     <td style={{ textAlign: 'center' }}>
-                      {corr.status === 'Pending' && (
+                      {corr.can_review && (
                         <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
                           <button
                             className="btn btn-success btn-sm"
@@ -207,11 +257,13 @@ export default function DTRCorrection() {
       {showModal && (
         <DTRCorrectionModal
           empId={user.emp_id}
+          isSuper={user.role === 'Super Administrator'}
           onClose={() => setShowModal(false)}
           onSuccess={() => {
             loadData()
             setShowModal(false)
           }}
+          onUploadError={message => showError(message, 'Upload Failed')}
         />
       )}
 
@@ -219,6 +271,7 @@ export default function DTRCorrection() {
         <ApproveModal
           correction={approveModal.correction}
           action={approveModal.action}
+          unavailable={!corrections.some(item => item.id === approveModal.correction.id && item.status === 'Pending' && item.can_review)}
           onClose={() => setApproveModal(null)}
           onSuccess={() => {
             loadData()
@@ -230,7 +283,9 @@ export default function DTRCorrection() {
   )
 }
 
-function DTRCorrectionModal({ empId, onClose, onSuccess }) {
+function DTRCorrectionModal({ empId, isSuper, onClose, onSuccess, onUploadError }) {
+  const [targetEmpId, setTargetEmpId] = useState(empId)
+  const lookupSequence = useRef(0)
   const [selectedDate, setSelectedDate] = useState('')
   const [attendanceRecord, setAttendanceRecord] = useState(null) // { id, date, time_in, time_out, status }
   const [lookingUp, setLookingUp] = useState(false)
@@ -247,22 +302,24 @@ function DTRCorrectionModal({ empId, onClose, onSuccess }) {
 
   // When the date changes, look up the attendance record for that date
   const handleDateChange = async (date) => {
+    const sequence = ++lookupSequence.current
     setSelectedDate(date)
     setAttendanceRecord(null)
     setFormData(f => ({ ...f, field_to_correct: '', corrected_value: '' }))
     if (!date) return
     setLookingUp(true)
     try {
-      const records = await apiGet(`/attendance?emp_id=${empId}&date=${date}`)
+      const records = await apiGet(`/attendance?emp_id=${encodeURIComponent(targetEmpId)}&date=${date}`)
+      if (sequence !== lookupSequence.current) return
       if (records && records.length > 0) {
         setAttendanceRecord(records[0])
       } else {
         setAttendanceRecord(null)
       }
     } catch (err) {
-      // No record found is fine — user will see the "no record" message
+      if (sequence === lookupSequence.current) showError(`Unable to load attendance: ${err.message}`)
     } finally {
-      setLookingUp(false)
+      if (sequence === lookupSequence.current) setLookingUp(false)
     }
   }
 
@@ -277,10 +334,14 @@ function DTRCorrectionModal({ empId, onClose, onSuccess }) {
       showError('No attendance record found for the selected date.')
       return
     }
+    if (isTimeField(formData.field_to_correct) && !isValidTime(formData.corrected_value)) {
+      showError('Select an hour, minute and AM/PM for the corrected time.')
+      return
+    }
     setLoading(true)
     try {
       const payload = {
-        emp_id: empId,
+        emp_id: targetEmpId,
         attendance_id: attendanceRecord.id,
         correction_date: selectedDate,
         field_to_correct: formData.field_to_correct,
@@ -314,8 +375,8 @@ function DTRCorrectionModal({ empId, onClose, onSuccess }) {
       setUploadedFilename(data.filename)
       onSuccess()
     } catch (err) {
-      showError(`Correction filed but file upload failed: ${err.message}`)
-      onSuccess() // Still close and refresh even if upload fails
+      onSuccess()
+      onUploadError(`Correction filed but file upload failed: ${err.message}`)
     } finally {
       setUploadLoading(false)
     }
@@ -323,6 +384,7 @@ function DTRCorrectionModal({ empId, onClose, onSuccess }) {
 
   const handleFileChange = (e) => {
     const file = e.target.files[0]
+    setSelectedFile(null)
     if (!file) return
 
     if (!['.pdf', '.jpg', '.jpeg', '.png'].includes(fileExtension(file.name))) {
@@ -337,9 +399,8 @@ function DTRCorrectionModal({ empId, onClose, onSuccess }) {
       return
     }
 
-    const maxSize = 5 * 1024 * 1024 // 5 MB
-    if (file.size > maxSize) {
-      showError('File size must not exceed 5 MB.')
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      showError('File size must not exceed 10 MB.')
       e.target.value = ''
       return
     }
@@ -357,6 +418,14 @@ function DTRCorrectionModal({ empId, onClose, onSuccess }) {
         </div>
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
+            {isSuper && <RequestEmployeeSelect value={targetEmpId} showError={showError} onChange={value => {
+              lookupSequence.current += 1
+              setTargetEmpId(value)
+              setSelectedDate('')
+              setAttendanceRecord(null)
+              setLookingUp(false)
+              setFormData(f => ({ ...f, field_to_correct: '', corrected_value: '' }))
+            }} />}
 
             {/* Step 1: Pick a date to look up the attendance record */}
             <div className="form-group">
@@ -406,8 +475,9 @@ function DTRCorrectionModal({ empId, onClose, onSuccess }) {
                 <div className="form-grid" style={{ gap: 4 }}>
                   <div><strong>Date:</strong> {attendanceRecord.date?.split('T')[0]}</div>
                   <div><strong>Status:</strong> {attendanceRecord.status || '—'}</div>
-                  <div><strong>Time In:</strong> {attendanceRecord.time_in ? String(attendanceRecord.time_in).substring(0, 5) : '—'}</div>
-                  <div><strong>Time Out:</strong> {attendanceRecord.time_out ? String(attendanceRecord.time_out).substring(0, 5) : '—'}</div>                </div>
+                  <div><strong>Time In:</strong> {displayValue('time_in', attendanceRecord.time_in)}</div>
+                  <div><strong>Time Out:</strong> {displayValue('time_out', attendanceRecord.time_out)}</div>
+                </div>
               </div>
             )}
 
@@ -434,22 +504,37 @@ function DTRCorrectionModal({ empId, onClose, onSuccess }) {
                       <label>Current Value</label>
                       <input
                         type="text"
-                        value={currentValue ? String(currentValue).substring(0, 5) : '—'}
+                        value={displayValue(formData.field_to_correct, currentValue)}
                         readOnly
                         style={{ background: 'var(--bg-secondary)', color: 'var(--text-muted)', cursor: 'not-allowed' }}
                       />
                       <small style={{ fontSize: 11, color: 'var(--text-muted)' }}>Auto-filled from record</small>
                     </div>
 
-                    <div className="form-group">
-                      <label>Corrected Value *</label>
-                      <input
-                        type="text"
-                        value={formData.corrected_value}
-                        onChange={e => setFormData({ ...formData, corrected_value: e.target.value })}
-                        placeholder={formData.field_to_correct === 'status' ? 'e.g. Present' : 'e.g. 08:00'}
-                        required
-                      />
+                    <div className={`form-group${isTimeField(formData.field_to_correct) ? ' full-width' : ''}`}>
+                      <label htmlFor={isTimeField(formData.field_to_correct) ? undefined : 'dtr-corrected-status'}>Corrected Value *</label>
+                      {isTimeField(formData.field_to_correct) ? (
+                        <div role="group" aria-label="Corrected Value">
+                          <TimePicker
+                            key={formData.field_to_correct}
+                            value={formData.corrected_value}
+                            onChange={value => setFormData(f => ({ ...f, corrected_value: value }))}
+                          />
+                          <small>Select an hour, minute and AM/PM.</small>
+                        </div>
+                      ) : (
+                        <select
+                          id="dtr-corrected-status"
+                          value={formData.corrected_value}
+                          onChange={e => setFormData({ ...formData, corrected_value: e.target.value })}
+                          required
+                        >
+                          <option value="">— Select status —</option>
+                          {CORRECTED_STATUS_OPTIONS.map(status => (
+                            <option key={status} value={status}>{status}</option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                   </div>
                 )}
@@ -483,7 +568,7 @@ function DTRCorrectionModal({ empId, onClose, onSuccess }) {
                     </small>
                   )}
                   <small style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block' }}>
-                    Optional. Accepted formats: PDF, JPG, PNG. Max size: 5 MB.
+                    Optional. Accepted formats: PDF, JPEG, PNG. Max size: 10 MB.
                   </small>
                 </div>
               </>
@@ -507,8 +592,9 @@ function DTRCorrectionModal({ empId, onClose, onSuccess }) {
     </div>
   )
 }
-function ApproveModal({ correction, action, onClose, onSuccess }) {
+function ApproveModal({ correction, action, unavailable, onClose, onSuccess }) {
   const [remarks, setRemarks] = useState('')
+  const [approvedValue, setApprovedValue] = useState(correction.corrected_value)
   const [loading, setLoading] = useState(false)
   const { modal, showError } = useModal()
 
@@ -516,11 +602,17 @@ function ApproveModal({ correction, action, onClose, onSuccess }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (unavailable) return
+    if (isApprove && isTimeField(correction.field_to_correct) && !isValidTime(approvedValue)) {
+      showError('Select an hour, minute and AM/PM for the approved time.')
+      return
+    }
     setLoading(true)
     try {
       await apiPut(`/dtr-corrections/${correction.id}/approve`, {
         status: action,
         remarks: remarks || null,
+        ...(isApprove ? { approved_value: approvedValue } : {}),
       })
       onSuccess()
     } catch (err) {
@@ -540,6 +632,7 @@ function ApproveModal({ correction, action, onClose, onSuccess }) {
         </div>
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
+            {unavailable && <p role="alert">This request is no longer available for review. Close this window to see the latest status.</p>}
             <div style={{
               background: 'var(--bg-secondary)',
               borderRadius: 6,
@@ -551,14 +644,16 @@ function ApproveModal({ correction, action, onClose, onSuccess }) {
               <div><strong>Date:</strong> {formatDate(correction.correction_date)}</div>
               <div><strong>Field:</strong> {getFieldLabel(correction.field_to_correct)}</div>
               {correction.current_value && (
-                <div><strong>Current Value:</strong> {correction.current_value}</div>
+                <div><strong>Current Value:</strong> {displayValue(correction.field_to_correct, correction.current_value)}</div>
               )}
-              <div><strong>Corrected Value:</strong> {correction.corrected_value}</div>
+              <div><strong>Corrected Value:</strong> {displayValue(correction.field_to_correct, correction.corrected_value)}</div>
               <div><strong>Reason:</strong> {correction.reason}</div>
-              {correction.supporting_document && (
-                <div><strong>Supporting Document:</strong> {correction.supporting_document}</div>
-              )}
+              {correction.remarks && <div><strong>Remarks:</strong> {correction.remarks}</div>}
             </div>
+
+            {correction.supporting_document && (
+              <SupportingDocument correction={correction} showError={showError} />
+            )}
 
             {isApprove && (
               <div style={{
@@ -572,7 +667,34 @@ function ApproveModal({ correction, action, onClose, onSuccess }) {
               }}>
                 Approving this correction will update the attendance record's{' '}
                 <strong>{getFieldLabel(correction.field_to_correct)}</strong> field to{' '}
-                <strong>{correction.corrected_value}</strong>.
+                <strong>{displayValue(correction.field_to_correct, approvedValue)}</strong>.
+              </div>
+            )}
+
+            {isApprove && (
+              <div className="form-group">
+                <label htmlFor={isTimeField(correction.field_to_correct) ? undefined : 'dtr-approved-value'}>Approved Value</label>
+                {isTimeField(correction.field_to_correct) ? (
+                  <div role="group" aria-label="Approved Value">
+                    <TimePicker
+                      value={isValidTime(approvedValue) ? approvedValue : ''}
+                      onChange={setApprovedValue}
+                    />
+                  </div>
+                ) : (
+                  <input
+                    id="dtr-approved-value"
+                    type="text"
+                    value={approvedValue}
+                    onChange={e => setApprovedValue(e.target.value)}
+                    maxLength={100}
+                    required
+                  />
+                )}
+                {isTimeField(correction.field_to_correct) && isValidTime(approvedValue) && approvedValue.length === 8 && !approvedValue.endsWith(':00') && (
+                  <small>Seconds are retained unless you change the selected time.</small>
+                )}
+                <small>Change this value to approve a revision; the original request is retained.</small>
               </div>
             )}
 
@@ -594,13 +716,67 @@ function ApproveModal({ correction, action, onClose, onSuccess }) {
             <button
               type="submit"
               className={`btn ${isApprove ? 'btn-success' : 'btn-danger'}`}
-              disabled={loading}
+              disabled={loading || unavailable}
             >
               {loading ? 'Processing...' : isApprove ? 'Approve' : 'Reject'}
             </button>
           </div>
         </form>
       </div>
+    </div>
+  )
+}
+
+function SupportingDocument({ correction, showError }) {
+  const [preview, setPreview] = useState('')
+  const [previewError, setPreviewError] = useState('')
+  const isImage = ['.jpg', '.jpeg', '.png'].includes(fileExtension(correction.supporting_document))
+  const endpoint = `/dtr-corrections/${correction.id}/document`
+
+  useEffect(() => {
+    if (!isImage) return
+    let cancelled = false
+    let url
+    setPreview('')
+    setPreviewError('')
+    apiBlob(endpoint).then(blob => {
+      if (cancelled) return
+      url = URL.createObjectURL(blob)
+      setPreview(url)
+    }).catch(error => {
+      if (!cancelled) setPreviewError(`Could not load supporting image: ${error.message}`)
+    })
+    return () => {
+      cancelled = true
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [endpoint, isImage, correction.supporting_document])
+
+  const download = async () => {
+    try {
+      saveBlob(await apiBlob(endpoint), correction.supporting_document)
+    } catch (error) {
+      showError(error.message, 'Download Failed')
+    }
+  }
+
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <strong>Supporting Document</strong>
+      <div style={{ overflowWrap: 'anywhere', fontSize: 13 }}>{correction.supporting_document}</div>
+      {isImage && (
+        previewError ? <p role="alert">{previewError}</p> : preview ? (
+          <img
+            src={preview}
+            alt={`Supporting document for ${correction.correction_id}`}
+            onError={() => setPreviewError('Could not display the supporting image. Try downloading it.')}
+            style={{ display: 'block', maxWidth: '100%', maxHeight: 400, objectFit: 'contain', marginTop: 8 }}
+          />
+        ) : <p role="status">Loading supporting image...</p>
+      )}
+      <button type="button" className="btn btn-sm" onClick={download} style={{ marginTop: 8 }}>
+        Download supporting document
+      </button>
     </div>
   )
 }

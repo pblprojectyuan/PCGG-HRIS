@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react'
 import { apiGet, apiPost, apiPut } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 export default function EarningTypeManager() {
+  const reconnectVersion = useReconnectVersion()
   const [earningTypes, setEarningTypes] = useState([])
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
@@ -13,27 +15,29 @@ export default function EarningTypeManager() {
   const { modal, showError } = useModal()
 
   useEffect(() => {
-    loadEarningTypes()
-    loadEmploymentTypes()
-  }, [])
+    let active = true
+    loadEarningTypes(() => active)
+    loadEmploymentTypes(() => active)
+    return () => { active = false }
+  }, [reconnectVersion])
 
-  const loadEarningTypes = async () => {
+  const loadEarningTypes = async (isActive = () => true) => {
     try {
       const data = await apiGet('/earnings/types')
-      setEarningTypes(data)
+      if (isActive()) setEarningTypes(data)
     } catch (err) {
-      console.error('Error loading earning types:', err)
+      if (isActive()) console.error('Error loading earning types:', err)
     } finally {
-      setLoading(false)
+      if (isActive()) setLoading(false)
     }
   }
 
-  const loadEmploymentTypes = async () => {
+  const loadEmploymentTypes = async (isActive = () => true) => {
     try {
       const data = await apiGet('/employment-types?is_active=true')
-      setEmploymentTypes(data)
+      if (isActive()) setEmploymentTypes(data)
     } catch (err) {
-      console.error('Error loading employment types:', err)
+      if (isActive()) console.error('Error loading employment types:', err)
     }
   }
 

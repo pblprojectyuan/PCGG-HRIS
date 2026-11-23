@@ -25,6 +25,18 @@ const { createPayrollRecordService, PAYROLL_ROLES } = require('../modules/compen
 
 const payrollRecordService = createPayrollRecordService(pool);
 
+router.get('/mine', authenticate, async (req, res) => {
+  try {
+    res.json(await payrollRecordService.listOwnPayslips(req.user));
+  } catch (err) {
+    if (err.status === 413 && err.code === 'RESOURCE_LIMIT') {
+      return res.status(413).json({ error: err.message, code: 'RESOURCE_LIMIT' });
+    }
+    console.error('GET /payroll/mine error:', err);
+    res.status(500).json({ error: 'Unable to load your payslips.' });
+  }
+});
+
 // ---------------------------------------------------------------------------
 // GET /api/payroll — active (non-archived) records
 // ---------------------------------------------------------------------------

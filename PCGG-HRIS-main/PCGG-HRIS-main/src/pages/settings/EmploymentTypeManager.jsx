@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react'
 import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 export default function EmploymentTypeManager() {
+  const reconnectVersion = useReconnectVersion()
   const [types, setTypes] = useState([])
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
@@ -11,17 +13,19 @@ export default function EmploymentTypeManager() {
   const { modal, showError, showConfirm } = useModal()
 
   useEffect(() => {
-    loadTypes()
-  }, [])
+    let active = true
+    loadTypes(() => active)
+    return () => { active = false }
+  }, [reconnectVersion])
 
-  const loadTypes = async () => {
+  const loadTypes = async (isActive = () => true) => {
     try {
       const data = await apiGet('/employment-types')
-      setTypes(data)
+      if (isActive()) setTypes(data)
     } catch (err) {
-      showError(err.message, 'Error Loading Employment Types')
+      if (isActive()) showError(err.message, 'Error Loading Employment Types')
     } finally {
-      setLoading(false)
+      if (isActive()) setLoading(false)
     }
   }
 

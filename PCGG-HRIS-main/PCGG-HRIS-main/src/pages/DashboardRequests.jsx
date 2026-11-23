@@ -3,11 +3,15 @@ import { Link } from 'react-router-dom'
 import { apiGet, formatDate } from '../utils/api'
 import EmployeeTable, { RecordWarning } from '../components/EmployeeTable'
 import { BriefcaseIcon, ChevronRightIcon, ClockIcon, FileTextIcon } from '../components/Icons'
+import { LIVE_REFRESH_EVENT } from '../utils/live-refresh-events'
 
 const QUEUES = [
   { key: 'pass-slips', title: 'O.B. slips', className: 'dashboard-queue-ob', Icon: BriefcaseIcon },
   { key: 'overtime', title: 'Overtime filings', className: 'dashboard-queue-ot', Icon: ClockIcon },
   { key: 'dtr-corrections', title: 'DTR corrections', className: 'dashboard-queue-dtr', Icon: FileTextIcon },
+  { key: 'internal-reports', title: 'Internal reports', className: 'dashboard-queue-ob', Icon: FileTextIcon },
+  { key: 'administrative-cases', title: 'Administrative cases', className: 'dashboard-queue-ob', Icon: BriefcaseIcon },
+  { key: 'licenses', title: 'License renewals', className: 'dashboard-queue-dtr', Icon: FileTextIcon },
 ]
 
 export default function DashboardRequests() {
@@ -19,9 +23,14 @@ export default function DashboardRequests() {
   useEffect(() => {
     let cancelled = false
     let inFlight = false
+    let pending = false
     setLoading(true)
-    const load = async () => {
-      if (cancelled || inFlight) return
+    const load = async (queue = false) => {
+      if (cancelled) return
+      if (inFlight) {
+        if (queue === true) pending = true
+        return
+      }
       inFlight = true
       try {
         const result = await apiGet('/dashboard/updates?all_rows=true')
@@ -35,16 +44,25 @@ export default function DashboardRequests() {
       } finally {
         inFlight = false
         if (!cancelled) setLoading(false)
+        if (pending && !cancelled) {
+          pending = false
+          load()
+        }
       }
     }
     const loadVisible = () => { if (document.visibilityState === 'visible') load() }
+    const onLiveUpdate = event => {
+      if (['*', 'dtr', 'overtime', 'pass-slips', 'compliance-review', 'internal-reports'].includes(event.detail) && document.visibilityState === 'visible') load(true)
+    }
     load()
     const interval = setInterval(loadVisible, 15000)
     document.addEventListener('visibilitychange', loadVisible)
+    window.addEventListener(LIVE_REFRESH_EVENT, onLiveUpdate)
     return () => {
       cancelled = true
       clearInterval(interval)
       document.removeEventListener('visibilitychange', loadVisible)
+      window.removeEventListener(LIVE_REFRESH_EVENT, onLiveUpdate)
     }
   }, [reload])
 

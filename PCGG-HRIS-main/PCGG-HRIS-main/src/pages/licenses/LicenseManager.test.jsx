@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import LicenseManager from './LicenseManager'
 import { apiGet, apiPost, apiPut } from '../../utils/api'
 
-const { isHR, showError } = vi.hoisted(() => ({
+const { isHR, showError, showSuccess } = vi.hoisted(() => ({
   isHR: vi.fn(() => true),
   showError: vi.fn(),
+  showSuccess: vi.fn(),
 }))
 
 vi.mock('../../utils/api', () => ({
@@ -17,9 +18,10 @@ vi.mock('../../utils/api', () => ({
   apiDelete: vi.fn(),
 }))
 vi.mock('../../components/PageGuide', () => ({ default: () => null }))
+vi.mock('../../components/ComplianceReviewRequests', () => ({ default: () => null }))
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ isHR }) }))
 vi.mock('../../components/AppModals', () => ({
-  useModal: () => ({ modal: null, showError, showConfirm: vi.fn() }),
+  useModal: () => ({ modal: null, showError, showSuccess, showConfirm: vi.fn() }),
 }))
 
 const pdsLicense = {
@@ -83,6 +85,15 @@ async function openPdsDetails() {
 }
 
 describe('PDS-backed license overview', () => {
+  test('shows that a queued renewal is awaiting HR review', async () => {
+    apiPost.mockResolvedValueOnce({ id: 8, status: 'Pending' })
+    await openPdsDetails()
+    fillRequiredDetails()
+    fireEvent.click(screen.getByRole('button', { name: 'Save Renewal Details' }))
+    await waitFor(() => expect(showSuccess).toHaveBeenCalledWith(
+      'Submitted for HR review. Renewal details will not take effect until approved.'
+    ))
+  })
   test('shows a PDS-only license without inventing a status or permitting deletion', async () => {
     renderManager()
 

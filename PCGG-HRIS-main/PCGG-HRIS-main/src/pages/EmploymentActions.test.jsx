@@ -94,6 +94,58 @@ test('editing the search clears the selected employee and promotion terms until 
   expect(input.checkValidity()).toBe(true)
 })
 
+test('promotion explains missing information and submits valid terms', async () => {
+  await openPage('PROMOTION')
+  const submit = screen.getByRole('button', { name: 'Schedule promotion' })
+  expect(submit.disabled).toBe(false)
+  fireEvent.click(submit)
+  expect(screen.getByRole('alert').textContent).toContain('Select an active employee')
+  fireEvent.mouseDown(screen.getByRole('option', { name: /Zulu, Zoe/ }))
+  const date = screen.getByLabelText('Promotion cutoff date')
+  fireEvent.change(date, { target: { value: '2099-12-24' } })
+  fireEvent.click(submit)
+  expect(screen.getByRole('alert').textContent).toContain('15th or 30th')
+  fireEvent.change(date, { target: { value: '2099-12-15' } })
+  fireEvent.click(submit)
+  expect(screen.getByRole('alert').textContent).toContain('Select an available promotion position')
+  fireEvent.change(screen.getByLabelText('New plantilla position'), { target: { value: '7' } })
+  fireEvent.click(submit)
+  expect(screen.getByRole('alert').textContent).toContain('Enter a reason')
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Promotion' } })
+  mocks.apiPost.mockResolvedValue({ status: 'SCHEDULED', apply_on: '2099-12-16' })
+  fireEvent.click(submit)
+  await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledWith('/employment-actions', {
+    action_type: 'PROMOTION', emp_id: 'EMP-30', effective_date: '2099-12-15',
+    reason: 'Promotion', target_plantilla_id: 7, target_step: 1,
+  }))
+  expect(await screen.findByText('Employment action scheduled; changes apply on 2099-12-16.')).toBeTruthy()
+})
+
+test('shows why promotion is unavailable when no position is vacant', async () => {
+  mocks.apiGet.mockResolvedValue([])
+  await openPage('PROMOTION')
+  fireEvent.mouseDown(screen.getByRole('option', { name: /Zulu, Zoe/ }))
+  expect(screen.getByText('No vacant plantilla positions are available for promotion.')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Promotion cutoff date'), { target: { value: '2099-12-15' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Schedule promotion' }))
+  expect(screen.getByRole('alert').textContent).toContain('Select an available promotion position')
+  expect(mocks.apiPost).not.toHaveBeenCalled()
+})
+
+test('reports a saved action separately when refreshing its history fails', async () => {
+  await openPage('PROMOTION')
+  fireEvent.mouseDown(screen.getByRole('option', { name: /Zulu, Zoe/ }))
+  fireEvent.change(screen.getByLabelText('Promotion cutoff date'), { target: { value: '2099-12-15' } })
+  fireEvent.change(screen.getByLabelText('New plantilla position'), { target: { value: '7' } })
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Promotion' } })
+  mocks.getEmployees.mockRejectedValue(new Error('Network unavailable'))
+  fireEvent.click(screen.getByRole('button', { name: 'Schedule promotion' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('The action was saved')
+  expect(screen.getByRole('alert').textContent).toContain('Do not submit it again')
+  expect(screen.getByRole('status').textContent).toContain('Employment action scheduled')
+  expect(mocks.apiPost).toHaveBeenCalledTimes(1)
+})
+
 test('existing optional employee filters retain their all-employees choice and selection while typing', () => {
   const onChange = vi.fn()
   render(<EmployeeSelect employees={employees} value="EMP-30" onChange={onChange} />)

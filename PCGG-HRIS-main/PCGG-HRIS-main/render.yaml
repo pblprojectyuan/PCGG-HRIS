@@ -1,25 +1,22 @@
-# Render Blueprint for PCGG HRIS — BACKEND API ONLY
+# Render Blueprint for the PCGG HRIS API and its bundled QMODSIM runtime
 # -------------------------------------------------
-# The React frontend is deployed separately on Vercel and calls this API
-# via VITE_API_BASE. The database is Neon (external) — set DATABASE_URL
+# This service builds from the repository root so its Docker image contains
+# the app and sibling qmodsim package. The database is Neon (external) — set DATABASE_URL
 # and CORS_ORIGINS in the Render dashboard after the first deploy.
 #
 # Deploy: push this repo to GitHub, then in Render click
 #   "New +" -> "Blueprint" -> pick this repo. Render reads this file.
 #
-# Note: since the frontend is on Vercel, this service's build skips the
-# Vite build and installs only the server.
-
 services:
   - type: web
     name: pcgg-hris-api
-    runtime: node
+    runtime: docker
+    rootDir: .
+    dockerContext: .
+    dockerfilePath: PCGG-HRIS-main/PCGG-HRIS-main/Dockerfile
     plan: free            # change to "starter" to keep it always-on + add a disk (see below)
     region: singapore     # closest region; change if you prefer
-    branch: backup-3.2    # the branch Render auto-deploys from
-    # Server-only install — the frontend lives on Vercel.
-    buildCommand: npm install --prefix server
-    startCommand: node server/index.js
+    branch: main          # the branch Render auto-deploys from
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
@@ -31,6 +28,9 @@ services:
       # keeps it out of the repo). Looks like:
       #   postgresql://user:pass@ep-xxx-pooler.ap-southeast-1.aws.neon.tech/pcgg_hris?sslmode=require
       - key: DATABASE_URL
+        sync: false
+      # Direct (non-pooler) connection to the same Neon database for live updates.
+      - key: DATABASE_URL_DIRECT
         sync: false
       - key: DATABASE_SSL
         value: "true"

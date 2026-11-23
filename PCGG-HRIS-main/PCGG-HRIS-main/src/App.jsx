@@ -25,6 +25,7 @@ const AttendanceLog = lazy(() => import('./pages/attendance/AttendanceLog'))
 const DTRView = lazy(() => import('./pages/attendance/DTRView'))
 const BiometricImport = lazy(() => import('./pages/attendance/BiometricImport'))
 const PayrollList = lazy(() => import('./pages/payroll/PayrollList'))
+const MyPayslips = lazy(() => import('./pages/payroll/MyPayslips'))
 const PayrollGeneration = lazy(() => import('./pages/payroll/PayrollGeneration'))
 const PayrollRegister = lazy(() => import('./pages/payroll/PayrollRegister'))
 const Payslip = lazy(() => import('./pages/payroll/Payslip'))
@@ -47,7 +48,7 @@ const HolidayManager = lazy(() => import('./pages/settings/HolidayManager'))
 const LicenseManager = lazy(() => import('./pages/licenses/LicenseManager'))
 const LicenseLookupManager = lazy(() => import('./pages/licenses/LicenseLookupManager'))
 const AdministrativeCases = lazy(() => import('./pages/cases/AdministrativeCases'))
-const SALNManager = lazy(() => import('./pages/saln/SALNManager'))
+const InternalReports = lazy(() => import('./pages/cases/InternalReports'))
 const ShiftManager = lazy(() => import('./pages/shifts/ShiftManager'))
 const PassSlipManager = lazy(() => import('./pages/pass-slips/PassSlipManager'))
 const OvertimeManager = lazy(() => import('./pages/overtime/OvertimeManager'))
@@ -108,6 +109,8 @@ function AppRoutes() {
         <Route path="attendance/simulator" element={<BiometricImport />} />
         <Route path="attendance/dtr/:empId/:month" element={<DTRView />} />
         <Route path="payroll" element={<PayrollList />} />
+        <Route path="my-payslips" element={<MyPayslips />} />
+        <Route path="my-payslips/:payrollId" element={<Payslip />} />
         <Route path="payroll/generate" element={<PayrollGeneration />} />
         <Route path="payroll/register" element={<PayrollRegister />} />
         <Route path="payroll/payslip/:payrollId" element={<Payslip />} />
@@ -130,7 +133,8 @@ function AppRoutes() {
         <Route path="licenses" element={<HROnlyRoute><LicenseManager /></HROnlyRoute>} />
         <Route path="licenses/reference-data" element={<HROnlyRoute><LicenseLookupManager /></HROnlyRoute>} />
         <Route path="administrative-cases" element={<HROnlyRoute><AdministrativeCases /></HROnlyRoute>} />
-        <Route path="saln" element={<ProtectedRoute><SALNManager /></ProtectedRoute>} />
+        <Route path="internal-reports" element={<InternalReports />} />
+        <Route path="saln/*" element={<Navigate to="/dashboard" replace />} />
         <Route path="shifts" element={<HROnlyRoute><ShiftManager /></HROnlyRoute>} />
         <Route path="pass-slips" element={<ProtectedRoute><PassSlipManager /></ProtectedRoute>} />
         <Route path="overtime" element={<ProtectedRoute><OvertimeManager /></ProtectedRoute>} />

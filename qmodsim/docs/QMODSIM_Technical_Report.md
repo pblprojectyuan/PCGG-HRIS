@@ -40,7 +40,66 @@ Implementation: [`qmodsim/`](../) (Python 3.12, `numpy`, `scipy`, `pandas`, `sim
 | Reporting | `qmodsim.reporting` | Figures, Markdown/JSON only |
 | Orchestration | `qmodsim.run_all` | `python -m qmodsim.run_all [--modules 1 2 …] [--quick] [--out DIR] [--seed N]` |
 
-Cross-module wiring: M1 peak rate and service rate → M2; the **FNMR measured in M6** at FMR $=10^{-3}$ becomes the **FRR in M2**; M2’s terminal count informs the M7 terminal stage.
+In the standalone simulation, M1 peak and service rates feed M2; M6's FNMR at FMR
+$=10^{-3}$ supplies M2's FRR, and M2's terminal count informs M7. The HRIS adapter's
+different test-data wiring is described below.
+
+### 1.4 HRIS test-data analytics
+
+The HRIS analytics endpoint is restricted to HR and Super Administrators; its panel
+appears below the predictive retirement chart. It reads a rolling 90-calendar-day window
+in Manila time and returns aggregate model inputs and their sources. Attendance clock-in
+times are an onsite-arrival *proxy*, not verified terminal arrivals. Five-minute counts
+from 07:00 to 08:00 are fit to a non-negative baseline and peak with the configured
+cutoff and sigma; the reported modeled window remains 07:30–08:00. At least five days
+and 20 morning arrivals are required, otherwise seeded arrival observations are used.
+
+The six-state transition matrix is estimated from consecutive recorded days (including
+Friday to Monday) using add-one smoothing. Unknown and `Absent` statuses are not
+classified as AWOL; transitions crossing an unknown day or other gap are omitted.
+Unobserved states and rows are determined by smoothing, so the resulting forecasts are
+illustrative, not evidence of leave or AWOL. At least 20 known transitions are required;
+otherwise seeded transition counts are used. The active employee count supplies the
+cohort when available. Daily pay, the forecast horizon, deduction policy, inspection-game
+payoffs, queue configuration and other policy choices remain explicitly identified
+scenario assumptions; no payroll records are represented as daily pay.
+
+Scan durations and false rejections, and stage uptime and repair figures are read from
+dedicated QMODSIM observation tables. These are fabricated
+test records, not biometric measurements or infrastructure monitoring. The empirical
+test scan rejection rate drives M2's retry multiplier; it is not an operating FNMR
+measured from M6. M2 uses an exponential-service approximation even when M1 fits a
+Gamma or Lognormal service law. P_K is queue blocking, **not** tardiness probability.
+M7's buffered probability uses steady-state availability and an approximate outage
+recovery mixture, not time-zero point availability. Cached results refresh after 60 seconds.
+
+M6 (biometric feature entropy and ROC) remains in scope but is deferred in the HRIS
+analytics endpoint because the biometric scanner was unavailable when the recommendations
+were made to the group. The dashboard does not calculate or display M6 results, and the
+endpoint does not read feature samples. Existing test samples and standalone M6 model
+code are retained. The other models continue to use their existing inputs, including
+the fabricated scan observations used by M1 and M2.
+
+The Predictive Analysis panel uses model-generated curves: M1 arrival intensity over the
+configured window; M2 wait and blocking across terminal counts with capacity held fixed;
+M3 stationary shares; M5 equilibrium mixes; and M7 buffered sync probability across
+retention durations. M2 and M7 highlight the
+configured scenario; their probability axes may be zoomed and are labeled accordingly.
+The chart data tables provide the numeric points.
+
+The startup migration creates empty observation tables, but does not insert the demo
+data automatically. For the designated test database only, run from the HRIS root:
+`node server\run-migration.js seed-qmodsim-observations.sql`. The seed is idempotent and
+does not replace existing observations or modify attendance, employee or payroll
+records. Missing required observations produce an explicit unavailable response.
+Configuration is stored in `qmodsim_test_scenarios`; startup no longer overwrites
+changes to an existing row. Update its version when editing assumptions. These outputs
+must not be used for employment, payroll, biometric-security or policy decisions.
+
+For local development, create a Python 3.12 virtual environment at the HRIS project root
+(`.venv`) and install `../../qmodsim/requirements.txt`. `START-SERVER-DEV.bat` passes
+that environment's interpreter to the API as `QMODSIM_PYTHON`; the environment is
+ignored by Git.
 
 ---
 

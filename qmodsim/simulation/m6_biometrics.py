@@ -56,11 +56,10 @@ def pair_distances(
     base = (np.arange(n_id) * spi)[:, None]
     gi, gj = (base + iu[None, :]).ravel(), (base + ju[None, :]).ravel()
     genuine = np.linalg.norm(emb[gi] - emb[gj], axis=1)
-    a = rng.integers(0, labels.size, size=2 * n_impostor)
-    b = rng.integers(0, labels.size, size=2 * n_impostor)
-    keep = labels[a] != labels[b]
-    a, b = a[keep][:n_impostor], b[keep][:n_impostor]
-    assert a.size == n_impostor, "insufficient impostor pairs"
+    require(n_id >= 2, "need at least two identities")
+    a = rng.integers(0, labels.size, size=n_impostor)
+    other_identity = (a // spi + rng.integers(1, n_id, size=n_impostor)) % n_id
+    b = other_identity * spi + rng.integers(0, spi, size=n_impostor)
     impostor = np.linalg.norm(emb[a] - emb[b], axis=1)
     return genuine.astype(np.float64), impostor.astype(np.float64)
 

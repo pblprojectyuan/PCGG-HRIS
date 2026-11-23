@@ -30,7 +30,7 @@ test('creates employee credentials using a generated hash and existing defaults'
   );
 });
 
-test('assigns the regular employee role even when a privileged role is supplied at creation', async () => {
+test('assigns the selected valid role at creation', async () => {
   const hashPassword = jest.fn().mockResolvedValue('hashed-password');
   const service = createIdentityService({ hashPassword });
   const client = { query: jest.fn().mockResolvedValue({ rows: [] }) };
@@ -38,7 +38,15 @@ test('assigns the regular employee role even when a privileged role is supplied 
   await service.createEmployeeUser(client, { emp_id: 'EMP-2', password: 'secret-value', role: 'Payroll Officer' });
 
   expect(hashPassword).toHaveBeenCalledWith('secret-value', 12);
-  expect(client.query.mock.calls[0][1]).toEqual(['EMP-2', 'hashed-password', 'Regular Employee']);
+  expect(client.query.mock.calls[0][1]).toEqual(['EMP-2', 'hashed-password', 'Payroll Officer']);
+});
+
+test('rejects invalid roles at creation', async () => {
+  const service = createIdentityService({ hashPassword: jest.fn() });
+  const client = { query: jest.fn() };
+  await expect(service.createEmployeeUser(client, { emp_id: 'EMP-2', role: 'Unknown' }))
+    .rejects.toMatchObject({ status: 400 });
+  expect(client.query).not.toHaveBeenCalled();
 });
 
 test('updates an employee role through Identity', async () => {

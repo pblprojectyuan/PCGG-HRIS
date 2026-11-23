@@ -1,8 +1,11 @@
+const { lockSuperAdminChanges, requireAnotherActiveSuperAdmin } = require('../identity/account-roles');
+
 function createEmployeeLifecycleService(pool, identityService) {
   async function toggleActiveStatus(empId) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      await lockSuperAdminChanges(client);
       const current = await client.query(
         'SELECT status FROM employees WHERE emp_id = $1 FOR UPDATE',
         [empId]
@@ -14,6 +17,7 @@ function createEmployeeLifecycleService(pool, identityService) {
 
       const newStatus = String(current.rows[0].status).toUpperCase() === 'ACTIVE' ? 'Inactive' : 'Active';
       const isActive = newStatus === 'Active';
+      if (!isActive) await requireAnotherActiveSuperAdmin(client, empId);
       await client.query(
         'UPDATE employees SET status = $2, updated_at = NOW() WHERE emp_id = $1',
         [empId, newStatus]

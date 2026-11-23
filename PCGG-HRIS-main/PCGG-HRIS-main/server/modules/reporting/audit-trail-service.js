@@ -70,7 +70,7 @@ function createAuditTrailService(pool) {
   }
 
   // audit_trail table
-  async function listTrail({ limit = 100, offset = 0 } = {}) {
+  async function listTrail({ limit = 100, offset = 0 } = {}, user) {
     const pageSize = paginationInteger(limit, 'limit', 1, 500);
     const pageOffset = paginationInteger(offset, 'offset', 0, Number.MAX_SAFE_INTEGER);
     const query = `
@@ -92,6 +92,12 @@ function createAuditTrailService(pool) {
       FROM audit_trail at
       LEFT JOIN employees e ON at.performed_by = e.emp_id
       LEFT JOIN employees subject ON at.emp_id = subject.emp_id
+      WHERE NOT EXISTS (
+        SELECT 1 FROM internal_reports ir
+        WHERE (ir.filed_by = $3 OR $3 = ANY(ir.subject_emp_ids))
+          AND ((at.entity_type = 'internal_report' AND at.entity_id = ir.id::text)
+            OR (at.entity_type = 'administrative_case' AND at.entity_id = ir.case_id::text))
+      )
       ORDER BY at.created_at DESC
       LIMIT $1 OFFSET $2
     `;
@@ -99,7 +105,7 @@ function createAuditTrailService(pool) {
     // Keep the requested page intact inside a fixed SQL safety ceiling.
     const result = await pool.query(
       `SELECT * FROM (${query}) AS page ORDER BY page.created_at DESC LIMIT 501`,
-      [pageSize, pageOffset]
+      [pageSize, pageOffset, user?.emp_id || null]
     );
 
     return boundedRows(result.rows, 500, 'Audit page').map(row => ({

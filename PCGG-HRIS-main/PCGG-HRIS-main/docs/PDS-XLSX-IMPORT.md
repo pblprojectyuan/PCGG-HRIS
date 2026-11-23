@@ -103,5 +103,5 @@ the disk-backed `employee_documents` file store.
 Dry-run example (PowerShell):
 
 ```powershell
-curl.exe -H "Authorization: Bearer <HR_TOKEN>" -F "file=@filled-pds.xlsx" "http://localhost:3000/api/pds-records/import?dry_run=true"
+curl.exe -H "Authorization: Bearer <HR_TOKEN>" -F "file=@filled-pds.xlsx" "http://localhost:3001/api/pds-records/import?dry_run=true"
 ```

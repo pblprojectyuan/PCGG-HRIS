@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ThemeProvider } from '../../context/ThemeContext'
 import Settings from './Settings'
+import { publishReconnected } from '../../utils/live-refresh-events'
 
 const { auth, apiGet, apiPut } = vi.hoisted(() => ({
   auth: { user: null }, apiGet: vi.fn(), apiPut: vi.fn(),
@@ -114,6 +115,34 @@ test('cancel restores saved details without a write', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Cancel changes' }))
   expect(screen.getByLabelText('Mobile number').value).toBe('+639171234567')
   expect(apiPut).not.toHaveBeenCalled()
+})
+
+test('refreshes profile data after reconnection without overwriting edited contact details', async () => {
+  open()
+  await ready()
+  edit('PDS contact email', 'draft@sample.org')
+  record = { ...record, pds: { ...record.pds, mobile_no: '09189999999' } }
+  act(() => publishReconnected())
+  await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2))
+  await waitFor(() => expect(screen.getByLabelText('PDS contact email').value).toBe('draft@sample.org'))
+  expect(screen.getByLabelText('Mobile number').value).toBe('+639171234567')
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel changes' }))
+  expect(screen.getByLabelText('Mobile number').value).toBe('09189999999')
+})
+
+test('a reconnect response started before saving cannot replace the saved profile', async () => {
+  open()
+  await ready()
+  const oldRecord = record
+  let finishRefresh
+  apiGet.mockImplementationOnce(() => new Promise(resolve => { finishRefresh = resolve }))
+  edit('PDS contact email', 'saved@sample.org')
+  act(() => publishReconnected())
+  save()
+  await screen.findByText('Your contact details have been saved.')
+  await act(async () => finishRefresh(oldRecord))
+  expect(screen.getByLabelText('PDS contact email').value).toBe('saved@sample.org')
+  expect(screen.getByRole('button', { name: 'Save contact details' }).matches(':disabled')).toBe(true)
 })
 
 test('failed saves keep the draft and do not display success', async () => {

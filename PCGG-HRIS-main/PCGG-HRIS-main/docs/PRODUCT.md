@@ -23,9 +23,11 @@ tasks for their own record.
 | See own attendance and print own DTR (CS Form No. 48) for a month | Attendance → DTR | [exists] |
 | Clock in/out on approved WFH days | WFH Time Clock | [exists] |
 | File O.B. slips, overtime, shift-change requests and DTR corrections, and track their status | Sidebar → each module | [exists] |
+| Submit an identified internal report and track its status without access to confidential case details | Internal Reports | [exists] |
 | Know when a FaceDeep 3 punch is missing or unmatched, and how to fix it | Attendance | [not built] — nothing is shown to employees; server-side sync varies by checkout (docs/CURRENT-STATE.md, AGENTS.md §7.1) |
 | View own payslip | Payroll → Payslip | [partial] — Payroll menu is not visible to Regular Employees today [to confirm] |
-| Submit own SALN, view own training (Learning & Development from own PDS) | SALN, Training & Development | [exists] |
+| View own training (Learning & Development from own PDS) | Training & Development | [exists] |
+| Access SALN records | — | Retired and hidden from all users; existing records are preserved. |
 | See leave/CTO balances (owned by HRDD) | My Profile | [partial] |
 | Read announcements | Announcements | [exists] |
 | Manage password and MFA | Account Security | [exists] |
@@ -34,7 +36,7 @@ tasks for their own record.
 | Task | Status |
 |------|--------|
 | View the employees of own department (not other departments) | [exists] |
-| Approve or reject overtime, O.B. slips, shift changes and DTR corrections for own staff | [exists] [to confirm which approvals are the supervisor's vs HR's] |
+| Approve or reject overtime, O.B. slips and shift changes for own staff | [exists] [to confirm which approvals are the supervisor's vs HR's] |
 | See who is present / late / absent today in own department | [not built] |
 | Run department reports | [exists] |
 
@@ -45,10 +47,11 @@ tasks for their own record.
 | Maintain PDS identity fields, employment type, status, separation | [exists] |
 | Maintain org structure: departments, divisions, sub units, plantilla, positions, salary grades | [exists] |
 | Manage shifts, holidays and work suspensions | [exists] |
-| Final approval of DTR corrections; resolve unmatched biometric punches | [partial] — unmatched queue is API-only where implemented, no screen (docs/CURRENT-STATE.md) |
+| Approve or reject other users' DTR corrections, except requests filed by HR or Payroll; resolve unmatched biometric punches | [partial] — unmatched queue is API-only where implemented, no screen (docs/CURRENT-STATE.md) |
 | Monitor CrossChex sync | [partial] — status API only where implemented, no screen (docs/CURRENT-STATE.md) |
 | Monitor the CrossChex 5-year notice / 6-year expiry and archive reconciliation | [not built] |
-| Manage documents, licenses, administrative cases, SALN review, trainings | [exists] |
+| Manage documents, licenses, administrative cases, trainings | [exists] |
+| Review internal reports and close them or initiate administrative cases, excluding reports that name the reviewer or were filed by them | Internal Reports / Admin Cases | [exists] |
 | Post announcements | [exists] |
 | Review the audit trail | [exists] |
 | Prepare NAP Form No. 3 disposal requests with the Records Officer | [not built] |
@@ -59,6 +62,7 @@ tasks for their own record.
 | Generate payroll for a period from attendance, salary grade/step, earnings and deductions | [exists] |
 | Review, adjust and finalise payroll; print payslips | [exists] |
 | Maintain employee deductions/earnings and tax distributions | [exists] |
+| Approve or reject other users' DTR corrections, except requests filed by HR or Payroll | [exists] |
 | Know before generating payroll that attendance for the period is complete (no unsynced devices, no unmatched punches, no pending DTR corrections) | [not built] |
 
 ### Finance / Auditor
@@ -71,8 +75,24 @@ tasks for their own record.
 | Task | Status |
 |------|--------|
 | Manage roles and accounts, reset passwords | [exists] |
+| Approve or reject eligible DTR corrections from other users, including HR and Payroll | [exists] |
 | Watch system health: migrations, integrations, last CrossChex sync | [partial] |
 | Run NAP-authorised disposal (AGENTS.md §5) — the only permanent-delete path | [not built] |
+
+DTR reviewers may revise the proposed value when approving; the original request
+and approved value remain visible. HR and Payroll cannot review their own
+requests. Super Administrators may file O.B., overtime and DTR requests for
+themselves or a selected employee. Their filings require an HR Administrator
+other than the employee concerned to approve or reject them. Existing O.B. and
+overtime requests without filer information also require a different HR reviewer.
+New administrative cases and license renewal records submitted by a Super
+Administrator remain pending until another HR Administrator approves them.
+
+Open DTR correction, overtime, O.B. slip, case/license review, password-reset review,
+announcement and request dashboard views receive live refresh signals without
+reloading the page.
+When the connection is unavailable, the user is informed and the views fall
+back to periodic refresh. The separate notification bell remains unbuilt.
 
 ### Records Officer (not a system role today) [to confirm]
 Owns the GRDS/RDS retention periods and NAP Form No. 3 submissions. Needs a
@@ -176,7 +196,7 @@ General rules for every printable form:
 | **CS Form No. 212 (Revised 2025)** — Personal Data Sheet, with Work Experience Sheet attachment | Appointments, promotions, 201 file | Employee (own), HR (any) | [exists] `printTemplates.generatePDSForm`. Verify page breaks, all 4 pages, Work Experience Sheet [to confirm]. |
 | **CS Form No. 48** — Daily Time Record | Monthly attendance, payroll basis, COA audit | Employee (own), HR, Supervisor (own dept) | [exists] `DTRView.jsx`. Must show both halves (1st–15th / 16th–end) as on the official form, the certification and verification signature blocks, undertime totals, and use FaceDeep 3 punches once §7.1 ships. |
 | **Payslip** | Per pay period | Employee (own) [to confirm], Payroll | [exists] `Payslip.jsx`. Layout per PCGG Accounting's current payslip [to confirm]. |
-| **SALN** — CSC-prescribed form (as revised) | Annual filing | Employee (own), HR | [not built] as a print form; records are captured. |
+| **SALN** — CSC-prescribed form (as revised) | Annual filing | — | Retired; existing records are preserved but inaccessible through the application. Official print form not built. |
 | **Authority to Travel / O.B. Slip** (PCGG internal format) | Official business outside office | Employee, approver | [partial] — confirm PCGG's current template [to confirm]. |
 | **Overtime authority / accomplishment report** (PCGG internal format) | OT approval and payment | Employee, Supervisor, Payroll | [not built] as a print form [to confirm template]. |
 | **Service Record** | Employment history certification | HR | [not built] [to confirm template]. |

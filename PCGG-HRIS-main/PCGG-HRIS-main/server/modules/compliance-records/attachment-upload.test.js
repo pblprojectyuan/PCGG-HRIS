@@ -3,7 +3,7 @@ const path = require('path');
 const express = require('express');
 const request = require('supertest');
 const { createAttachmentUpload } = require('./attachment-upload');
-const { ANNOUNCEMENT_FILE_TYPES, DTR_FILE_TYPES } = require('./document-file-rules');
+const { ANNOUNCEMENT_FILE_TYPES, DTR_FILE_TYPES, MAX_FILE_SIZE } = require('./document-file-rules');
 const { createDocumentStorage } = require('./document-storage');
 const multer = require('multer');
 
@@ -29,7 +29,7 @@ describe('attachment uploads', () => {
     accepted = jest.fn(file => ({ mimetype: file.mimetype, filename: file.filename }));
     for (const [kind, fileTypes, maxFileSize] of [
       ['announcements', ANNOUNCEMENT_FILE_TYPES, 10 * 1024 * 1024],
-      ['dtr', DTR_FILE_TYPES, 5 * 1024 * 1024],
+      ['dtr', DTR_FILE_TYPES, MAX_FILE_SIZE],
     ]) {
       const upload = createAttachmentUpload({
         directory: path.join(base, kind), fileTypes, maxFileSize,
@@ -85,7 +85,7 @@ describe('attachment uploads', () => {
     expect(accepted).not.toHaveBeenCalled();
   });
 
-  test.each([['announcements', 10], ['dtr', 5]])('%s retains its %s MB limit and cleans rejected files', async (kind, size) => {
+  test.each([['announcements', 10], ['dtr', 10]])('%s enforces its %s MB limit and cleans rejected files', async (kind, size) => {
     const buffer = Buffer.alloc(size * 1024 * 1024 + 1);
     fixtures['.pdf'].copy(buffer);
     const result = await request(app).post(`/${kind}`).attach('file', buffer, {

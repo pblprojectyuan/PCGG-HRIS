@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react'
 import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 export default function EmployeeEarnings() {
+  const reconnectVersion = useReconnectVersion()
   const [employees, setEmployees] = useState([])
   const [earningTypes, setEarningTypes] = useState([])
   const [selectedEmployee, setSelectedEmployee] = useState(null)
@@ -13,36 +15,45 @@ export default function EmployeeEarnings() {
   const { modal, showError, showConfirm } = useModal()
 
   useEffect(() => {
-    loadData()
-  }, [])
+    let active = true
+    loadData(() => active)
+    return () => { active = false }
+  }, [reconnectVersion])
 
-  const loadData = async () => {
+  useEffect(() => {
+    let active = true
+    if (selectedEmployee) loadEmployeeEarnings(selectedEmployee.emp_id, () => active)
+    return () => { active = false }
+  }, [selectedEmployee?.emp_id, reconnectVersion])
+
+  const loadData = async (isActive = () => true) => {
     try {
       const [empData, typesData] = await Promise.all([
         apiGet('/employees'),
         apiGet('/earnings/types?is_active=true')
       ])
-      setEmployees(empData)
-      setEarningTypes(typesData)
+      if (isActive()) {
+        setEmployees(empData)
+        setEarningTypes(typesData)
+      }
     } catch (err) {
-      console.error('Error loading data:', err)
+      if (isActive()) console.error('Error loading data:', err)
     } finally {
-      setLoading(false)
+      if (isActive()) setLoading(false)
     }
   }
 
-  const loadEmployeeEarnings = async (empId) => {
+  const loadEmployeeEarnings = async (empId, isActive = () => true) => {
     try {
       const data = await apiGet(`/earnings/employee/${empId}`)
-      setEmployeeEarnings(data)
+      if (isActive()) setEmployeeEarnings(data)
     } catch (err) {
-      console.error('Error loading employee earnings:', err)
+      if (isActive()) console.error('Error loading employee earnings:', err)
     }
   }
 
   const handleSelectEmployee = (emp) => {
     setSelectedEmployee(emp)
-    loadEmployeeEarnings(emp.emp_id)
   }
 
   const handleRemoveEarning = (id) => {

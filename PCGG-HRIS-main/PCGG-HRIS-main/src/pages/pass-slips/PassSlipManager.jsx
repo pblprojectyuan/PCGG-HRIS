@@ -1,10 +1,13 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { apiGet, apiPost, apiPut } from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import EmployeeTable from '../../components/EmployeeTable'
 import TimePicker from '../../components/TimePicker'
+import { formatTime12Hour as formatTime } from '../../utils/dates'
+import useVisibleRefresh from '../../hooks/useVisibleRefresh'
+import RequestEmployeeSelect from '../../components/RequestEmployeeSelect'
 
 function getStatusBadgeClass(status) {
   switch (status) {
@@ -25,20 +28,14 @@ function toDateInputValue(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-function formatTime(timeStr) {
-  if (!timeStr) return '—'
-  // Handle both "HH:MM:SS" and "HH:MM" formats — display as 12-hour time
-  const [h, m] = timeStr.substring(0, 5).split(':').map(Number)
-  if (Number.isNaN(h) || Number.isNaN(m)) return timeStr.substring(0, 5)
-  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`
-}
-
 export default function PassSlipManager() {
   const { user, isHR, isSupervisor } = useAuth()
   const [passSlips, setPassSlips] = useState([])
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [approveModal, setApproveModal] = useState(null) // { slip, action: 'Approved'|'Rejected' }
+  const [refreshError, setRefreshError] = useState('')
+  const requestSequence = useRef(0)
   const { modal, showError } = useModal()
 
   const canApprove = isHR() || isSupervisor()
@@ -47,17 +44,26 @@ export default function PassSlipManager() {
     loadData()
   }, [])
 
-  const loadData = async () => {
-    setLoading(true)
+  const loadData = async (background = false) => {
+    const sequence = ++requestSequence.current
+    if (!background) setLoading(true)
     try {
       const slips = await apiGet('/pass-slips')
-      setPassSlips(slips)
+      if (sequence === requestSequence.current) {
+        setPassSlips(slips)
+        setRefreshError('')
+      }
     } catch (err) {
-      showError(err.message)
+      if (sequence === requestSequence.current) {
+        if (background) setRefreshError('Automatic refresh failed. Retrying shortly.')
+        else showError(err.message)
+      }
     } finally {
-      setLoading(false)
+      if (sequence === requestSequence.current) setLoading(false)
     }
   }
+
+  useVisibleRefresh(() => loadData(true), 10000, ['pass-slips'], Boolean(refreshError))
 
   const handleApproveReject = (slip, action) => {
     setApproveModal({ slip, action })
@@ -68,6 +74,7 @@ export default function PassSlipManager() {
   return (
     <>
       {modal}
+      {refreshError && <p role="alert">{refreshError}</p>}
       <PageGuide pageId="pass-slip-manager" />
 
       <div className="page-header">
@@ -138,7 +145,7 @@ export default function PassSlipManager() {
                   </td>
                   {canApprove && (
                     <td style={{ textAlign: 'center' }}>
-                      {slip.status === 'Pending' && (
+                      {slip.can_review && (
                         <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
                           <button
                             className="btn btn-success btn-sm"
@@ -177,6 +184,7 @@ export default function PassSlipManager() {
       {showModal && (
         <PassSlipModal
           empId={user.emp_id}
+          isSuper={user.role === 'Super Administrator'}
           onClose={() => setShowModal(false)}
           onSuccess={() => {
             loadData()
@@ -189,6 +197,7 @@ export default function PassSlipManager() {
         <ApproveModal
           slip={approveModal.slip}
           action={approveModal.action}
+          unavailable={!passSlips.some(item => item.id === approveModal.slip.id && item.can_review)}
           onClose={() => setApproveModal(null)}
           onSuccess={() => {
             loadData()
@@ -200,7 +209,8 @@ export default function PassSlipManager() {
   )
 }
 
-function PassSlipModal({ empId, onClose, onSuccess }) {
+function PassSlipModal({ empId, isSuper, onClose, onSuccess }) {
+  const [targetEmpId, setTargetEmpId] = useState(empId)
   const [formData, setFormData] = useState({
     date: '',
     time_out: '',
@@ -241,7 +251,7 @@ function PassSlipModal({ empId, onClose, onSuccess }) {
     setLoading(true)
     try {
       const payload = {
-        emp_id: empId,
+        emp_id: targetEmpId,
         date: formData.date,
         time_out: formData.time_out,
         time_in: formData.time_in,
@@ -267,6 +277,7 @@ function PassSlipModal({ empId, onClose, onSuccess }) {
         </div>
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
+            {isSuper && <RequestEmployeeSelect value={targetEmpId} onChange={setTargetEmpId} showError={showError} />}
 
             <div className="form-group">
               <label>Date *</label>
@@ -331,7 +342,7 @@ function PassSlipModal({ empId, onClose, onSuccess }) {
   )
 }
 
-function ApproveModal({ slip, action, onClose, onSuccess }) {
+function ApproveModal({ slip, action, unavailable, onClose, onSuccess }) {
   const [remarks, setRemarks] = useState('')
   const [loading, setLoading] = useState(false)
   const { modal, showError } = useModal()
@@ -340,6 +351,7 @@ function ApproveModal({ slip, action, onClose, onSuccess }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (unavailable) return
     setLoading(true)
     try {
       await apiPut(`/pass-slips/${slip.id}/approve`, {
@@ -364,6 +376,7 @@ function ApproveModal({ slip, action, onClose, onSuccess }) {
         </div>
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
+            {unavailable && <p role="alert">This request is no longer available for review. Close this window to see the latest status.</p>}
             <div style={{
               background: 'var(--bg-secondary)',
               borderRadius: 6,
@@ -396,7 +409,7 @@ function ApproveModal({ slip, action, onClose, onSuccess }) {
             <button
               type="submit"
               className={`btn ${isApprove ? 'btn-success' : 'btn-danger'}`}
-              disabled={loading}
+              disabled={loading || unavailable}
             >
               {loading ? 'Processing...' : isApprove ? 'Approve' : 'Reject'}
             </button>

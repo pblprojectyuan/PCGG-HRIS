@@ -48,7 +48,7 @@ Internet ──443/80──▶ [Converge firewall / security group]
 | `Dockerfile` | 3-stage build: Vite SPA → backend prod deps → slim non-root runtime with `tini` |
 | `.dockerignore` | Keeps `.env*`, `database/`, uploads, seed/reset scripts and tests out of the image |
 | `docker-compose.yml` | proxy + app + db + redis, isolated networks, named volumes, health checks |
-| `.env.production.example` | Template: **Section 1 secrets**, **Section 2 static config** |
+| `.env.production.example` | Non-secret Compose defaults; `init` generates secrets in `.env.production` |
 | `scripts/docker/db-init/01-init-database.sh` | First-boot DB role + schema + reference data |
 | `scripts/docker/reference-data/` | Where reviewed reference-data `*.sql` goes (see its README) |
 | `scripts/docker/nginx/` | `nginx.conf`, site template, TLS/proxy/header snippets |
@@ -160,6 +160,11 @@ nano .env.production            # set APP_DOMAIN, LETSENCRYPT_EMAIL, SMTP_*, int
 scripts/deploy.sh deploy        # build, start, wait for health, smoke test
 scripts/deploy.sh issue-cert    # once DNS A record -> VM public IP is live
 ```
+
+Add `APP_DOMAIN` and `LETSENCRYPT_EMAIL` to `.env.production`; they are not
+included in the non-secret defaults template. Add optional SMTP and integration
+credentials privately as needed. Render uses its own dashboard environment
+settings, not this Compose template.
 
 Point the DNS **A record** for `APP_DOMAIN` at the VM's public IP (Converge
 elastic/floating IP) before `issue-cert`. To use a CA-issued government

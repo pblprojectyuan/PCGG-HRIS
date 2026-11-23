@@ -1,9 +1,11 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { apiGet, apiPost, apiPut } from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import EmployeeTable from '../../components/EmployeeTable'
+import useVisibleRefresh from '../../hooks/useVisibleRefresh'
+import RequestEmployeeSelect from '../../components/RequestEmployeeSelect'
 
 function getStatusBadgeClass(status) {
   switch (status) {
@@ -36,6 +38,8 @@ export default function OvertimeManager() {
   const [showModal, setShowModal] = useState(false)
   const [approveModal, setApproveModal] = useState(null)   // { request, action: 'Approved'|'Rejected' }
   const [actualHoursModal, setActualHoursModal] = useState(null) // request
+  const [refreshError, setRefreshError] = useState('')
+  const requestSequence = useRef(0)
   const { modal, showError } = useModal()
 
   const canApprove = isHR()
@@ -45,17 +49,26 @@ export default function OvertimeManager() {
     loadData()
   }, [])
 
-  const loadData = async () => {
-    setLoading(true)
+  const loadData = async (background = false) => {
+    const sequence = ++requestSequence.current
+    if (!background) setLoading(true)
     try {
       const data = await apiGet('/overtime')
-      setOvertimeList(data)
+      if (sequence === requestSequence.current) {
+        setOvertimeList(data)
+        setRefreshError('')
+      }
     } catch (err) {
-      showError(err.message)
+      if (sequence === requestSequence.current) {
+        if (background) setRefreshError('Automatic refresh failed. Retrying shortly.')
+        else showError(err.message)
+      }
     } finally {
-      setLoading(false)
+      if (sequence === requestSequence.current) setLoading(false)
     }
   }
+
+  useVisibleRefresh(() => loadData(true), 10000, ['overtime'], Boolean(refreshError))
 
   const handleApproveReject = (request, action) => {
     setApproveModal({ request, action })
@@ -74,6 +87,7 @@ export default function OvertimeManager() {
   return (
     <>
       {modal}
+      {refreshError && <p role="alert">{refreshError}</p>}
       <PageGuide pageId="overtime-manager" />
 
       <div className="page-header">
@@ -158,7 +172,7 @@ export default function OvertimeManager() {
                   </td>
                   {canApprove && (
                     <td style={{ textAlign: 'center' }}>
-                      {req.status === 'Pending' && (
+                      {req.can_review && (
                         <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
                           <button
                             className="btn btn-success btn-sm"
@@ -197,6 +211,7 @@ export default function OvertimeManager() {
       {showModal && (
         <OvertimeRequestModal
           empId={user.emp_id}
+          isSuper={user.role === 'Super Administrator'}
           onClose={() => setShowModal(false)}
           onSuccess={() => {
             loadData()
@@ -209,6 +224,7 @@ export default function OvertimeManager() {
         <ApproveModal
           request={approveModal.request}
           action={approveModal.action}
+          unavailable={!overtimeList.some(item => item.id === approveModal.request.id && item.can_review)}
           onClose={() => setApproveModal(null)}
           onSuccess={() => {
             loadData()
@@ -231,7 +247,8 @@ export default function OvertimeManager() {
   )
 }
 
-function OvertimeRequestModal({ empId, onClose, onSuccess }) {
+function OvertimeRequestModal({ empId, isSuper, onClose, onSuccess }) {
+  const [targetEmpId, setTargetEmpId] = useState(empId)
   const [formData, setFormData] = useState({
     overtime_date: '',
     planned_hours: '',
@@ -246,7 +263,7 @@ function OvertimeRequestModal({ empId, onClose, onSuccess }) {
     setLoading(true)
     try {
       const payload = {
-        emp_id: empId,
+        emp_id: targetEmpId,
         overtime_date: formData.overtime_date,
         planned_hours: parseFloat(formData.planned_hours),
         reason: formData.reason,
@@ -273,6 +290,7 @@ function OvertimeRequestModal({ empId, onClose, onSuccess }) {
         </div>
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
+            {isSuper && <RequestEmployeeSelect value={targetEmpId} onChange={setTargetEmpId} showError={showError} />}
 
             <div className="form-group">
               <label>Overtime Date *</label>
@@ -333,7 +351,7 @@ function OvertimeRequestModal({ empId, onClose, onSuccess }) {
   )
 }
 
-function ApproveModal({ request, action, onClose, onSuccess }) {
+function ApproveModal({ request, action, unavailable, onClose, onSuccess }) {
   const [remarks, setRemarks] = useState('')
   const [actualHours, setActualHours] = useState('')
   const [loading, setLoading] = useState(false)
@@ -343,6 +361,7 @@ function ApproveModal({ request, action, onClose, onSuccess }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (unavailable) return
     setLoading(true)
     try {
       await apiPut(`/overtime/${request.id}/approve`, {
@@ -368,6 +387,7 @@ function ApproveModal({ request, action, onClose, onSuccess }) {
         </div>
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
+            {unavailable && <p role="alert">This request is no longer available for review. Close this window to see the latest status.</p>}
             <div style={{
               background: 'var(--bg-secondary)',
               borderRadius: 6,
@@ -405,7 +425,7 @@ function ApproveModal({ request, action, onClose, onSuccess }) {
             <button
               type="submit"
               className={`btn ${isApprove ? 'btn-success' : 'btn-danger'}`}
-              disabled={loading}
+              disabled={loading || unavailable}
             >
               {loading ? 'Processing...' : isApprove ? 'Approve' : 'Reject'}
             </button>

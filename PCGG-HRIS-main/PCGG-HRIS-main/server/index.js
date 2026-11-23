@@ -20,12 +20,15 @@ const { integerSetting } = require('./utils/resource-config');
 const { createEmploymentActionsService } = require('./modules/core-hr/employment-actions-service');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3001;
 const rateLimits = getRateLimitRegistry();
 const databasePool = require('./db');
 const employmentActionsService = createEmploymentActionsService(databasePool);
 let employmentActionTimer = null;
 const requireDatabaseReady = createDatabaseReadinessMiddleware(databasePool);
+const { authenticate } = require('./middleware/auth');
+const { createLiveRefresh } = require('./modules/events/live-refresh');
+const liveRefresh = createLiveRefresh({ pool: databasePool });
 
 // Trust reverse proxy (IIS/nginx) for accurate req.ip in rate limits and audit logs
 app.set('trust proxy', 1);
@@ -123,6 +126,7 @@ app.use(cors({
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
+app.get('/api/live-updates', requireDatabaseReady, apiLimiter, authenticate, liveRefresh.open);
 app.use('/api', requireDatabaseReady, apiLimiter,
   createConcurrencyGate(integerSetting(process.env, 'HTTP_MAX_ACTIVE_REQUESTS', 32, 1, 200)));
 
@@ -136,7 +140,6 @@ app.use((req, res, next) => {
 // ---- Routes ----
 const authRoutes = require('./routes/auth');
 app.use('/api/auth', authRoutes);
-const { authenticate } = require('./middleware/auth');
 const { verifyHrddApiKey } = require('./middleware/hrdd-integration');
 app.use('/api', createApiAuthentication(authenticate, verifyHrddApiKey));
 const hrddLimiter = rateLimits.limiter('hrdd-writes', { limit: 120, keyGenerator: () => 'all' });
@@ -164,6 +167,7 @@ const reportsRoutes = require('./routes/reports');
 const auditTrailRoutes = require('./routes/audit-trail');
 const licensesRoutes = require('./routes/licenses');
 const administrativeCasesRoutes = require('./routes/administrative-cases');
+const internalReportsRoutes = require('./routes/internal-reports');
 const salnRoutes = require('./routes/saln');
 const holidaysRoutes = require('./routes/holidays');
 const shiftsRoutes = require('./routes/shifts');
@@ -199,6 +203,7 @@ app.use('/api/reports', reportsRoutes);
 app.use('/api/audit-trail', auditTrailRoutes);
 app.use('/api/licenses', licensesRoutes);
 app.use('/api/administrative-cases', administrativeCasesRoutes);
+app.use('/api/internal-reports', internalReportsRoutes);
 app.use('/api/saln', salnRoutes);
 app.use('/api/holidays', holidaysRoutes);
 app.use('/api/shifts', shiftsRoutes);
@@ -312,7 +317,7 @@ server.on('error', (err) => {
     console.error(`\n[HRIS] Port ${PORT} is already in use — another server is probably still running.`);
     console.error(`[HRIS] Find it (PowerShell): Get-NetTCPConnection -LocalPort ${PORT} | Select-Object OwningProcess`);
     console.error(`[HRIS] Stop it: Stop-Process -Id <OwningProcess> -Force`);
-    console.error(`[HRIS] Or use a different port: set PORT=3001 && npm start\n`);
+    console.error(`[HRIS] Or use a different port: set PORT=3002 && npm start\n`);
   } else {
     console.error('[HRIS] Server failed to start:', err.message);
   }
@@ -330,6 +335,7 @@ server.on('listening', () => {
 });
 
 server.on('close', () => {
+  liveRefresh.stop();
   if (employmentActionTimer) clearInterval(employmentActionTimer);
   outboxRelay.stop();
   holidayCalendarSync.stop();
@@ -342,6 +348,7 @@ async function startServer() {
     await rateLimits.ready();
     server.listen(PORT, '0.0.0.0');
     Promise.resolve(databasePool.ready).then(() => {
+      liveRefresh.start();
       holidayCalendarSync.start();
       const processDueEmploymentActions = async () => {
         try {

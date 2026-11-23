@@ -86,11 +86,12 @@ function withExpiry(row, today) {
   return { ...license, expiry_status: null, days_until_expiry: null };
 }
 
-function createLicenseService(pool) {
+function createLicenseService(pool, { strictAudit = false } = {}) {
   async function audit(sql, values) {
     try {
       await pool.query(sql, values);
     } catch (auditError) {
+      if (strictAudit) throw auditError;
       console.error('Error logging audit trail:', auditError);
     }
   }
@@ -287,10 +288,9 @@ function createLicenseService(pool) {
     return withExpiry(result.rows[0], new Date());
   }
 
-  async function createLicense(user, data = {}) {
+  async function validateNewLicense(data = {}) {
     const {
       emp_id,
-      document_path,
       pds_eligibility_id,
     } = data;
 
@@ -311,6 +311,15 @@ function createLicenseService(pool) {
       expiration_date: eligibility.expiration_date,
     });
     await validateLookupSelections(validated, null, true);
+    return { eligibility, validated };
+  }
+
+  async function createLicense(user, data = {}, { expectedEligibility = null } = {}) {
+    const { emp_id, document_path } = data;
+    const { eligibility, validated } = await validateNewLicense(data);
+    if (expectedEligibility && Object.keys(eligibility).some(key => eligibility[key] !== expectedEligibility[key])) {
+      throw createError('The PDS eligibility changed after submission. File a new request.', 409);
+    }
 
     let result;
     try {
@@ -498,7 +507,7 @@ function createLicenseService(pool) {
     ]);
   }
 
-  return { listLicenses, getLicense, getPdsEligibility, createLicense, updateLicense, deleteLicense };
+  return { listLicenses, getLicense, getPdsEligibility, validateNewLicense, createLicense, updateLicense, deleteLicense };
 }
 
 function createError(message, status = 400) {

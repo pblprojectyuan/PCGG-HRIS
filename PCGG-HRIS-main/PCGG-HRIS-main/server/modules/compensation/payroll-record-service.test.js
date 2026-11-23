@@ -1,5 +1,38 @@
 const { createPayrollRecordService } = require('./payroll-record-service');
 
+const ownIntegration = process.env.PAYROLL_OWN_DB_TEST === '1' ? describe : describe.skip;
+ownIntegration('personal payslips in PostgreSQL', () => {
+  let client, service;
+  beforeAll(async () => {
+    const path = require('path');
+    const { Client } = require('pg');
+    require('dotenv').config({ path: path.join(__dirname, '..', '..', '..', '.env'), quiet: true });
+    const connectionString = process.env.DATABASE_URL;
+    const ssl = process.env.DATABASE_SSL === 'true' || /[?&]sslmode=require/i.test(connectionString || '');
+    client = new Client({ connectionString, ssl: ssl ? { rejectUnauthorized: process.env.DATABASE_SSL_INSECURE !== 'true' } : false });
+    await client.connect();
+    await client.query(`
+      CREATE TEMP TABLE payroll_records (
+        payroll_id text, emp_id text, period_start date, period_end date,
+        net_pay numeric, adjusted_net_pay numeric, is_archived boolean, status text
+      );
+      INSERT INTO payroll_records VALUES
+        ('OWN-CURRENT', 'SELF', '2026-01-01', '2026-01-15', 100, NULL, false, 'Released'),
+        ('OWN-ARCHIVED', 'SELF', '2025-12-01', '2025-12-15', 90, NULL, true, 'Released'),
+        ('OWN-DRAFT', 'SELF', '2026-02-01', '2026-02-15', 110, NULL, false, 'Draft'),
+        ('OTHER', 'OTHER', '2026-01-01', '2026-01-15', 200, NULL, false, 'Released');
+    `);
+    service = createPayrollRecordService(client);
+  });
+  afterAll(async () => { if (client) await client.end(); });
+  test.each(['Regular Employee', 'Department Supervisor', 'Finance / Auditor', 'Super Administrator'])(
+    '%s receives only their own released current and archived records', async role => {
+      const rows = await service.listOwnPayslips({ emp_id: 'SELF', role });
+      expect(rows.map(row => row.payroll_id)).toEqual(['OWN-CURRENT', 'OWN-ARCHIVED']);
+    }
+  );
+});
+
 describe('payroll record service', () => {
   let pool;
   let service;
@@ -48,6 +81,17 @@ describe('payroll record service', () => {
     expect(pool.query.mock.calls[0][0]).toContain('pr.status = $2');
     expect(pool.query.mock.calls[0][1]).toEqual(['SUP-1', 'Draft']);
   });
+
+  test.each(['Regular Employee', 'Department Supervisor', 'Finance / Auditor', 'Payroll Officer', 'HR Administrator', 'Super Administrator'])(
+    'limits %s personal payslips to their own released records', async role => {
+      pool.query.mockResolvedValue({ rows: [] });
+      await service.listOwnPayslips({ emp_id: 'EMP-SELF', role });
+      const [sql, params] = pool.query.mock.calls[0];
+      expect(sql).toContain("emp_id = $1 AND status = 'Released'");
+      expect(sql).toContain('LIMIT 5001');
+      expect(params).toEqual(['EMP-SELF']);
+    }
+  );
 
   describe('summary', () => {
     const totalsRow = { draft_count: 3, released_count: 9600, released_net_total: '123456789.50' };

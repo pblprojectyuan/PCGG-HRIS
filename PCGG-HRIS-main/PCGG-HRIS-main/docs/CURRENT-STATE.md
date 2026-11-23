@@ -6,8 +6,66 @@ lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
 
+## QMODSIM test analytics
+
+- Workforce Analytics includes a separate, HR/Super Administrator-only QMODSIM
+  panel directly below the predictive retirement forecast. Its inputs come only
+  from the versioned `qmodsim_test_scenarios` synthetic fixture, and its
+  outputs are labeled as simulations. It does not read or modify employee,
+  attendance, payroll, or biometric records.
+- `docs/QMODSIM-ANALYTICS.md` documents the local Python setup, pinned model
+  dependencies, container packaging, bounded model runner and test-data
+  restrictions. The canonical QMODSIM package remains at the repository root;
+  Docker, Compose and Render build from that root so the backend and models are
+  packaged together.
+
 ## Employee updates and temporary retirements
 
+- Live updates reconnect automatically after an outage without reloading the
+  page. Temporary failures restoring a signed-in session are retried without
+  clearing its token; an invalid session still signs out. Request and
+  announcement workflows already refresh on reconnect. Reconnect refresh is
+  also wired into dashboard summaries, employee lists and profiles, attendance and clock views,
+  payslips and payroll lists/register/generation inputs, training, employment
+  actions, audit, document lists, contact settings, and several compensation
+  and department/organization catalogs. Open profile and contact drafts are preserved.
+  Other screens and some data loaded inside open dialogs do not yet refresh
+  automatically; mutations are not retried.
+- All six roles have a My Payslips sidebar entry for their own released
+  payslips, including archived records. Supervisor payroll navigation remains
+  personal; Finance / Auditor retains read-only payroll and reports access,
+  while the audit trail remains HR/Super Administrator only.
+  The retired Shift Changes entry is hidden from the sidebar.
+- Manual employee creation includes the complete PDS editor used in XLSX
+  review. HR and Super Administrators can select any of the six account roles
+  when creating or editing an employee; newly created accounts require email
+  verification. Role changes, deactivation and offboarding cannot remove the
+  last active Super Administrator. Previously scheduled offboarding is checked
+  when applied.
+- Internal Reports lets every signed-in employee submit an identified complaint or
+  concern and see only their own report and processing status. Reporters must
+  select every named employee for conflict exclusion; names appearing only in
+  free text cannot be excluded automatically. Employee selection uses the shared
+  search dropdown with a two-character minimum. Eligible HR and Super Administrators
+  can directly close a report or open an administrative case. Report filers
+  and selected subjects cannot review the report, see its linked case, approval
+  submission or related audit entries. Selection is optional for general concerns;
+  if all reviewers are named, no eligible system reviewer remains.
+- Report statuses are Pending, Awaiting HR Approval, Case Opened and Closed.
+  Previously submitted report-linked cases awaiting HR approval remain in the
+  HR-only queue; rejection returns the report to Pending for reconsideration.
+  Case details and review remarks are not shown to its filer.
+  Report, review, case and dashboard updates use live cache invalidation.
+  The requester’s My reports table searches report details and employees
+  selected at filing, with Employees-style suggestions, sorting and scrolling.
+  Those selections are stored separately from reviewer-added case subjects;
+  employee search is unavailable for older reports without that snapshot.
+- Administrative Cases presents reports, Super Administrator submissions and
+  case records in searchable tables using the Employees-style search. Report
+  search covers the reporter and selected subjects; details and review actions
+  open separately. Case creation uses the shared employee search selector and
+  offers Disciplinary or Non-Disciplinary as the case type, including when
+  opening a case from a report. Existing case types remain available when editing.
 - The Attendance Log omits its source column and uses a neutral description.
   Source provenance remains in the database and API, without synthetic labels
   appearing in the attendance table.
@@ -21,6 +79,8 @@ describe only THIS checkout. Keep it updated as state changes.
   then given name and employee ID, and displayed as Last name, First name.
   Typing a name or ID shows only matching
   active employees; a result must be selected before submitting either action.
+  The action form shows validation and scheduling results next to its submit
+  button, including the date promotion changes will apply.
 - The owner approved this checkout's API-contract changes as a temporary
   exception while the canonical spec checkout is unavailable; synchronize them
   with the canonical spec when it becomes accessible.
@@ -49,6 +109,8 @@ describe only THIS checkout. Keep it updated as state changes.
   flag when generating payroll, so its payroll lifecycle requires verification.
 - Shift-change requests are temporarily unavailable, including direct API
   access; stored records are retained and excluded from active queue totals.
+- Filing a DTR status correction offers Late, Present and Absent as dropdown
+  choices; time corrections retain the AM/PM time picker.
 - Authenticator MFA has been retired: enrolled users sign in without a TOTP
   challenge, and enrollment endpoints are removed. Existing MFA database
   columns and historical migration files remain untouched; email verification
@@ -79,9 +141,32 @@ describe only THIS checkout. Keep it updated as state changes.
 
 ## Announcements, dashboards and sample database - 2026-11-21
 
-- The announcement board refreshes every five seconds while visible and on
-  returning to the tab; this is polling, not an instantaneous push. Failures are
-  shown and retried. The target selector reads active departments from the API.
+- DTR correction, overtime, O.B. slip, case/license review, password-reset review and
+  announcement pages and request dashboards receive authenticated live refresh signals after commits; existing
+  authorized list APIs supply the data. This uses transient PostgreSQL NOTIFY,
+  not the durable domain-event outbox or a notification feed. Disconnection is
+  shown, polling resumes, and reconnect reloads the visible view. The separate
+  notification bell and system-wide business notifications are not implemented.
+- SALN records are retired and hidden from all users. Existing records remain
+  stored; authenticated SALN API requests return 410 and SALN refresh signals
+  are not delivered.
+- Super Administrators may file O.B., overtime and DTR requests for themselves
+  or selected employees. Only a different HR Administrator may review their
+  filings. O.B./overtime requests with unknown filers also require a different
+  HR reviewer. Other DTR review rules, including the Super-only handling of
+  legacy DTR requests and HR/Payroll filings, remain unchanged.
+- New administrative cases and license renewal records submitted by a Super
+  Administrator are saved as pending requests; HR review creates the actual
+  record atomically on approval. Rejection does not create a record. The
+  affected employee cannot review their own submission. License eligibility
+  changes after submission require a fresh request.
+- Live refresh uses one direct PostgreSQL listener per API instance. Set
+  `DATABASE_URL_DIRECT` to the same database's non-pooler URL when `DATABASE_URL`
+  uses a transaction pooler. The listener checks a database identity marker and
+  verifies the session again before emitting a signal. Streams are bounded and
+  reconnect after at most 45 seconds; polling is the fallback when unavailable.
+- The announcement target selector reads active departments from the API,
+  refreshing that separate list once per minute while visible.
 - JPEG and PNG attachments appear below the attachment list using authenticated
   downloads. The download route now applies the same publication, expiry and
   department visibility rules as the announcement list.
@@ -312,13 +397,13 @@ browser or screen-specific workflow.
   remove it after activation, and delay object-URL revocation for mobile/Safari.
   Portable suggested names strip either path separator and invalid/reserved
   Windows filename characters/names while preserving usable Unicode.
-- DTR evidence downloads no longer depend on a popup opened after an async API
-  request (commonly blocked on mobile). Errors use the existing error modal.
+- DTR review shows JPEG/PNG evidence inline and offers an authenticated download
+  for images and PDFs without relying on a popup. Errors are shown to the user.
 - Announcement/DTR frontend checks use allowed extensions, not browser-supplied
   MIME. The backend checks extension plus content signature and stores canonical
   MIME; empty/generic/misleading client MIME no longer rejects valid supported
-  files. Allowed formats and limits are unchanged; HEIC and other unsupported
-  formats still need conversion to a supported format.
+  files. DTR evidence accepts PDF, JPEG and PNG up to 10 MiB; HEIC and other
+  unsupported formats still need conversion to a supported format.
 - Upload staging is created before receiving document bytes, including on clean
   storage installations. File/directory errors remain visible, not silent success.
 - Salary CSV accepts uppercase `.CSV` names. Report CSV uses UTF-8 BOM, escaped

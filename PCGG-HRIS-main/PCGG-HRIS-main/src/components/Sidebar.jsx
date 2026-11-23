@@ -71,6 +71,7 @@ const navConfig = [
     label: 'Communications',
     links: [
       { to: '/announcements', label: 'Announcements', icon: 'megaphone', roles: 'all' },
+      { to: '/internal-reports', label: 'Internal Reports', icon: 'alertTriangle', roles: 'all' },
     ]
   },
   {
@@ -89,7 +90,6 @@ const navConfig = [
       { to: '/attendance/wfh-clock', label: 'WFH Time Clock', icon: 'clock', roles: 'all' },
       { to: '/pass-slips', label: 'O.B. Slips', icon: 'ticket', roles: 'all' },
       { to: '/overtime', label: 'Overtime Filing', icon: 'clockPlus', roles: 'all' },
-      { to: '/shift-changes', label: 'Shift Changes', icon: 'repeat', roles: 'all', retired: true },
       { to: '/dtr-corrections', label: 'DTR Corrections', icon: 'edit', roles: 'all' },
     ]
   },
@@ -104,7 +104,6 @@ const navConfig = [
         ]
       },
       { to: '/administrative-cases', label: 'Admin Cases', icon: 'alertTriangle', roles: ['Super Administrator', 'HR Administrator'] },
-      { to: '/saln', label: 'SALN Records', icon: 'fileText', roles: 'all' },
       { to: '/holidays', label: 'Holidays & Suspensions', icon: 'calendarX', roles: ['Super Administrator', 'HR Administrator'] },
       { to: '/shifts', label: 'Shift Management', icon: 'clockRotate', roles: ['Super Administrator', 'HR Administrator'] },
     ]
@@ -118,6 +117,7 @@ const navConfig = [
   {
     label: 'Finance',
     links: [
+      { to: '/my-payslips', label: 'My Payslips', icon: 'receipt', roles: 'all' },
       { to: '/payroll', label: 'Payroll', icon: 'dollarSign', roles: ['Super Administrator', 'HR Administrator', 'Payroll Officer', 'Finance / Auditor'] },
       { to: '/tax-distributions', label: 'Tax Distributions', icon: 'calculator', roles: ['Super Administrator', 'HR Administrator', 'Payroll Officer'] },
       { to: '/deduction-types', label: 'Deduction Types', icon: 'minus', roles: ['Super Administrator', 'HR Administrator'] },

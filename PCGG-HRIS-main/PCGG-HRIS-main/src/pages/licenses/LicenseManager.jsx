@@ -6,6 +6,9 @@ import { useModal } from '../../components/AppModals'
 import { useAuth } from '../../context/AuthContext'
 import { LICENSE_STATUSES, minimumLicenseExpiry, validateLicenseDates } from '../../modules/compliance-records/license-validation'
 import EmployeeTable, { RecordWarning } from '../../components/EmployeeTable'
+import ComplianceReviewRequests from '../../components/ComplianceReviewRequests'
+import useVisibleRefresh from '../../hooks/useVisibleRefresh'
+import { publishLiveRefresh } from '../../utils/live-refresh-events'
 
 // Pure function: classify expiry status based on expiration date
 export function classifyExpiry(expirationDate, today = new Date()) {
@@ -49,7 +52,7 @@ export default function LicenseManager() {
   const [editingLicense, setEditingLicense] = useState(null)
   const [filterStatus, setFilterStatus] = useState('')
   const [filterExpiring, setFilterExpiring] = useState('')
-  const { modal, showError, showConfirm } = useModal()
+  const { modal, showError, showConfirm, showSuccess } = useModal()
   const { isHR } = useAuth()
   const loadSequence = useRef(0)
 
@@ -57,9 +60,9 @@ export default function LicenseManager() {
     loadLicenses()
   }, [filterStatus, filterExpiring])
 
-  const loadLicenses = async () => {
+  const loadLicenses = async (background = false) => {
     const sequence = ++loadSequence.current
-    setLoading(true)
+    if (!background) setLoading(true)
     try {
       const params = new URLSearchParams()
       if (filterStatus) params.append('status', filterStatus)
@@ -73,6 +76,7 @@ export default function LicenseManager() {
       if (sequence === loadSequence.current) setLoading(false)
     }
   }
+  useVisibleRefresh(() => loadLicenses(true), 10000, ['compliance-review'])
 
   const handleDelete = (id) => {
     showConfirm({
@@ -107,6 +111,8 @@ export default function LicenseManager() {
           + Add Renewal Details
         </button>}
       </div>
+
+      <ComplianceReviewRequests endpoint="/licenses" onChanged={() => loadLicenses(true)} />
 
       {/* Filter Bar */}
       <div className="card" style={{ marginBottom: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottom: 'none' }}>
@@ -254,9 +260,13 @@ export default function LicenseManager() {
         <LicenseModal
           license={editingLicense}
           onClose={() => setShowModal(false)}
-          onSuccess={() => {
+          onSuccess={pending => {
             loadLicenses()
             setShowModal(false)
+            if (pending) {
+              publishLiveRefresh('compliance-review')
+              showSuccess('Submitted for HR review. Renewal details will not take effect until approved.')
+            }
           }}
         />
       )}
@@ -377,12 +387,14 @@ function LicenseModal({ license, onClose, onSuccess }) {
         notes: formData.notes.trim() || null,
         pds_eligibility_id: unlinkFromPds ? null : formData.pds_eligibility_id || undefined,
       }
+      let pending = false
       if (license?.id != null) {
         await apiPut(`/licenses/${license.id}`, payload)
       } else {
-        await apiPost('/licenses', payload)
+        const result = await apiPost('/licenses', payload)
+        pending = result.status === 'Pending'
       }
-      onSuccess()
+      onSuccess(pending)
     } catch (err) {
       showError(err.message)
     } finally {

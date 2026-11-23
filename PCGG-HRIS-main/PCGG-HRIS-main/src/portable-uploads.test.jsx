@@ -55,3 +55,12 @@ test.each(['announcement', 'dtr'])('%s rejects empty files', async kind => {
   fireEvent.change(input, { target: { files: [new File([], 'empty.pdf')] } })
   expect(showError).toHaveBeenCalledWith(expect.stringMatching(/empty/i))
 })
+
+test('DTR accepts a 10 MiB file and rejects a larger replacement without retaining the old selection', async () => {
+  const input = await picker('dtr')
+  fireEvent.change(input, { target: { files: [new File([new Uint8Array(10 * 1024 * 1024)], 'valid.png')] } })
+  expect(screen.getByText(/Selected: valid\.png/)).toBeTruthy()
+  fireEvent.change(input, { target: { files: [new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'too-large.png')] } })
+  expect(showError).toHaveBeenCalledWith('File size must not exceed 10 MB.')
+  expect(screen.queryByText(/Selected: valid\.png/)).toBeNull()
+})

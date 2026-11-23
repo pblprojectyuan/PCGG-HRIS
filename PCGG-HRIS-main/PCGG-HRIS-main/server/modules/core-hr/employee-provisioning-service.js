@@ -1,5 +1,6 @@
 const { validateCreationSource } = require('../compliance-records/pds-compliance-service');
 const { resolvePlantillaTitle } = require('./position-service');
+const { validateAccountRole } = require('../identity/account-roles');
 
 function createEmployeeProvisioningService({ pool, resolveDeployment, identityService, leaveBalanceService, documentFolderService, complianceService, outboxService, createEmployeeCreatedEvent, issueEmailVerification }) {
   async function create(input, pdsChanges = [], performedBy = input.emp_id) {
@@ -16,6 +17,7 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
       date_hired,
       salary,
       password,
+      role = 'Regular Employee',
       leave_balances,
       pds,
       position_id,
@@ -29,6 +31,7 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
       employee_type,
     } = input;
 
+    validateAccountRole(role);
     if (pds_record_id != null && !/^[1-9]\d*$/.test(String(pds_record_id))) {
       throw createError('pds_record_id must be a positive integer.');
     }
@@ -193,7 +196,7 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
           `UPDATE plantilla_positions SET occupancy_status = 'FILLED', updated_at = NOW() WHERE id = $1`, [seat.id]);
       }
 
-      await identityService.createEmployeeUser(client, { emp_id, password });
+      await identityService.createEmployeeUser(client, { emp_id, password, role });
       await leaveBalanceService.initializeEmployeeBalances(client, emp_id, leave_balances);
       // Every employee starts with the standard 201-file subfolders.
       await documentFolderService.initializeEmployeeFolders(client, emp_id);

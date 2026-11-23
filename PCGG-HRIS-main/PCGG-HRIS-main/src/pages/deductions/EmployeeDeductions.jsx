@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 import {
   appliesToEmployee,
   categoryLabel,
@@ -12,6 +13,7 @@ import {
 } from '../../modules/compensation/deduction-catalog'
 
 export default function EmployeeDeductions() {
+  const reconnectVersion = useReconnectVersion()
   const [employees, setEmployees] = useState([])
   const [deductionTypes, setDeductionTypes] = useState([])
   const [selectedEmployee, setSelectedEmployee] = useState(null)
@@ -22,36 +24,45 @@ export default function EmployeeDeductions() {
   const { modal, showError, showConfirm } = useModal()
 
   useEffect(() => {
-    loadData()
-  }, [])
+    let active = true
+    loadData(() => active)
+    return () => { active = false }
+  }, [reconnectVersion])
 
-  const loadData = async () => {
+  useEffect(() => {
+    let active = true
+    if (selectedEmployee) loadEmployeeDeductions(selectedEmployee.emp_id, () => active)
+    return () => { active = false }
+  }, [selectedEmployee?.emp_id, reconnectVersion])
+
+  const loadData = async (isActive = () => true) => {
     try {
       const [empData, typesData] = await Promise.all([
         apiGet('/employees'),
         apiGet('/deductions/types?is_active=true')
       ])
-      setEmployees(empData)
-      setDeductionTypes(typesData)
+      if (isActive()) {
+        setEmployees(empData)
+        setDeductionTypes(typesData)
+      }
     } catch (err) {
-      console.error('Error loading data:', err)
+      if (isActive()) console.error('Error loading data:', err)
     } finally {
-      setLoading(false)
+      if (isActive()) setLoading(false)
     }
   }
 
-  const loadEmployeeDeductions = async (empId) => {
+  const loadEmployeeDeductions = async (empId, isActive = () => true) => {
     try {
       const data = await apiGet(`/deductions/employee/${empId}`)
-      setEmployeeDeductions(data)
+      if (isActive()) setEmployeeDeductions(data)
     } catch (err) {
-      console.error('Error loading employee deductions:', err)
+      if (isActive()) console.error('Error loading employee deductions:', err)
     }
   }
 
   const handleSelectEmployee = (emp) => {
     setSelectedEmployee(emp)
-    loadEmployeeDeductions(emp.emp_id)
   }
 
   const handleRemoveDeduction = (id) => {

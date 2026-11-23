@@ -4,7 +4,8 @@ name: pcgg-hris-local
 services:
   app:
     build:
-      context: .
+      context: ../..
+      dockerfile: PCGG-HRIS-main/PCGG-HRIS-main/Dockerfile
       target: runtime
     environment:
       NODE_ENV: development

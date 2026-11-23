@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiGet, apiPost } from '../utils/api'
 import PageGuide from '../components/PageGuide'
 import PasswordChangeForm from '../components/PasswordChangeForm'
+import useVisibleRefresh from '../hooks/useVisibleRefresh'
 
 export default function AccountSecurity() {
   const { user, isHR } = useAuth()
@@ -12,12 +13,27 @@ export default function AccountSecurity() {
   const [loading, setLoading] = useState(false)
   const [showRequests, setShowRequests] = useState(false)
   const [requests, setRequests] = useState(null)
+  const [refreshError, setRefreshError] = useState('')
+  const requestSequence = useRef(0)
 
-  const loadRequests = async () => {
-    setRequests(null)
-    try { setRequests(await apiGet('/auth/password-reset-requests')) }
-    catch (err) { setError(err.message); setShowRequests(false) }
+  const loadRequests = async (background = false) => {
+    const sequence = ++requestSequence.current
+    if (!background) setRequests(null)
+    try {
+      const data = await apiGet('/auth/password-reset-requests')
+      if (sequence === requestSequence.current) {
+        setRequests(data)
+        setRefreshError('')
+      }
+    } catch (err) {
+      if (sequence === requestSequence.current) {
+        if (background) setRefreshError('Password reset requests could not be refreshed. Retrying shortly.')
+        else { setError(err.message); setShowRequests(false) }
+      }
+    }
   }
+  useVisibleRefresh(() => showRequests && isHR() ? loadRequests(true) : Promise.resolve(), 10000,
+    ['password-resets'], Boolean(refreshError))
   const review = async (id, decision) => {
     setLoading(true); setError(''); setMessage('')
     try {
@@ -40,6 +56,7 @@ export default function AccountSecurity() {
 
       {message && <div className="alert alert-success" style={{ marginBottom: 16 }}>{message}</div>}
       {error && <div className="alert alert-danger" style={{ marginBottom: 16 }}>{error}</div>}
+      {refreshError && showRequests && <div role="alert" className="alert alert-warning">{refreshError}</div>}
 
       {isHR() && <div className="card" style={{ marginBottom: 24 }}>
         <div className="card-header"><h3>Password reset requests</h3></div>

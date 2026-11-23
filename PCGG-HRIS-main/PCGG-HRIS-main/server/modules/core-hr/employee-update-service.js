@@ -1,5 +1,6 @@
 const { validPCN } = require('../../utils/pdsValidation');
 const { resolvePlantillaTitle } = require('./position-service');
+const { ACCOUNT_ROLES, validateAccountRole, lockSuperAdminChanges, requireAnotherActiveSuperAdmin } = require('../identity/account-roles');
 
 function createEmployeeUpdateService({ pool, resolveDeployment, identityService, leaveBalanceService, issueEmailVerification }) {
   async function update(empId, input, performedBy, canManageEmployee, pdsChanges = []) {
@@ -34,6 +35,16 @@ function createEmployeeUpdateService({ pool, resolveDeployment, identityService,
     try {
       client = await pool.connect();
       await client.query('BEGIN');
+      if (canManageEmployee && (role !== undefined || status === 'Inactive')) {
+        await lockSuperAdminChanges(client);
+        if ((role !== undefined && role !== 'Super Administrator') || status === 'Inactive') {
+          await requireAnotherActiveSuperAdmin(client, empId);
+        }
+      }
+      if (role !== undefined && canManageEmployee && !ACCOUNT_ROLES.includes(role)) {
+        const currentRole = await client.query('SELECT role FROM users WHERE emp_id = $1', [empId]);
+        if (currentRole.rows[0]?.role !== role) validateAccountRole(role);
+      }
 
       const currentEmp = await client.query(
         'SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id, email, first_name FROM employees WHERE emp_id = $1 FOR UPDATE',

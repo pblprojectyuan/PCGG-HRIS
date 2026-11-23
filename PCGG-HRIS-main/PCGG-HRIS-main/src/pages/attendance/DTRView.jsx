@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { apiGet } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 // Leave type → short label and color
 const LEAVE_STYLE = {
@@ -16,6 +17,7 @@ const LEAVE_STYLE = {
 const defaultLeaveStyle = { label: 'LV', bg: '#f1f5f9', color: '#475569' }
 
 export default function DTRView() {
+  const reconnectVersion = useReconnectVersion()
   const { empId, month } = useParams()
   const { getEmployee, getAttendance } = useData()
   const [emp, setEmp] = useState(null)
@@ -27,6 +29,7 @@ export default function DTRView() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    let active = true
     const load = async () => {
       try {
         const [empData, attData, shiftData, holidayData, leaveData, overtimeData] = await Promise.all([
@@ -37,6 +40,7 @@ export default function DTRView() {
           apiGet(`/leaves?emp_id=${empId}`).catch(() => []),
           apiGet(`/overtime?emp_id=${empId}`).catch(() => []),
         ])
+        if (!active) return
         setEmp(empData)
         setRecords(attData)
         setShift(shiftData)
@@ -88,11 +92,12 @@ export default function DTRView() {
           }
         })
         setOvertimeMap(oMap)
-      } catch (err) { console.error('Load DTR error:', err) }
-      setLoading(false)
+      } catch (err) { if (active) console.error('Load DTR error:', err) }
+      if (active) setLoading(false)
     }
     load()
-  }, [empId, month])
+    return () => { active = false }
+  }, [empId, month, reconnectVersion])
 
   if (loading) return <p>Loading...</p>
   if (!emp) return <p>Employee not found.</p>

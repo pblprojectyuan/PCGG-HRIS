@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { apiGet } from '../../utils/api'
@@ -15,6 +15,7 @@ import {
 } from '../../modules/compliance-records/document-rules'
 import './DocumentRepository.css'
 import PdsOverduePanel from '../../components/PdsOverduePanel'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png'])
 
@@ -59,6 +60,7 @@ function EmployeeFiles({ emp, files }) {
 // Employee index: each employee row is a folder that expands in place to list
 // that employee's files. The profile Documents tab keeps subfolder management.
 export default function DocumentRepository() {
+  const reconnectVersion = useReconnectVersion()
   const { isHR } = useAuth()
   const { modal, showSuccess } = useModal()
   const [reloadKey, setReloadKey] = useState(0)
@@ -67,6 +69,7 @@ export default function DocumentRepository() {
   const [uploadOpen, setUploadOpen] = useState(false)
   const [openRows, setOpenRows] = useState(() => new Set())
   const [filesByEmployee, setFilesByEmployee] = useState({})
+  const fileSequence = useRef(0)
 
   useEffect(() => {
     let cancelled = false
@@ -81,6 +84,7 @@ export default function DocumentRepository() {
     load()
       .then(result => {
         if (cancelled) return
+        fileSequence.current += 1
         setFilesByEmployee({})
         setState({ status: 'ready', data: result.data, total: result.total })
       })
@@ -89,7 +93,7 @@ export default function DocumentRepository() {
         if (!cancelled) setState({ status: 'error', data: [], total: 0 })
       })
     return () => { cancelled = true }
-  }, [reloadKey])
+  }, [reloadKey, reconnectVersion])
 
   // Files load the first time a folder opens, and again after the index reloads
   // (for example after an upload) so counts and lists stay in step.
@@ -103,11 +107,13 @@ export default function DocumentRepository() {
         continue
       }
       setFilesByEmployee(current => ({ ...current, [emp.emp_id]: { status: 'loading', data: [] } }))
+      const sequence = fileSequence.current
       apiGet(`/documents/employee/${encodeURIComponent(emp.emp_id)}`)
         .then(data => ({ status: 'ready', data: Array.isArray(data) ? data : [] }))
         .catch(() => ({ status: 'error', data: [] }))
         .then(result => setFilesByEmployee(current => (
-          current[emp.emp_id]?.status === 'loading' ? { ...current, [emp.emp_id]: result } : current
+          sequence === fileSequence.current && current[emp.emp_id]?.status === 'loading'
+            ? { ...current, [emp.emp_id]: result } : current
         )))
     }
   }, [state, openRows, filesByEmployee])

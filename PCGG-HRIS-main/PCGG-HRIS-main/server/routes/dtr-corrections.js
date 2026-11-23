@@ -13,7 +13,7 @@ const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { createDtrCorrectionService } = require('../modules/attendance/dtr-correction-service');
 const { createAttachmentUpload } = require('../modules/compliance-records/attachment-upload');
-const { DTR_FILE_TYPES } = require('../modules/compliance-records/document-file-rules');
+const { DTR_FILE_TYPES, MAX_FILE_SIZE } = require('../modules/compliance-records/document-file-rules');
 const path = require('path');
 const fs = require('fs');
 
@@ -22,7 +22,7 @@ const dtrCorrectionService = createDtrCorrectionService(pool);
 const uploadsDir = path.join(__dirname, '..', 'uploads', 'dtr-corrections');
 const upload = createAttachmentUpload({
   directory: uploadsDir,
-  maxFileSize: 5 * 1024 * 1024,
+  maxFileSize: MAX_FILE_SIZE,
   fileTypes: DTR_FILE_TYPES,
   invalidTypeMessage: 'Invalid file type. Only PDF, JPG, and PNG are allowed.',
 });
@@ -80,7 +80,7 @@ router.post('/:id/upload', authenticate, upload.single('file'), async (req, res)
 // Multer error handler for the upload route
 router.use((err, req, res, next) => {
   if (err.code === 'LIMIT_FILE_SIZE') {
-    return res.status(400).json({ error: 'File size must not exceed 5 MB.' });
+    return res.status(400).json({ error: 'File size must not exceed 10 MB.' });
   }
   if (err.message && err.message.includes('Invalid file type')) {
     return res.status(400).json({ error: err.message });
@@ -92,7 +92,7 @@ router.use((err, req, res, next) => {
 router.put(
   '/:id/approve',
   authenticate,
-  requireRole('Super Administrator', 'HR Administrator', 'Department Supervisor'),
+  requireRole('Super Administrator', 'HR Administrator', 'Payroll Officer'),
   async (req, res) => {
     try {
       res.json(await dtrCorrectionService.reviewCorrection(req.user, req.params.id, req.body));

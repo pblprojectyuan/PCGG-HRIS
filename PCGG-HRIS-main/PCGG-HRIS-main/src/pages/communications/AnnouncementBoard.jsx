@@ -7,6 +7,7 @@ import PageGuide from '../../components/PageGuide'
 import Pagination from '../../components/Pagination'
 import { useModal } from '../../components/AppModals'
 import { todayManila as todayISO } from '../../utils/dates'
+import { LIVE_REFRESH_EVENT, isLiveRefreshConnected } from '../../utils/live-refresh-events'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -43,6 +44,7 @@ export default function AnnouncementBoard() {
   const [departments, setDepartments] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [departmentError, setDepartmentError] = useState('')
   const [reload, setReload] = useState(0)
   const [filterType, setFilterType] = useState('')
   const [filterPublished, setFilterPublished] = useState('')
@@ -58,38 +60,84 @@ export default function AnnouncementBoard() {
   useEffect(() => {
     let cancelled = false
     let inFlight = false
-    const load = async () => {
+    const loadDepartments = async () => {
       if (cancelled || inFlight) return
       inFlight = true
+      try {
+        const data = await apiGet('/departments')
+        if (!cancelled) {
+          setDepartments(data)
+          setDepartmentError('')
+        }
+      } catch (error) {
+        console.error('Department refresh failed:', error)
+        if (!cancelled) setDepartmentError('Departments could not be refreshed. Automatic updates will retry.')
+      } finally {
+        inFlight = false
+      }
+    }
+    loadDepartments()
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') loadDepartments()
+    }, 60000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [reload])
+
+  useEffect(() => {
+    let cancelled = false
+    let inFlight = false
+    let pending = false
+    let lastLoad = 0
+    let failed = false
+    const load = async (queue = false) => {
+      if (cancelled) return
+      if (inFlight) {
+        if (queue === true) pending = true
+        return
+      }
+      inFlight = true
+      lastLoad = Date.now()
       try {
         const params = new URLSearchParams()
         if (filterType) params.append('type', filterType)
         if (hrUser && filterPublished !== '') params.append('published', filterPublished)
-        const [announcementsData, departmentsData] = await Promise.all([
-          apiGet(`/announcements?${params}`),
-          apiGet('/departments')
-        ])
+        const announcementsData = await apiGet(`/announcements?${params}`)
         if (cancelled) return
         setAnnouncements(announcementsData)
-        setDepartments(departmentsData)
         setSelected(previous => previous ? announcementsData.find(item => item.id === previous.id) || null : null)
         setLoadError('')
+        failed = false
       } catch (err) {
+        failed = true
         console.error('Announcement refresh failed:', err)
         if (!cancelled) setLoadError('Announcements could not be refreshed. Automatic updates will retry.')
       } finally {
         inFlight = false
         if (!cancelled) setLoading(false)
+        if (pending && !cancelled) {
+          pending = false
+          load()
+        }
       }
     }
     const loadVisible = () => { if (document.visibilityState === 'visible') load() }
+    const onLiveUpdate = event => {
+      if ((event.detail === '*' || event.detail === 'announcements') && document.visibilityState === 'visible') load(true)
+    }
     load()
-    const interval = setInterval(loadVisible, 5000)
+    const interval = setInterval(() => {
+      if (!isLiveRefreshConnected() || failed || Date.now() - lastLoad >= 60000) loadVisible()
+    }, 5000)
     document.addEventListener('visibilitychange', loadVisible)
+    window.addEventListener(LIVE_REFRESH_EVENT, onLiveUpdate)
     return () => {
       cancelled = true
       clearInterval(interval)
       document.removeEventListener('visibilitychange', loadVisible)
+      window.removeEventListener(LIVE_REFRESH_EVENT, onLiveUpdate)
     }
   }, [filterType, filterPublished, hrUser, reload])
 
@@ -159,6 +207,7 @@ export default function AnnouncementBoard() {
       {modal}
       <PageGuide pageId="announcement-board" />
       {loadError && <p role="alert">{loadError} <button type="button" onClick={loadAnnouncements}>Retry</button></p>}
+      {departmentError && <p role="alert">{departmentError} <button type="button" onClick={loadAnnouncements}>Retry</button></p>}
 
       <div className="page-header">
         <div className="page-header-left">

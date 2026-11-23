@@ -4,8 +4,10 @@ import { Link } from 'react-router-dom'
 import { useData } from '../context/DataContext'
 import { formatDate } from '../utils/api'
 import EmployeeTable from '../components/EmployeeTable'
+import useReconnectVersion from '../hooks/useReconnectVersion'
 
 function MetricRows({ employees, drafts }) {
+  const reconnectVersion = useReconnectVersion()
   const { getPayrollRecords } = useData()
   const [records, setRecords] = useState(null)
   const [error, setError] = useState('')
@@ -21,10 +23,11 @@ function MetricRows({ employees, drafts }) {
       if (!cancelled) setError('Draft payroll records could not be loaded.')
     })
     return () => { cancelled = true }
-  }, [drafts, retry])
+  }, [drafts, retry, reconnectVersion])
 
-  if (error) return <div role="alert">{error} <button type="button" className="btn btn-secondary btn-sm"
+  const errorMessage = error && <div role="alert">{error} <button type="button" className="btn btn-secondary btn-sm"
     onClick={() => setRetry(value => value + 1)}>Retry drafts</button></div>
+  if (error && records === null) return errorMessage
   if (drafts && records === null) return <p role="status">Loading draft payrolls...</p>
   const people = new Map(employees.map(employee => [employee.emp_id, employee]))
   const rows = drafts ? records.map(record => {
@@ -32,7 +35,7 @@ function MetricRows({ employees, drafts }) {
     return { ...record, employee_name: employee ? `${employee.first_name} ${employee.last_name || ''}`.trim() : record.emp_id }
   }) : employees
 
-  return <EmployeeTable rows={rows} label={drafts ? 'draft payroll details' : 'employee details'}
+  return <>{errorMessage}<EmployeeTable rows={rows} label={drafts ? 'draft payroll details' : 'employee details'}
     dateKey={drafts ? 'period_start' : 'updated_at'} dateLabel={drafts ? 'payroll period start' : 'employee record last updated'}>
     {visible => <table>
       <thead><tr><th>Employee / ID</th><th>{drafts ? 'Payroll period' : 'Position / Office'}</th><th>{drafts ? 'Record' : 'Status'}</th></tr></thead>
@@ -44,7 +47,7 @@ function MetricRows({ employees, drafts }) {
       {!visible.length && <tr><td colSpan={3}>No matching {drafts ? 'draft payrolls' : 'employees'}.</td></tr>}
       </tbody>
     </table>}
-  </EmployeeTable>
+  </EmployeeTable></>
 }
 
 export default function DashboardMetricDetails({ label, employees, drafts = false, loading = false, error = '', children }) {

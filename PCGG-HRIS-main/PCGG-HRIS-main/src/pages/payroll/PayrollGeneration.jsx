@@ -22,8 +22,10 @@ import { useModal, ConfirmModal } from '../../components/AppModals'
 import PayrollDetailsModal from './PayrollDetailsModal'
 import PayrollPeriodForm from './PayrollPeriodForm'
 import PayrollPreviewSection from './PayrollPreviewSection'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 export default function PayrollGeneration() {
+  const reconnectVersion = useReconnectVersion()
   const { getEmployees, getAttendance, getPayrollRecords, addAuditLog } = useData()
   const { user, isPayroll } = useAuth()
   const navigate = useNavigate()
@@ -34,6 +36,7 @@ export default function PayrollGeneration() {
   const [generating, setGenerating] = useState(false)
   const [success, setSuccess] = useState('')
   const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState('')
   const [employees, setEmployees] = useState([])
   const [employmentTypes, setEmploymentTypes] = useState([])
   const [filters, setFilters] = useState({ plantilla_office: '', employee_type: '' })
@@ -43,18 +46,25 @@ export default function PayrollGeneration() {
   const plantillaOffices = getPlantillaOffices(employees)
 
   useEffect(() => {
+    let active = true
     const load = async () => {
       try {
         const [emps, types] = await Promise.all([
           getEmployees(),
           apiGet('/employment-types?is_active=true').catch(() => [])
         ])
-        setEmployees(emps)
-        setEmploymentTypes(types)
-      } catch {}
+        if (active) {
+          setEmployees(emps)
+          setEmploymentTypes(types)
+          setLoadError('')
+        }
+      } catch (err) {
+        if (active) setLoadError('Error loading payroll inputs: ' + err.message)
+      }
     }
     load()
-  }, [])
+    return () => { active = false }
+  }, [reconnectVersion])
 
   if (!isPayroll()) {
     return (
@@ -142,6 +152,7 @@ export default function PayrollGeneration() {
   return (
     <>
       <PageGuide pageId="payroll-generation" />
+      {loadError && <div className="alert alert-danger" role="alert">{loadError}</div>}
 
       {/* Duplicate payroll replace confirmation */}
       {replaceConfirm && (

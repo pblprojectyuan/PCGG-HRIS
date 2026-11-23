@@ -3,8 +3,10 @@ import { apiGet, apiPost, apiDelete } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import EmployeeTable from '../../components/EmployeeTable'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 export default function TaxDistributionManager() {
+  const reconnectVersion = useReconnectVersion()
   const [distributions, setDistributions] = useState([])
   const [settings, setSettings] = useState([])
   const [loading, setLoading] = useState(true)
@@ -13,21 +15,25 @@ export default function TaxDistributionManager() {
   const { modal, showError, showConfirm } = useModal()
 
   useEffect(() => {
-    loadData()
-  }, [])
+    let active = true
+    loadData(() => active)
+    return () => { active = false }
+  }, [reconnectVersion])
 
-  const loadData = async () => {
+  const loadData = async (isActive = () => true) => {
     try {
       const [distData, settingsData] = await Promise.all([
         apiGet('/tax-distributions'),
         apiGet('/tax-distributions/settings')
       ])
-      setDistributions(distData)
-      setSettings(settingsData)
+      if (isActive()) {
+        setDistributions(distData)
+        setSettings(settingsData)
+      }
     } catch (err) {
-      console.error('Error loading data:', err)
+      if (isActive()) console.error('Error loading data:', err)
     } finally {
-      setLoading(false)
+      if (isActive()) setLoading(false)
     }
   }
 

@@ -9,8 +9,10 @@ const router = express.Router();
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { createAdministrativeCaseService } = require('../modules/compliance-records/administrative-case-service');
+const { createComplianceReviewService } = require('../modules/compliance-records/compliance-review-service');
 
 const caseService = createAdministrativeCaseService(pool);
+const reviewService = createComplianceReviewService(pool);
 
 // Forwards client-safe service errors (status < 500); everything else is a generic 500.
 function sendError(res, err, label) {
@@ -28,7 +30,7 @@ router.get(
   requireRole('Super Administrator', 'HR Administrator'),
   async (req, res) => {
     try {
-      res.json(await caseService.listCases(req.query));
+      res.json(await caseService.listCases(req.query, req.user));
     } catch (err) {
       sendError(res, err, 'GET /administrative-cases');
     }
@@ -49,6 +51,22 @@ router.get(
   }
 );
 
+router.get('/review-requests', authenticate, requireRole('Super Administrator', 'HR Administrator'), async (req, res) => {
+  try {
+    res.json(await reviewService.list('case', req.user));
+  } catch (err) {
+    sendError(res, err, 'GET /administrative-cases/review-requests');
+  }
+});
+
+router.put('/review-requests/:id', authenticate, requireRole('HR Administrator'), async (req, res) => {
+  try {
+    res.json(await reviewService.review('case', req.params.id, req.user, req.body));
+  } catch (err) {
+    sendError(res, err, 'PUT /administrative-cases/review-requests/:id');
+  }
+});
+
 // GET /api/administrative-cases/:id — Get single case
 router.get(
   '/:id',
@@ -56,7 +74,7 @@ router.get(
   requireRole('Super Administrator', 'HR Administrator'),
   async (req, res) => {
     try {
-      res.json(await caseService.getCase(req.params.id));
+      res.json(await caseService.getCase(req.params.id, req.user));
     } catch (err) {
       sendError(res, err, 'GET /administrative-cases/:id');
     }
@@ -70,6 +88,9 @@ router.post(
   requireRole('Super Administrator', 'HR Administrator'),
   async (req, res) => {
     try {
+      if (req.user.role === 'Super Administrator') {
+        return res.status(202).json(await reviewService.submit('case', req.user, req.body));
+      }
       res.status(201).json(await caseService.createCase(req.user, req.body));
     } catch (err) {
       sendError(res, err, 'POST /administrative-cases');

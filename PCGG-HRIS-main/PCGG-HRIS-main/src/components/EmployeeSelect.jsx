@@ -16,6 +16,9 @@
  *   id          — input ID for an associated label
  *   required    — require a confirmed employee selection (default: false)
  *   lastNameFirst — display "Last name, First name" (default: false)
+ *   onSearchChange — receive search text for remotely loaded employee lists
+ *   emptyMessage — message shown when no employees match
+ *   maxLength   — optional maximum search length
  */
 import { useState, useRef, useEffect, useId } from 'react'
 
@@ -31,6 +34,9 @@ export default function EmployeeSelect({
   id,
   required = false,
   lastNameFirst = false,
+  onSearchChange,
+  emptyMessage = 'No employees found',
+  maxLength,
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -77,14 +83,16 @@ export default function EmployeeSelect({
       if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
         setOpen(false)
         setQuery('')
+        onSearchChange?.('')
       }
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
-  }, [])
+  }, [onSearchChange])
 
   const handleInputChange = (e) => {
     setQuery(e.target.value)
+    onSearchChange?.(e.target.value)
     setOpen(true)
     setActiveIndex(-1)
     // Required selections cannot keep a previous employee while searching.
@@ -96,6 +104,7 @@ export default function EmployeeSelect({
   const handleSelect = (empId) => {
     onChange(empId)
     setQuery('')
+    onSearchChange?.('')
     setOpen(false)
     setActiveIndex(-1)
   }
@@ -110,6 +119,7 @@ export default function EmployeeSelect({
     if (e.key === 'Escape') {
       setOpen(false)
       setQuery('')
+      onSearchChange?.('')
     }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
@@ -136,6 +146,7 @@ export default function EmployeeSelect({
         aria-controls={open ? listId : undefined}
         aria-activedescendant={open && filtered[activeIndex] ? `${listId}-${activeIndex}` : undefined}
         required={required}
+        maxLength={maxLength}
         value={displayValue}
         onChange={handleInputChange}
         onFocus={handleFocus}
@@ -194,7 +205,7 @@ export default function EmployeeSelect({
           {/* Employee options */}
           {filtered.length === 0 ? (
             <div style={{ padding: '10px 12px', fontSize: 13, color: 'var(--text-muted)', textAlign: 'center' }}>
-              No employees found
+              {emptyMessage}
             </div>
           ) : (
             filtered.map((emp, index) => (

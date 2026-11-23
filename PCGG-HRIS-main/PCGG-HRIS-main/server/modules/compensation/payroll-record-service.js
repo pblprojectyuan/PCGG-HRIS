@@ -86,6 +86,17 @@ function createPayrollRecordService(pool) {
     return boundedRows(result.rows, 5000, 'Payroll list');
   }
 
+  async function listOwnPayslips(user) {
+    const { rows } = await pool.query(
+      `SELECT payroll_id, period_start, period_end, net_pay, adjusted_net_pay, is_archived
+       FROM payroll_records
+       WHERE emp_id = $1 AND status = 'Released'
+       ORDER BY period_start DESC, payroll_id DESC LIMIT 5001`,
+      [user.emp_id]
+    );
+    return boundedRows(rows, 5000, 'Your payslips');
+  }
+
   // Dashboard aggregates computed in SQL. Dashboards previously downloaded every
   // active payroll record (~9,600 rows/year at 400 staff) to count drafts and
   // sum net pay, which exceeds the 5000-row list budget within the first year.
@@ -463,7 +474,7 @@ function createPayrollRecordService(pool) {
     }
   }
 
-  return { listActive, summary, listArchived, getByPayrollId, createOrUpsert, update, employeesByType, archivePeriod, archiveDraft, archive, unarchive };
+  return { listActive, listOwnPayslips, summary, listArchived, getByPayrollId, createOrUpsert, update, employeesByType, archivePeriod, archiveDraft, archive, unarchive };
 }
 
 async function rollback(client, operation) {

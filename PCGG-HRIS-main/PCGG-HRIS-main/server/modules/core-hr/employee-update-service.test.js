@@ -7,6 +7,7 @@ function makeFixture({ employeeRows = [{
   const client = { query: jest.fn(), release: jest.fn() };
   client.query.mockImplementation((sql, params) => {
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return Promise.resolve({ rows: [], rowCount: 1 });
+    if (/AS target_active/.test(sql)) return Promise.resolve({ rows: [{ target_active: false, other_active: true }] });
     if (/SELECT DISTINCT position_title/.test(sql)) return Promise.resolve({ rows: titleRows ?? [{ position_title: params[0] }] });
     if (/SELECT pds->>'philsys_no'/.test(sql)) return Promise.resolve({ rows: [{ philsys_no: 'legacy-value' }] });
     if (/SELECT position_id, step, salary_grade_id, status, employee_type, department, plantilla_id, email, first_name FROM employees/.test(sql)) {
@@ -151,6 +152,37 @@ describe('employee update service', () => {
     );
     const commitIndex = fixture.client.query.mock.calls.findIndex(([sql]) => sql === 'COMMIT');
     expect(commitIndex).toBeGreaterThan(-1);
+  });
+
+  test.each([{ role: 'HR Administrator' }, { status: 'Inactive' }])(
+    'blocks removing the last active super administrator via %p', async change => {
+      const fixture = makeFixture();
+      const original = fixture.client.query.getMockImplementation();
+      fixture.client.query.mockImplementation((sql, params) => /AS target_active/.test(sql)
+        ? Promise.resolve({ rows: [{ target_active: true, other_active: false }] })
+        : original(sql, params));
+      await expect(fixture.service.update('EMP-1', change, 'HR-1', true))
+        .rejects.toMatchObject({ status: 409, message: expect.stringMatching(/one active Super Administrator/) });
+      expect(fixture.client.query).toHaveBeenCalledWith('ROLLBACK');
+      expect(fixture.identityService.updateEmployeeRole).not.toHaveBeenCalled();
+    });
+
+  test('allows demotion when another active super administrator exists', async () => {
+    const fixture = makeFixture();
+    const original = fixture.client.query.getMockImplementation();
+    fixture.client.query.mockImplementation((sql, params) => /AS target_active/.test(sql)
+      ? Promise.resolve({ rows: [{ target_active: true, other_active: true }] })
+      : original(sql, params));
+    await fixture.service.update('EMP-1', { role: 'HR Administrator' }, 'HR-1', true);
+    expect(fixture.identityService.updateEmployeeRole).toHaveBeenCalledWith(fixture.client, 'EMP-1', 'HR Administrator');
+    expect(fixture.client.query).toHaveBeenCalledWith('COMMIT');
+  });
+
+  test('rejects unknown newly assigned roles', async () => {
+    const fixture = makeFixture();
+    await expect(fixture.service.update('EMP-1', { role: 'Unknown' }, 'HR-1', true))
+      .rejects.toMatchObject({ status: 400 });
+    expect(fixture.identityService.updateEmployeeRole).not.toHaveBeenCalled();
   });
 
   test('returns null and rolls back when employee is missing', async () => {

@@ -1,7 +1,8 @@
 /**
  * SALN (Statement of Assets, Liabilities, and Net Worth) Routes
  *
- * Manages employee SALN submissions with row-level security:
+ * Retired: authenticated requests receive 410. Records are preserved.
+ * The retained implementation formerly applied row-level security:
  * - HR Administrators and Super Administrators can view/manage all records
  * - Regular employees can only view and manage their own records
  *
@@ -15,6 +16,10 @@ const { authenticate, requireRole } = require('../middleware/auth');
 const { createSalnService } = require('../modules/compliance-records/saln-service');
 
 const salnService = createSalnService(pool);
+
+router.use(authenticate, (req, res) => {
+  res.status(410).json({ error: 'SALN records are retired.' });
+});
 
 // Forwards client-safe service errors (status < 500); everything else is a generic 500.
 function sendError(res, err, label) {

@@ -9,6 +9,7 @@ import AttendanceAnalytics from '../AttendanceAnalytics'
 import { apiPost } from '../../utils/api'
 import { saveBlob } from '../../utils/download'
 import { useModal } from '../../components/AppModals'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 const csvColumns = ['emp_id', 'date', 'time_in', 'time_out', 'status', 'remarks']
 
@@ -23,6 +24,7 @@ function downloadCsv(filename, rows) {
 }
 
 export default function AttendanceLog() {
+  const reconnectVersion = useReconnectVersion()
   const { getEmployees, getAttendance, getAttendanceMonths } = useData()
   const { user, isHR } = useAuth()
   const navigate = useNavigate()
@@ -41,6 +43,7 @@ export default function AttendanceLog() {
   const [loadedFilter, setLoadedFilter] = useState('')
 
   useEffect(() => {
+    let active = true
     const load = async () => {
       try {
         // The month index comes from the server; downloading every attendance
@@ -49,6 +52,7 @@ export default function AttendanceLog() {
           getEmployees(),
           getAttendanceMonths()
         ])
+        if (!active) return
         setEmployees(empData)
         setAvailableMonths(months)
         
@@ -56,10 +60,11 @@ export default function AttendanceLog() {
         if (months.length > 0 && !selectedMonth) {
           setSelectedMonth(months[0])
         }
-      } catch (err) { console.error('Load attendance error:', err) }
+      } catch (err) { if (active) console.error('Load attendance error:', err) }
     }
     load()
-  }, [])
+    return () => { active = false }
+  }, [reconnectVersion])
 
   useEffect(() => {
     // Wait for a month: an unfiltered request would read the whole history.
@@ -85,7 +90,7 @@ export default function AttendanceLog() {
     }
     load()
     return () => { active = false }
-  }, [selectedEmpId, selectedMonth])
+  }, [selectedEmpId, selectedMonth, reconnectVersion])
 
   // Close suggestions when clicking outside
   useEffect(() => {

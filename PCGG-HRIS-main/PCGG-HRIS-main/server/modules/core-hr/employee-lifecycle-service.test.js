@@ -16,6 +16,7 @@ describe('employee lifecycle service', () => {
   test('deactivates an active employee and disables identity atomically', async () => {
     client.query.mockImplementation((sql) => {
       if (/SELECT status FROM employees/.test(sql)) return Promise.resolve({ rows: [{ status: 'Active' }] });
+      if (/AS target_active/.test(sql)) return Promise.resolve({ rows: [{ target_active: false, other_active: true }] });
       return Promise.resolve({ rows: [], rowCount: 1 });
     });
 
@@ -52,6 +53,7 @@ describe('employee lifecycle service', () => {
     expect(identityService.setAccountActive).not.toHaveBeenCalled();
     expect(client.query.mock.calls.map(([sql]) => sql)).toEqual([
       'BEGIN',
+      "SELECT pg_advisory_xact_lock(hashtext('pcgg.active_super_admin'))",
       'SELECT status FROM employees WHERE emp_id = $1 FOR UPDATE',
       'ROLLBACK',
     ]);
@@ -60,8 +62,10 @@ describe('employee lifecycle service', () => {
   test('rolls employee status back when Identity update fails', async () => {
     client.query.mockImplementation((sql) => {
       if (/SELECT status FROM employees/.test(sql)) return Promise.resolve({ rows: [{ status: 'Active' }] });
+      if (/AS target_active/.test(sql)) return Promise.resolve({ rows: [{ target_active: false, other_active: true }] });
       return Promise.resolve({ rows: [], rowCount: 1 });
     });
+
     identityService.setAccountActive.mockRejectedValue(new Error('identity unavailable'));
 
     await expect(service.toggleActiveStatus('EMP-1')).rejects.toThrow('identity unavailable');
@@ -69,5 +73,16 @@ describe('employee lifecycle service', () => {
     expect(client.query.mock.calls.some(([sql]) => sql === 'ROLLBACK')).toBe(true);
     expect(client.query.mock.calls.some(([sql]) => sql === 'COMMIT')).toBe(false);
     expect(client.release).toHaveBeenCalledTimes(1);
+  });
+
+  test('cannot deactivate the last active super administrator', async () => {
+    client.query.mockImplementation(sql => {
+      if (/SELECT status FROM employees/.test(sql)) return Promise.resolve({ rows: [{ status: 'Active' }] });
+      if (/AS target_active/.test(sql)) return Promise.resolve({ rows: [{ target_active: true, other_active: false }] });
+      return Promise.resolve({ rows: [] });
+    });
+    await expect(service.toggleActiveStatus('SUPER-1')).rejects.toMatchObject({ status: 409 });
+    expect(identityService.setAccountActive).not.toHaveBeenCalled();
+    expect(client.query).toHaveBeenCalledWith('ROLLBACK');
   });
 });

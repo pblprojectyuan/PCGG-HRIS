@@ -4,6 +4,7 @@ import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import EmployeeTable from '../../components/EmployeeTable'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 const LD_TYPES = ['Managerial', 'Supervisory', 'Technical', 'Foundation']
 
@@ -15,6 +16,7 @@ function formatPeriod(from, to) {
 }
 
 export default function TrainingList() {
+  const reconnectVersion = useReconnectVersion()
   const { getTrainingRecords } = useData()
   const { user, isHR } = useAuth()
   const ownOnly = !['Super Administrator', 'HR Administrator', 'Payroll Officer'].includes(user?.role)
@@ -32,17 +34,20 @@ export default function TrainingList() {
 
   useEffect(() => {
     if (!user?.emp_id) return
+    let active = true
     const load = async () => {
       try {
-        setRecords(await getTrainingRecords())
+        const data = await getTrainingRecords()
+        if (active) { setRecords(data); setError('') }
       } catch (err) {
-        setError(err.message || 'Failed to load Learning & Development entries.')
+        if (active) setError(err.message || 'Failed to load Learning & Development entries.')
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     }
     load()
-  }, [user?.emp_id])
+    return () => { active = false }
+  }, [user?.emp_id, reconnectVersion])
 
   const employeeOptions = useMemo(() => {
     const seen = new Map()

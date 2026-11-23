@@ -14,7 +14,6 @@ dist
 # Secrets — never bake environment files into an image
 .env
 .env.*
-!.env.example
 
 # Database dumps — never ship data in the app image (AGENTS.md §6)
 database

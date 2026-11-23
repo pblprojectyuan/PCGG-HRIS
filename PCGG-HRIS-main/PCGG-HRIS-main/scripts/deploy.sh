@@ -91,15 +91,21 @@ cmd_init() {
     log "$ENV_FILE already exists — leaving secrets untouched."
   else
     [[ -f "$ENV_TEMPLATE" ]] || die "Template $ENV_TEMPLATE is missing."
+    if grep -Eq '^(POSTGRES_SUPERUSER_PASSWORD|POSTGRES_APP_PASSWORD|REDIS_PASSWORD|JWT_SECRET)=' "$ENV_TEMPLATE"; then
+      die "Remove generated secret entries from $ENV_TEMPLATE before initialization."
+    fi
     log "Creating $ENV_FILE with freshly generated secrets"
     (
       umask 077
-      sed \
-        -e "s|^POSTGRES_SUPERUSER_PASSWORD=CHANGE_ME$|POSTGRES_SUPERUSER_PASSWORD=$(generate_secret 32)|" \
-        -e "s|^POSTGRES_APP_PASSWORD=CHANGE_ME$|POSTGRES_APP_PASSWORD=$(generate_secret 32)|" \
-        -e "s|^REDIS_PASSWORD=CHANGE_ME$|REDIS_PASSWORD=$(generate_secret 32)|" \
-        -e "s|^JWT_SECRET=CHANGE_ME$|JWT_SECRET=$(generate_secret 48)|" \
-        "$ENV_TEMPLATE" > "$ENV_FILE"
+      superuser_password="$(generate_secret 32)"
+      app_password="$(generate_secret 32)"
+      redis_password="$(generate_secret 32)"
+      jwt_secret="$(generate_secret 48)"
+      {
+        cat "$ENV_TEMPLATE"
+        printf '\n# Generated secrets\nPOSTGRES_SUPERUSER_PASSWORD=%s\nPOSTGRES_APP_PASSWORD=%s\nREDIS_PASSWORD=%s\nJWT_SECRET=%s\n' \
+          "$superuser_password" "$app_password" "$redis_password" "$jwt_secret"
+      } > "$ENV_FILE"
     )
     ok "Secrets generated. Now edit APP_DOMAIN, LETSENCRYPT_EMAIL, SMTP_* (and integrations) in $ENV_FILE"
   fi

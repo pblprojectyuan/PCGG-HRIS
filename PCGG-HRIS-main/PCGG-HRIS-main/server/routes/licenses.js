@@ -10,8 +10,10 @@ const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { HR_ROLES } = require('../middleware/access');
 const { createLicenseService, classifyExpiry } = require('../modules/compliance-records/license-service');
+const { createComplianceReviewService } = require('../modules/compliance-records/compliance-review-service');
 
 const licenseService = createLicenseService(pool);
+const reviewService = createComplianceReviewService(pool);
 
 // Forwards client-safe service errors (status < 500); everything else is a generic 500.
 function sendError(res, err, label) {
@@ -47,6 +49,22 @@ router.get(
   }
 );
 
+router.get('/review-requests', authenticate, requireRole(...HR_ROLES), async (req, res) => {
+  try {
+    res.json(await reviewService.list('license', req.user));
+  } catch (err) {
+    sendError(res, err, 'GET /licenses/review-requests');
+  }
+});
+
+router.put('/review-requests/:id', authenticate, requireRole('HR Administrator'), async (req, res) => {
+  try {
+    res.json(await reviewService.review('license', req.params.id, req.user, req.body));
+  } catch (err) {
+    sendError(res, err, 'PUT /licenses/review-requests/:id');
+  }
+});
+
 // GET /api/licenses/:id — Get single license (HR only, same reason as the list)
 router.get('/:id', authenticate, requireRole(...HR_ROLES), async (req, res) => {
   try {
@@ -63,6 +81,9 @@ router.post(
   requireRole('Super Administrator', 'HR Administrator'),
   async (req, res) => {
     try {
+      if (req.user.role === 'Super Administrator') {
+        return res.status(202).json(await reviewService.submit('license', req.user, req.body));
+      }
       res.status(201).json(await licenseService.createLicense(req.user, req.body));
     } catch (err) {
       sendError(res, err, 'POST /licenses');

@@ -10,3 +10,12 @@ export function isIsoDate(value) {
   const date = new Date(`${value}T00:00:00Z`)
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
+
+export function formatTime12Hour(timeStr, { showSeconds = false } = {}) {
+  if (!timeStr) return '—'
+  const [h, m] = timeStr.substring(0, 5).split(':').map(Number)
+  if (Number.isNaN(h) || Number.isNaN(m)) return timeStr.substring(0, 5)
+  const seconds = timeStr.split(':')[2]
+  const secondPart = showSeconds && seconds && seconds !== '00' ? `:${seconds}` : ''
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')}${secondPart} ${h >= 12 ? 'PM' : 'AM'}`
+}

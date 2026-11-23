@@ -24,7 +24,7 @@ const pool = require('../db');
 
 const app = express();
 app.use(express.json());
-for (const route of ['deductions', 'earnings', 'licenses', 'reports', 'attendance', 'employment-actions', 'overtime', 'shift-changes']) {
+for (const route of ['deductions', 'earnings', 'licenses', 'administrative-cases', 'internal-reports', 'reports', 'attendance', 'employment-actions', 'overtime', 'shift-changes', 'saln', 'payroll', 'audit-trail']) {
   app.use(`/api/${route}`, require(`./${route}`));
 }
 
@@ -47,10 +47,90 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
+test.each(['Regular Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor', 'HR Administrator', 'Super Administrator'])(
+  '%s can list only their own released payslips', async role => {
+    expect((await request(app).get('/api/payroll/mine')).status).toBe(401);
+    const response = await get('/api/payroll/mine?emp_id=OTHER', role, 'EMP-SELF');
+    expect(response.status).toBe(200);
+    expect(pool.query.mock.calls[0][0]).toContain("emp_id = $1 AND status = 'Released'");
+    expect(pool.query.mock.calls[0][1]).toEqual(['EMP-SELF']);
+  }
+);
+
+test('audit trail remains restricted to HR and Super Administrators', async () => {
+  expect((await get('/api/audit-trail', 'Finance / Auditor')).status).toBe(403);
+  expect(pool.query).not.toHaveBeenCalled();
+});
+
+test('internal reports require authentication and restrict the review queue to HR and Super', async () => {
+  expect((await request(app).get('/api/internal-reports')).status).toBe(401);
+  expect((await get('/api/internal-reports/review', 'Regular Employee')).status).toBe(403);
+  expect((await request(app).put('/api/internal-reports/1/review')
+    .set('Authorization', bearer('Regular Employee')).send({ action: 'Close', remarks: 'No' })).status).toBe(403);
+  expect((await get('/api/internal-reports', 'Regular Employee', 'EMP-1')).status).toBe(200);
+  expect(pool.query.mock.calls[0][1]).toEqual(['EMP-1']);
+});
+
+test.each(['administrative-cases', 'licenses'])('%s review requests are HR-only and Super cannot review', async route => {
+  expect((await get(`/api/${route}/review-requests`, 'Regular Employee')).status).toBe(403);
+  expect((await request(app).put(`/api/${route}/review-requests/1`)
+    .set('Authorization', bearer('Super Administrator')).send({ status: 'Approved' })).status).toBe(403);
+  expect(pool.query).not.toHaveBeenCalled();
+});
+
+test('super case creation queues a request rather than creating a case', async () => {
+  pool.query.mockImplementation(async sql => {
+    if (sql.startsWith('SELECT emp_id FROM employees')) return { rows: [{ emp_id: 'EMP-1' }] };
+    if (sql.includes('INSERT INTO compliance_review_requests')) return { rows: [{ id: 1, status: 'Pending' }] };
+    throw new Error('Unexpected query');
+  });
+  const response = await request(app).post('/api/administrative-cases')
+    .set('Authorization', bearer('Super Administrator'))
+    .send({ emp_id: 'EMP-1', case_type: 'Example', severity: 'Minor', description: 'Details',
+      status: 'Under Investigation', filed_date: '2999-01-01' });
+  expect(response.status).toBe(202);
+  expect(response.body.status).toBe('Pending');
+  expect(pool.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO administrative_cases'))).toBe(false);
+});
+
+test('super license creation queues a request rather than creating a license', async () => {
+  pool.query.mockImplementation(async sql => {
+    if (sql.startsWith('SELECT emp_id FROM employees')) return { rows: [{ emp_id: 'EMP-1' }] };
+    if (sql.includes('SELECT eligibility_row')) return { rows: [{ eligibility_row: {
+      eligibility_name: 'Example', license_number: 'N1', license_validity: '2999-01-01',
+    } }] };
+    if (sql.includes('FROM issuing_authorities')) return { rows: [{ name: 'Agency' }] };
+    if (sql.includes('INSERT INTO compliance_review_requests')) return { rows: [{ id: 1, status: 'Pending' }] };
+    throw new Error('Unexpected query');
+  });
+  const response = await request(app).post('/api/licenses').set('Authorization', bearer('Super Administrator'))
+    .send({ emp_id: 'EMP-1', pds_eligibility_id: 'E1', issuing_authority: 'Agency',
+      issue_date: '2026-01-01', status: 'Active' });
+  expect(response.status).toBe(202);
+  expect(pool.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO employee_licenses'))).toBe(false);
+});
+
 test.each(['get', 'post', 'put'])('retired shift-change %s requests cannot access records', async method => {
   const path = method === 'put' ? '/api/shift-changes/1/approve' : '/api/shift-changes';
   expect((await request(app)[method](path)).status).toBe(401);
   expect((await request(app)[method](path).set('Authorization', bearer('HR Administrator'))).status).toBe(410);
+  expect(pool.query).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['get', '/api/saln'],
+  ['post', '/api/saln'],
+  ['get', '/api/saln/1'],
+  ['put', '/api/saln/1'],
+  ['delete', '/api/saln/1'],
+  ['get', '/api/saln/compliance/2026'],
+])('retired SALN %s %s rejects all roles without accessing records', async (method, path) => {
+  expect((await request(app)[method](path)).status).toBe(401);
+  for (const role of ['Regular Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor', 'HR Administrator', 'Super Administrator']) {
+    const response = await request(app)[method](path).set('Authorization', bearer(role));
+    expect(response.status).toBe(410);
+    expect(response.body.error).toBe('SALN records are retired.');
+  }
   expect(pool.query).not.toHaveBeenCalled();
 });
 

@@ -8,8 +8,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_plantilla_item_code
 CREATE UNIQUE INDEX IF NOT EXISTS uq_plantilla_uncoded_item_number
   ON plantilla_positions(item_number) WHERE item_code IS NULL;
 
-UPDATE divisions SET name = 'Special Projects & Investigation Division'
-WHERE code = 'SAG-SPD' AND name = 'Special Projects Division';
+UPDATE divisions SET name = 'Special Projects Division'
+WHERE code = 'SAG-SPD' AND name = 'Special Projects & Investigation Division';
 
 DO $$
 DECLARE

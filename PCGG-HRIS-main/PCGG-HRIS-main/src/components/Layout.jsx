@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { useProfilePhoto } from '../context/ProfilePhotoContext'
 import ProfileAvatar from './ProfileAvatar'
 import { MenuIcon } from './Icons'
+import { startLiveUpdates } from '../utils/live-updates'
 
 export default function Layout() {
   const { user } = useAuth()
@@ -13,6 +14,7 @@ export default function Layout() {
   const [collapsed, setCollapsed] = useState(false)
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 1023px)').matches)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [liveStatus, setLiveStatus] = useState('connecting')
   const menuButton = useRef(null)
   const closeMenu = () => setMenuOpen(false)
 
@@ -24,6 +26,8 @@ export default function Layout() {
   }, [])
 
   useEffect(() => { setMenuOpen(false) }, [location.pathname])
+
+  useEffect(() => startLiveUpdates(setLiveStatus), [user?.emp_id])
 
   useEffect(() => {
     if (!mobile || !menuOpen) return
@@ -91,6 +95,9 @@ export default function Layout() {
           </div>
         </header>
         <main className="page-content" id="main-content">
+          {liveStatus === 'disconnected' && <div className="alert alert-warning" role="status">
+            Live updates are unavailable. Reconnecting automatically; your current page stays open.
+          </div>}
           {photoError && <div className="alert alert-warning" role="alert" style={{ marginBottom: 20 }}>
             <p>{photoError}</p>
             <button type="button" className="btn btn-secondary" onClick={reloadPhoto}>Retry profile photo</button>

@@ -6,7 +6,7 @@ import EmployeeList from './EmployeeList'
 
 const mocks = vi.hoisted(() => ({
   getEmployees: vi.fn(), addEmployee: vi.fn(), deleteEmployee: vi.fn(),
-  apiGet: vi.fn(), apiPost: vi.fn(),
+  apiGet: vi.fn(), apiPost: vi.fn(), showConfirm: vi.fn(), showError: vi.fn(),
 }))
 
 vi.mock('../../context/DataContext', () => ({
@@ -25,7 +25,7 @@ vi.mock('../../components/EmployeeTable', () => ({
   default: ({ rows, children }) => children(rows),
 }))
 vi.mock('../../components/AppModals', () => ({
-  useModal: () => ({ modal: null, showAlert: vi.fn(), showError: vi.fn(), showConfirm: vi.fn() }),
+  useModal: () => ({ modal: null, showAlert: vi.fn(), showError: mocks.showError, showConfirm: mocks.showConfirm }),
 }))
 
 beforeEach(() => {
@@ -80,6 +80,15 @@ test('offers only active plantilla titles for manual creation without forcing an
   expect(mocks.apiGet).not.toHaveBeenCalledWith('/positions')
 })
 
+test('shows the server error when the last administrator cannot be deactivated', async () => {
+  mocks.deleteEmployee.mockRejectedValue(new Error('At least one active Super Administrator must remain.'))
+  render(<MemoryRouter><EmployeeList /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: /Deactivate/i }))
+  const confirmation = mocks.showConfirm.mock.calls[0][0]
+  await confirmation.onConfirm()
+  expect(mocks.showError).toHaveBeenCalledWith('At least one active Super Administrator must remain.')
+})
+
 test('previews PDS workbooks and creates employees only after HR confirms required fields', async () => {
   render(<MemoryRouter><EmployeeList /></MemoryRouter>)
   fireEvent.click(await screen.findByRole('button', { name: 'Import PDS XLSX' }))
@@ -114,6 +123,7 @@ test('previews PDS workbooks and creates employees only after HR confirms requir
   expect(screen.getByLabelText('Biometric ID').value).toBe('1001')
   expect(screen.getByLabelText('Monthly salary').value).toBe('₱50,000')
   fireEvent.change(screen.getByLabelText('Initial password'), { target: { value: 'unique-temp-password' } })
+  fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'HR Administrator' } })
   const pcn = screen.getByText('PhilSys Card Number (PCN)').parentElement.querySelector('input')
   fireEvent.change(pcn, { target: { value: '1234' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create 1 employee' }))
@@ -138,6 +148,7 @@ test('previews PDS workbooks and creates employees only after HR confirms requir
     biometric_id: 1001,
     position: 'Research Analyst I',
     password: 'unique-temp-password',
+    role: 'HR Administrator',
   }))
 })
 
@@ -146,7 +157,9 @@ test('manual employee entry copies and synchronizes the permanent address', asyn
   fireEvent.click(await screen.findByRole('button', { name: '+ Add Employee' }))
   const [residential, permanent] = screen.getAllByLabelText('Street')
   fireEvent.change(residential, { target: { value: 'First Street' } })
-  const same = screen.getByRole('checkbox', { name: 'Permanent address is the same as residential address' })
+  expect(screen.getByText('Review all PDS fields (CS Form 212)')).toBeTruthy()
+  expect(screen.getByText('II. Family Background')).toBeTruthy()
+  const same = screen.getByRole('checkbox', { name: 'Same as residential address' })
   fireEvent.click(same)
   expect(permanent.value).toBe('First Street')
   expect(permanent.disabled).toBe(true)
@@ -162,9 +175,15 @@ test('manual employee entry copies and synchronizes the permanent address', asyn
   fireEvent.change(field('Position Title', 'select'), { target: { value: 'Research Analyst I' } })
   fireEvent.change(field('Employment Type', 'select'), { target: { value: 'Permanent' } })
   fireEvent.change(field('Salary Grade', 'select'), { target: { value: '11' } })
+  fireEvent.change(screen.getByLabelText('Initial password'), { target: { value: 'unique-temp-password' } })
+  fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'Payroll Officer' } })
+  fireEvent.change(screen.getByText('14. TIN No.').parentElement.querySelector('input'), { target: { value: '123456789000' } })
   fireEvent.submit(screen.getByRole('button', { name: 'Save Employee' }).closest('form'))
   await waitFor(() => expect(mocks.addEmployee).toHaveBeenCalledWith(expect.objectContaining({
-    pds: expect.objectContaining({ residential_address: { street: 'Third Street' }, permanent_address: { street: 'Second Street' } }),
+    role: 'Payroll Officer',
+    pds: expect.objectContaining({ tin_no: '123-456-789-000',
+      residential_address: expect.objectContaining({ street: 'Third Street' }),
+      permanent_address: expect.objectContaining({ street: 'Second Street' }) }),
   })))
 })
 

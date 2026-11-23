@@ -25,6 +25,8 @@ async function check() {
         SELECT grade,step,40000 FROM (VALUES (11),(24),(33)) g(grade) CROSS JOIN (VALUES (1),(2)) s(step);
     `);
     assert.equal((await alignReference(client, text)).seatedEmployees, 0);
+    assert.equal((await client.query("SELECT name FROM divisions WHERE code = 'SAG-SPD'")).rows[0].name,
+      'Special Projects Division');
     const noOp = async () => {};
     const service = createEmployeeProvisioningService({
       pool, resolveDeployment,
@@ -83,6 +85,25 @@ async function check() {
 }
 
 if (typeof test === 'function') {
+  test('matches the department-list division name to the plantilla mother unit', async () => {
+    const reference = Array.from({ length: 212 }, (_, i) => ({
+      code: `TEST-${i}`, number: `ITEM-${i}`, title: 'Synthetic Position',
+      motherUnit: 'AMD - SEQUESTERED ASSETS - SPECIAL PROJECTS & INVESTIGATION DIVISION',
+      status: 'PERMANENT', grade: 10,
+    }));
+    const items = reference.map(item => ({
+      item_code: item.code, item_number: item.number, position_title: item.title,
+      appointment_status: item.status, salary_grade: item.grade,
+      department_name: 'Sequestered Assets Group', division_name: 'Special Projects Division',
+      sub_unit_desc: null, is_active: true, archived_at: null,
+    }));
+    const client = {
+      query: jest.fn().mockResolvedValueOnce({ rows: items })
+        .mockResolvedValueOnce({ rows: [{ count: 0 }] }),
+    };
+    await expect(verifyReference(client, reference)).resolves.toHaveLength(212);
+  });
+
   const integration = process.env.MIGRATION_TEST_DATABASE_URL && process.env.PLANTILLA_REFERENCE_FILE ? test : test.skip;
   integration('aligns the complete source while preserving optional employee assignment', check);
 } else {

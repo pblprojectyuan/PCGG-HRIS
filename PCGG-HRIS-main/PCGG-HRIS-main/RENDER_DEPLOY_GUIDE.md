@@ -215,8 +215,8 @@ and must never run on a database with real employee data or from startup/CI.
 For the local Docker demo, rebuild the app before running the same script:
 
 ```powershell
-docker compose --env-file .env.docker.local -f compose.local.yaml up --build -d
-docker compose --env-file .env.docker.local -f compose.local.yaml run --rm --no-deps -T -e CONFIRM_DUMMY_ORGANIZATION_REMOVAL=fictional-data-only -v "${PWD}\server\seed-remove-extra-organization.js:/app/server/seed-remove-extra-organization.js:ro" app node server/seed-remove-extra-organization.js
+docker compose --env-file .env -f compose.local.yaml up --build -d
+docker compose --env-file .env -f compose.local.yaml run --rm --no-deps -T -e CONFIRM_DUMMY_ORGANIZATION_REMOVAL=fictional-data-only -v "${PWD}\server\seed-remove-extra-organization.js:/app/server/seed-remove-extra-organization.js:ro" app node server/seed-remove-extra-organization.js
 ```
 
 The dev-only script is deliberately excluded from the runtime image; the

@@ -14,7 +14,7 @@ vi.mock('../../components/AppModals', () => ({ useModal: () => ({ modal: null, s
 beforeEach(() => {
   mocks.role = 'HR'
   mocks.apiGet.mockResolvedValue([
-    { id: 1, overtime_id: 'OT-1', overtime_date: '2026-10-01', planned_hours: 2, status: 'Pending' },
+    { id: 1, overtime_id: 'OT-1', overtime_date: '2026-10-01', planned_hours: 2, status: 'Pending', can_review: true },
     { id: 2, overtime_id: 'OT-2', overtime_date: '2026-10-01', planned_hours: 2, status: 'Approved', actual_hours: null, is_paid: false },
   ])
   mocks.apiPut.mockResolvedValue({})

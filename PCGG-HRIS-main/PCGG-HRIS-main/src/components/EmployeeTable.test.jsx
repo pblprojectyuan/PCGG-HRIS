@@ -55,6 +55,33 @@ test('selecting a suggested employee uses exact ID despite overlapping ID prefix
   expect(tableNames()).toEqual(['Juan Reyes'])
 })
 
+test('searching and choosing a participant filters records involving that person', () => {
+  const reports = [
+    { id: 1, title: 'First report', people: [
+      { emp_id: 'EMP-1', employee_name: 'Reporter One' },
+      { emp_id: 'EMP-2', employee_name: 'Named Person' },
+    ] },
+    { id: 2, title: 'Second report', people: [
+      { emp_id: 'EMP-1', employee_name: 'Reporter One' },
+      { emp_id: 'EMP-3', employee_name: 'Other Person' },
+    ] },
+  ]
+  render(<EmployeeTable rows={reports} label="reports" searchPeople={row => row.people}>
+    {visible => <table><tbody>{visible.map(row => <tr key={row.id}><td>{row.title}</td></tr>)}</tbody></table>}
+  </EmployeeTable>)
+  fireEvent.click(screen.getByRole('button', { name: 'Search reports' }))
+  const input = screen.getByRole('combobox', { name: /Search reports by name or ID/ })
+  fireEvent.change(input, { target: { value: 'Named' } })
+  expect(tableNames()).toEqual(['First report'])
+  fireEvent.click(within(screen.getByRole('listbox')).getByText('Named Person'))
+  expect(input.value).toBe('EMP-2')
+  expect(tableNames()).toEqual(['First report'])
+  fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+  fireEvent.change(input, { target: { value: 'Reporter' } })
+  fireEvent.click(within(screen.getByRole('listbox')).getByText('Reporter One'))
+  expect(tableNames()).toEqual(['First report', 'Second report'])
+})
+
 test('a background update cannot select a suggestion that no longer exists', () => {
   const content = data => <EmployeeTable rows={data} label="test employees">
     {visible => <table><tbody>{visible.map(row => <tr key={row.emp_id}><td>{row.employee_name}</td></tr>)}</tbody></table>}

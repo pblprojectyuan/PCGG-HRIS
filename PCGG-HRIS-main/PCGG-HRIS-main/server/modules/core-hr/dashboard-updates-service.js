@@ -7,6 +7,9 @@ const QUEUES = [
   { key: 'overtime', table: 'overtime_requests', date: 'overtime_date', detail: 'reason', archived: false },
   { key: 'shift-changes', table: 'shift_change_requests', date: 'effective_date', detail: 'reason', archived: true },
   { key: 'dtr-corrections', table: 'dtr_corrections', date: 'correction_date', detail: 'reason', archived: true },
+  { key: 'internal-reports' },
+  { key: 'administrative-cases', table: 'compliance_review_requests', date: 'created_at', detail: "payload->>'case_type'", kind: 'case' },
+  { key: 'licenses', table: 'compliance_review_requests', date: 'created_at', detail: "payload->>'pds_eligibility_id'", kind: 'license' },
 ];
 const PAGE_SIZE = 5;
 
@@ -30,15 +33,29 @@ function createDashboardUpdatesService(pool) {
 
     const queues = await Promise.all(QUEUES.map(async queue => {
       if (queue.key === 'shift-changes') return { key: queue.key, total: 0, rows: [] };
+      if (queue.key === 'internal-reports') {
+        const { rows } = await pool.query(
+          `SELECT r.id, r.filed_by AS emp_id, r.created_at, r.created_at AS request_date,
+                  e.first_name || ' ' || e.last_name AS employee_name, e.department,
+                  'Confidential report' AS detail, COUNT(*) OVER()::int AS total
+           FROM internal_reports r JOIN employees e ON e.emp_id = r.filed_by
+           WHERE r.status = 'Pending' AND r.filed_by <> $1 AND NOT ($1 = ANY(r.subject_emp_ids))
+           ORDER BY r.created_at ASC, r.id ASC LIMIT $2`, [user.emp_id, allRows ? 1000 : PAGE_SIZE]
+        );
+        if (allRows && rows[0]?.total > 1000) throw resourceLimitError('Too many pending reports. Open the reports module.');
+        return { key: queue.key, total: rows[0]?.total || 0, rows: rows.map(({ total, ...row }) => row) };
+      }
       // Identifiers come only from the compile-time queue definitions above.
       const { rows } = await pool.query(
         `SELECT r.id, r.emp_id, r.created_at, e.first_name || ' ' || e.last_name AS employee_name,
                 e.department, r.${queue.date} AS request_date, r.${queue.detail} AS detail,
                 COUNT(*) OVER()::int AS total
          FROM ${queue.table} r JOIN employees e ON e.emp_id = r.emp_id
-         WHERE r.status = $1 ${queue.archived ? 'AND r.archived_at IS NULL' : ''}
+         WHERE r.status = $1 ${queue.archived ? 'AND r.archived_at IS NULL' : ''} ${queue.kind ? `AND r.kind = $3
+           AND NOT EXISTS (SELECT 1 FROM internal_reports ir WHERE ir.id = r.internal_report_id
+             AND (ir.filed_by = $4 OR $4 = ANY(ir.subject_emp_ids)))` : ''}
          ORDER BY r.created_at ASC, r.id ASC LIMIT $2`,
-        ['Pending', allRows ? 1000 : PAGE_SIZE]
+        ['Pending', allRows ? 1000 : PAGE_SIZE, ...(queue.kind ? [queue.kind, user.emp_id] : [])]
       );
       if (allRows && rows[0]?.total > 1000) {
         throw resourceLimitError('A dashboard approval queue exceeds 1000 requests. Open its module to narrow the results.');

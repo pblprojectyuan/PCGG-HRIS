@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
 import { Link, Navigate } from 'react-router-dom'
@@ -10,6 +10,9 @@ import { buildRetirementForecast, formatRetirementDate, COMPULSORY_RETIREMENT_AG
 import { categoryCounts, genderCategory, plantillaCategory } from '../modules/core-hr/workforce-distribution'
 import './Dashboard.css'
 import DashboardRequests from './DashboardRequests'
+import useVisibleRefresh from '../hooks/useVisibleRefresh'
+import useReconnectVersion from '../hooks/useReconnectVersion'
+import { LIVE_REFRESH_EVENT, isLiveRefreshConnected } from '../utils/live-refresh-events'
 import EmployeeTable from '../components/EmployeeTable'
 import DashboardMetricDetails from './DashboardMetricDetails'
 import WorkforceDemographics from './WorkforceDemographics'
@@ -17,6 +20,7 @@ import { useTheme } from '../context/ThemeContext'
 import { CHART_THEMES } from '../utils/chart-theme'
 import PdsComplianceNotice from '../components/PdsComplianceNotice'
 import PdsOverduePanel from '../components/PdsOverduePanel'
+import QmodsimAnalytics from './QmodsimAnalytics'
 
 ChartJS.register(ArcElement, CategoryScale, LinearScale, Title, Tooltip, Legend)
 ChartJS.defaults.font.family = "'Mulish Variable', 'Mulish', system-ui, sans-serif"
@@ -162,50 +166,67 @@ function MetricCard({ icon, value, label, subtitle, trend, status, detailTrigger
 }
 
 function EmployeeDashboard({ user }) {
+  const reconnectVersion = useReconnectVersion()
   const { getAttendance, getPayrollRecords } = useData()
   const [attendance, setAttendance] = useState([])
   const [payrolls, setPayrolls] = useState([])
   const [requests, setRequests] = useState([])
   const [activityError, setActivityError] = useState('')
   const [recordsError, setRecordsError] = useState('')
+  const activitySequence = useRef(0)
 
   useEffect(() => {
+    let active = true
     const load = async () => {
       try {
         const [att, pay] = await Promise.all([
           getAttendance({ emp_id: user.emp_id, month: currentAttendanceMonth() }),
           getPayrollRecords({ emp_id: user.emp_id })
         ])
-        setAttendance(att)
-        setPayrolls(pay)
+        if (active) {
+          setAttendance(att)
+          setPayrolls(pay)
+          setRecordsError('')
+        }
       } catch (err) {
-        console.error('Dashboard load error:', err)
-        setRecordsError('Attendance and payslips could not be loaded.')
+        if (active) {
+          console.error('Dashboard load error:', err)
+          setRecordsError('Attendance and payslips could not be loaded.')
+        }
       }
     }
     load()
-  }, [])
+    return () => { active = false }
+  }, [user.emp_id, reconnectVersion])
 
-  useEffect(() => {
-    let active = true
-    Promise.all([
-      apiGet('/overtime'),
-      apiGet('/dtr-corrections'),
-      apiGet('/pass-slips'),
-      apiGet(`/employment-history/${encodeURIComponent(user.emp_id)}`),
-    ]).then(([overtime, corrections, slips, history]) => {
-      if (!active) return
+  const loadActivity = async () => {
+    const sequence = ++activitySequence.current
+    try {
+      const [overtime, corrections, slips, history] = await Promise.all([
+        apiGet('/overtime'),
+        apiGet('/dtr-corrections'),
+        apiGet('/pass-slips'),
+        apiGet(`/employment-history/${encodeURIComponent(user.emp_id)}`),
+      ])
+      if (sequence !== activitySequence.current) return
       setRequests([
         ...overtime.filter(item => item.emp_id === user.emp_id).map(item => ({ type: 'Overtime', id: item.overtime_id, date: item.overtime_date, status: item.status })),
         ...corrections.filter(item => item.emp_id === user.emp_id).map(item => ({ type: 'DTR correction', id: item.id, date: item.correction_date, status: item.status })),
         ...slips.filter(item => item.emp_id === user.emp_id).map(item => ({ type: 'O.B. slip', id: item.id, date: item.date, status: item.status })),
         ...history.map(item => ({ type: 'Service record', id: item.id, date: item.effective_date, status: item.change_type.replaceAll('_', ' ') })),
       ].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0, 8))
-    }).catch(err => {
-      if (active) setActivityError(err.message || 'Recent activity could not be loaded.')
-    })
-    return () => { active = false }
+      setActivityError('')
+    } catch (err) {
+      if (sequence === activitySequence.current) setActivityError(err.message || 'Recent activity could not be loaded.')
+    }
+  }
+
+  useEffect(() => {
+    loadActivity()
+    return () => { activitySequence.current++ }
   }, [user.emp_id])
+
+  useVisibleRefresh(loadActivity, 20000, ['dtr', 'overtime', 'pass-slips'], Boolean(activityError))
 
   const presentDays = attendance.filter(a => a.status === 'Present' || a.status === 'Late').length
   const lateDays = attendance.filter(a => a.status === 'Late').length
@@ -283,7 +304,7 @@ function EmployeeDashboard({ user }) {
         <div className="card">
           <div className="card-header">
             <h3>Recent payslips</h3>
-            <Link to="/payroll">
+            <Link to="/my-payslips">
               View All <span style={{ fontSize: 16 }}>→</span>
             </Link>
           </div>
@@ -444,6 +465,7 @@ function RetirementForecastBody({ forecast }) {
 }
 
 function HRDashboard({ user, view = 'updates' }) {
+  const reconnectVersion = useReconnectVersion()
   const { getEmployees, getPayrollSummary } = useData()
   const { theme } = useTheme()
   const chartColors = CHART_THEMES[theme]
@@ -451,28 +473,60 @@ function HRDashboard({ user, view = 'updates' }) {
   const [payrollSummary, setPayrollSummary] = useState({ draft_count: 0 })
   const [detailsLoading, setDetailsLoading] = useState(true)
   const [detailsError, setDetailsError] = useState('')
+  const detailsLoaded = useRef(false)
+  const detailsView = useRef(view)
   const [resetCount, setResetCount] = useState(null)
   const [resetError, setResetError] = useState('')
 
   useEffect(() => {
     if (view !== 'updates') return
     let active = true
-    apiGet('/auth/password-reset-requests').then(rows => {
-      if (active) setResetCount(rows.length)
-    }).catch(() => { if (active) setResetError('Password reset notifications could not be loaded.') })
-    return () => { active = false }
+    let inFlight = false
+    let pending = false
+    let failed = false
+    const load = async (queue = false) => {
+      if (inFlight) { if (queue) pending = true; return }
+      inFlight = true
+      try {
+        const rows = await apiGet('/auth/password-reset-requests')
+        if (active) { setResetCount(rows.length); setResetError(''); failed = false }
+      } catch {
+        if (active) { setResetError('Password reset notifications could not be loaded.'); failed = true }
+      } finally {
+        inFlight = false
+        if (pending && active) { pending = false; load() }
+      }
+    }
+    const onUpdate = event => {
+      if (document.visibilityState === 'visible' && ['*', 'password-resets'].includes(event.detail)) load(true)
+    }
+    const onVisible = () => { if (document.visibilityState === 'visible') load() }
+    load()
+    const timer = setInterval(() => {
+      if (!isLiveRefreshConnected() || failed) onVisible()
+    }, 15000)
+    window.addEventListener(LIVE_REFRESH_EVENT, onUpdate)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      active = false
+      clearInterval(timer)
+      window.removeEventListener(LIVE_REFRESH_EVENT, onUpdate)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [view])
 
   useEffect(() => {
     let cancelled = false
     const load = async () => {
-      setDetailsLoading(true)
+      if (!detailsLoaded.current || detailsView.current !== view) setDetailsLoading(true)
+      detailsView.current = view
       setDetailsError('')
       try {
         const [emp, summary] = await Promise.all([
           getEmployees(), view === 'updates' ? getPayrollSummary() : Promise.resolve(null)
         ])
         if (cancelled) return
+        detailsLoaded.current = true
         setEmployees(emp)
         if (summary) setPayrollSummary(summary)
       } catch (err) {
@@ -483,7 +537,7 @@ function HRDashboard({ user, view = 'updates' }) {
     }
     load()
     return () => { cancelled = true }
-  }, [view])
+  }, [view, reconnectVersion])
 
   const analyticsEmployees = employees
   const active = analyticsEmployees.filter(e => e.status === 'Active')
@@ -517,11 +571,12 @@ function HRDashboard({ user, view = 'updates' }) {
       {view === 'updates' && (
         <>
         <PdsOverduePanel />
+        {detailsLoaded.current && detailsError && <p role="alert">{detailsError}</p>}
         {resetError ? <p role="alert">{resetError}</p> : resetCount > 0 &&
           <div className="alert alert-warning">Password reset requests awaiting review: {resetCount}. <Link to="/account/security">Review requests</Link></div>}
         <div className="dashboard-updates-layout">
           <div className="dashboard-updates-grid">
-            <DashboardMetricDetails label="Total Headcount" employees={employees} loading={detailsLoading} error={detailsError}>
+            <DashboardMetricDetails label="Total Headcount" employees={employees} loading={detailsLoading} error={detailsLoaded.current ? '' : detailsError}>
             {detailTrigger => <MetricCard detailTrigger={detailTrigger}
               icon={<UsersIcon />}
               value={employees.length}
@@ -530,7 +585,7 @@ function HRDashboard({ user, view = 'updates' }) {
               trend="+4.2%"
             />}
             </DashboardMetricDetails>
-            <DashboardMetricDetails label="Active Employees" employees={active} loading={detailsLoading} error={detailsError}>
+            <DashboardMetricDetails label="Active Employees" employees={active} loading={detailsLoading} error={detailsLoaded.current ? '' : detailsError}>
             {detailTrigger => <MetricCard detailTrigger={detailTrigger}
               icon={<CheckIcon />}
               value={active.length}
@@ -539,7 +594,7 @@ function HRDashboard({ user, view = 'updates' }) {
               status="success"
             />}
             </DashboardMetricDetails>
-            <DashboardMetricDetails label="Draft Payrolls" employees={employees} drafts loading={detailsLoading} error={detailsError}>
+            <DashboardMetricDetails label="Draft Payrolls" employees={employees} drafts loading={detailsLoading} error={detailsLoaded.current ? '' : detailsError}>
             {detailTrigger => <MetricCard detailTrigger={detailTrigger}
               icon={<ClipboardIcon />}
               value={draftCount}
@@ -567,7 +622,7 @@ function HRDashboard({ user, view = 'updates' }) {
 
       <div style={{ marginBottom: 24, marginTop: 32 }}>
         <h2 className="dashboard-analytics-heading">
-          PREDICTIVE ANALYTICS & INSIGHTS
+          PREDICTIVE ANALYSIS
         </h2>
       </div>
 
@@ -587,6 +642,8 @@ function HRDashboard({ user, view = 'updates' }) {
 
       </div>
 
+      <QmodsimAnalytics />
+
       <section className="workforce-chart dashboard-retirement-details workforce-analytics-outlined" aria-labelledby="retirement-employees-heading">
         <h3 id="retirement-employees-heading" style={{ fontSize: 16, fontWeight: 600, marginBottom: 16 }}>
           Compulsory Retirement Employee List
@@ -601,23 +658,28 @@ function HRDashboard({ user, view = 'updates' }) {
 }
 
 function SupervisorDashboard({ user }) {
+  const reconnectVersion = useReconnectVersion()
   const { getEmployees, getAttendance } = useData()
   const [teamAttendance, setTeamAttendance] = useState([])
   const [employees, setEmployees] = useState([])
 
   useEffect(() => {
+    let active = true
     const load = async () => {
       try {
         const [att, emp] = await Promise.all([
           getAttendance({ month: currentAttendanceMonth() }),
           getEmployees()
         ])
-        setTeamAttendance(att)
-        setEmployees(emp)
-      } catch (err) { console.error('Supervisor Dashboard load error:', err) }
+        if (active) {
+          setTeamAttendance(att)
+          setEmployees(emp)
+        }
+      } catch (err) { if (active) console.error('Supervisor Dashboard load error:', err) }
     }
     load()
-  }, [])
+    return () => { active = false }
+  }, [reconnectVersion])
 
   const teamSize = employees.filter(e => e.department === user.department && e.status === 'Active').length
   const presentToday = teamAttendance.filter(a => a.status === 'Present').length
@@ -670,20 +732,25 @@ function SupervisorDashboard({ user }) {
 }
 
 function PayrollDashboard({ user }) {
+  const reconnectVersion = useReconnectVersion()
   const { getPayrollSummary, getEmployees } = useData()
   const [summary, setSummary] = useState({ draft_count: 0, released_count: 0, released_net_total: 0, recent: [] })
   const [employees, setEmployees] = useState([])
 
   useEffect(() => {
+    let active = true
     const load = async () => {
       try {
         const [pay, emp] = await Promise.all([getPayrollSummary(), getEmployees()])
-        setSummary(pay)
-        setEmployees(emp)
-      } catch (err) { console.error('Payroll Dashboard load error:', err) }
+        if (active) {
+          setSummary(pay)
+          setEmployees(emp)
+        }
+      } catch (err) { if (active) console.error('Payroll Dashboard load error:', err) }
     }
     load()
-  }, [])
+    return () => { active = false }
+  }, [reconnectVersion])
 
   const releasedCount = summary.released_count
   const draftCount = summary.draft_count

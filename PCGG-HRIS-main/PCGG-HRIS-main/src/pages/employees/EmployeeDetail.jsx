@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
@@ -11,10 +11,13 @@ import { fieldError, sanitizePDSForm } from '../../utils/pdsValidation'
 import EmployeeDocumentFolders from '../documents/EmployeeDocumentFolders'
 import { documentsTabLabel } from '../../modules/compliance-records/document-rules'
 import { applyPlantillaSelection } from '../../modules/core-hr/plantilla-assignment'
+import { ACCOUNT_ROLES } from '../../modules/core-hr/account-roles'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 const TAB_IDS = ['201', 'documents', 'personal', 'family', 'education', 'service-record', 'pds']
 
 export default function EmployeeDetail() {
+  const reconnectVersion = useReconnectVersion()
   const { id } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
@@ -22,6 +25,9 @@ export default function EmployeeDetail() {
   const { getEmployee, updateEmployee, getAttendance, getPayrollRecords } = useData()
   const { isHR, user, logout } = useAuth()
   const [editing, setEditing] = useState(false)
+  const editingRef = useRef(editing)
+  editingRef.current = editing
+  const loadSequence = useRef(0)
   const [activeTab, setActiveTab] = useState(() => {
     const requested = searchParams.get('tab')
     return TAB_IDS.includes(requested) ? requested : '201'
@@ -64,7 +70,8 @@ export default function EmployeeDetail() {
 
   useEffect(() => {
     if (!employeeId) return
-    
+    let active = true
+    const sequence = ++loadSequence.current
     const load = async () => {
       try {
         const [empData, att, pay, docs, importedPds, history, depts, pos, grades, divs, subs, plantilla] = await Promise.all([
@@ -81,8 +88,9 @@ export default function EmployeeDetail() {
           apiGet('/sub-units').catch(() => []),
           apiGet('/plantilla').catch(() => [])
         ])
+        if (!active || sequence !== loadSequence.current) return
         setEmp(empData)
-        setForm(empData || {})
+        if (!editingRef.current) setForm(empData || {})
         setAttendance(att)
         setPayrolls(pay)
         setDocumentSummary(docs)
@@ -95,19 +103,20 @@ export default function EmployeeDetail() {
         setSalaryGrades(grades)
 
         // Set selected position if employee has one
-        if (empData?.position_id) {
+        if (!editingRef.current && empData?.position_id) {
           const position = pos.find(p => p.id === empData.position_id)
           setSelectedPosition(position)
         }
         // Currently-held plantilla item, if any
-        if (empData?.plantilla_id) {
+        if (!editingRef.current && empData?.plantilla_id) {
           setSelectedPlantilla(plantilla.find(p => p.id === empData.plantilla_id) || null)
         }
-      } catch (err) { console.error('Load employee error:', err) }
-      setLoading(false)
+      } catch (err) { if (active) console.error('Load employee error:', err) }
+      if (active) setLoading(false)
     }
     load()
-  }, [employeeId])
+    return () => { active = false }
+  }, [employeeId, reconnectVersion])
 
   const set = (k,v) => setForm(f=>({...f,[k]:v}))
   const setPDS = (k,v) => setForm(f=>({...f,pds:{...(f.pds||EMPTY_PDS),[k]:v}}))
@@ -233,8 +242,10 @@ export default function EmployeeDetail() {
     }
     let saved = false
     let emailVerificationRequired = false
+    loadSequence.current += 1
     try {
       const updateForm = { ...form }
+      if (updateForm.role === emp.role) delete updateForm.role
       if (updateForm.plantilla_id) delete updateForm.grade
       const result = await updateEmployee(employeeId, updateForm)
       saved = true
@@ -467,6 +478,12 @@ export default function EmployeeDetail() {
                   <div className="form-group"><label>Status</label>
                     <select value={form.status} onChange={e=>set('status',e.target.value)}>
                       <option>Active</option><option>Inactive</option>
+                    </select>
+                  </div>
+                  <div className="form-group"><label htmlFor="employee-role">Role</label>
+                    <select id="employee-role" value={form.role || ''} onChange={e=>set('role',e.target.value)}>
+                      {form.role && !ACCOUNT_ROLES.includes(form.role) && <option value={form.role}>{form.role} (existing)</option>}
+                      {ACCOUNT_ROLES.map(role=><option key={role} value={role}>{role}</option>)}
                     </select>
                   </div>
                   <div className="form-group"><label>Employment Type</label>

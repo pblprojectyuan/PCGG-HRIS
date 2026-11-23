@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
 import { apiGet, apiPost, apiPut } from '../utils/api'
 import EmployeeSelect from '../components/EmployeeSelect'
+import useReconnectVersion from '../hooks/useReconnectVersion'
 
 const OFFBOARDING_CHECKLIST = [
   ['assets_returned', 'Assets returned'],
@@ -23,6 +24,7 @@ function promotionCutoffDate(value) {
 }
 
 export default function EmploymentActions() {
+  const reconnectVersion = useReconnectVersion()
   const { getEmployees } = useData()
   const [employees, setEmployees] = useState([])
   const [plantilla, setPlantilla] = useState([])
@@ -37,6 +39,8 @@ export default function EmploymentActions() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [formError, setFormError] = useState('')
+  const [formMessage, setFormMessage] = useState('')
 
   const availablePositions = useMemo(() => plantilla.filter(item =>
     item.occupancy_status === 'VACANT'
@@ -59,6 +63,7 @@ export default function EmploymentActions() {
     setEmployees(employeeRows)
     setPlantilla(positions)
     setActions(actionRows)
+    setError('')
   }
 
   useEffect(() => {
@@ -77,18 +82,35 @@ export default function EmploymentActions() {
         if (active) setLoading(false)
       })
     return () => { active = false }
-  }, [])
+  }, [reconnectVersion])
 
   const handleCreate = async event => {
     event.preventDefault()
-    setError('')
-    setMessage('')
+    setFormError('')
+    setFormMessage('')
     if (!activeEmployees.some(employee => employee.emp_id === employeeId)) {
-      setError('Select an active employee from the matching results.')
+      setFormError('Select an active employee from the matching results.')
+      return
+    }
+    const dateInput = event.currentTarget.querySelector('#employment-action-date')
+    if (!dateInput.validity.valid) {
+      setFormError(dateInput.validity.rangeUnderflow
+        ? 'Effective date cannot be in the past.'
+        : 'Enter a valid effective date.')
+      dateInput.focus()
       return
     }
     if (actionType === 'PROMOTION' && !promotionCutoffDate(effectiveDate)) {
-      setError('Promotion dates must be the 15th or 30th; February uses the 28th.')
+      setFormError('Promotion dates must be the 15th or 30th; February uses the 28th.')
+      dateInput.focus()
+      return
+    }
+    if (actionType === 'PROMOTION' && !selectedPosition) {
+      setFormError('Select an available promotion position.')
+      return
+    }
+    if (!reason.trim()) {
+      setFormError('Enter a reason for the employment action.')
       return
     }
 
@@ -104,15 +126,19 @@ export default function EmploymentActions() {
           : {}),
       }
       const created = await apiPost('/employment-actions', body)
-      setMessage(created.status === 'COMPLETED'
+      setFormMessage(created.status === 'COMPLETED'
         ? 'Employment action completed.'
-        : 'Employment action scheduled.')
+        : `Employment action scheduled${created.apply_on ? `; changes apply on ${String(created.apply_on).slice(0, 10)}` : ''}.`)
       setReason('')
       setTargetPlantillaId('')
       setTargetStep('1')
-      await loadData()
+      try {
+        await loadData()
+      } catch (loadError) {
+        setFormError(`The action was saved, but the history could not be refreshed: ${loadError.message}. Do not submit it again.`)
+      }
     } catch (createError) {
-      setError(createError.message || 'Unable to create employment action.')
+      setFormError(createError.message || 'Unable to create employment action.')
     } finally {
       setSaving(false)
     }
@@ -168,7 +194,7 @@ export default function EmploymentActions() {
 
       <div className="card" style={{ marginBottom: 24 }}>
         <div className="card-header"><h3>Record an employment action</h3></div>
-        <form className="card-body" onSubmit={handleCreate}>
+        <form className="card-body" onSubmit={handleCreate} noValidate>
           <div className="form-grid">
             <div className="form-group">
               <label htmlFor="employment-action-type">Action</label>
@@ -218,13 +244,16 @@ export default function EmploymentActions() {
                     required
                     disabled={!employeeId}
                   >
-                    <option value="">Select an available position</option>
+                    <option value="">{availablePositions.length ? 'Select an available position' : 'No available positions'}</option>
                     {availablePositions.map(position => (
                       <option key={position.id} value={position.id}>
                         {position.item_number} — {position.position_title} (SG {position.salary_grade}, {position.department_name})
                       </option>
                     ))}
                   </select>
+                  {!employeeId && <small>Select an employee to choose a position.</small>}
+                  {employeeId && !loading && !availablePositions.length &&
+                    <small>No vacant plantilla positions are available for promotion.</small>}
                 </div>
                 <div className="form-group">
                   <label htmlFor="promotion-step">New salary step</label>
@@ -253,7 +282,9 @@ export default function EmploymentActions() {
               At the effective date the employee becomes inactive and their account is disabled. Final payroll is handed off for processing, not generated automatically.
             </p>
           )}
-          <button type="submit" className="btn btn-primary" disabled={saving || loading || (actionType === 'PROMOTION' && !targetPlantillaId)}>
+          {formError && <div className="alert alert-danger" role="alert">{formError}</div>}
+          {formMessage && <div className="alert alert-success" role="status">{formMessage}</div>}
+          <button type="submit" className="btn btn-primary" disabled={saving || loading}>
             {saving ? 'Saving...' : actionType === 'PROMOTION' ? 'Schedule promotion' : 'Schedule offboarding'}
           </button>
         </form>

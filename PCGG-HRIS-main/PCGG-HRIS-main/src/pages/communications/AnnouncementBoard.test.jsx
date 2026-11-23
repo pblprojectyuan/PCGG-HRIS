@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import AnnouncementBoard from './AnnouncementBoard'
 import { apiBlob, apiGet } from '../../utils/api'
+import { publishLiveRefresh } from '../../utils/live-refresh-events'
 
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ isHR: () => false }) }))
 vi.mock('../../components/PageGuide', () => ({ default: () => null }))
@@ -47,6 +48,7 @@ test('refreshes announcements while visible without reopening the page', async (
     if (delay === 5000) refresh = callback
     return originalSetInterval(callback, delay, ...args)
   })
+
   render(<AnnouncementBoard />)
   await screen.findByText('First announcement')
   apiGet.mockImplementation(url => Promise.resolve(url.startsWith('/departments') ? [] : [
@@ -54,4 +56,16 @@ test('refreshes announcements while visible without reopening the page', async (
   ]))
   await act(async () => { refresh() })
   await waitFor(() => expect(screen.getByText('New announcement')).toBeTruthy())
+  expect(apiGet.mock.calls.filter(([url]) => url === '/departments')).toHaveLength(1)
+})
+
+test('refreshes announcements on a push signal without waiting for the timer', async () => {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  render(<AnnouncementBoard />)
+  await screen.findByText('First announcement')
+  apiGet.mockImplementation(url => Promise.resolve(url.startsWith('/departments') ? [] : [
+    { ...announcement, id: 2, title: 'Pushed announcement', attachments: [] },
+  ]))
+  await act(async () => { publishLiveRefresh('announcements') })
+  expect(screen.getByText('Pushed announcement')).toBeTruthy()
 })

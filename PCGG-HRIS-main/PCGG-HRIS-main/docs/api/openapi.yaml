@@ -68,8 +68,43 @@ tags:
   - name: platform
   - name: identity
   - name: integrations
+  - name: reporting
 
 paths:
+  /live-updates:
+    get:
+      operationId: streamLiveUpdates
+      summary: Stream authorized workflow refresh signals
+      description: |
+        All authenticated roles. Returns transient Server-Sent Events containing
+        only a workflow topic; clients reload authorized data through existing
+        APIs. Compliance review signals are restricted to HR and Super
+        Administrators. SALN signals are not delivered while the module is retired;
+        password-reset signals are restricted to HR administrators; announcement
+        and other request signals follow their list visibility rules.
+        Connections are bounded and expire after at most 45 seconds; clients
+        reconnect and reload after interruptions. This is not a notification feed.
+      tags: [platform]
+      x-context: platform
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Event stream with workflow-topic invalidations.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429':
+          description: Request budget exceeded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: Live listener or connection capacity unavailable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /documents/compliance:
     get:
       operationId: getOwnPdsCompliance
@@ -247,7 +282,7 @@ paths:
       x-context: core-hr
       description: |
         HR Administrator and Super Administrator only. pending_total counts Pending
-        O.B., overtime and DTR correction requests, excluding retired shift-change
+        O.B., overtime, DTR correction, case and license review requests, excluding retired shift-change
         requests and archived requests. The shift-change queue remains empty in
         the response for compatibility. Each active queue returns the five oldest requests by default;
         all_rows=true returns all rows within the declared budget for local search.
@@ -255,7 +290,7 @@ paths:
         eligibility (slot 1) and learning/development (slot 3), including empty
         sections. Missing-proof employees are separate from pending approvals.
         Only non-archived documents satisfy proof. No document paths are returned.
-        Response budget: at most 20 request previews and 5 proof employees by
+        Response budget: at most 25 active request previews and 5 proof employees by
         default, or at most 1000 per queue and 1000 proof employees with all_rows.
         The proof scan shares the employee-directory ceiling of 1000 employees;
         larger workforces fail explicitly rather than returning partial counts.
@@ -278,7 +313,7 @@ paths:
           description: |
             Object { pending_total, queues, incomplete_proofs }.
             queues contains { key, total, rows } for pass-slips, overtime,
-            shift-changes and dtr-corrections. Rows contain id, emp_id,
+            shift-changes, dtr-corrections, administrative-cases and licenses. Rows contain id, emp_id,
             employee_name, department, created_at, request_date and detail.
             incomplete_proofs contains total (filtered), overall_total (unfiltered),
             page, per_page (5, or 1000 with all_rows), and rows
@@ -291,6 +326,65 @@ paths:
         '413': { description: Workforce or complete approval queue exceeds its 1000-record budget. }
         '500': { description: Workforce requests could not be loaded. }
 
+  /dashboard/qmodsim:
+    get:
+      operationId: getSyntheticQmodsimAnalytics
+      summary: Run the seeded QMODSIM test scenario
+      tags: [reporting]
+      x-context: reporting
+      security: [{ bearerAuth: [] }]
+      description: |
+        HR Administrator and Super Administrator only. Loads the versioned
+        `synthetic_test_fixture` inputs from `qmodsim_test_scenarios` and runs
+        the six existing QMODSIM models. Neither employee records nor actual
+        attendance, payroll, biometric, fraud, or infrastructure measurements
+        are read. Inputs and outputs are fabricated test data and must not be
+        used for employment, payroll, security, or policy decisions. Results
+        are cached for at most one minute; simultaneous runs are shared.
+        No request body or query parameters are accepted.
+      responses:
+        '200':
+          description: Synthetic scenario metadata, database-backed model inputs and six model results.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [scenario, model_inputs, results]
+                properties:
+                  scenario:
+                    type: object
+                    required: [id, version, source, created_at]
+                    properties:
+                      id: { type: string, example: pcgg-demo-v1 }
+                      version: { type: integer, example: 1 }
+                      source: { type: string, enum: [synthetic_test_fixture] }
+                      created_at: { type: string, format: date-time }
+                  model_inputs: { type: object }
+                  results:
+                    type: object
+                    required: [m1, m2, m3, m5, m6, m7]
+                    properties:
+                      m1: { type: object, description: Synthetic NHPP arrivals and service-time summary. }
+                      m2: { type: object, description: Synthetic finite-capacity queue metrics. }
+                      m3: { type: object, description: Synthetic attendance-state stationary distribution. }
+                      m5: { type: object, description: Synthetic inspection-game strategy mix. }
+                      m6: { type: object, description: Synthetic feature entropy and ROC metrics. }
+                      m7: { type: object, description: Hypothetical reliability-chain metrics. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429':
+          description: Authenticated request budget exceeded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: Synthetic fixture, Python runtime or model runner unavailable.
+          headers:
+            Retry-After:
+              schema: { type: integer, example: 5 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /health:
     get:
       operationId: getHealth
@@ -343,6 +437,63 @@ paths:
         '503': { description: Password-work capacity or shared rate-limit storage unavailable. }
         '500': { $ref: '#/components/responses/Internal' }
 
+  /pass-slips:
+    get:
+      operationId: listPassSlips
+      summary: List visible O.B. slips
+      description: Each row includes filed_by, filed_by_role and per-user can_review.
+      x-context: attendance
+      responses:
+        '200': { description: Visible O.B. slips. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      operationId: createPassSlip
+      summary: File an O.B. slip
+      description: HR and Super Administrators can file for a selected employee; other users file for themselves.
+      x-context: attendance
+      responses:
+        '201': { description: Pending slip with recorded filer and role. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /pass-slips/{id}/approve:
+    put:
+      operationId: reviewPassSlip
+      summary: Approve or reject an O.B. slip
+      description: |
+        Super Administrator filings and legacy requests with unknown filers can
+        only be reviewed by an HR Administrator other than the affected employee.
+        Other filings retain HR, Super Administrator, and same-department
+        supervisor review.
+      x-context: attendance
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Reviewed slip. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: The request is no longer pending. }
+  /overtime:
+    get:
+      operationId: listOvertime
+      summary: List visible overtime requests
+      description: Each row includes filed_by, filed_by_role and per-user can_review.
+      x-context: attendance
+      responses:
+        '200': { description: Visible overtime requests. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      operationId: createOvertime
+      summary: File an overtime request
+      description: HR and Super Administrators can file for a selected employee; other users file for themselves.
+      x-context: attendance
+      responses:
+        '201': { description: Pending request with recorded filer and role. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /overtime/payroll-pending:
     get:
       operationId: listPayrollPendingOvertime
@@ -357,6 +508,7 @@ paths:
     put:
       operationId: reviewOvertime
       summary: HR approves overtime with actual hours or rejects it
+      description: Super Administrator filings and requests without filer information require an HR Administrator other than the affected employee. Other filings retain existing HR and Super Administrator review.
       x-context: attendance
       parameters:
         - in: path
@@ -378,7 +530,7 @@ paths:
         '200': { description: Reviewed overtime request. }
         '400': { description: Invalid status or actual hours. }
         '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { description: HR or Super Administrator role required. }
+        '403': { description: Caller is not eligible to review this request. }
         '404': { description: Request not found. }
         '409': { description: Request is no longer pending. }
         '500': { $ref: '#/components/responses/Internal' }
@@ -409,6 +561,61 @@ paths:
         '404': { description: Request not found. }
         '409': { description: Request is paid or changed concurrently. }
         '500': { $ref: '#/components/responses/Internal' }
+  /saln:
+    get:
+      operationId: retiredSalnList
+      summary: SALN records are retired
+      x-context: compliance-records
+      responses:
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '410': { description: SALN records are retired; existing records are preserved. }
+    post:
+      operationId: retiredSalnCreate
+      summary: SALN records are retired
+      x-context: compliance-records
+      responses:
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '410': { description: SALN records are retired; existing records are preserved. }
+  /saln/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: integer }
+    get:
+      operationId: retiredSalnDetail
+      summary: SALN records are retired
+      x-context: compliance-records
+      responses:
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '410': { description: SALN records are retired; existing records are preserved. }
+    put:
+      operationId: retiredSalnUpdate
+      summary: SALN records are retired
+      x-context: compliance-records
+      responses:
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '410': { description: SALN records are retired; existing records are preserved. }
+    delete:
+      operationId: retiredSalnDelete
+      summary: SALN records are retired
+      x-context: compliance-records
+      responses:
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '410': { description: SALN records are retired; existing records are preserved. }
+  /saln/compliance/{year}:
+    get:
+      operationId: retiredSalnCompliance
+      summary: SALN records are retired
+      x-context: compliance-records
+      parameters:
+        - in: path
+          name: year
+          required: true
+          schema: { type: integer }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '410': { description: SALN records are retired; existing records are preserved. }
   /shift-changes:
     get:
       operationId: retiredShiftChangesList
@@ -897,7 +1104,8 @@ paths:
       description: |
         HR or a Super Administrator can change the account email address. A
         change invalidates existing sessions and attempts verification delivery
-        after the update commits.
+        after the update commits. Either may assign an account role. Demoting
+        or deactivating the last active Super Administrator is rejected.
       tags: [core-hr]
       x-context: core-hr
       parameters:
@@ -925,6 +1133,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { description: Employee not found. }
+        '409': { description: The change would remove the last active Super Administrator. }
         '500': { $ref: '#/components/responses/Internal' }
   /employees:
     post:
@@ -935,6 +1144,7 @@ paths:
         CSV and PDS XLSX import clients must identify each created account with
         their corresponding creation_source value.
         Origin is immutable; it cannot be supplied on employee updates.
+        The selected role is assigned at creation; it defaults to Regular Employee.
       tags: [core-hr]
       x-context: core-hr
       security: [{ bearerAuth: [] }]
@@ -952,7 +1162,7 @@ paths:
                 email: { type: string }
                 position: { type: string }
                 password: { type: string }
-                role: { type: string }
+                role: { type: string, enum: [Super Administrator, HR Administrator, Payroll Officer, Department Supervisor, Finance / Auditor, Regular Employee], default: Regular Employee }
                 pds: { type: object, nullable: true }
                 pds_record_id: { type: string, pattern: '^[1-9][0-9]*$' }
               additionalProperties: true
@@ -1380,6 +1590,209 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/Internal' }
+    post:
+      operationId: createLicense
+      summary: Submit renewal details
+      description: HR creates the record directly; a Super Administrator submits it for HR review.
+      x-context: compliance-records
+      responses:
+        '201': { description: HR-created renewal record. }
+        '202': { description: Pending review request; no renewal record has been created. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /internal-reports:
+    get:
+      operationId: listMyInternalReports
+      summary: List the authenticated employee's reports and processing statuses
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Own reports; excludes reviewer remarks and case details.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string }
+                    title: { type: string }
+                    description: { type: string }
+                    status: { type: string, enum: [Pending, Awaiting HR Approval, Case Opened, Closed] }
+                    created_at: { type: string }
+                    updated_at: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '413': { description: More than 1000 own reports. }
+    post:
+      operationId: submitInternalReport
+      summary: Submit an identified internal report
+      description: Select every named employee for conflict exclusion. The authenticated employee is always the reporter.
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, description]
+              properties:
+                title: { type: string, maxLength: 200 }
+                description: { type: string, maxLength: 10000 }
+                subject_emp_ids:
+                  type: array
+                  maxItems: 20
+                  uniqueItems: true
+                  items: { type: string }
+      responses:
+        '201': { description: Submitted report with Pending status. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /internal-reports/subjects:
+    get:
+      operationId: searchInternalReportSubjects
+      summary: Search employee names and IDs for conflict exclusion
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: search, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 100 } }
+      responses:
+        '200': { description: Up to 30 matching employee IDs and names. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /internal-reports/review:
+    get:
+      operationId: listInternalReportsForReview
+      summary: List reports available to an HR or Super Administrator
+      description: Excludes reports filed by or naming the reviewer; includes pending and the latest 100 processed reports.
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Eligible report details and review history. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { description: More than 1000 pending reports. }
+
+  /internal-reports/{id}/review:
+    put:
+      operationId: reviewInternalReport
+      summary: Close a report or initiate an administrative case
+      description: Named subjects and the reporter cannot review. Eligible HR and Super Administrators can open a case or close a report directly. Previously submitted report-linked cases awaiting HR approval remain in the HR-only queue.
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [Open Case, Close] }
+                emp_id: { type: string, description: Required when opening a case. }
+                case_type: { type: string, maxLength: 100, description: Required when opening a case. }
+                severity: { type: string, enum: [Minor, Moderate, Serious, Grave] }
+                remarks: { type: string, maxLength: 2000, description: Required when closing. }
+      responses:
+        '200': { description: Report ID and updated status. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Report is no longer pending. }
+
+  /administrative-cases:
+    post:
+      operationId: createAdministrativeCase
+      summary: Submit an administrative case
+      description: HR creates the record directly; a Super Administrator submits it for HR review.
+      x-context: compliance-records
+      responses:
+        '201': { description: HR-created case record. }
+        '202': { description: Pending review request; no case record has been created. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /administrative-cases/review-requests:
+    get:
+      operationId: listCaseReviewRequests
+      summary: List Super Administrator case submissions
+      description: HR and Super Administrators can see pending and the latest 100 reviewed submissions; can_review identifies eligible reviewers.
+      x-context: compliance-records
+      responses:
+        '200': { description: Review requests including submitted details and can_review. }
+        '400': { description: More than 1000 pending requests. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /licenses/review-requests:
+    get:
+      operationId: listLicenseReviewRequests
+      summary: List Super Administrator renewal submissions
+      description: HR and Super Administrators can see pending and the latest 100 reviewed submissions; can_review identifies eligible reviewers.
+      x-context: compliance-records
+      responses:
+        '200': { description: Review requests including submitted details, PDS eligibility snapshot and can_review. }
+        '400': { description: More than 1000 pending requests. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /administrative-cases/review-requests/{id}:
+    put:
+      operationId: reviewCaseSubmission
+      summary: Approve or reject a case submission
+      description: An HR Administrator other than the affected employee reviews the pending submission. Approval creates the case and records the decision in one transaction.
+      x-context: compliance-records
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [Approved, Rejected] }
+                remarks: { type: string, nullable: true, maxLength: 2000, description: Required for rejection. }
+      responses:
+        '200': { description: Reviewed submission including result_id on approval. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Submission was already reviewed. }
+  /licenses/review-requests/{id}:
+    put:
+      operationId: reviewLicenseSubmission
+      summary: Approve or reject a renewal submission
+      description: An HR Administrator other than the affected employee reviews the pending submission. Approval creates the renewal and records the decision atomically; changed PDS eligibility requires a new request.
+      x-context: compliance-records
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [Approved, Rejected] }
+                remarks: { type: string, nullable: true, maxLength: 2000, description: Required for rejection. }
+      responses:
+        '200': { description: Reviewed submission including result_id on approval. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Submission already reviewed or PDS eligibility changed. }
 
   /licenses/{id}:
     get:
@@ -1899,13 +2312,128 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
 
+  /dtr-corrections:
+    get:
+      operationId: listDtrCorrections
+      summary: List DTR corrections visible to the caller
+      description: |
+        Super Administrators, HR Administrators and Payroll Officers see all
+        requests; supervisors see their department; others see their own.
+        Each request includes `filed_by`, `filed_by_role`, `approved_value`
+        `review_remarks` and `can_review`. Older requests without filing metadata can only be
+        reviewed by a Super Administrator.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: correction_date_from, in: query, schema: { type: string, format: date } }
+        - { name: correction_date_to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Visible correction requests with review eligibility.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - { $ref: '#/components/schemas/DtrCorrection' }
+                    - type: object
+                      required: [can_review]
+                      properties:
+                        can_review: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/Internal' }
+    post:
+      operationId: createDtrCorrection
+      summary: File a DTR correction
+      description: |
+        The filing account and role are recorded at submission. Employees may
+        file their own corrections; HR and Super Administrators may file for
+        another employee. correction_date must match the selected attendance record.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [emp_id, attendance_id, correction_date, field_to_correct, corrected_value, reason]
+              properties:
+                emp_id: { type: string }
+                attendance_id: { type: integer }
+                correction_date: { type: string, format: date }
+                field_to_correct: { type: string, enum: [time_in, time_out, status] }
+                current_value: { type: string, nullable: true }
+                corrected_value: { type: string, maxLength: 100 }
+                reason: { type: string }
+                remarks: { type: string, nullable: true }
+      responses:
+        '201':
+          description: Created pending correction.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DtrCorrection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /dtr-corrections/{id}/approve:
+    put:
+      operationId: reviewDtrCorrection
+      summary: Approve or reject a pending DTR correction
+      description: |
+        Super Administrator filings require an HR Administrator other than the
+        affected employee. HR and Payroll may review other users' requests unless
+        filed by HR, Payroll, or Super Administrator; they cannot review a
+        request they filed or one for their own DTR. Super Administrators review
+        other eligible filings. Requests
+        without filing metadata are restricted to Super Administrators.
+        On approval, `approved_value` optionally revises the requested value;
+        the original `corrected_value` and filing remarks are retained;
+        review remarks are stored separately as `review_remarks`. The final value and
+        request status are updated atomically. Rejection requires remarks.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [Approved, Rejected] }
+                remarks: { type: string, nullable: true }
+                approved_value: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: Reviewed correction.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DtrCorrection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: The request has already been reviewed. }
+        '500': { $ref: '#/components/responses/Internal' }
+
   /dtr-corrections/{id}/upload:
     post:
       operationId: uploadDtrCorrectionDocument
       summary: Upload a supporting document to an existing DTR correction
       description: |
         Roles: the owning employee, Super Administrator or HR Administrator.
-        One multipart `file`, at most 5 MB: PDF, JPG, JPEG or PNG.
+        One multipart `file`, at most 10 MiB: PDF, JPG, JPEG or PNG.
         Extension and leading-byte signature must match; empty or generic browser
         MIME values are accepted for valid content. Upload MIME is normalized
         from the validated extension; the existing record stores only a filename.
@@ -1926,6 +2454,27 @@ paths:
       responses:
         '200': { description: 'Existing response shape: { message, filename, correction }.' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /dtr-corrections/{id}/document:
+    get:
+      operationId: downloadDtrCorrectionDocument
+      summary: Download a DTR correction's supporting document
+      description: Available to the DTR owner, Super Administrators, HR, Payroll and supervisors.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Supporting document.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -2133,6 +2682,29 @@ components:
         the stored response instead of applying the write again.
 
   schemas:
+    DtrCorrection:
+      type: object
+      required: [id, correction_id, emp_id, attendance_id, correction_date, field_to_correct, corrected_value, reason, status]
+      properties:
+        id: { type: integer }
+        correction_id: { type: string }
+        emp_id: { type: string }
+        attendance_id: { type: integer }
+        correction_date: { type: string, format: date }
+        field_to_correct: { type: string }
+        current_value: { type: string, nullable: true }
+        corrected_value: { type: string }
+        reason: { type: string }
+        remarks: { type: string, nullable: true }
+        filed_by: { type: string, nullable: true }
+        filed_by_role: { type: string, nullable: true }
+        status: { type: string, enum: [Pending, Approved, Rejected] }
+        approved_by: { type: string, nullable: true }
+        approved_date: { type: string, format: date, nullable: true }
+        approved_value: { type: string, nullable: true }
+        review_remarks: { type: string, nullable: true }
+        supporting_document: { type: string, nullable: true }
+        created_at: { type: string }
     TimeClockStatus:
       type: object
       required: [date, manilaTime, record, blockedReason, canClockIn, canClockOut, isFriday, dailyDebug]

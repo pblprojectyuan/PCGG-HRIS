@@ -22,7 +22,7 @@ describe('attendance pass slip service', () => {
         date_from: '2026-01-01', date_to: '2026-01-31', status: 'Pending',
       });
 
-      expect(rows).toEqual([{ id: 1 }]);
+      expect(rows).toEqual([{ id: 1, can_review: false }]);
       const [sql, params] = pool.query.mock.calls[0];
       expect(sql).toContain('WHERE ps.emp_id = $1');
       expect(sql).toContain('ps.date >= $2');
@@ -86,13 +86,23 @@ describe('attendance pass slip service', () => {
       expect(result).toEqual({ id: 3, status: 'Pending' });
       const params = pool.query.mock.calls[1][1];
       expect(params[0]).toMatch(/^PS001\d+$/);
-      expect(params.slice(1)).toEqual(['PCGG-2024-001', '2026-06-10', '09:00', '10:00', 'CSC', 'Errand', null]);
+      expect(params.slice(1)).toEqual(['PCGG-2024-001', '2026-06-10', '09:00', '10:00', 'CSC', 'Errand', null, employee.emp_id, employee.role]);
       expect(pool.query.mock.calls[2][1][1]).toBe('PASS_SLIP_SUBMITTED');
     });
   });
 
   describe('reviewPassSlip', () => {
-    const slip = { id: 1, emp_id: 'PCGG-2024-001', date: '2026-06-10', pass_slip_id: 'PS1' };
+    const slip = { id: 1, emp_id: 'PCGG-2024-001', date: '2026-06-10', pass_slip_id: 'PS1', status: 'Pending', filed_by: 'PCGG-2024-001', filed_by_role: 'Regular Employee' };
+
+    test.each([null, 'Super Administrator'])('limits legacy or %s filings to a different HR reviewer', async role => {
+      const request = { ...slip, filed_by: role ? 'SUPER-1' : null, filed_by_role: role };
+      for (const reviewer of [{ emp_id: 'SUPER-2', role: 'Super Administrator' }, { emp_id: request.emp_id, role: 'HR Administrator' }]) {
+        pool.query.mockResolvedValueOnce({ rows: [request] });
+        await expect(service.reviewPassSlip(reviewer, 1, { status: 'Rejected' })).rejects.toMatchObject({ status: 403 });
+      }
+      pool.query.mockResolvedValueOnce({ rows: [request] }).mockResolvedValueOnce({ rows: [{ id: 1 }] }).mockResolvedValueOnce({ rows: [] });
+      await expect(service.reviewPassSlip(admin, 1, { status: 'Rejected' })).resolves.toBeTruthy();
+    });
 
     test('404 for unknown slip', async () => {
       pool.query.mockResolvedValueOnce({ rows: [] });

@@ -6,23 +6,65 @@ const AuthContext = createContext(null)
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [restoreError, setRestoreError] = useState('')
 
   useEffect(() => {
+    let active = true
+    let finished = false
+    let inFlight = false
+    let retry
+    let controller
+    let delay = 5000
     const restoreSession = async () => {
+      if (!active || finished || inFlight) return
       const token = getToken()
-      if (token) {
-        try {
-          const userData = await apiGet('/auth/me')
+      if (!token) {
+        finished = true
+        setLoading(false)
+        return
+      }
+      inFlight = true
+      controller = new AbortController()
+      const timeout = window.setTimeout(() => controller.abort(), 15000)
+      try {
+        const userData = await apiGet('/auth/me', { signal: controller.signal })
+        if (active) {
+          finished = true
           setUser(userData)
           sessionStorage.setItem('hris_user', JSON.stringify(userData))
-        } catch {
-          clearToken()
-          sessionStorage.removeItem('hris_user')
+          setRestoreError('')
+          setLoading(false)
         }
+      } catch (error) {
+        if (!active) return
+        if (!getToken()) {
+          finished = true
+          setLoading(false)
+        } else {
+          setRestoreError(`Unable to restore your session: ${error.message}. Retrying automatically.`)
+          retry = window.setTimeout(restoreSession, delay)
+          delay = Math.min(delay * 2, 30000)
+        }
+      } finally {
+        window.clearTimeout(timeout)
+        inFlight = false
       }
-      setLoading(false)
     }
+    const retryNow = () => {
+      if (finished || document.visibilityState !== 'visible') return
+      window.clearTimeout(retry)
+      restoreSession()
+    }
+    window.addEventListener('online', retryNow)
+    document.addEventListener('visibilitychange', retryNow)
     restoreSession()
+    return () => {
+      active = false
+      window.clearTimeout(retry)
+      if (controller) controller.abort()
+      window.removeEventListener('online', retryNow)
+      document.removeEventListener('visibilitychange', retryNow)
+    }
   }, [])
 
   const applySession = (data) => {
@@ -96,7 +138,7 @@ export function AuthProvider({ children }) {
             animation: 'hris-spin 0.8s linear infinite',
           }}
         />
-        <p style={{ margin: 0, fontSize: 14 }}>Loading session…</p>
+        <p style={{ margin: 0, fontSize: 14 }} role="status">{restoreError || 'Loading session...'}</p>
         <style>{`@keyframes hris-spin { to { transform: rotate(360deg); } }`}</style>
       </div>
     )

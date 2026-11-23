@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { THEMES, useTheme } from '../../context/ThemeContext'
@@ -8,6 +8,7 @@ import { updateFormattedPDSInput, pdsInputMaxLength } from '../../utils/pdsValid
 import PageGuide from '../../components/PageGuide'
 import ProfileAvatar from '../../components/ProfileAvatar'
 import ProfilePhotoControls from '../../components/ProfilePhotoControls'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 import './Settings.css'
 
 const CONTACT_FIELDS = [
@@ -17,6 +18,7 @@ const CONTACT_FIELDS = [
 ]
 
 export default function Settings() {
+  const reconnectVersion = useReconnectVersion()
   const { user } = useAuth()
   const { theme } = useTheme()
   const employeeId = user?.emp_id
@@ -32,26 +34,36 @@ export default function Settings() {
   const [needsReload, setNeedsReload] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [retry, setRetry] = useState(0)
+  const draftRef = useRef(draft)
+  const profileRef = useRef(profile)
+  const savingRef = useRef(saving)
+  const loadSequence = useRef(0)
+  draftRef.current = draft
+  profileRef.current = profile
+  savingRef.current = saving
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
+    const sequence = ++loadSequence.current
     setLoadError('')
-    setProfile(null)
     async function load() {
       try {
         if (!endpoint) throw new Error('No linked employee record.')
         const employee = await apiGet(endpoint)
         if (employee?.emp_id !== employeeId) throw new Error('Employee profile response did not match the signed-in user.')
-        if (!cancelled) {
+        if (!cancelled && sequence === loadSequence.current && !savingRef.current) {
+          const original = profileContactValues(profileRef.current)
+          const hasDraft = PROFILE_CONTACT_KEYS.some(key => draftRef.current[key] !== original[key])
           setProfile(employee)
-          setDraft(profileContactValues(employee))
-          setSubmitted(false)
+          if (!hasDraft) {
+            setDraft(profileContactValues(employee))
+            setSubmitted(false)
+            setSaveError('')
+          }
           setNeedsReload(false)
-          setSaveError('')
         }
       } catch (err) {
-        if (!cancelled) {
+        if (!cancelled && sequence === loadSequence.current && !savingRef.current) {
           console.error('Settings profile load failed:', err)
           setLoadError(endpoint ? 'Your profile could not be loaded. Try again, or contact HR if the problem continues.'
             : 'Your account is not linked to an employee record. Contact HR to set up your profile.')
@@ -62,7 +74,7 @@ export default function Settings() {
     }
     load()
     return () => { cancelled = true }
-  }, [endpoint, employeeId, retry])
+  }, [endpoint, employeeId, retry, reconnectVersion])
 
   const errors = profileContactErrors(draft)
   const original = profileContactValues(profile)
@@ -76,6 +88,7 @@ export default function Settings() {
     setSaveError('')
     setWarnings([])
     if (Object.values(errors).some(Boolean)) return
+    loadSequence.current += 1
     setSaving(true)
     let committed = false
     try {

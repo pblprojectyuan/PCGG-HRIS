@@ -852,12 +852,13 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
                 <div style={{ flex:1 }}>
                   <p style={{ margin:'0 0 8px', fontSize:13 }}>{q.text}</p>
                   {editing ? (
-                    <div style={{ display:'flex', gap:16, marginBottom:8 }}>
+                    <div style={{ display:'flex', flexWrap:'wrap', gap:16, marginBottom:8 }}>
                       {['Yes','No'].map(opt => (
-                        <label key={opt} style={{ display:'flex', alignItems:'center', gap:6, cursor:'pointer', fontSize:13 }}>
+                        <label key={opt} style={{ display:'inline-flex', alignItems:'center', gap:6, cursor:'pointer', fontSize:13, whiteSpace:'nowrap' }}>
                           <input
                             type="radio"
                             name={q.key}
+                            style={{ width:'auto', flex:'none', padding:0, margin:0 }}
                             checked={answer.answer === opt}
                             onChange={() => setQuestion(q.key, 'answer', opt)}
                           />

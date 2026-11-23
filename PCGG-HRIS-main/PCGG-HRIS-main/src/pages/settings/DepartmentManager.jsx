@@ -4,6 +4,7 @@ import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import DivisionRosterModal from '../organization/DivisionRosterModal'
 import { DivisionTable, AddDivisionModal } from '../organization/OrgStructure'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 // ── Department roster modal: official plantilla vs actually deployed ──
 function DepartmentRosterModal({ department, onClose }) {
@@ -81,6 +82,7 @@ function DepartmentRosterModal({ department, onClose }) {
 }
 
 export default function DepartmentManager() {
+  const reconnectVersion = useReconnectVersion()
   const [departments, setDepartments] = useState([])
   const [divisions, setDivisions] = useState([])
   const [loading, setLoading] = useState(true)
@@ -92,18 +94,22 @@ export default function DepartmentManager() {
   const { modal, showError, showConfirm } = useModal()
 
   useEffect(() => {
-    loadDepartments()
-  }, [])
+    let active = true
+    loadDepartments(() => active)
+    return () => { active = false }
+  }, [reconnectVersion])
 
-  const loadDepartments = async () => {
+  const loadDepartments = async (isActive = () => true) => {
     try {
       const [depts, divs] = await Promise.all([apiGet('/departments'), apiGet('/divisions')])
-      setDepartments(depts)
-      setDivisions(divs)
+      if (isActive()) {
+        setDepartments(depts)
+        setDivisions(divs)
+      }
     } catch (err) {
-      console.error('Error loading departments:', err)
+      if (isActive()) console.error('Error loading departments:', err)
     } finally {
-      setLoading(false)
+      if (isActive()) setLoading(false)
     }
   }
 

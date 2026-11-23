@@ -8,7 +8,7 @@ import { apiGet } from '../utils/api'
 vi.mock('../utils/api', async importOriginal => ({ ...await importOriginal(), apiGet: vi.fn() }))
 const emptyData = () => ({
   pending_total: 0,
-  queues: ['pass-slips', 'overtime', 'shift-changes', 'dtr-corrections'].map(key => ({ key, total: 0, rows: [] })),
+  queues: ['pass-slips', 'overtime', 'shift-changes', 'dtr-corrections', 'internal-reports', 'administrative-cases', 'licenses'].map(key => ({ key, total: 0, rows: [] })),
   incomplete_proofs: { total: 0, page: 1, per_page: 5, rows: [] },
 })
 const open = () => render(<MemoryRouter><DashboardRequests /></MemoryRouter>)
@@ -29,9 +29,11 @@ test('shows a loading state instead of claiming there are no requests', () => {
 test('renders separate empty queues with module links', async () => {
   open()
   expect(await screen.findByText('No employees with missing certification proof.')).toBeTruthy()
-  expect(screen.getAllByText('No pending requests.')).toHaveLength(3)
-  expect(screen.getAllByRole('table')).toHaveLength(4)
+  expect(screen.getAllByText('No pending requests.')).toHaveLength(6)
+  expect(screen.getAllByRole('table')).toHaveLength(7)
   expect(screen.getByRole('link', { name: 'View all O.B. slips' }).getAttribute('href')).toBe('/pass-slips')
+  expect(screen.getByRole('link', { name: 'View all Administrative cases' }).getAttribute('href')).toBe('/administrative-cases')
+  expect(screen.getByRole('link', { name: 'View all License renewals' }).getAttribute('href')).toBe('/licenses')
   expect(screen.queryByRole('link', { name: 'View all Shift changes' })).toBeNull()
 })
 

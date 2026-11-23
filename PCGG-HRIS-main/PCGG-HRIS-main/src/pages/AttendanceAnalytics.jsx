@@ -7,6 +7,7 @@ import { CHART_THEMES } from '../utils/chart-theme'
 import { buildAnalyticsDemoAttendance } from '../modules/core-hr/analytics-demo'
 import { attendanceMonthDays, attendanceRangeMonths, philippineToday, summarizeAttendanceRange } from '../modules/core-hr/attendance-analytics'
 import AttendanceDateRange, { formatAttendanceDate } from '../components/AttendanceDateRange'
+import useReconnectVersion from '../hooks/useReconnectVersion'
 import './WorkforceDemographics.css'
 import './AttendanceAnalytics.css'
 
@@ -18,6 +19,7 @@ const initialRange = () => {
 }
 
 export default function AttendanceAnalytics({ demo, employees }) {
+  const reconnectVersion = useReconnectVersion()
   const { getAttendance } = useData()
   const { theme } = useTheme()
   const themeColors = CHART_THEMES[theme]
@@ -51,7 +53,7 @@ export default function AttendanceAnalytics({ demo, employees }) {
     }
     load()
     return () => { cancelled = true }
-  }, [demo, monthsKey, retry, getAttendance])
+  }, [demo, monthsKey, retry, getAttendance, reconnectVersion])
 
   const summary = useMemo(() => {
     const records = demo ? monthsKey.split(',').flatMap(month => buildAnalyticsDemoAttendance(employees, month))

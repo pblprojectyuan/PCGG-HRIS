@@ -65,7 +65,7 @@ describe('attendance overtime service', () => {
 
     expect(result).toEqual(resultRow);
     expect(pool.query.mock.calls[0][1]).toEqual([
-      'OT000123456789', 'EMP-0001', '2026-10-01', 2, 'Urgent work', null, 'Pay', null,
+      'OT000123456789', 'EMP-0001', '2026-10-01', 2, 'Urgent work', null, 'Pay', null, 'EMP-0001', 'Regular Employee',
     ]);
     expect(pool.query.mock.calls[1][1][1]).toBe('OVERTIME_SUBMITTED');
     dateNow.mockRestore();
@@ -91,6 +91,17 @@ describe('attendance overtime service', () => {
     expect(result).toEqual({ id: 1, status: 'Approved' });
     expect(pool.query.mock.calls[1][1]).toEqual(['1', 'Approved', 'HR-1', 'Approved', 3]);
     expect(pool.query.mock.calls[2][1][1]).toBe('OVERTIME_APPROVED');
+  });
+
+  test.each([null, 'Super Administrator'])('limits legacy or %s filings to a different HR reviewer', async role => {
+    const request = { id: 1, emp_id: 'HR-SELF', overtime_id: 'OT-1', status: 'Pending',
+      filed_by: role ? 'SUPER-1' : null, filed_by_role: role };
+    for (const reviewer of [{ emp_id: 'SUPER-2', role: 'Super Administrator' }, { emp_id: 'HR-SELF', role: 'HR Administrator' }]) {
+      pool.query.mockResolvedValueOnce({ rows: [request] });
+      await expect(service.reviewRequest(1, reviewer, { status: 'Rejected' })).rejects.toMatchObject({ status: 403 });
+    }
+    pool.query.mockResolvedValueOnce({ rows: [request] }).mockResolvedValueOnce({ rows: [{ id: 1 }] }).mockResolvedValueOnce({ rows: [] });
+    await expect(service.reviewRequest(1, { emp_id: 'HR-OTHER', role: 'HR Administrator' }, { status: 'Rejected' })).resolves.toBeTruthy();
   });
 
   test('returns null when reviewing an unknown request', async () => {

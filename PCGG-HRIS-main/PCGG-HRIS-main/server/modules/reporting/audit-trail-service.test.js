@@ -59,9 +59,18 @@ describe('audit trail service', () => {
 
     const logs = await service.listTrail({});
 
-    expect(pool.query.mock.calls[0][1]).toEqual([100, 0]);
+    expect(pool.query.mock.calls[0][1]).toEqual([100, 0, null]);
     expect(logs[0]).toMatchObject({ subject_name: 'Ada L', performer_name: 'E2' });
     expect(logs[1]).toMatchObject({ subject_name: 'E3', performer_name: 'Bob B' });
+  });
+
+  test('filters linked report and case audit entries for conflicted users', async () => {
+    pool.query.mockResolvedValue({ rows: [] });
+    await service.listTrail({}, { emp_id: 'HR-1' });
+    expect(pool.query.mock.calls[0][0]).toContain("at.entity_type = 'internal_report'");
+    expect(pool.query.mock.calls[0][0]).toContain("at.entity_type = 'administrative_case'");
+    expect(pool.query.mock.calls[0][0]).toContain('ANY(ir.subject_emp_ids)');
+    expect(pool.query.mock.calls[0][1]).toEqual([100, 0, 'HR-1']);
   });
 
   test('listSalaryGradeTrail adds only supplied filters as bound parameters', async () => {
@@ -108,7 +117,7 @@ describe('audit trail service', () => {
       pool.query.mockResolvedValue({ rows: Array.from({ length: 500 }, () => ({ id: 1 })) });
       await expect(service[method]({ limit, offset: '0' })).resolves.toHaveLength(500);
       expect(pool.query.mock.calls[0][0]).toMatch(/LIMIT 501$/);
-      expect(pool.query.mock.calls[0][1].slice(-2)).toEqual([500, 0]);
+      expect(method === 'listTrail' ? pool.query.mock.calls[0][1].slice(0, 2) : pool.query.mock.calls[0][1].slice(-2)).toEqual([500, 0]);
     });
 
     test.each([
@@ -128,7 +137,7 @@ describe('audit trail service', () => {
     test('retains the lower page-size boundary and positive offsets', async () => {
       pool.query.mockResolvedValue({ rows: [{ id: 1 }] });
       await expect(service[method]({ limit: '1', offset: '10' })).resolves.toHaveLength(1);
-      expect(pool.query.mock.calls[0][1].slice(-2)).toEqual([1, 10]);
+      expect(method === 'listTrail' ? pool.query.mock.calls[0][1].slice(0, 2) : pool.query.mock.calls[0][1].slice(-2)).toEqual([1, 10]);
     });
 
     test('rejects unexpected sentinel overflow instead of truncating', async () => {

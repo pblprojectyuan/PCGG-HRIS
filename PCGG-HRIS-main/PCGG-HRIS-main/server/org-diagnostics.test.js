@@ -46,7 +46,7 @@ const pds = {
 };
 
 test('PDS sanitizer preserves the complete supported field contract', () => {
-  expect(sanitizePDS(pds).pds).toMatchObject(pds);
+  expect(sanitizePDS(pds).pds).toMatchObject({ ...pds, tin_no: '123123123' });
 });
 test.each([{ children: [null] }, { learning_development: {} }, { education: 'invalid' }, []])('malformed PDS shapes are rejected explicitly: %j', value => {
   expect(() => sanitizePDS(value)).toThrow(/PDS/);

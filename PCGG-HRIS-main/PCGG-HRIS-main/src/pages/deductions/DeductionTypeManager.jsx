@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { apiGet, apiPost, apiPut } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 import {
   DEDUCTION_CATEGORIES,
   DEDUCTION_FREQUENCIES,
@@ -12,6 +13,7 @@ import {
 } from '../../modules/compensation/deduction-catalog'
 
 export default function DeductionTypeManager() {
+  const reconnectVersion = useReconnectVersion()
   const [deductionTypes, setDeductionTypes] = useState([])
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
@@ -22,27 +24,29 @@ export default function DeductionTypeManager() {
   const { modal, showError, showConfirm } = useModal()
 
   useEffect(() => {
-    loadDeductionTypes()
-    loadEmploymentTypes()
-  }, [])
+    let active = true
+    loadDeductionTypes(() => active)
+    loadEmploymentTypes(() => active)
+    return () => { active = false }
+  }, [reconnectVersion])
 
-  const loadDeductionTypes = async () => {
+  const loadDeductionTypes = async (isActive = () => true) => {
     try {
       const data = await apiGet('/deductions/types')
-      setDeductionTypes(data)
+      if (isActive()) setDeductionTypes(data)
     } catch (err) {
-      console.error('Error loading deduction types:', err)
+      if (isActive()) console.error('Error loading deduction types:', err)
     } finally {
-      setLoading(false)
+      if (isActive()) setLoading(false)
     }
   }
 
-  const loadEmploymentTypes = async () => {
+  const loadEmploymentTypes = async (isActive = () => true) => {
     try {
       const data = await apiGet('/employment-types?is_active=true')
-      setEmploymentTypes(data)
+      if (isActive()) setEmploymentTypes(data)
     } catch (err) {
-      console.error('Error loading employment types:', err)
+      if (isActive()) console.error('Error loading employment types:', err)
     }
   }
 

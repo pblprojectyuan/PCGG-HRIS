@@ -27,6 +27,19 @@ describe('compliance-records administrative case service', () => {
     expect(pool.query.mock.calls[0][0]).not.toContain('WHERE');
   });
 
+  test('case reads and writes exclude the reporter and named employees of linked reports', async () => {
+    pool.query.mockResolvedValue({ rows: [] });
+    await service.listCases({}, user);
+    await expect(service.getCase(7, user)).rejects.toMatchObject({ status: 404 });
+    await expect(service.updateCase(user, 7, {})).rejects.toMatchObject({ status: 404 });
+    await expect(service.deleteCase(user, 7)).rejects.toMatchObject({ status: 404 });
+    for (const [sql, params] of pool.query.mock.calls.filter(([sql]) => !sql.startsWith('DELETE FROM'))) {
+      expect(sql).toContain('ir.filed_by');
+      expect(sql).toContain('ANY(ir.subject_emp_ids)');
+      expect(params).toContain('HR-1');
+    }
+  });
+
   test('getCase returns the case or a 404', async () => {
     pool.query.mockResolvedValueOnce({ rows: [{ id: 1 }] });
     expect(await service.getCase(1)).toEqual({ id: 1 });
@@ -226,11 +239,12 @@ describe('compliance-records administrative case service', () => {
   });
 
   test('deleteCase returns 404 or audits the deletion', async () => {
-    pool.query.mockResolvedValueOnce({ rows: [] });
+    pool.query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [] });
     await expect(service.deleteCase(user, 1)).rejects.toMatchObject({ status: 404 });
 
-    pool.query.mockResolvedValueOnce({ rows: [{ id: 1, case_number: 'C' }] }).mockResolvedValueOnce({ rows: [] });
+    pool.query.mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: 1, case_number: 'C' }] }).mockResolvedValueOnce({ rows: [] });
     await service.deleteCase(user, 1);
-    expect(pool.query.mock.calls[2][1][1]).toBe('CASE_DELETED');
+    expect(pool.query.mock.calls[4][1][1]).toBe('CASE_DELETED');
   });
 });

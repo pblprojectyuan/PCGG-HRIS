@@ -13,6 +13,7 @@ import {
 } from '../../modules/compensation/payroll-register'
 import './PayrollRegister.css'
 import EmployeeTable from '../../components/EmployeeTable'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 const money = value => Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 // Zero shows as a dash and negatives in brackets, the way registers are read.
@@ -20,6 +21,7 @@ const amount = value => (!value ? '—' : value < 0 ? `(${money(-value)})` : mon
 const sumOf = (statements, pick) => statements.reduce((total, statement) => total + pick(statement), 0)
 
 export default function PayrollRegister() {
+  const reconnectVersion = useReconnectVersion()
   const { getPayrollRecords, getEmployees } = useData()
   const { user, isPayroll, isHR } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -60,7 +62,7 @@ export default function PayrollRegister() {
     }
     load()
     return () => { cancelled = true }
-  }, [canView])
+  }, [canView, reconnectVersion])
 
   const nameOf = empId => {
     const employee = employees.find(item => item.emp_id === empId)

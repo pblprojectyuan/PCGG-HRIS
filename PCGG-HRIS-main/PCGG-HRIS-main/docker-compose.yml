@@ -66,8 +66,8 @@ services:
   # ---------------------------------------------------------------------------
   app:
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ../..
+      dockerfile: PCGG-HRIS-main/PCGG-HRIS-main/Dockerfile
       target: runtime
       args:
         VITE_API_BASE: ""

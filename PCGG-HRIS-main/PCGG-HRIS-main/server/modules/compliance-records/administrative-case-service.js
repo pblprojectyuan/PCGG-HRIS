@@ -20,7 +20,7 @@ function normalizeCaseTypeName(value) {
   return name;
 }
 
-function createAdministrativeCaseService(pool) {
+function createAdministrativeCaseService(pool, { strictAudit = false } = {}) {
   async function audit(values) {
     try {
       await pool.query(
@@ -30,16 +30,22 @@ function createAdministrativeCaseService(pool) {
         values
       );
     } catch (auditError) {
+      if (strictAudit) throw auditError;
       console.error('Error logging audit trail:', auditError);
     }
   }
 
   // Filters: emp_id, status, severity, date_from, date_to
-  async function listCases(filters = {}) {
+  async function listCases(filters = {}, user) {
     const { emp_id, status, severity, date_from, date_to } = filters;
 
     const conditions = [];
     const params = [];
+    if (user) {
+      params.push(user.emp_id);
+      conditions.push(`NOT EXISTS (SELECT 1 FROM internal_reports ir WHERE ir.case_id = ac.id
+        AND (ir.filed_by = $${params.length} OR $${params.length} = ANY(ir.subject_emp_ids)))`);
+    }
 
     if (emp_id) {
       params.push(emp_id);
@@ -83,7 +89,7 @@ function createAdministrativeCaseService(pool) {
     return result.rows;
   }
 
-  async function getCase(id) {
+  async function getCase(id, user) {
     const result = await pool.query(
       `SELECT
          ac.*,
@@ -91,8 +97,10 @@ function createAdministrativeCaseService(pool) {
          e.last_name
        FROM administrative_cases ac
        JOIN employees e ON e.emp_id = ac.emp_id
-       WHERE ac.id = $1`,
-      [id]
+       WHERE ac.id = $1 AND NOT EXISTS (
+         SELECT 1 FROM internal_reports ir WHERE ir.case_id = ac.id
+         AND (ir.filed_by = $2 OR $2 = ANY(ir.subject_emp_ids)))`,
+      [id, user?.emp_id || null]
     );
 
     if (result.rows.length === 0) {
@@ -143,8 +151,7 @@ function createAdministrativeCaseService(pool) {
     return (await findExisting()).rows[0];
   }
 
-  // Auto-generates case_number; is_confidential is always true on creation
-  async function createCase(user, data = {}) {
+  async function validateNewCase(data = {}, { allowPastFilingDate = false } = {}) {
     const {
       emp_id,
       case_type,
@@ -176,7 +183,7 @@ function createAdministrativeCaseService(pool) {
     if (!filed_date) {
       throw createError('Filed date is required.', 400);
     }
-    if (filed_date < manilaToday()) {
+    if (!allowPastFilingDate && filed_date < manilaToday()) {
       throw createError('Filed date cannot be in the past.', 400);
     }
 
@@ -184,7 +191,14 @@ function createAdministrativeCaseService(pool) {
     if (employee.rows.length === 0) {
       throw createError('Selected employee was not found.', 400);
     }
+    return { caseTypeName, filed_date };
+  }
 
+  // Auto-generates case_number; is_confidential is always true on creation
+  async function createCase(user, data = {}, { approvedRequest = false } = {}) {
+    const { emp_id, severity, filed_by, description, status, resolution, resolution_date,
+      resolved_by, penalty, documents } = data;
+    const { caseTypeName, filed_date } = await validateNewCase(data, { allowPastFilingDate: approvedRequest });
     const caseType = await resolveCaseType(user, caseTypeName);
 
     // The next number follows the highest one issued this year, so deleted cases
@@ -218,6 +232,7 @@ function createAdministrativeCaseService(pool) {
       );
 
       try {
+        if (strictAudit) await pool.query('SAVEPOINT case_number_attempt');
         result = await pool.query(
           `INSERT INTO administrative_cases
              (case_number, emp_id, case_type, case_type_id, severity, filed_date, filed_by,
@@ -230,6 +245,7 @@ function createAdministrativeCaseService(pool) {
       } catch (err) {
         const numberCollision = err.code === '23505' && err.constraint === 'administrative_cases_case_number_key';
         if (!numberCollision || attempt >= 5) throw err;
+        if (strictAudit) await pool.query('ROLLBACK TO SAVEPOINT case_number_attempt');
       }
     }
 
@@ -290,8 +306,10 @@ function createAdministrativeCaseService(pool) {
     const caseTypeName = provided(case_type) ? normalizeCaseTypeName(case_type) : undefined;
 
     const oldResult = await pool.query(
-      'SELECT * FROM administrative_cases WHERE id = $1',
-      [id]
+      `SELECT * FROM administrative_cases ac WHERE id = $1 AND NOT EXISTS (
+         SELECT 1 FROM internal_reports ir WHERE ir.case_id = ac.id
+         AND (ir.filed_by = $2 OR $2 = ANY(ir.subject_emp_ids)))`,
+      [id, user.emp_id]
     );
 
     if (oldResult.rows.length === 0) {
@@ -359,6 +377,11 @@ function createAdministrativeCaseService(pool) {
 
   // NOTE: hard delete preserved from the original route (out of scope to convert)
   async function deleteCase(user, id) {
+    const restricted = await pool.query(
+      `SELECT 1 FROM internal_reports ir WHERE ir.case_id = $1
+       AND (ir.filed_by = $2 OR $2 = ANY(ir.subject_emp_ids))`, [id, user.emp_id]
+    );
+    if (restricted.rows.length) throw createError('Administrative case not found.', 404);
     const result = await pool.query(
       'DELETE FROM administrative_cases WHERE id = $1 RETURNING *',
       [id]
@@ -385,7 +408,7 @@ function createAdministrativeCaseService(pool) {
     ]);
   }
 
-  return { listCases, listCaseTypes, getCase, createCase, updateCase, deleteCase };
+  return { listCases, listCaseTypes, getCase, validateNewCase, createCase, updateCase, deleteCase };
 }
 
 function createError(message, status = 400) {

@@ -1,10 +1,13 @@
+const { validateAccountRole } = require('./account-roles');
+
 function createIdentityService({ hashPassword }) {
-  async function createEmployeeUser(client, { emp_id, password }) {
+  async function createEmployeeUser(client, { emp_id, password, role = 'Regular Employee' }) {
+    validateAccountRole(role);
     // Create user credentials
     const passwordHash = await hashPassword(password || 'pcgg1234', 12);
     await client.query(
       'INSERT INTO users (emp_id, password_hash, role, email_verified, must_change_password) VALUES ($1, $2, $3, FALSE, TRUE)',
-      [emp_id, passwordHash, 'Regular Employee']
+      [emp_id, passwordHash, role]
     );
   }
 

@@ -1,13 +1,17 @@
 import { useState, useEffect } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useLocation, useParams, Link } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
 import { apiGet } from '../../utils/api'
 import { buildPayrollStatement } from '../../modules/compensation/payroll-statement'
 import PageGuide from '../../components/PageGuide'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 export default function Payslip() {
+  const reconnectVersion = useReconnectVersion()
   const { payrollId } = useParams()
+  const personalView = useLocation().pathname.startsWith('/my-payslips/')
+  const backPath = personalView ? '/my-payslips' : '/payroll'
   const { getEmployee } = useData()
   const { user, isHR, isPayroll } = useAuth()
   const [p, setP] = useState(null)
@@ -17,37 +21,42 @@ export default function Payslip() {
   const [deductionLabels, setDeductionLabels] = useState({})
   const [loading, setLoading] = useState(true)
   const [accessDenied, setAccessDenied] = useState(false)
+  const [loadError, setLoadError] = useState('')
   const [isArchived, setIsArchived] = useState(false)
 
   useEffect(() => {
+    let active = true
     const load = async () => {
+      setLoading(true)
+      setAccessDenied(false)
+      setLoadError('')
+      setP(null)
+      setEmp(null)
       try {
         // Fetch the single record directly — works for both active and archived
-        const payroll = await apiGet(`/payroll/${payrollId}`).catch(() => null)
-
-        if (!payroll) { setLoading(false); return }
+        const payroll = await apiGet(`/payroll/${encodeURIComponent(payrollId)}`)
+        if (!active || !payroll) return
 
         // SECURITY: Regular employees can only view their own payslips
-        const isRegularEmployee = !isHR() && !isPayroll()
-        if (isRegularEmployee && payroll.emp_id !== user.emp_id) {
+        const canViewOthers = isHR() || isPayroll() || user?.role === 'Finance / Auditor'
+        if ((personalView || !canViewOthers) && payroll.emp_id !== user.emp_id) {
           setAccessDenied(true)
-          setLoading(false)
           return
         }
-
-        setP(payroll)
-        setIsArchived(!!payroll.is_archived)
 
         const [empData, adjData, earningTypes, deductionTypes] = await Promise.all([
           getEmployee(payroll.emp_id),
           // Only HR/Payroll can fetch adjustments; employees see the net result
-          (!isRegularEmployee
+          (isHR() || isPayroll()
             ? apiGet(`/payroll-adjustments?payroll_id=${payrollId}`).catch(() => [])
             : Promise.resolve([]))
           ,
           apiGet('/earnings/types?is_active=true').catch(() => []),
           apiGet('/deductions/types').catch(() => []),
         ])
+        if (!active) return
+        setP(payroll)
+        setIsArchived(!!payroll.is_archived)
         setEmp(empData)
         setAdjustments(adjData || [])
         const labelMap = {}
@@ -56,11 +65,16 @@ export default function Payslip() {
         const deductionMap = {}
         ;(deductionTypes || []).forEach(t => { if (t?.deduction_code) deductionMap[t.deduction_code] = t.name })
         setDeductionLabels(deductionMap)
-      } catch (err) { console.error('Load payslip error:', err) }
-      setLoading(false)
+      } catch (err) {
+        console.error('Load payslip error:', err)
+        if (active) setLoadError(`Unable to load payslip: ${err.message}`)
+      } finally {
+        if (active) setLoading(false)
+      }
     }
     load()
-  }, [payrollId])
+    return () => { active = false }
+  }, [payrollId, personalView, user?.emp_id, user?.role, reconnectVersion])
 
   if (loading) return <p>Loading...</p>
   if (accessDenied) return (
@@ -69,11 +83,12 @@ export default function Payslip() {
         <h3>Access Denied</h3>
         <p>You do not have permission to view this payslip.</p>
       </div>
-      <Link to="/payroll" className="btn btn-secondary">← Back to Payroll</Link>
+      <Link to={backPath} className="btn btn-secondary">← Back</Link>
     </div>
   )
-  if (!p)   return <div><p>Payslip not found.</p><Link to="/payroll">← Back</Link></div>
-  if (!emp) return <div><p>Employee not found.</p><Link to="/payroll">← Back</Link></div>
+  if (loadError) return <div><p role="alert">{loadError}</p><Link to={backPath}>← Back</Link></div>
+  if (!p)   return <div><p>Payslip not found.</p><Link to={backPath}>← Back</Link></div>
+  if (!emp) return <div><p>Employee not found.</p><Link to={backPath}>← Back</Link></div>
 
   const engineNet    = parseFloat(p.net_pay)
 
@@ -106,7 +121,7 @@ export default function Payslip() {
       `}</style>
 
       <div className="breadcrumb no-print">
-        <Link to="/payroll">Payroll</Link>
+        <Link to={backPath}>{personalView ? 'My Payslips' : 'Payroll'}</Link>
         <span>›</span>
         <span>Payslip — {p.payroll_id}</span>
       </div>

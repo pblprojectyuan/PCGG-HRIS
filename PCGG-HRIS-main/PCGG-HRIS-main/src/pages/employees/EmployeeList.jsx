@@ -6,16 +6,18 @@ import { apiGet, apiPost } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import EmployeeTable from '../../components/EmployeeTable'
 import { useModal } from '../../components/AppModals'
-import { NAME_EXTENSIONS, NAME_EXTENSION_LABELS, fieldError } from '../../utils/pdsValidation'
-import PDSForm, { AddressBlock } from './PDSForm'
+import { fieldError, sanitizePDSForm } from '../../utils/pdsValidation'
+import PDSForm from './PDSForm'
 import { applyPlantillaSelection } from '../../modules/core-hr/plantilla-assignment'
+import { ACCOUNT_ROLES } from '../../modules/core-hr/account-roles'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 const normType = s => (s || '').replace(/[\s-]/g, '').toUpperCase()
 
 function Modal({ onClose, onSave, departments, existingEmails }) {
   const [form, setForm] = useState({
-    emp_id: '', first_name: '', last_name: '', middle_name: '', name_extension: '', name_extension_other: '',
-    email: '', password: 'pcgg1234', role: 'Regular Employee',
+    emp_id: '', first_name: '', last_name: '',
+    email: '', password: '', role: 'Regular Employee',
     deployed_department_id: '', deployed_division_id: '', deployed_sub_unit_id: '', plantilla_id: '',
     position: '', employee_type: '', grade: '', step: 1, status: 'Active', date_hired: '',
     leave_balances: { vacation_leave: 15, sick_leave: 15 }, biometric_id: '',
@@ -27,8 +29,7 @@ function Modal({ onClose, onSave, departments, existingEmails }) {
   const [employmentTypes, setEmploymentTypes] = useState([])
   const [salaryGrades, setSalaryGrades] = useState([])
   const [saving, setSaving] = useState(false)
-  const [sameAddress, setSameAddress] = useState(false)
-  const [emailError, setEmailError] = useState('')
+  const emailError = form.email && existingEmails.includes(form.email.trim().toLowerCase())
   const { modal, showAlert } = useModal()
 
   useEffect(() => {
@@ -45,16 +46,6 @@ function Modal({ onClose, onSave, departments, existingEmails }) {
   }, [])
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
-  const setAddress = (group, key, value) => setForm(f => {
-    const address = { ...(f.pds?.[group] || {}), [key]: value }
-    return { ...f, pds: { ...f.pds, [group]: address,
-      ...(group === 'residential_address' && sameAddress ? { permanent_address: { ...address } } : {}) } }
-  })
-  const changeSameAddress = checked => {
-    setSameAddress(checked)
-    if (checked) setForm(f => ({ ...f, pds: { ...f.pds, permanent_address: { ...(f.pds?.residential_address || {}) } } }))
-  }
-
   const seat = plantillaItems.find(p => String(p.id) === String(form.plantilla_id))
   const maxStep = Number(seat?.salary_grade || form.grade) === 33 ? 2 : 8
   const deptDivisions = divisions.filter(dv => String(dv.department_id) === String(form.deployed_department_id))
@@ -88,22 +79,29 @@ function Modal({ onClose, onSave, departments, existingEmails }) {
     }))
   }
 
-  const handleEmailChange = (email) => {
-    set('email', email)
-    // Check for duplicate email
-    if (email && existingEmails.includes(email.toLowerCase())) {
-      setEmailError('This email is already in use')
-    } else {
-      setEmailError('')
-    }
-  }
-
   const handleSubmit = async (e) => {
     e.preventDefault()
     
     // Validate email
     if (emailError) {
       showAlert('Please use a different email address. This email is already registered.', 'Duplicate Email')
+      return
+    }
+    const pcnError = fieldError('philsys_no', form.pds?.philsys_no)
+    if (pcnError) {
+      showAlert(pcnError, 'Invalid PhilSys Card Number')
+      return
+    }
+    if (form.pds) {
+      const { pds, changes } = sanitizePDSForm(form.pds)
+      if (changes.length) {
+        setForm(current => ({ ...current, pds }))
+        showAlert(changes.join('\n'), 'Some PDS values were invalid and have been cleared')
+        return
+      }
+    }
+    if (form.password.length < 8 || form.password.length > 128) {
+      showAlert('Initial password must be 8–128 characters.', 'Password Required')
       return
     }
     if (!form.position.trim()) {
@@ -119,21 +117,18 @@ function Modal({ onClose, onSave, departments, existingEmails }) {
       return
     }
     
-    // The employees table has no top-level middle_name/name_extension
-    // columns — they belong in the PDS (CS Form No. 212) JSON blob.
-    const { middle_name, name_extension, name_extension_other, ...rest } = form
     const toId = v => (v === '' || v == null ? null : parseInt(v, 10))
     setSaving(true)
     try {
       await onSave({
-        ...rest,
+        ...form,
         deployed_department_id: toId(form.deployed_department_id),
         deployed_division_id: toId(form.deployed_division_id),
         deployed_sub_unit_id: toId(form.deployed_sub_unit_id),
         plantilla_id: toId(form.plantilla_id),
         grade: form.plantilla_id ? undefined : toId(form.grade),
         biometric_id: form.biometric_id === '' ? null : toId(form.biometric_id),
-        pds: { ...(form.pds || {}), middle_name, name_extension, name_extension_other },
+        pds: form.pds || {},
       })
     } catch (err) {
       showAlert(err.message || 'Failed to save employee.', 'Error')
@@ -144,13 +139,13 @@ function Modal({ onClose, onSave, departments, existingEmails }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       {modal}
-      <div className="modal" onClick={e => e.stopPropagation()}>
+      <div className="modal" style={{ maxWidth: 980, width: '96%', maxHeight: '94vh' }} onClick={e => e.stopPropagation()}>
         <div className="modal-header">
           <h3>Add New Employee</h3>
           <button className="close-btn" onClick={onClose}>✕</button>
         </div>
         <form onSubmit={handleSubmit}>
-          <div className="modal-body">
+          <div className="modal-body" style={{ maxHeight: 'calc(94vh - 130px)', overflowY: 'auto' }}>
             <div className="form-grid">
               <div className="form-group">
                 <label>Employee ID</label>
@@ -175,32 +170,16 @@ function Modal({ onClose, onSave, departments, existingEmails }) {
                   onChange={e => set('biometric_id', e.target.value)} required />
                 <small>Review against the PDS and biometric system before saving.</small>
               </div>
-              <div className="form-group">
-                <label>Middle Name</label>
-                <input value={form.middle_name} onChange={e => set('middle_name', e.target.value)} />
-              </div>
-              <div className="form-group">
-                <label>Name Extension</label>
-                <select value={form.name_extension} onChange={e => set('name_extension', e.target.value)}>
-                  {NAME_EXTENSIONS.map(x => <option key={x} value={x}>{NAME_EXTENSION_LABELS[x] || x}</option>)}
-                </select>
-              </div>
-              {form.name_extension === 'Other' && (
-                <div className="form-group">
-                  <label>Please Specify Extension</label>
-                  <input value={form.name_extension_other} onChange={e => set('name_extension_other', e.target.value)} />
-                </div>
-              )}
               <div className="form-group full-width">
                 <label>Email</label>
                 <input 
                   type="email" 
                   value={form.email} 
-                  onChange={e => handleEmailChange(e.target.value)} 
+                  onChange={e => set('email', e.target.value)}
                   required 
                   style={emailError ? { borderColor: 'var(--danger)' } : {}}
                 />
-                {emailError && <div style={{ color: 'var(--danger)', fontSize: 12, marginTop: 4 }}>{emailError}</div>}
+                {emailError && <div style={{ color: 'var(--danger)', fontSize: 12, marginTop: 4 }}>This email is already in use</div>}
               </div>
               <div className="form-group">
                 <label>Department</label>
@@ -291,18 +270,21 @@ function Modal({ onClose, onSave, departments, existingEmails }) {
                 <small>Computed from the configured salary schedule.</small>
               </div>
               <div className="form-group">
-                <label>Role</label>
-                <input value="Regular Employee" readOnly />
-                <small>Assigned automatically. Authorized administrators may change it later.</small>
+                <label htmlFor="new-employee-role">Role</label>
+                <select id="new-employee-role" value={form.role} onChange={e => set('role', e.target.value)} required>
+                  {ACCOUNT_ROLES.map(role => <option key={role} value={role}>{role}</option>)}
+                </select>
               </div>
-              <AddressBlock label="Residential Address" addr={form.pds?.residential_address} editing
-                onChange={(key, value) => setAddress('residential_address', key, value)} />
-              <div style={{ gridColumn: 'span 2' }}>
-                <label><input type="checkbox" checked={sameAddress} onChange={e => changeSameAddress(e.target.checked)} /> Permanent address is the same as residential address</label>
+              <div className="form-group">
+                <label htmlFor="new-employee-password">Initial password</label>
+                <input id="new-employee-password" type="password" autoComplete="new-password" minLength={8}
+                  maxLength={128} value={form.password} onChange={e => set('password', e.target.value)} required />
               </div>
-              <AddressBlock label="Permanent Address" addr={form.pds?.permanent_address} editing disabled={sameAddress}
-                onChange={(key, value) => setAddress('permanent_address', key, value)} />
             </div>
+            <details open style={{ margin: '20px 0' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 600, marginBottom: 12 }}>Review all PDS fields (CS Form 212)</summary>
+              <PDSForm emp={form} form={form} setForm={setForm} editing isHR importMode />
+            </details>
           </div>
           <div className="modal-footer">
             <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
@@ -448,6 +430,7 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
         employee_type: '',
         step: 1,
         password: '',
+        role: 'Regular Employee',
       })))
     } catch (err) {
       showError(err.message || 'Unable to read the selected PDS workbook.')
@@ -518,7 +501,7 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
           grade: item.plantilla_id ? undefined : Number(item.grade),
           step: Number(item.step) || 1,
           status: 'Active',
-          role: 'Regular Employee',
+          role: item.role,
           password: item.password,
           leave_balances: { vacation_leave: 15, sick_leave: 15 },
           creation_source: 'pds_xlsx_import',
@@ -699,6 +682,11 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
                       </div>
                       <div className="form-group"><label htmlFor={`pds-salary-${index}`}>Monthly salary</label><input id={`pds-salary-${index}`} value={monthlySalary == null ? 'Select salary grade and step' : `₱${Number(monthlySalary).toLocaleString()}`} readOnly /><small>Computed from the configured salary schedule.</small></div>
                       <div className="form-group"><label htmlFor={`pds-password-${index}`}>Initial password</label><input id={`pds-password-${index}`} type="password" autoComplete="new-password" maxLength={128} value={item.password} disabled={created[item.import_id]} onChange={e => updateImport(index, 'password', e.target.value)} /></div>
+                      <div className="form-group"><label htmlFor={`pds-role-${index}`}>Role</label>
+                        <select id={`pds-role-${index}`} value={item.role} disabled={created[item.import_id]} onChange={e => updateImport(index, 'role', e.target.value)}>
+                          {ACCOUNT_ROLES.map(role => <option key={role} value={role}>{role}</option>)}
+                        </select>
+                      </div>
                     </div>
                   </div>
                 </section>
@@ -734,6 +722,7 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
 }
 
 export default function EmployeeList() {
+  const reconnectVersion = useReconnectVersion()
   const { getEmployees, addEmployee, deleteEmployee } = useData()
   const { isHR } = useAuth()
   const navigate = useNavigate()
@@ -743,20 +732,26 @@ export default function EmployeeList() {
   const [showPdsImport, setShowPdsImport] = useState(false)
   const [employees, setEmployees] = useState([])
   const [departments, setDepartments] = useState([])
-  const { modal, showConfirm, showAlert } = useModal()
+  const { modal, showConfirm, showAlert, showError } = useModal()
 
-  const loadEmployees = async () => {
+  const loadEmployees = async (isActive = () => true) => {
     try {
       const [empData, deptData] = await Promise.all([
         getEmployees(),
         apiGet('/departments').catch(() => [])
       ])
-      setEmployees(empData)
-      setDepartments(deptData)
-    } catch (err) { console.error('Load employees error:', err) }
+      if (isActive()) {
+        setEmployees(empData)
+        setDepartments(deptData)
+      }
+    } catch (err) { if (isActive()) console.error('Load employees error:', err) }
   }
 
-  useEffect(() => { loadEmployees() }, [])
+  useEffect(() => {
+    let active = true
+    loadEmployees(() => active)
+    return () => { active = false }
+  }, [reconnectVersion])
 
   const [positionFilter, setPositionFilter] = useState('')
   const [salaryGradeFilter, setSalaryGradeFilter] = useState('')
@@ -777,7 +772,11 @@ export default function EmployeeList() {
     const result = await addEmployee(data)
     await loadEmployees()
     setShowModal(false)
-    if (result.verification_warning) showAlert(result.verification_warning, 'Email delivery warning')
+    const warnings = [
+      result.verification_warning,
+      ...(result.pds_warnings || []),
+    ].filter(Boolean)
+    if (warnings.length) showAlert(warnings.join('\n'), 'Employee created with warnings')
   }
   const handleDelete = (id) => {
     const emp = employees.find(e => e.emp_id === id)
@@ -788,8 +787,12 @@ export default function EmployeeList() {
       confirmLabel: action.charAt(0).toUpperCase() + action.slice(1),
       confirmClass: action === 'deactivate' ? 'btn-danger' : 'btn-success',
       onConfirm: async () => {
-        await deleteEmployee(id)
-        await loadEmployees()
+        try {
+          await deleteEmployee(id)
+          await loadEmployees()
+        } catch (err) {
+          showError(err.message)
+        }
       }
     })
   }

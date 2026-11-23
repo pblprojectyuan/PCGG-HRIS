@@ -26,7 +26,7 @@ function handleError(res, err, label) {
 // GET /api/audit-trail - Get all audit trail entries
 router.get('/', authenticate, requireRole(...HR_ROLES), async (req, res) => {
   try {
-    res.json(await auditService.listTrail(req.query));
+    res.json(await auditService.listTrail(req.query, req.user));
   } catch (err) {
     handleError(res, err, 'GET /audit-trail');
   }

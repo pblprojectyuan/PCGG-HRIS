@@ -394,7 +394,7 @@ it here and in `docs/SECURITY-AUDIT-*.md`.
 
 - All HTTP goes through `src/utils/api.js` (`apiGet/apiPost/apiPut/apiDelete`, or `api`
   for FormData). Do not call `fetch` or add axios.
-- Base URL is relative `/api` (Vite proxies to `:3000` in dev; Express serves `dist/`
+- Base URL is relative `/api` (Vite proxies to `:3001` in dev; Express serves `dist/`
   in a single-host deploy). `VITE_API_BASE` is a build-time override only for the
   split Vercel/Render deploy.
 - The token lives in `sessionStorage` (`hris_token`); a 401 outside the auth flow
@@ -1150,8 +1150,8 @@ copy .env.example .env           # then set DATABASE_URL, JWT_SECRET, APP_URL at
 Run (two terminals):
 
 ```bash
-node server/index.js             # API on :3000 (or START-SERVER-DEV.bat for --watch)
-npm run dev                      # Vite on :5173, proxies /api -> :3000
+node server/index.js             # API on :3001 (or START-SERVER-DEV.bat for --watch)
+npm run dev                      # Vite on :3000, proxies /api -> :3001
 ```
 
 Verification — run what matches the scope of your change, always before claiming done:

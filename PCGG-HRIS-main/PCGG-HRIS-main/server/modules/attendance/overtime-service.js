@@ -1,5 +1,6 @@
 const OVERTIME_APPROVER_ROLES = ['Super Administrator', 'HR Administrator'];
 const OVERTIME_VIEW_ALL_ROLES = ['Super Administrator', 'HR Administrator'];
+const { canReviewRequest } = require('./request-review-policy');
 
 function createOvertimeService(pool) {
   async function audit(query, params) {
@@ -62,7 +63,7 @@ function createOvertimeService(pool) {
 
     query += ' ORDER BY o.overtime_date DESC';
     const result = await pool.query(query, params);
-    return result.rows;
+    return result.rows.map(request => ({ ...request, can_review: canReviewRequest(user, request) }));
   }
 
   async function createRequest(user, data = {}) {
@@ -92,11 +93,11 @@ function createOvertimeService(pool) {
     const result = await pool.query(
       `INSERT INTO overtime_requests
          (overtime_id, emp_id, request_date, overtime_date, planned_hours,
-          reason, work_description, compensation_type, remarks, status, created_at)
-       VALUES ($1, $2, CURRENT_DATE, $3, $4, $5, $6, $7, $8, 'Pending', NOW())
+          reason, work_description, compensation_type, remarks, filed_by, filed_by_role, status, created_at)
+       VALUES ($1, $2, CURRENT_DATE, $3, $4, $5, $6, $7, $8, $9, $10, 'Pending', NOW())
        RETURNING *`,
       [overtimeId, emp_id, overtime_date, planned_hours, reason,
-        work_description || null, resolvedCompensationType, remarks || null]
+        work_description || null, resolvedCompensationType, remarks || null, user.emp_id, user.role]
     );
 
     // Audit logging — wrapped in try/catch so it never fails the main operation
@@ -136,6 +137,7 @@ function createOvertimeService(pool) {
     if (fetchResult.rows.length === 0) return null;
     const overtimeRequest = fetchResult.rows[0];
     if (overtimeRequest.status !== 'Pending') throw createError('Only pending overtime requests can be reviewed.', 409);
+    if (!canReviewRequest(user, overtimeRequest)) throw createError('Access denied.', 403);
 
     // UPDATE status, approved_by, approved_date
     const updateResult = await pool.query(

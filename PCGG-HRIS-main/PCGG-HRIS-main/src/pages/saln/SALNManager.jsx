@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import EmployeeTable, { RecordWarning } from '../../components/EmployeeTable'
+import useVisibleRefresh from '../../hooks/useVisibleRefresh'
 
 function getSALNStatusBadgeClass(status) {
   switch (status) {
@@ -35,6 +36,7 @@ export default function SALNManager() {
   const [editingRecord, setEditingRecord] = useState(null)
   const [filterYear, setFilterYear] = useState(currentYear)
   const [filterStatus, setFilterStatus] = useState('')
+  const [refreshError, setRefreshError] = useState('')
 
   // Compliance report state
   const [complianceYear, setComplianceYear] = useState(currentYear)
@@ -58,35 +60,49 @@ export default function SALNManager() {
     }
   }, [activeTab, complianceYear])
 
-  const loadRecords = async () => {
+  const loadRecords = async (background = false) => {
     const sequence = ++recordsSequence.current
-    setLoading(true)
+    if (!background) setLoading(true)
     try {
       const params = new URLSearchParams()
       if (filterYear)   params.append('year', filterYear)
       if (filterStatus) params.append('status', filterStatus)
       const query = params.toString() ? `?${params.toString()}` : ''
       const data = await apiGet(`/saln${query}`)
-      if (sequence === recordsSequence.current) setRecords(data)
+      if (sequence === recordsSequence.current) {
+        setRecords(data)
+        setRefreshError('')
+      }
     } catch (err) {
-      if (sequence === recordsSequence.current) showError(err.message)
+      if (sequence === recordsSequence.current) {
+        if (background) setRefreshError('Automatic refresh failed. Retrying shortly.')
+        else showError(err.message)
+      }
     } finally {
       if (sequence === recordsSequence.current) setLoading(false)
     }
   }
 
-  const loadCompliance = async () => {
+  const loadCompliance = async (background = false) => {
     const sequence = ++complianceSequence.current
-    setComplianceLoading(true)
+    if (!background) setComplianceLoading(true)
     try {
       const data = await apiGet(`/saln/compliance/${complianceYear}`)
-      if (sequence === complianceSequence.current) setComplianceData(data)
+      if (sequence === complianceSequence.current) {
+        setComplianceData(data)
+        setRefreshError('')
+      }
     } catch (err) {
-      if (sequence === complianceSequence.current) showError(err.message)
+      if (sequence === complianceSequence.current) {
+        if (background) setRefreshError('Automatic refresh failed. Retrying shortly.')
+        else showError(err.message)
+      }
     } finally {
       if (sequence === complianceSequence.current) setComplianceLoading(false)
     }
   }
+
+  useVisibleRefresh(() => activeTab === 'records' ? loadRecords(true) : loadCompliance(true), 10000, ['saln'], Boolean(refreshError))
 
   const handleDelete = (id) => {
     showConfirm({
@@ -114,6 +130,7 @@ export default function SALNManager() {
   return (
     <>
       {modal}
+      {refreshError && <p role="alert">{refreshError}</p>}
       <PageGuide pageId="saln-manager" />
 
       <div className="page-header">

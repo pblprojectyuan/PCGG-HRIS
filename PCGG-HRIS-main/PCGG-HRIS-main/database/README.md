@@ -42,7 +42,7 @@ volume is first created.
 After startup has provisioned the official offices, explicitly run:
 
 ```powershell
-docker compose --env-file .env.docker.local -f compose.local.yaml exec -T app node server/run-migration.js reconcile-dummy-organization.sql
+docker compose --env-file .env -f compose.local.yaml exec -T app node server/run-migration.js reconcile-dummy-organization.sql
 ```
 
 This demo-only migration maps legacy Administration/Administrative, Finance,
@@ -54,6 +54,10 @@ employees rather than guessing. Only `pcgg_hris_demo` and disposable test databa
 are permitted; this is not a production migration and does not run on startup.
 Refresh the browser after applying it. Archived offices stay archived on restart.
 
+The department list names `SAG-SPD` **Special Projects Division**. The
+plantilla source calls the same division **Special Projects & Investigation
+Division**; reference validation recognizes both names as the same office.
+
 For the owner-approved permanent removal of fictional extra offices on localhost
 and the cloud demo, see the guarded manual
 [organization cleanup procedure](../RENDER_DEPLOY_GUIDE.md#approved-dummy-only-organization-cleanup).
@@ -64,18 +68,20 @@ This is separate from reassignment and must never run on real employee data.
 The existing Apps Script mail transport sends real email over HTTPS (port 443).
 It supports email verification and password-related codes, **not login 2FA**.
 
-1. Copy `.env.docker.example` to `.env.docker.local` in the application root.
-2. Privately fill in `APPS_SCRIPT_MAIL_URL` with the deployed Apps Script web
-   app's `https://script.google.com/macros/s/.../exec` URL, and
+1. Ensure a `.env` exists in the application root (restore it from the team's
+   privately stored copy if missing).
+2. Privately set `EMAIL_TRANSPORT=apps-script` and fill in `APPS_SCRIPT_MAIL_URL`
+   with the deployed Apps Script web app's
+   `https://script.google.com/macros/s/.../exec` URL, and
    `APPS_SCRIPT_MAIL_SECRET` with its matching `MAIL_SECRET` script property.
    The file is git-ignored; never commit or share the secret.
 3. Recreate the local app with:
 
    ```powershell
-   docker compose --env-file .env.docker.local -f compose.local.yaml up -d
+   docker compose --env-file .env -f compose.local.yaml up -d
    ```
 
-Use the same `--env-file .env.docker.local` on subsequent Compose commands.
+Use the same `--env-file .env` on subsequent Compose commands.
 The web app must implement the mail contract described in
 [SYSTEM-DOCUMENTATION.md](../docs/SYSTEM-DOCUMENTATION.md#93-email); a publicly
 reachable endpoint with a shared secret is intended for a controlled demo, not
@@ -166,7 +172,7 @@ read-only mount from the application root:
 
 ```powershell
 $seed = Join-Path $PWD 'server\seed-dummy-attendance.js'
-docker compose --env-file .env.docker.local -f compose.local.yaml run --rm --no-deps -e CONFIRM_DUMMY_ATTENDANCE=fictional-data-only -v "${seed}:/app/server/seed-dummy-attendance.js:ro" app node server/seed-dummy-attendance.js
+docker compose --env-file .env -f compose.local.yaml run --rm --no-deps -e CONFIRM_DUMMY_ATTENDANCE=fictional-data-only -v "${seed}:/app/server/seed-dummy-attendance.js:ro" app node server/seed-dummy-attendance.js
 ```
 
 The same guarded script may be applied to the explicitly approved cloud

@@ -11,7 +11,7 @@
 // API base URL resolution (in priority order):
 //   1. VITE_API_BASE build-time env var — explicit override (e.g. separate API host)
 //   2. Relative '/api' — works in production (Express serves the SPA on the same
-//      origin) AND in local dev (Vite proxies '/api' -> http://localhost:3000, see
+//      origin) AND in local dev (Vite proxies '/api' -> http://localhost:3001, see
 //      vite.config.js). This avoids hardcoding a port/protocol and works over HTTPS.
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 const PDS_COMPLIANCE_CHANGED = 'hris:pds-compliance-changed';
@@ -126,8 +126,26 @@ async function apiBlob(endpoint, options = {}) {
   return response.blob();
 }
 
+async function apiStream(endpoint, options = {}) {
+  const token = getToken();
+  const response = await fetch(`${API_BASE}${endpoint}`, {
+    ...options,
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  });
+  if (response.status === 401) {
+    clearToken();
+    sessionStorage.removeItem('hris_user');
+    window.location.href = '/login';
+    throw new Error('Session expired. Please log in again.');
+  }
+  return response;
+}
+
 // Convenience methods
-const apiGet = (endpoint) => api(endpoint, { method: 'GET' });
+const apiGet = (endpoint, options = {}) => api(endpoint, { ...options, method: 'GET' });
 
 const apiPost = (endpoint, body) => api(endpoint, { method: 'POST', body });
 
@@ -135,7 +153,7 @@ const apiPut = (endpoint, body) => api(endpoint, { method: 'PUT', body });
 
 const apiDelete = (endpoint) => api(endpoint, { method: 'DELETE' });
 
-export { api, apiGet, apiPost, apiPut, apiDelete, apiBlob, getToken, setToken, clearToken, API_BASE, PDS_COMPLIANCE_CHANGED };
+export { api, apiGet, apiPost, apiPut, apiDelete, apiBlob, apiStream, getToken, setToken, clearToken, API_BASE, PDS_COMPLIANCE_CHANGED };
 
 /**
  * Format a date value (ISO timestamp or date string) to YYYY-MM-DD

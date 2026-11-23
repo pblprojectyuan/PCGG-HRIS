@@ -7,6 +7,7 @@ import { FileCheckIcon, CoinsIcon, DollarSignIcon } from '../../components/Icons
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import EmployeeTable from '../../components/EmployeeTable'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 // The register opens on the month and status currently filtered on this page.
 function registerQuery(period, status) {
@@ -18,6 +19,7 @@ function registerQuery(period, status) {
 }
 
 export default function PayrollList() {
+  const reconnectVersion = useReconnectVersion()
   const { getPayrollRecords, getEmployees, updatePayroll } = useData()
   const { user, isPayroll, isHR } = useAuth()
   const [activeTab, setActiveTab]   = useState('active')   // 'active' | 'archived'
@@ -37,15 +39,17 @@ export default function PayrollList() {
   const isRegularEmployee = !isHR() && !isPayroll() && !isFinanceAuditor && !isDeptSupervisor
   const isSuperAdmin = user?.role === 'Super Administrator'
 
-  const loadData = async () => {
+  const loadData = async (isActive = () => true) => {
     try {
       const [emp, pay] = await Promise.all([getEmployees(), getPayrollRecords()])
-      setEmployees(emp)
-      setRecords(pay)
-    } catch (err) { console.error('Load payroll error:', err) }
+      if (isActive()) {
+        setEmployees(emp)
+        setRecords(pay)
+      }
+    } catch (err) { if (isActive()) console.error('Load payroll error:', err) }
   }
 
-  const loadArchived = async () => {
+  const loadArchived = async (isActive = () => true) => {
     setLoadingArchived(true)
     try {
       const params = new URLSearchParams()
@@ -53,17 +57,25 @@ export default function PayrollList() {
       if (empFilter)  params.append('emp_id', empFilter)
       const query = params.toString() ? `?${params.toString()}` : ''
       const data = await apiGet(`/payroll/archived${query}`)
-      setArchived(data || [])
-    } catch (err) { console.error('Load archived error:', err) }
-    finally { setLoadingArchived(false) }
+      if (isActive()) setArchived(data || [])
+    } catch (err) { if (isActive()) console.error('Load archived error:', err) }
+    finally { if (isActive()) setLoadingArchived(false) }
   }
 
-  useEffect(() => { loadData() }, [])
+  useEffect(() => {
+    let active = true
+    loadData(() => active)
+    return () => { active = false }
+  }, [reconnectVersion])
 
   useEffect(() => {
     if (isFinanceAuditor) setStatusFilter('Released')
   }, [isFinanceAuditor])
-  useEffect(() => { if (activeTab === 'archived') loadArchived() }, [activeTab, yearFilter, empFilter])
+  useEffect(() => {
+    let active = true
+    if (activeTab === 'archived') loadArchived(() => active)
+    return () => { active = false }
+  }, [activeTab, yearFilter, empFilter, reconnectVersion])
 
   const getEmpName = (id) => {
     const e = employees.find(e => e.emp_id === id)
@@ -227,7 +239,7 @@ export default function PayrollList() {
       {success && <div className="alert alert-success">{success}</div>}
 
       {/* Tab switcher — only show Archive tab to HR/Payroll */}
-      {!isRegularEmployee && (
+      {isPayroll() && (
         <div className="tab-nav">
           <button
             className={`tab-nav-button${activeTab === 'active' ? ' active' : ''}`}

@@ -2,7 +2,8 @@ export function employeeName(row) {
   return row.employee_name || row.full_name || [row.first_name, row.last_name].filter(Boolean).join(' ') || row.name || row.emp_id || ''
 }
 
-const normalize = value => String(value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+export const normalizeEmployeeSearch = value => String(value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+const normalize = normalizeEmployeeSearch
 
 // Suffix keys allow substring suggestions, not just first-name prefix matches.
 // Building from sorted keys keeps the binary search tree balanced on every load.

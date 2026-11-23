@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import { CalendarIcon, CheckCircleIcon, ClockIcon, UserIcon } from '../../components/Icons'
+import useReconnectVersion from '../../hooks/useReconnectVersion'
 
 function formatTime(timeStr) {
   if (!timeStr) return '—'
@@ -21,6 +22,7 @@ function getStatusBadgeClass(status) {
 }
 
 export default function TimeClock({ wfh = false }) {
+  const reconnectVersion = useReconnectVersion()
   const endpoint = wfh ? '/attendance/wfh' : '/attendance/clock'
   const { user } = useAuth()
   const { modal, showError } = useModal()
@@ -48,7 +50,7 @@ export default function TimeClock({ wfh = false }) {
     loadStatus()
     const interval = setInterval(loadStatus, 60000)
     return () => clearInterval(interval)
-  }, [loadStatus])
+  }, [loadStatus, reconnectVersion])
 
   const handleClockIn = async () => {
     setClocking(true)

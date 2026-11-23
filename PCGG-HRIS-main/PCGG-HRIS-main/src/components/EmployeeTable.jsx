@@ -1,8 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { buildEmployeeSearchTree, employeeName, searchEmployeeTree, sortEmployeeRows } from '../modules/core-hr/employee-search-tree'
+import { buildEmployeeSearchTree, employeeName, normalizeEmployeeSearch, searchEmployeeTree, sortEmployeeRows } from '../modules/core-hr/employee-search-tree'
 import './EmployeeTable.css'
 
 const NO_FIELDS = []
+const defaultSearchKey = row => row.emp_id || employeeName(row)
+const defaultSuggestionDetail = row => row.emp_id
 
 export function RecordWarning({ overdue = false, label = 'Missing supporting document' }) {
   return <span className={`record-warning ${overdue ? 'is-overdue' : 'is-missing'}`}
@@ -12,7 +14,9 @@ export function RecordWarning({ overdue = false, label = 'Missing supporting doc
 export default function EmployeeTable({
   rows, children, label = 'Employees', dateKey = 'created_at',
   dateLabel = 'record date', defaultSort = 'name', extraFields = NO_FIELDS,
-  className = '', loading = false,
+  className = '', loading = false, searchPeople, searchText,
+  searchInputLabel, searchPlaceholder = 'Employee name or ID...', suggestionLabel = 'Suggested employees',
+  getSearchKey = defaultSearchKey, suggestionDetail = defaultSuggestionDetail,
 }) {
   const [query, setQuery] = useState('')
   const [selectedEmployee, setSelectedEmployee] = useState(null)
@@ -25,21 +29,47 @@ export default function EmployeeTable({
   const scrollRef = useRef(null)
   const id = useId()
   useEffect(() => { if (expanded) inputRef.current?.focus() }, [expanded])
-  const tree = useMemo(() => buildEmployeeSearchTree(rows, extraFields), [rows, extraFields])
-  const matches = useMemo(() => searchEmployeeTree(tree, query), [tree, query])
+  const searchRows = useMemo(() => searchPeople
+    ? rows.flatMap((row, index) => searchPeople(row).map(person => ({ ...row, ...person, sourceIndex: index })))
+    : rows, [rows, searchPeople])
+  const tree = useMemo(() => searchText ? null : buildEmployeeSearchTree(searchRows, extraFields), [searchRows, extraFields, searchText])
+  const matches = useMemo(() => {
+    if (!searchText) return searchEmployeeTree(tree, query)
+    const words = normalizeEmployeeSearch(query).split(/\s+/).filter(Boolean)
+    if (!words.length) return null
+    const indexes = new Set()
+    searchRows.forEach((row, index) => {
+      const text = normalizeEmployeeSearch(searchText(row))
+      if (words.every(word => text.includes(word))) indexes.add(index)
+    })
+    return indexes
+  }, [tree, query, searchRows, searchText])
+  const matchingRows = useMemo(() => {
+    if (!searchPeople) return matches
+    const indexes = new Set()
+    searchRows.forEach((row, index) => {
+      if (selectedEmployee !== null
+        ? getSearchKey(row) === selectedEmployee
+        : matches === null || matches.has(index)) indexes.add(row.sourceIndex)
+    })
+    return indexes
+  }, [searchPeople, searchRows, matches, selectedEmployee, getSearchKey])
   const filtered = useMemo(() => rows.filter((row, index) => selectedEmployee !== null
-    ? (row.emp_id || employeeName(row)) === selectedEmployee
-    : matches === null || matches.has(index)), [rows, matches, selectedEmployee])
+    ? searchPeople ? matchingRows.has(index) : getSearchKey(row) === selectedEmployee
+    : matchingRows === null || matchingRows.has(index)), [rows, matchingRows, selectedEmployee, searchPeople, getSearchKey])
   const sorted = useMemo(() => sortEmployeeRows(filtered, sort, dateKey), [filtered, sort, dateKey])
   const suggestions = useMemo(() => {
     const seen = new Set()
-    return sorted.filter(row => {
-      const key = row.emp_id || employeeName(row)
+    const candidates = searchPeople
+      ? sortEmployeeRows(searchRows.filter((row, index) => matches === null || matches.has(index)), sort, dateKey)
+      : sorted
+    return candidates.filter(row => {
+      const key = getSearchKey(row)
       if (seen.has(key)) return false
       seen.add(key)
       return true
     }).slice(0, 6)
-  }, [sorted])
+  }, [sorted, searchRows, searchPeople, matches, sort, dateKey, getSearchKey])
   const showSuggestions = expanded && suggesting && query.trim() && suggestions.length > 0
   const updateQuery = value => {
     setQuery(value)
@@ -50,7 +80,7 @@ export default function EmployeeTable({
   }
   const choose = row => {
     setQuery(row.emp_id || employeeName(row))
-    setSelectedEmployee(row.emp_id || employeeName(row))
+    setSelectedEmployee(getSearchKey(row))
     setSuggesting(false)
     setActive(-1)
   }
@@ -73,11 +103,11 @@ export default function EmployeeTable({
           </button>
           <div className="employee-search-reveal" id={`${id}-search`} aria-hidden={!expanded}>
             <div className="employee-search-input-wrap">
-              <input ref={inputRef} role="combobox" aria-label={`Search ${label} by name or ID`}
+              <input ref={inputRef} role="combobox" aria-label={searchInputLabel || `Search ${label} by name or ID`}
                 aria-autocomplete="list" aria-expanded={Boolean(showSuggestions)} aria-controls={`${id}-suggestions`}
                 aria-activedescendant={showSuggestions && suggestions[active] ? `${id}-option-${active}` : undefined}
                 tabIndex={expanded ? 0 : -1} maxLength={100} autoComplete="off"
-                placeholder="Employee name or ID..." value={query}
+                placeholder={searchPlaceholder} value={query}
                 onChange={event => updateQuery(event.target.value)} onFocus={() => setSuggesting(true)}
                 onKeyDown={event => {
                   if (event.key === 'Escape') {
@@ -100,12 +130,12 @@ export default function EmployeeTable({
             </div>
           </div>
           {showSuggestions && (
-            <ul id={`${id}-suggestions`} className="employee-search-suggestions" role="listbox" aria-label="Suggested employees">
+            <ul id={`${id}-suggestions`} className="employee-search-suggestions" role="listbox" aria-label={suggestionLabel}>
               {suggestions.map((row, index) => (
-                <li id={`${id}-option-${index}`} key={row.emp_id || employeeName(row)} role="option"
+                <li id={`${id}-option-${index}`} key={getSearchKey(row)} role="option"
                   aria-selected={active === index} onMouseDown={event => event.preventDefault()}
                   onClick={() => choose(row)}>
-                  <strong>{employeeName(row)}</strong><small>{row.emp_id}</small>
+                  <strong>{employeeName(row)}</strong><small>{suggestionDetail(row)}</small>
                 </li>
               ))}
             </ul>

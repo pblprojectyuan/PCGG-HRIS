@@ -1,4 +1,5 @@
 const { createIdentityService } = require('../identity/identity-service');
+const { lockSuperAdminChanges, requireAnotherActiveSuperAdmin } = require('../identity/account-roles');
 
 const OFFBOARDING_CHECKLIST_KEYS = [
   'assets_returned',
@@ -50,6 +51,7 @@ function createEmploymentActionsService(pool, identityService = createIdentitySe
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      if (actionType === 'OFFBOARDING') await lockSuperAdminChanges(client);
       const { rows: clockRows } = await client.query(
         "SELECT to_char(CURRENT_DATE, 'YYYY-MM-DD') AS today"
       );
@@ -214,6 +216,7 @@ function createEmploymentActionsService(pool, identityService = createIdentitySe
     let failed = 0;
     try {
       await client.query('BEGIN');
+      await lockSuperAdminChanges(client);
       const { rows: due } = await client.query(`
         SELECT id FROM employment_actions
         WHERE status = 'SCHEDULED' AND apply_on <= CURRENT_DATE
@@ -288,6 +291,7 @@ async function applyAction(client, action, identityService) {
 
   let newValue;
   if (action.action_type === 'OFFBOARDING') {
+    await requireAnotherActiveSuperAdmin(client, action.emp_id);
     await client.query(
       `UPDATE employees SET status = 'Inactive', updated_at = NOW()
        WHERE emp_id = $1`,

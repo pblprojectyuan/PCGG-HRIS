@@ -95,6 +95,12 @@ const STARTUP_MIGRATIONS = [
   'rename-biometric-punches-raw.sql', // punches -> biometric_punches_raw (§7.1 target schema)
   'add-domain-outbox.sql',            // transactional event persistence for modular modules
   'add-archive-columns.sql',          // records retention: archived_at/archived_by (§5)
+  'add-dtr-review-workflow.sql',
+  'add-request-filers.sql',
+  'add-compliance-review-requests.sql',
+  'add-internal-reports.sql',
+  'add-internal-report-filed-subjects.sql',
+  'add-live-refresh.sql',
   'align-plantilla-reference.sql',    // source item identity and official mother offices
   'restrict-legacy-position-titles.sql', // retain obsolete titles without offering them
   'add-attendance-date-index.sql',    // date-window reads; must run AFTER add-archive-columns.sql
@@ -112,6 +118,8 @@ const STARTUP_MIGRATIONS = [
   'add-pds-source-workbook.sql',
   'relax-pds-tin-range.sql',
   'link-pds-records-to-employees.sql',
+  'add-qmodsim-test-scenario.sql',
+  'add-qmodsim-observations.sql',
 ];
 
 async function runStartupMigrations() {

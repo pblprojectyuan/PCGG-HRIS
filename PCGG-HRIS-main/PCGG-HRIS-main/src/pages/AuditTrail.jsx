@@ -3,8 +3,10 @@ import { useData } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
 import PageGuide from '../components/PageGuide'
 import EmployeeTable from '../components/EmployeeTable'
+import useReconnectVersion from '../hooks/useReconnectVersion'
 
 export default function AuditTrail() {
+  const reconnectVersion = useReconnectVersion()
   const { getAuditLogs, getEmployees } = useData()
   const { user } = useAuth()
   const [logs, setLogs] = useState([])
@@ -12,15 +14,19 @@ export default function AuditTrail() {
   const [selectedLog, setSelectedLog] = useState(null)
 
   useEffect(() => {
+    let active = true
     const load = async () => {
       try {
         const [logsData, empData] = await Promise.all([getAuditLogs(), getEmployees()])
-        setLogs(logsData)
-        setEmployees(empData)
-      } catch (err) { console.error('Load audit error:', err) }
+        if (active) {
+          setLogs(logsData)
+          setEmployees(empData)
+        }
+      } catch (err) { if (active) console.error('Load audit error:', err) }
     }
     load()
-  }, [])
+    return () => { active = false }
+  }, [reconnectVersion])
 
   const getEmpName = (id) => { const e = employees.find(e => e.emp_id === id); return e ? `${e.first_name} ${e.last_name}` : id }
 

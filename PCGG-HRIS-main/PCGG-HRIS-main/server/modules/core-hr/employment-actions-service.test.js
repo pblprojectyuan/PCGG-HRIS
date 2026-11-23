@@ -45,6 +45,7 @@ describe('employment actions service', () => {
     client.query.mockImplementation(sql => {
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return Promise.resolve({ rows: [] });
       if (/to_char\(CURRENT_DATE/.test(sql)) return Promise.resolve({ rows: [{ today: '2026-06-01' }] });
+      if (/AS target_active/.test(sql)) return Promise.resolve({ rows: [{ target_active: false, other_active: true }] });
       if (/FROM employees e/.test(sql)) return Promise.resolve({ rows: [employee] });
       if (/FROM employment_actions/.test(sql)) return Promise.resolve({ rows: [] });
       if (/INSERT INTO employment_actions/.test(sql)) return Promise.resolve({ rows: [action] });
@@ -119,6 +120,7 @@ describe('employment actions service', () => {
     client.query.mockImplementation(sql => {
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return Promise.resolve({ rows: [] });
       if (/to_char\(CURRENT_DATE/.test(sql)) return Promise.resolve({ rows: [{ today: '2026-06-01' }] });
+      if (/AS target_active/.test(sql)) return Promise.resolve({ rows: [{ target_active: false, other_active: true }] });
       if (/FROM employees e/.test(sql)) return Promise.resolve({ rows: [employee] });
       if (/FROM employment_actions/.test(sql)) return Promise.resolve({ rows: [] });
       if (/INSERT INTO employment_actions/.test(sql)) return Promise.resolve({ rows: [action] });
@@ -139,6 +141,27 @@ describe('employment actions service', () => {
     expect(identityService.setAccountActive).toHaveBeenCalledWith(client, 'EMP-1', false);
     expect(client.query.mock.calls.some(([sql]) => /INSERT INTO employment_history/.test(sql))).toBe(true);
     expect(client.query.mock.calls.some(([sql]) => sql === 'COMMIT')).toBe(true);
+  });
+
+  test('offboarding cannot disable the last active super administrator', async () => {
+    const employee = { emp_id: 'SUPER-1', status: 'Active', position_id: null,
+      plantilla_id: null, salary_grade_id: null, step: 1 };
+    const action = { id: 9, emp_id: 'SUPER-1', action_type: 'OFFBOARDING',
+      apply_on: '2026-06-01', old_value: { position_id: null, plantilla_id: null, salary_grade_id: null, step: 1 } };
+    const client = { query: jest.fn(async sql => {
+      if (/to_char\(CURRENT_DATE/.test(sql)) return { rows: [{ today: '2026-06-01' }] };
+      if (/AS target_active/.test(sql)) return { rows: [{ target_active: true, other_active: false }] };
+      if (/FROM employees e/.test(sql)) return { rows: [employee] };
+      if (/INSERT INTO employment_actions/.test(sql)) return { rows: [action] };
+      return { rows: [] };
+    }), release: jest.fn() };
+    const identity = { setAccountActive: jest.fn() };
+    const service = createEmploymentActionsService({ connect: jest.fn().mockResolvedValue(client) }, identity);
+    await expect(service.create({ emp_id: 'HR-1' }, {
+      action_type: 'OFFBOARDING', emp_id: 'SUPER-1', effective_date: '2026-06-01', reason: 'Retirement',
+    })).rejects.toMatchObject({ status: 409 });
+    expect(identity.setAccountActive).not.toHaveBeenCalled();
+    expect(client.query).toHaveBeenCalledWith('ROLLBACK');
   });
 
   test('applies a scheduled promotion at the next payroll period and records history', async () => {

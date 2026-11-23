@@ -27,7 +27,10 @@ function motherUnit(item) {
     'Surrendered Assets Group': 'AMD - SURRENDERED ASSETS - ',
   };
   assert(Object.hasOwn(prefixes, item.department_name), `Unexpected department for ${item.item_code}.`);
-  const division = item.division_name === 'Office of the Director' ? "DIRECTOR'S OFFICE" : item.division_name;
+  let division = item.division_name === 'Office of the Director' ? "DIRECTOR'S OFFICE" : item.division_name;
+  if (item.department_name === 'Sequestered Assets Group' && division === 'Special Projects Division') {
+    division = 'Special Projects & Investigation Division';
+  }
   return normalize(prefixes[item.department_name] + division + (item.sub_unit_desc ? ` - ${item.sub_unit_desc}` : ''));
 }
 
