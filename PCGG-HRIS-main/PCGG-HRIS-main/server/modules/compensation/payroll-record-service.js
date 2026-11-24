@@ -261,66 +261,6 @@ function createPayrollRecordService(pool) {
     return updated;
   }
 
-  async function updateTaxDistribution(payrollId, data, performedBy) {
-    const moneyPattern = /^\d{1,10}(?:\.\d{1,2})?$/;
-    if (typeof data?.amount !== 'string' || !moneyPattern.test(data.amount) ||
-        !Object.prototype.hasOwnProperty.call(data, 'expected_amount') ||
-        (data.expected_amount !== null &&
-          (typeof data.expected_amount !== 'string' || !moneyPattern.test(data.expected_amount)))) {
-      throw createError('Enter a non-negative amount with at most two decimal places.', 400);
-    }
-
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      const { rows } = await client.query(
-        'SELECT * FROM payroll_records WHERE payroll_id = $1 FOR UPDATE', [payrollId]
-      );
-      if (!rows.length) throw createError('Payroll record not found.', 404);
-      const old = rows[0];
-      if (!['Draft', 'Released'].includes(old.status) || old.is_archived) {
-        throw createError('Only non-archived draft or released payroll records can be edited.', 409);
-      }
-      if (old.net_pay == null || (old.deductions != null &&
-          (typeof old.deductions !== 'object' || Array.isArray(old.deductions)))) {
-        throw createError('Payroll amounts are invalid. Review the payroll record first.', 409);
-      }
-      const prior = old.deductions?.tax_distribution;
-      const priorText = prior == null ? null : String(prior);
-      if (priorText !== null && !moneyPattern.test(priorText)) {
-        throw createError('The saved tax distribution amount is invalid. Review the payroll record first.', 409);
-      }
-      if ((priorText === null) !== (data.expected_amount === null) ||
-          (priorText !== null && Number(priorText) !== Number(data.expected_amount))) {
-        throw createError('The tax distribution changed. Refresh and try again.', 409);
-      }
-      const result = await client.query(
-        `UPDATE payroll_records
-         SET deductions = jsonb_set(COALESCE(deductions, '{}'::jsonb), '{tax_distribution}', to_jsonb($2::numeric), true),
-             net_pay = net_pay + $3::numeric - $2::numeric,
-             adjusted_net_pay = CASE WHEN adjusted_net_pay IS NULL THEN NULL
-               ELSE adjusted_net_pay + $3::numeric - $2::numeric END,
-             updated_at = NOW()
-         WHERE payroll_id = $1 RETURNING *`,
-        [payrollId, data.amount, priorText || '0']
-      );
-      await client.query(
-        `INSERT INTO audit_trail
-           (emp_id, action, entity_type, entity_id, old_value, new_value, performed_by, created_at)
-         VALUES ($1, 'PAYROLL_TAX_DISTRIBUTION_UPDATED', 'payroll_record', $2, $3, $4, $5, NOW())`,
-        [old.emp_id, payrollId, JSON.stringify({ status: old.status, tax_distribution: prior ?? null, net_pay: old.net_pay, adjusted_net_pay: old.adjusted_net_pay }),
-          JSON.stringify({ status: result.rows[0].status, tax_distribution: data.amount, net_pay: result.rows[0].net_pay, adjusted_net_pay: result.rows[0].adjusted_net_pay }), performedBy]
-      );
-      await client.query('COMMIT');
-      return result.rows[0];
-    } catch (err) {
-      await rollback(client, 'Payroll tax distribution update');
-      throw err;
-    } finally {
-      client.release();
-    }
-  }
-
   async function employeesByType(employeeType, periodStart, periodEnd) {
     const empResult = await pool.query(
       `SELECT e.emp_id, e.first_name, e.last_name, e.employee_type,
@@ -534,7 +474,7 @@ function createPayrollRecordService(pool) {
     }
   }
 
-  return { listActive, listOwnPayslips, summary, listArchived, getByPayrollId, createOrUpsert, update, updateTaxDistribution, employeesByType, archivePeriod, archiveDraft, archive, unarchive };
+  return { listActive, listOwnPayslips, summary, listArchived, getByPayrollId, createOrUpsert, update, employeesByType, archivePeriod, archiveDraft, archive, unarchive };
 }
 
 async function rollback(client, operation) {

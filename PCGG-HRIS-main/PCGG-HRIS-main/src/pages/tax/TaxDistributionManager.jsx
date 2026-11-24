@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { apiGet, apiPost, apiPut, apiDelete, formatDate } from '../../utils/api'
+import { apiGet, apiPost, apiDelete, formatDate } from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
@@ -230,15 +230,10 @@ export default function TaxDistributionManager() {
 
 function CurrentPayrollRecords() {
   const reconnectVersion = useReconnectVersion()
-  const { isPayroll } = useAuth()
   const [records, setRecords] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
-  const [editing, setEditing] = useState(null)
-  const [amount, setAmount] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -262,41 +257,12 @@ function CurrentPayrollRecords() {
     return () => { active = false }
   }, [reconnectVersion, retry])
 
-  const startEditing = record => {
-    setEditing(record)
-    setAmount(record.deductions?.tax_distribution == null ? '' : String(record.deductions.tax_distribution))
-    setSaveError('')
-  }
-
-  const save = async event => {
-    event.preventDefault()
-    if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(amount)) {
-      setSaveError('Enter a non-negative amount with at most two decimal places.')
-      return
-    }
-    setSaving(true)
-    setSaveError('')
-    try {
-      const previous = editing.deductions?.tax_distribution
-      const updated = await apiPut(`/payroll/${encodeURIComponent(editing.payroll_id)}/tax-distribution`, {
-        amount,
-        expected_amount: previous == null ? null : String(previous),
-      })
-      setRecords(current => current.map(record => record.payroll_id === updated.payroll_id ? { ...record, ...updated } : record))
-      setEditing(null)
-    } catch (err) {
-      setSaveError(err.message || 'Could not save the tax distribution.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
   return (
     <div className="card" style={{ marginBottom: 20 }}>
       <div className="card-header">
         <div>
           <h3>Active Distributions</h3>
-          <p>Review and edit tax deductions on non-archived draft and released payroll records.</p>
+          <p>Review saved tax deductions on non-archived draft and released payroll records.</p>
         </div>
       </div>
       {loading ? <p role="status">Loading payroll records...</p> : error ? (
@@ -322,9 +288,6 @@ function CurrentPayrollRecords() {
                     <td className="tax-manager-amount">{formatPeso(record.deductions?.tax_distribution)}</td>
                     <td>
                       <div className="tax-manager-actions">
-                        {isPayroll() && ['Draft', 'Released'].includes(record.status) && (
-                          <button type="button" className="btn btn-primary btn-sm" aria-label="Edit tax deduction" onClick={() => startEditing(record)}>Edit tax</button>
-                        )}
                         <Link className="btn btn-secondary btn-sm" aria-label="View payslip" to={`/payroll/payslip/${encodeURIComponent(record.payroll_id)}`}>Payslip</Link>
                       </div>
                     </td>
@@ -335,40 +298,6 @@ function CurrentPayrollRecords() {
             </table>
           )}
         </EmployeeTable>
-      )}
-      {editing && (
-        <div className="modal-overlay">
-          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="edit-payroll-tax-title">
-            <div className="modal-header">
-              <h3 id="edit-payroll-tax-title">Edit payroll tax deduction</h3>
-            </div>
-            <form onSubmit={save}>
-              <div className="modal-body">
-                <p className="tax-manager-edit-meta">
-                  <strong>{`${editing.first_name || ''} ${editing.last_name || ''}`.trim() || editing.emp_id}</strong>
-                  <span>{editing.emp_id} · {editing.payroll_id} · {editing.status}</span>
-                  <span>{formatDate(editing.period_start)} – {formatDate(editing.period_end)}</span>
-                </p>
-                <p className="tax-manager-edit-notice">
-                  {editing.status === 'Released'
-                    ? 'This changes a released payroll record and its payslip. Net pay and adjusted net pay will update; this change is audited.'
-                    : 'This updates net pay and adjusted net pay. This change is audited.'}
-                  {' '}Bonus schedules are not changed.
-                </p>
-                {saveError && <p role="alert">{saveError}</p>}
-                <div className="form-group">
-                  <label htmlFor="payroll-tax-amount">Tax distribution deduction (₱)</label>
-                  <input id="payroll-tax-amount" type="number" min="0" max="9999999999.99" step="0.01"
-                    value={amount} onChange={event => setAmount(event.target.value)} required disabled={saving} />
-                </div>
-              </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => setEditing(null)}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving...' : 'Save deduction'}</button>
-              </div>
-            </form>
-          </div>
-        </div>
       )}
     </div>
   )

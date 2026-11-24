@@ -3,11 +3,11 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import TaxDistributionManager from './TaxDistributionManager'
-import { apiGet, apiPost, apiPut } from '../../utils/api'
+import { apiGet, apiPost } from '../../utils/api'
 import { publishReconnected } from '../../utils/live-refresh-events'
 
 vi.mock('../../utils/api', () => ({
-  apiGet: vi.fn(), apiPost: vi.fn(), apiPut: vi.fn(), apiDelete: vi.fn(), formatDate: value => value,
+  apiGet: vi.fn(), apiPost: vi.fn(), apiDelete: vi.fn(), formatDate: value => value,
 }))
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ isPayroll: () => true, isHR: () => true }) }))
 vi.mock('../../components/PageGuide', () => ({ default: () => null }))
@@ -45,32 +45,10 @@ test('shows draft and released payroll with saved deductions and payslip links',
   expect(within(first).getByRole('link', { name: 'View payslip' }).getAttribute('href')).toBe('/payroll/payslip/PAY-1')
   expect(within(second).getByText('Released')).toBeTruthy()
   expect(within(second).getByText('—')).toBeTruthy()
-  expect(within(first).getByRole('button', { name: 'Edit tax deduction' })).toBeTruthy()
-  expect(within(second).getByRole('button', { name: 'Edit tax deduction' })).toBeTruthy()
+  expect(within(second).getByRole('link', { name: 'View payslip' }).getAttribute('href')).toBe('/payroll/payslip/PAY-2')
+  expect(within(first).queryByRole('button', { name: /edit tax/i })).toBeNull()
+  expect(within(second).queryByRole('button', { name: /edit tax/i })).toBeNull()
   expect(apiGet).toHaveBeenCalledWith('/payroll')
-})
-
-test('edits a draft deduction and shows the updated saved amount', async () => {
-  setupApi([{ payroll_id: 'PAY-1', emp_id: 'EMP-1', status: 'Draft', deductions: { tax_distribution: 150.25 } }])
-  apiPut.mockResolvedValue({ payroll_id: 'PAY-1', deductions: { tax_distribution: 200 } })
-  renderPage()
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit tax deduction' }))
-  fireEvent.change(screen.getByLabelText('Tax distribution deduction (₱)'), { target: { value: '200.00' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Save deduction' }))
-  expect(await screen.findByText('₱200.00')).toBeTruthy()
-  expect(apiPut).toHaveBeenCalledWith('/payroll/PAY-1/tax-distribution', { amount: '200.00', expected_amount: '150.25' })
-})
-
-test('allows released payroll edits and warns that the payslip will change', async () => {
-  setupApi([{ payroll_id: 'PAY-2', emp_id: 'EMP-1', status: 'Released', deductions: { tax_distribution: 20 } }])
-  apiPut.mockResolvedValue({ payroll_id: 'PAY-2', status: 'Released', deductions: { tax_distribution: 35.5 } })
-  renderPage()
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit tax deduction' }))
-  expect(screen.getByText(/changes a released payroll record and its payslip/i)).toBeTruthy()
-  fireEvent.change(screen.getByLabelText('Tax distribution deduction (₱)'), { target: { value: '35.50' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Save deduction' }))
-  expect(await screen.findByText('₱35.50')).toBeTruthy()
-  expect(apiPut).toHaveBeenCalledWith('/payroll/PAY-2/tax-distribution', { amount: '35.50', expected_amount: '20' })
 })
 
 test('requires a new calculation after changing bonus schedule inputs', async () => {
@@ -87,18 +65,6 @@ test('requires a new calculation after changing bonus schedule inputs', async ()
   expect(await screen.findByRole('button', { name: 'Create Distribution' })).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Bonus Amount *'), { target: { value: '120000' } })
   expect(screen.queryByRole('button', { name: 'Create Distribution' })).toBeNull()
-})
-
-test('shows save errors without dismissing the editor', async () => {
-  setupApi([{ payroll_id: 'PAY-1', emp_id: 'EMP-1', status: 'Draft', deductions: {} }])
-  apiPut.mockRejectedValue(new Error('The tax distribution changed. Refresh and try again.'))
-  renderPage()
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit tax deduction' }))
-  fireEvent.change(screen.getByLabelText('Tax distribution deduction (₱)'), { target: { value: '0' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Save deduction' }))
-  expect((await screen.findByRole('alert')).textContent).toContain('Refresh and try again')
-  expect(apiPut).toHaveBeenCalledWith('/payroll/PAY-1/tax-distribution', { amount: '0', expected_amount: null })
-  expect(screen.getByRole('dialog')).toBeTruthy()
 })
 
 test('shows a payroll loading error and can retry without hiding tax settings', async () => {

@@ -599,10 +599,8 @@ Finance / Auditor has read access, not generation/release authority.
 3. Review employee earnings, deductions, and tax distribution settings.
    The Tax Distribution page's Active Distributions section lists non-archived
    draft and released payroll records and their saved tax distribution deduction.
-   Payroll roles can edit the deduction on draft or released payroll; the
-   difference updates net and adjusted net pay, including released payslips,
-   and is audited. Archived payroll remains read-only. This does not change
-   the separate bonus distribution schedules or recalculate tax.
+   The payroll list is read-only and links to payslips. It does not change
+   payroll amounts, the separate bonus distribution schedules, or tax calculations.
 4. Open **Payroll Generation**, choose the period and applicable employee filters.
 5. Generate and review the preview, including exclusions and missing salary data.
 6. Inspect basic pay, earnings, attendance deductions, contributions, tax, and net pay.

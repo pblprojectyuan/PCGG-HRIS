@@ -40,27 +40,6 @@
   color: var(--text-muted);
 }
 
-.tax-manager-edit-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin: 0 0 16px;
-}
-
-.tax-manager-edit-meta span {
-  color: var(--text-muted);
-  font-size: 13px;
-}
-
-.tax-manager-edit-notice {
-  padding: 12px;
-  margin: 0 0 18px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface2);
-  line-height: 1.5;
-}
-
 @media (max-width: 600px) {
   .tax-manager .card-header .btn {
     width: 100%;

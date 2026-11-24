@@ -175,19 +175,6 @@ router.post(
 // ---------------------------------------------------------------------------
 // PUT /api/payroll/:id — update (Payroll roles only)
 // ---------------------------------------------------------------------------
-router.put('/:id/tax-distribution', authenticate, requireRole(...PAYROLL_ROLES), async (req, res) => {
-  try {
-    res.json(await payrollRecordService.updateTaxDistribution(req.params.id, req.body, req.user.emp_id));
-  } catch (err) {
-    if (err.status && err.status < 500) {
-      const code = { 400: 'VALIDATION_FAILED', 404: 'NOT_FOUND', 409: 'CONFLICT' }[err.status];
-      return res.status(err.status).json({ error: err.message, code });
-    }
-    console.error('PUT /payroll/:id/tax-distribution error:', err);
-    res.status(500).json({ error: 'An internal server error occurred.', code: 'INTERNAL' });
-  }
-});
-
 router.put('/:id', authenticate, requireRole(...PAYROLL_ROLES), async (req, res) => {
   try {
     const updated = await payrollRecordService.update(req.params.id, req.body, req.user.emp_id);

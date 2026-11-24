@@ -1475,47 +1475,6 @@ paths:
         '503': { description: Clock or database temporarily busy; includes Retry-After. }
         '500': { $ref: '#/components/responses/Internal' }
 
-  /payroll/{id}/tax-distribution:
-    put:
-      operationId: updatePayrollTaxDistribution
-      summary: Update the tax-distribution deduction on a payroll record
-      description: |
-        Roles: Super Administrator, HR Administrator, Payroll Officer.
-        Non-archived draft or released records. The expected prior deduction prevents stale
-        edits; null means it was absent. Net and adjusted net pay change by
-        the deduction difference, and the change is audited atomically.
-        This does not update bonus distribution schedules.
-      tags: [compensation]
-      x-context: compensation
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [amount, expected_amount]
-              properties:
-                amount: { type: string, pattern: '^\d{1,10}(\.\d{1,2})?$' }
-                expected_amount:
-                  type: string
-                  nullable: true
-                  description: Previously displayed amount, or null when absent.
-      responses:
-        '200':
-          description: Updated payroll record.
-          content:
-            application/json:
-              schema: { type: object, additionalProperties: true }
-        '400': { description: Invalid amount, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Payroll changed, has an unsupported status, or is archived, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '500': { $ref: '#/components/responses/Internal' }
-
   /payroll/summary:
     get:
       operationId: getPayrollSummary
