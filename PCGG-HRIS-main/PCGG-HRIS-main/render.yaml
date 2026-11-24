@@ -34,6 +34,9 @@ services:
         sync: false
       - key: DATABASE_SSL
         value: "true"
+      # Set true after applying the six PDS migrations separately as their owner.
+      - key: PDS_MIGRATIONS_MANAGED_EXTERNALLY
+        value: "false"
       # Shared counters are mandatory in production; provision Redis separately.
       # Use a private connection or TLS. No Redis resource is created here.
       - key: RATE_LIMIT_REDIS_URL

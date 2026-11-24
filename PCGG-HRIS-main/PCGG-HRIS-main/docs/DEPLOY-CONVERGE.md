@@ -24,6 +24,28 @@ It contains no secrets.
 Express serves the built SPA from `dist/` with an SPA fallback, so a single
 container serves both the UI and `/api/*` from one origin.
 
+### Existing Neon databases with a separate PDS owner
+
+If Render's database role does not own the existing PDS tables and function,
+run these migrations in order using a direct connection as their existing
+PostgreSQL owner (Neon account ownership does not confer SQL object ownership):
+
+1. `add-pds-compliance-deadlines.sql`
+2. `add-pds-xlsx-import-source.sql`
+3. `add-pds-records.sql`
+4. `add-pds-source-workbook.sql`
+5. `relax-pds-tin-range.sql`
+6. `link-pds-records-to-employees.sql`
+
+Use `node server/run-migration.js <file>` with `DATABASE_URL` supplied securely
+for that owner, not the application's normal connection. After verifying all
+six migrations, set `PDS_MIGRATIONS_MANAGED_EXTERNALLY=true` in Render and deploy.
+This skips only these six startup migrations and logs that they are externally
+managed; all other startup migrations remain enabled. The default is `false`.
+Future changes to these six files must also be applied separately before
+deploying. New databases must apply them before enabling the setting.
+Keep actual connection credentials out of tracked example files.
+
 ## 1. What runs where
 
 ```
