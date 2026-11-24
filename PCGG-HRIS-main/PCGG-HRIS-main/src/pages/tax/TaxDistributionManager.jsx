@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
-import { apiGet, apiPost, apiDelete } from '../../utils/api'
+import { Link } from 'react-router-dom'
+import { apiGet, apiPost, apiDelete, formatDate } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import EmployeeTable from '../../components/EmployeeTable'
@@ -151,6 +152,8 @@ export default function TaxDistributionManager() {
         </EmployeeTable>
       </div>
 
+      <CurrentPayrollRecords />
+
       {/* Bonus Type Settings */}
       <div className="card">
         <div className="card-header">
@@ -199,6 +202,75 @@ export default function TaxDistributionManager() {
         <DistributionDetailModal distribution={selectedDistribution} onClose={() => setSelectedDistribution(null)} />
       )}
     </>
+  )
+}
+
+function CurrentPayrollRecords() {
+  const reconnectVersion = useReconnectVersion()
+  const [records, setRecords] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    Promise.all([apiGet('/payroll'), apiGet('/employees')]).then(([payroll, employees]) => {
+      if (!active) return
+      const byId = new Map(employees.map(employee => [employee.emp_id, employee]))
+      setRecords(payroll.map(record => ({
+        ...record,
+        first_name: byId.get(record.emp_id)?.first_name,
+        last_name: byId.get(record.emp_id)?.last_name,
+      })))
+    }).catch(err => {
+      if (!active) return
+      console.error('Error loading current payroll:', err)
+      setError(err.message || 'Could not load current payroll.')
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [reconnectVersion, retry])
+
+  return (
+    <div className="card" style={{ marginBottom: 20 }}>
+      <div className="card-header">
+        <h3>Current Payroll Records</h3>
+        <p>Draft and released, non-archived payroll records. Tax distribution amounts are those saved in each payroll record.</p>
+      </div>
+      {loading ? <p role="status">Loading payroll records...</p> : error ? (
+        <div role="alert">
+          <p>Could not load payroll records: {error}</p>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRetry(value => value + 1)}>Retry</button>
+        </div>
+      ) : (
+        <EmployeeTable rows={records} label="payroll records" dateKey="period_start" dateLabel="payroll period">
+          {rows => (
+            <table>
+              <thead><tr>
+                <th>Employee</th><th>Payroll ID</th><th>Period</th><th>Status</th>
+                <th style={{ textAlign: 'right' }}>Tax Distribution</th><th>Details</th>
+              </tr></thead>
+              <tbody>
+                {rows.map(record => (
+                  <tr key={record.payroll_id}>
+                    <td>{record.first_name || record.last_name ? <>{`${record.first_name || ''} ${record.last_name || ''}`.trim()}<br /></> : null}<small>{record.emp_id}</small></td>
+                    <td>{record.payroll_id}</td>
+                    <td>{formatDate(record.period_start)} – {formatDate(record.period_end)}</td>
+                    <td>{record.status}</td>
+                    <td style={{ textAlign: 'right' }}>{record.deductions?.tax_distribution == null ? '—' : Number.isFinite(Number(record.deductions.tax_distribution)) ? `₱${Number(record.deductions.tax_distribution).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Invalid amount'}</td>
+                    <td><Link to={`/payroll/payslip/${encodeURIComponent(record.payroll_id)}`}>View payslip</Link></td>
+                  </tr>
+                ))}
+                {rows.length === 0 && <tr><td colSpan="6">No current payroll records found.</td></tr>}
+              </tbody>
+            </table>
+          )}
+        </EmployeeTable>
+      )}
+    </div>
   )
 }
 
