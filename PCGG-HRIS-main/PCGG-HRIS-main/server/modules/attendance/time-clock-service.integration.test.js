@@ -36,7 +36,7 @@ async function checkIntegration() {
       INSERT INTO attendance(log_id,emp_id,date,time_in,time_out,status,source,archived_at)
         VALUES ('CLOCK-ARCH-OLD','CLOCK-ARCH','2026-11-22','08:00','17:00','Present','CSV Import',NOW());
     `);
-    const now = new Date('2026-11-22T09:30:00+08:00');
+    const now = new Date('2026-11-22T10:00:00+08:00');
     const later = new Date('2026-11-22T18:30:00+08:00');
     for (const [empId, mode, status, source] of [
       ['CLOCK-REG', 'regular', 'Present', 'Web Time Clock'],

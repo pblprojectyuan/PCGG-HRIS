@@ -3,13 +3,13 @@ const clock = require('../../utils/wfh-attendance');
 const { createTimeClockService, REGULAR_SOURCE } = require('./time-clock-service');
 
 function fixture() {
-  const state = { records: [], onLeave: false, failAudit: false, shift: { shift_type: 'FLEXI', time_in: '10:00' } };
+  const state = { records: [], onLeave: false, failAudit: false, shift: { shift_type: 'FLEXI', time_in: '09:30' } };
   const query = jest.fn(async (sql, params) => {
     if (/^(BEGIN|COMMIT|ROLLBACK|SET LOCAL)/.test(sql) || /pg_advisory_xact_lock/.test(sql)) return { rows: [] };
     if (/SELECT emp_id FROM employees/.test(sql)) return { rows: [{ emp_id: params[0] }] };
     if (/SELECT \* FROM attendance/.test(sql)) return { rows: state.records };
     if (/FROM leave_requests/.test(sql)) return { rows: state.onLeave ? [{}] : [] };
-    if (/FROM employee_shifts/.test(sql)) return { rows: [state.shift] };
+    if (/FROM employee_shifts/.test(sql)) return { rows: state.shift ? [state.shift] : [] };
     if (/INSERT INTO attendance/.test(sql)) {
       const [log_id, emp_id, date, time_in, status, source] = params;
       const record = { id: 7, log_id, emp_id, date, time_in, time_out: null, status, source };
@@ -46,7 +46,7 @@ test.each(['regular', 'wfh'])('%s saves shift-aware punches and audit atomically
   const { state, client, service } = fixture();
   const punchedIn = await service.clockIn('EMP-1', mode, now);
   expect(punchedIn).toMatchObject({
-    date: '2026-10-05', manilaTime: '09:30', canClockIn: false, canClockOut: true,
+    date: '2026-10-05', manilaTime: '09:30', canClockIn: false, canClockOut: false,
     record: { emp_id: 'EMP-1', time_in: '09:30', status: 'Present', source: mode === 'wfh' ? clock.WFH_SOURCE : REGULAR_SOURCE },
   });
   const shiftCall = client.query.mock.calls.find(([sql]) => /FROM employee_shifts/.test(sql));
@@ -65,7 +65,7 @@ test.each(['regular', 'wfh'])('%s saves shift-aware punches and audit atomically
 
 test('regular clocking is available on Sundays and WFH daily access stays configurable', async () => {
   const { service } = fixture();
-  const sunday = new Date('2026-11-22T08:00:00+08:00');
+  const sunday = new Date('2026-11-22T09:30:00+08:00');
   expect(await service.getTodayStatus('EMP-1', 'wfh', sunday)).toMatchObject({ isFriday: false, dailyDebug: true, canClockIn: true });
   process.env.WFH_DEBUG_DAILY = 'false';
   expect(await service.getTodayStatus('EMP-1', 'wfh', sunday)).toMatchObject({ canClockIn: false });
@@ -102,6 +102,48 @@ test('time out requires a prior time in and a later server time', async () => {
   await expect(service.clockOut('EMP-1', 'regular', now)).rejects.toMatchObject({ status: 400, message: 'You must time in before timing out.' });
   state.records = [{ id: 7, source: REGULAR_SOURCE, time_in: '09:30', time_out: null }];
   await expect(service.clockOut('EMP-1', 'regular', now)).rejects.toMatchObject({ status: 400, message: 'Time out must be after time in.' });
+});
+
+test.each(['regular', 'wfh'])('%s enforces the five-minute clock-in window and eight-hour minimum', async mode => {
+  const { state, service } = fixture();
+  state.shift = { shift_type: 'FIXED', time_in: '07:00' };
+  const early = new Date('2026-10-05T06:54:00+08:00');
+  const earliest = new Date('2026-10-05T06:55:00+08:00');
+
+  expect(await service.getTodayStatus('EMP-1', mode, early)).toMatchObject({
+    clockInAvailableAt: '06:55',
+    canClockIn: false,
+  });
+  await expect(service.clockIn('EMP-1', mode, early)).rejects.toMatchObject({
+    status: 400,
+    message: 'You can clock in starting at 06:55.',
+  });
+  await expect(service.clockIn('EMP-1', mode, earliest)).resolves.toMatchObject({
+    canClockOut: false,
+    clockOutAvailableAt: '14:55',
+  });
+  await expect(service.clockOut('EMP-1', mode, new Date('2026-10-05T14:54:00+08:00'))).rejects.toMatchObject({
+    status: 400,
+    message: 'You can only time out after completing 8 hours. Time out is available at 14:55.',
+  });
+  await expect(service.clockOut('EMP-1', mode, new Date('2026-10-05T14:55:00+08:00'))).resolves.toMatchObject({
+    canClockOut: false,
+    record: { time_out: '14:55' },
+  });
+});
+
+test('clock-in eligibility follows later shifts without allowing clock-in before 6:55 AM', async () => {
+  const { state, service } = fixture();
+  state.shift = { shift_type: 'FIXED', time_in: '08:00' };
+  expect(await service.getTodayStatus('EMP-1', 'regular', new Date('2026-10-05T07:54:00+08:00'))).toMatchObject({
+    clockInAvailableAt: '07:55',
+    canClockIn: false,
+  });
+  state.shift.time_in = '06:00';
+  expect(await service.getTodayStatus('EMP-1', 'regular', new Date('2026-10-05T06:55:00+08:00'))).toMatchObject({
+    clockInAvailableAt: '06:55',
+    canClockIn: true,
+  });
 });
 
 test('an audit failure rolls back the punch and does not report success', async () => {

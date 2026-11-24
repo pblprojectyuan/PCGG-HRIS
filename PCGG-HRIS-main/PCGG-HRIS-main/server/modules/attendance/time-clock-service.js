@@ -1,6 +1,14 @@
 const { randomBytes } = require('node:crypto');
 
 const REGULAR_SOURCE = 'Web Time Clock';
+const EARLIEST_CLOCK_IN_MINUTES = 6 * 60 + 55;
+const DEFAULT_SHIFT_START_MINUTES = 7 * 60;
+const REQUIRED_WORK_MINUTES = 8 * 60;
+
+function formatTime(minutes) {
+  const normalized = ((minutes % 1440) + 1440) % 1440;
+  return `${String(Math.floor(normalized / 60)).padStart(2, '0')}:${String(normalized % 60).padStart(2, '0')}`;
+}
 
 function clockError(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -19,7 +27,7 @@ function createTimeClockService(pool, clock) {
     const isFriday = dayOfWeek === 5;
     const dailyDebug = mode === 'wfh' && process.env.WFH_DEBUG_DAILY !== 'false';
     const availableDay = mode === 'regular' || isFriday || dailyDebug;
-    const [attendance, leave] = await Promise.all([
+    const [attendance, leave, shift] = await Promise.all([
       db.query(
         `SELECT * FROM attendance
          WHERE emp_id = $1 AND date = $2::date AND archived_at IS NULL
@@ -32,8 +40,23 @@ function createTimeClockService(pool, clock) {
            AND start_date <= $2::date AND end_date >= $2::date LIMIT 1`,
         [empId, date]
       ),
+      db.query(
+        `SELECT st.time_in FROM employee_shifts es
+         JOIN shift_templates st ON st.id = es.shift_id
+         WHERE es.emp_id = $1 AND es.archived_at IS NULL
+           AND st.archived_at IS NULL AND st.is_active
+           AND es.effective_date <= $2::date
+           AND (es.end_date IS NULL OR es.end_date >= $2::date)
+         ORDER BY es.effective_date DESC, es.id DESC LIMIT 1`,
+        [empId, date]
+      ),
     ]);
     const record = attendance.rows[0] || null;
+    const scheduledStart = clock.timeToMinutes(shift.rows[0]?.time_in) ?? DEFAULT_SHIFT_START_MINUTES;
+    const clockInAvailableAt = formatTime(Math.max(EARLIEST_CLOCK_IN_MINUTES, scheduledStart - 5));
+    const currentMinutes = clock.timeToMinutes(time);
+    const timeInMinutes = clock.timeToMinutes(record?.time_in);
+    const clockOutAvailableAt = timeInMinutes === null ? null : formatTime(timeInMinutes + REQUIRED_WORK_MINUTES);
     let blockedReason = null;
     if (!availableDay) {
       blockedReason = 'WFH time clock is only available on Fridays.';
@@ -50,8 +73,12 @@ function createTimeClockService(pool, clock) {
     }
     return {
       isFriday, dailyDebug, date, manilaTime: time, blockedReason, record,
-      canClockIn: !blockedReason && !record?.time_in && !record?.time_out,
-      canClockOut: !blockedReason && Boolean(record?.time_in) && !record?.time_out,
+      clockInAvailableAt, clockOutAvailableAt,
+      canClockIn: !blockedReason && !record?.time_in && !record?.time_out
+        && currentMinutes !== null && currentMinutes >= clock.timeToMinutes(clockInAvailableAt),
+      canClockOut: !blockedReason && Boolean(record?.time_in) && !record?.time_out
+        && currentMinutes !== null && timeInMinutes !== null
+        && currentMinutes - timeInMinutes >= REQUIRED_WORK_MINUTES,
     };
   }
 
@@ -68,13 +95,22 @@ function createTimeClockService(pool, clock) {
       if (!employee.rows.length) throw clockError('Employee not found.', 404);
       const status = await getTodayStatus(empId, mode, now, client);
       if (status.blockedReason) throw clockError(status.blockedReason, 403);
-      if (action === 'in' && !status.canClockIn) throw clockError('You have already timed in for today.');
+      if (action === 'in' && !status.canClockIn) {
+        if (!status.record?.time_in && !status.record?.time_out
+          && clock.timeToMinutes(status.manilaTime) < clock.timeToMinutes(status.clockInAvailableAt)) {
+          throw clockError(`You can clock in starting at ${status.clockInAvailableAt}.`);
+        }
+        throw clockError('You have already timed in for today.');
+      }
       if (action === 'out') {
         if (!status.record?.time_in) throw clockError('You must time in before timing out.');
-        if (!status.canClockOut) throw clockError('You have already timed out for today.');
         const start = clock.timeToMinutes(status.record.time_in);
         const end = clock.timeToMinutes(status.manilaTime);
         if (start === null || end === null || end <= start) throw clockError('Time out must be after time in.');
+        if (end - start < REQUIRED_WORK_MINUTES) {
+          throw clockError(`You can only time out after completing 8 hours. Time out is available at ${status.clockOutAvailableAt}.`);
+        }
+        if (!status.canClockOut) throw clockError('You have already timed out for today.');
       }
 
       let result;
@@ -124,7 +160,15 @@ function createTimeClockService(pool, clock) {
         })]
       );
       await client.query('COMMIT');
-      return { ...status, record, canClockIn: false, canClockOut: action === 'in' };
+      return {
+        ...status,
+        record,
+        clockOutAvailableAt: action === 'in'
+          ? formatTime(clock.timeToMinutes(record.time_in) + REQUIRED_WORK_MINUTES)
+          : status.clockOutAvailableAt,
+        canClockIn: false,
+        canClockOut: false,
+      };
     } catch (error) {
       try { await client.query('ROLLBACK'); }
       catch (rollbackError) { console.error('Time clock rollback error:', rollbackError.message); }

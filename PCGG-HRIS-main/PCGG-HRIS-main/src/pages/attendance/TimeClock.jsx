@@ -84,14 +84,18 @@ export default function TimeClock({ wfh = false }) {
   const isClockRecord = record?.source === (wfh ? 'Web WFH (Friday)' : 'Web Time Clock')
   const hasCompletedClock = isClockRecord && record?.time_in && record?.time_out
   const actionHint = status?.canClockIn
-    ? 'Tap Time In when you start work today.'
-    : status?.canClockOut
-      ? 'Tap Time Out when you finish work for the day.'
-      : hasCompletedClock
-        ? `You have completed today's ${wfh ? 'WFH ' : ''}attendance.`
-        : blocked
-          ? status.blockedReason
-          : 'Clocking is disabled right now.'
+    ? `Tap Time In when you start work today. Available from ${status.clockInAvailableAt} (Manila time).`
+    : blocked
+      ? status.blockedReason
+      : status?.canClockOut
+        ? 'Tap Time Out when you finish work for the day.'
+        : record?.time_in && !record?.time_out && status?.clockOutAvailableAt
+          ? `Time Out will be available at ${status.clockOutAvailableAt} (Manila time) after 8 hours.`
+          : hasCompletedClock
+            ? `You have completed today's ${wfh ? 'WFH ' : ''}attendance.`
+            : !record && status?.clockInAvailableAt
+              ? `Time In is available from ${status.clockInAvailableAt} (Manila time).`
+              : 'Clocking is disabled right now.'
 
   return (
     <>
