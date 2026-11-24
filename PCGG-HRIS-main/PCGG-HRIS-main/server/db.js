@@ -122,15 +122,6 @@ const STARTUP_MIGRATIONS = [
   'add-qmodsim-observations.sql',
 ];
 
-const EXTERNALLY_MANAGED_PDS_MIGRATIONS = new Set([
-  'add-pds-compliance-deadlines.sql',
-  'add-pds-xlsx-import-source.sql',
-  'add-pds-records.sql',
-  'add-pds-source-workbook.sql',
-  'relax-pds-tin-range.sql',
-  'link-pds-records-to-employees.sql',
-]);
-
 async function runStartupMigrations() {
   const fs = require('fs');
   const path = require('path');
@@ -140,11 +131,6 @@ async function runStartupMigrations() {
   try {
     for (const file of STARTUP_MIGRATIONS) {
       if (file.startsWith('seed-')) continue;
-      if (process.env.PDS_MIGRATIONS_MANAGED_EXTERNALLY === 'true' &&
-          EXTERNALLY_MANAGED_PDS_MIGRATIONS.has(file)) {
-        console.log(`[DB] Migration managed externally: ${file}`);
-        continue;
-      }
       try {
         const sql = fs.readFileSync(path.join(__dirname, 'migrations', file), 'utf-8');
         await migrationPool.query(sql);

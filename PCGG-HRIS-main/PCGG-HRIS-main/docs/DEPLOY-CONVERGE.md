@@ -24,26 +24,28 @@ It contains no secrets.
 Express serves the built SPA from `dist/` with an SPA fallback, so a single
 container serves both the UI and `/api/*` from one origin.
 
-### Existing Neon databases with a separate PDS owner
+### Existing Neon databases with mixed object owners
 
-If Render's database role does not own the existing PDS tables and function,
-run these migrations in order using a direct connection as their existing
-PostgreSQL owner (Neon account ownership does not confer SQL object ownership):
+Startup migrations require the connected PostgreSQL role to own each affected
+object or inherit the owning role's privileges. Neon account ownership alone
+does not confer SQL object ownership. A membership with `ADMIN TRUE` but
+`INHERIT FALSE` can administer membership without authorizing table or function
+changes.
 
-1. `add-pds-compliance-deadlines.sql`
-2. `add-pds-xlsx-import-source.sql`
-3. `add-pds-records.sql`
-4. `add-pds-source-workbook.sql`
-5. `relax-pds-tin-range.sql`
-6. `link-pds-records-to-employees.sql`
+For the existing `production / neondb` deployment, legacy objects belong to
+`pcgg_hris_app` and Render connects as `neondb_owner`. After operator approval,
+the existing membership was changed with:
 
-Use `node server/run-migration.js <file>` with `DATABASE_URL` supplied securely
-for that owner, not the application's normal connection. After verifying all
-six migrations, set `PDS_MIGRATIONS_MANAGED_EXTERNALLY=true` in Render and deploy.
-This skips only these six startup migrations and logs that they are externally
-managed; all other startup migrations remain enabled. The default is `false`.
-Future changes to these six files must also be applied separately before
-deploying. New databases must apply them before enabling the setting.
+```sql
+GRANT pcgg_hris_app TO neondb_owner WITH INHERIT TRUE;
+```
+
+This preserves object ownership and data, but allows `neondb_owner` to exercise
+the legacy owner's privileges, including schema changes. All startup migrations
+remain enabled; no PDS skip setting is needed. Do not apply this grant to an
+unrelated database or a restricted runtime role without reviewing its access
+requirements. A separately managed migration deployment should use an owner
+connection while the application uses a restricted query role.
 Keep actual connection credentials out of tracked example files.
 
 ## 1. What runs where
