@@ -6,6 +6,7 @@ import { useModal } from '../../components/AppModals'
 import EmployeeTable from '../../components/EmployeeTable'
 import useVisibleRefresh from '../../hooks/useVisibleRefresh'
 import RequestEmployeeSelect from '../../components/RequestEmployeeSelect'
+import TimePicker from '../../components/TimePicker'
 
 function getStatusBadgeClass(status) {
   switch (status) {
@@ -251,7 +252,7 @@ function OvertimeRequestModal({ empId, isSuper, onClose, onSuccess }) {
   const [targetEmpId, setTargetEmpId] = useState(empId)
   const [formData, setFormData] = useState({
     overtime_date: '',
-    planned_hours: '',
+    planned_duration: '',
     reason: '',
     work_description: '',
   })
@@ -260,12 +261,22 @@ function OvertimeRequestModal({ empId, isSuper, onClose, onSuccess }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (!formData.planned_duration) {
+      showError('Planned hours are required — select hours and minutes.')
+      return
+    }
+    const [hours, minutes] = formData.planned_duration.split(':').map(Number)
+    const plannedHours = Number((hours + minutes / 60).toFixed(2))
+    if (plannedHours <= 0) {
+      showError('Planned hours must be greater than zero.')
+      return
+    }
     setLoading(true)
     try {
       const payload = {
         emp_id: targetEmpId,
         overtime_date: formData.overtime_date,
-        planned_hours: parseFloat(formData.planned_hours),
+        planned_hours: plannedHours,
         reason: formData.reason,
         work_description: formData.work_description || null,
         // CTO Filing has been removed — overtime is always paid out in cash.
@@ -304,15 +315,14 @@ function OvertimeRequestModal({ empId, isSuper, onClose, onSuccess }) {
 
             <div className="form-group">
               <label>Planned Hours *</label>
-              <input
-                type="number"
-                value={formData.planned_hours}
-                onChange={e => setFormData({ ...formData, planned_hours: e.target.value })}
-                min="0.01"
-                step="0.01"
-                placeholder="0.00"
-                required
+              <TimePicker
+                duration
+                value={formData.planned_duration}
+                onChange={v => setFormData({ ...formData, planned_duration: v })}
               />
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                Select a duration in hours and minutes.
+              </div>
             </div>
 
             <div className="form-group">

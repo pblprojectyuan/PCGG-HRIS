@@ -565,7 +565,9 @@ complete employee-facing explanation or unmatched-punch screen.
    it according to the agreed office workflow.
 5. Confirm the outcome in attendance or payroll inputs where applicable.
 
-An overtime request is not automatically evidence of payable overtime. Payroll
+For planned overtime, select a duration in hours and minutes; the system stores
+it as decimal hours rounded to two decimal places. An overtime request is not
+automatically evidence of payable overtime. Payroll
 must check approval, period, hours, and applicable policy.
 
 ### 7.6 Payroll preparation, checking, release, and archive

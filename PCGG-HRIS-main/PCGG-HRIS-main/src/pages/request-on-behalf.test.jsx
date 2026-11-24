@@ -46,10 +46,10 @@ test('super administrator files overtime for a selected employee', async () => {
   const modal = screen.getByText('File Overtime Request').closest('.modal')
   await selectEmployee(modal)
   fireEvent.change(modal.querySelector('input[type="date"]'), { target: { value: '2999-01-01' } })
-  fireEvent.change(modal.querySelector('input[type="number"]'), { target: { value: '2' } })
+  fireEvent.change(modal.querySelector('input[type="time"]'), { target: { value: '02:30' } })
   fireEvent.change(within(modal).getByPlaceholderText('Why is overtime needed?'), { target: { value: 'Work' } })
   fireEvent.click(within(modal).getByRole('button', { name: 'Submit Request' }))
-  await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/overtime', expect.objectContaining({ emp_id: 'EMP-2' })))
+  await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/overtime', expect.objectContaining({ emp_id: 'EMP-2', planned_hours: 2.5 })))
 })
 
 test('super administrator files an O.B. slip for a selected employee', async () => {
