@@ -89,8 +89,16 @@ alone does not transfer those files.
 1. Import the repo at https://vercel.com/new → pick `backup-3.2` branch.
 2. **Root Directory:** `PCGG-HRIS-main/PCGG-HRIS-main` (the repo has a nested project folder — this is required).
 3. Framework: Vite is auto-detected; `vercel.json` sets build command, output dir (`dist`), and SPA rewrites.
-4. Environment variable (Production):
-   - `VITE_API_BASE` = `https://pcgg-hris-api.onrender.com/api`
+4. Environment variable (Production, and Preview when testing branch URLs):
+   - `VITE_API_BASE` = `https://pcgg-hris-crosschex-implementation.onrender.com/api`
+   - Use the actual Render service URL. Save this in Vercel's project environment
+     settings; a local environment template does not configure Vercel.
+   - Redeploy after changing it: Vite embeds this value at build time. If it is
+     missing, requests use `/api` on Vercel's static host, where POST requests can
+     return **405 Method Not Allowed**.
+   - `vercel.json` supplies the current Render API as the build default when
+     `VITE_API_BASE` is unset or empty. An explicit project setting still takes
+     precedence. Update that default if the Render service changes.
 5. Deploy. Then go back to Render and set `CORS_ORIGINS` / `APP_URL` to the Vercel URL if you didn't already (changing env vars triggers a redeploy).
 
 ## Step 4 — Smoke test

@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run build",
+  "buildCommand": "VITE_API_BASE=${VITE_API_BASE:-https://pcgg-hris-crosschex-implementation.onrender.com/api} npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
   "rewrites": [
