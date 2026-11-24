@@ -6,9 +6,20 @@ import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import EmployeeTable from '../../components/EmployeeTable'
 import useReconnectVersion from '../../hooks/useReconnectVersion'
+import './TaxDistributionManager.css'
+
+function formatPeso(value) {
+  if (value == null) return '—'
+  if (typeof value === 'string' && !value.trim()) return 'Invalid amount'
+  const amount = Number(value)
+  return Number.isFinite(amount)
+    ? `₱${amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : 'Invalid amount'
+}
 
 export default function TaxDistributionManager() {
   const reconnectVersion = useReconnectVersion()
+  const { isHR, isPayroll } = useAuth()
   const [distributions, setDistributions] = useState([])
   const [settings, setSettings] = useState([])
   const [loading, setLoading] = useState(true)
@@ -67,18 +78,15 @@ export default function TaxDistributionManager() {
   if (loading) return <div className="page-content"><p>Loading...</p></div>
 
   return (
-    <>
+    <div className="tax-manager">
       {modal}
       <PageGuide pageId="tax-distribution-manager" />
       
       <div className="page-header">
         <div className="page-header-left">
           <h2>Tax Distribution Manager</h2>
-          <p>Manage 13th/14th month pay tax distributions</p>
+          <p>Review payroll tax deductions and manage bonus distribution schedules.</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowCalculator(true)}>
-          Calculate & Create Distribution
-        </button>
       </div>
 
       <CurrentPayrollRecords />
@@ -86,8 +94,15 @@ export default function TaxDistributionManager() {
       {/* Bonus distribution schedules remain separate from saved payroll deductions. */}
       <div className="card" style={{ marginBottom: 20 }}>
         <div className="card-header">
-          <h3>Bonus Distribution Schedules</h3>
-          <p>These schedules are separate from the deductions saved in payroll records.</p>
+          <div>
+            <h3>Bonus Distribution Schedules</h3>
+            <p>Schedules are separate from deductions saved in payroll records.</p>
+          </div>
+          {isPayroll() && (
+            <button type="button" className="btn btn-primary" onClick={() => setShowCalculator(true)}>
+              Calculate & Create Distribution
+            </button>
+          )}
         </div>
         <EmployeeTable rows={distributions.filter(d => d.status === 'Active')} label="tax distributions" dateLabel="record created">
           {rows => (
@@ -111,8 +126,8 @@ export default function TaxDistributionManager() {
                     <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{dist.emp_id}</div>
                   </td>
                   <td>{dist.bonus_type}</td>
-                  <td style={{ textAlign: 'right' }}>₱{parseFloat(dist.total_tax_due).toLocaleString()}</td>
-                  <td style={{ textAlign: 'right' }}>₱{parseFloat(dist.monthly_deduction).toLocaleString()}</td>
+                  <td className="tax-manager-amount">{formatPeso(dist.total_tax_due)}</td>
+                  <td className="tax-manager-amount">{formatPeso(dist.monthly_deduction)}</td>
                   <td style={{ textAlign: 'center' }}>
                     <div style={{ fontSize: 12, marginBottom: 4 }}>
                       {dist.distribution_months - dist.months_remaining} / {dist.distribution_months} months
@@ -132,13 +147,15 @@ export default function TaxDistributionManager() {
                     <span className="badge badge-success">{dist.status}</span>
                   </td>
                   <td style={{ textAlign: 'center' }}>
-                    <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+                    <div className="tax-manager-actions">
                       <button className="btn btn-secondary btn-sm" onClick={() => setSelectedDistribution(dist)}>
                         View
                       </button>
-                      <button className="btn btn-danger btn-sm" onClick={() => handleCancelDistribution(dist.id)}>
-                        Cancel
-                      </button>
+                      {isHR() && (
+                        <button className="btn btn-danger btn-sm" onClick={() => handleCancelDistribution(dist.id)}>
+                          Cancel
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -159,10 +176,10 @@ export default function TaxDistributionManager() {
       {/* Bonus Type Settings */}
       <div className="card">
         <div className="card-header">
-          <h3>Bonus Type Settings</h3>
-          <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
-            Configure which bonuses count toward the ₱90,000 tax threshold
-          </p>
+          <div>
+            <h3>Bonus Type Settings</h3>
+            <p>Configure which bonuses count toward the ₱90,000 tax threshold.</p>
+          </div>
         </div>
         <div className="table-wrapper">
           <table>
@@ -180,14 +197,18 @@ export default function TaxDistributionManager() {
                   <td style={{ textAlign: 'center' }}>
                     <input
                       type="checkbox"
+                      aria-label={`${setting.bonus_type} counts toward threshold`}
                       checked={setting.counts_toward_threshold}
+                      disabled={!isHR()}
                       onChange={(e) => handleUpdateSetting(setting.id, 'counts_toward_threshold', e.target.checked)}
                     />
                   </td>
                   <td style={{ textAlign: 'center' }}>
                     <input
                       type="checkbox"
+                      aria-label={`${setting.bonus_type} active`}
                       checked={setting.is_active}
+                      disabled={!isHR()}
                       onChange={(e) => handleUpdateSetting(setting.id, 'is_active', e.target.checked)}
                     />
                   </td>
@@ -203,7 +224,7 @@ export default function TaxDistributionManager() {
       {selectedDistribution && (
         <DistributionDetailModal distribution={selectedDistribution} onClose={() => setSelectedDistribution(null)} />
       )}
-    </>
+    </div>
   )
 }
 
@@ -273,8 +294,10 @@ function CurrentPayrollRecords() {
   return (
     <div className="card" style={{ marginBottom: 20 }}>
       <div className="card-header">
-        <h3>Active Distributions</h3>
-        <p>Draft and released, non-archived payroll records. Draft tax deductions can be edited; released payroll is read-only.</p>
+        <div>
+          <h3>Active Distributions</h3>
+          <p>Review and edit tax deductions on non-archived draft and released payroll records.</p>
+        </div>
       </div>
       {loading ? <p role="status">Loading payroll records...</p> : error ? (
         <div role="alert">
@@ -287,21 +310,23 @@ function CurrentPayrollRecords() {
             <table>
               <thead><tr>
                 <th>Employee</th><th>Payroll ID</th><th>Period</th><th>Status</th>
-                <th style={{ textAlign: 'right' }}>Tax Distribution</th><th>Details</th>
+                <th className="tax-manager-amount">Tax Distribution</th><th>Actions</th>
               </tr></thead>
               <tbody>
                 {rows.map(record => (
                   <tr key={record.payroll_id}>
-                    <td>{record.first_name || record.last_name ? <>{`${record.first_name || ''} ${record.last_name || ''}`.trim()}<br /></> : null}<small>{record.emp_id}</small></td>
-                    <td>{record.payroll_id}</td>
-                    <td>{formatDate(record.period_start)} – {formatDate(record.period_end)}</td>
-                    <td>{record.status}</td>
-                    <td style={{ textAlign: 'right' }}>{record.deductions?.tax_distribution == null ? '—' : Number.isFinite(Number(record.deductions.tax_distribution)) ? `₱${Number(record.deductions.tax_distribution).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Invalid amount'}</td>
+                    <td><div className="tax-manager-employee">{`${record.first_name || ''} ${record.last_name || ''}`.trim() || 'Employee'}</div><small>{record.emp_id}</small></td>
+                    <td className="tax-manager-nowrap">{record.payroll_id}</td>
+                    <td className="tax-manager-nowrap">{formatDate(record.period_start)} – {formatDate(record.period_end)}</td>
+                    <td><span className={`badge ${record.status === 'Released' ? 'badge-success' : 'badge-warning'}`}>{record.status}</span></td>
+                    <td className="tax-manager-amount">{formatPeso(record.deductions?.tax_distribution)}</td>
                     <td>
-                      <Link to={`/payroll/payslip/${encodeURIComponent(record.payroll_id)}`}>View payslip</Link>
-                      {isPayroll() && record.status === 'Draft' && (
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => startEditing(record)}>Edit tax deduction</button>
-                      )}
+                      <div className="tax-manager-actions">
+                        {isPayroll() && ['Draft', 'Released'].includes(record.status) && (
+                          <button type="button" className="btn btn-primary btn-sm" aria-label="Edit tax deduction" onClick={() => startEditing(record)}>Edit tax</button>
+                        )}
+                        <Link className="btn btn-secondary btn-sm" aria-label="View payslip" to={`/payroll/payslip/${encodeURIComponent(record.payroll_id)}`}>Payslip</Link>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -319,8 +344,17 @@ function CurrentPayrollRecords() {
             </div>
             <form onSubmit={save}>
               <div className="modal-body">
-                <p>Payroll {editing.payroll_id} · {editing.emp_id}</p>
-                <p>Changing this deduction updates this draft's net pay and adjusted net pay. Bonus schedules are not changed.</p>
+                <p className="tax-manager-edit-meta">
+                  <strong>{`${editing.first_name || ''} ${editing.last_name || ''}`.trim() || editing.emp_id}</strong>
+                  <span>{editing.emp_id} · {editing.payroll_id} · {editing.status}</span>
+                  <span>{formatDate(editing.period_start)} – {formatDate(editing.period_end)}</span>
+                </p>
+                <p className="tax-manager-edit-notice">
+                  {editing.status === 'Released'
+                    ? 'This changes a released payroll record and its payslip. Net pay and adjusted net pay will update; this change is audited.'
+                    : 'This updates net pay and adjusted net pay. This change is audited.'}
+                  {' '}Bonus schedules are not changed.
+                </p>
                 {saveError && <p role="alert">{saveError}</p>}
                 <div className="form-group">
                   <label htmlFor="payroll-tax-amount">Tax distribution deduction (₱)</label>
@@ -349,7 +383,13 @@ function TaxCalculatorModal({ onClose, onSuccess }) {
   })
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [creating, setCreating] = useState(false)
   const { modal, showError, showSuccess } = useModal()
+
+  const updateForm = (field, value) => {
+    setFormData(current => ({ ...current, [field]: value }))
+    setResult(null)
+  }
 
   const handleCalculate = async () => {
     setLoading(true)
@@ -364,7 +404,8 @@ function TaxCalculatorModal({ onClose, onSuccess }) {
   }
 
   const handleCreate = async () => {
-    if (!result) return
+    if (!result || creating) return
+    setCreating(true)
     try {
       await apiPost('/tax-distributions', {
         emp_id: formData.emp_id,
@@ -379,6 +420,7 @@ function TaxCalculatorModal({ onClose, onSuccess }) {
       setTimeout(() => { onSuccess(); onClose() }, 1200)
     } catch (err) {
       showError(err.message, 'Error Creating Distribution')
+      setCreating(false)
     }
   }
 
@@ -392,32 +434,38 @@ function TaxCalculatorModal({ onClose, onSuccess }) {
         </div>
         <div className="modal-body">
           <div className="form-group">
-            <label>Employee ID *</label>
+            <label htmlFor="tax-calc-employee">Employee ID *</label>
             <input
+              id="tax-calc-employee"
               type="text"
               value={formData.emp_id}
-              onChange={(e) => setFormData({ ...formData, emp_id: e.target.value })}
+              onChange={(e) => updateForm('emp_id', e.target.value)}
+              disabled={loading || creating}
               placeholder="PCGG-2024-001"
               required
             />
           </div>
 
           <div className="form-group">
-            <label>Bonus Amount *</label>
+            <label htmlFor="tax-calc-bonus">Bonus Amount *</label>
             <input
+              id="tax-calc-bonus"
               type="number"
               value={formData.bonus_amount}
-              onChange={(e) => setFormData({ ...formData, bonus_amount: e.target.value })}
+              onChange={(e) => updateForm('bonus_amount', e.target.value)}
+              disabled={loading || creating}
               placeholder="100000"
               required
             />
           </div>
 
           <div className="form-group">
-            <label>Bonus Type *</label>
+            <label htmlFor="tax-calc-type">Bonus Type *</label>
             <select
+              id="tax-calc-type"
               value={formData.bonus_type}
-              onChange={(e) => setFormData({ ...formData, bonus_type: e.target.value })}
+              onChange={(e) => updateForm('bonus_type', e.target.value)}
+              disabled={loading || creating}
             >
               <option>13th Month Pay</option>
               <option>14th Month Pay</option>
@@ -427,10 +475,12 @@ function TaxCalculatorModal({ onClose, onSuccess }) {
           </div>
 
           <div className="form-group">
-            <label>Distribution Months *</label>
+            <label htmlFor="tax-calc-months">Distribution Months *</label>
             <select
+              id="tax-calc-months"
               value={formData.distribution_months}
-              onChange={(e) => setFormData({ ...formData, distribution_months: parseInt(e.target.value) })}
+              onChange={(e) => updateForm('distribution_months', parseInt(e.target.value, 10))}
+              disabled={loading || creating}
             >
               <option value="6">6 months</option>
               <option value="9">9 months</option>
@@ -440,7 +490,7 @@ function TaxCalculatorModal({ onClose, onSuccess }) {
 
           <button
             onClick={handleCalculate}
-            disabled={loading}
+            disabled={loading || creating}
             className="btn btn-primary"
             style={{ width: '100%', marginBottom: 16 }}
           >
@@ -452,29 +502,29 @@ function TaxCalculatorModal({ onClose, onSuccess }) {
               <div className="info-grid">
                 <div className="info-item">
                   <label>Bonus Amount</label>
-                  <p>₱{result.bonus_amount.toLocaleString()}</p>
+                  <p>{formatPeso(result.bonus_amount)}</p>
                 </div>
                 <div className="info-item">
                   <label>Tax-Free Threshold</label>
-                  <p>₱{result.tax_free_threshold.toLocaleString()}</p>
+                  <p>{formatPeso(result.tax_free_threshold)}</p>
                 </div>
                 <div className="info-item">
                   <label>Taxable Amount</label>
-                  <p>₱{result.taxable_amount.toLocaleString()}</p>
+                  <p>{formatPeso(result.taxable_amount)}</p>
                 </div>
                 <div className="info-item">
                   <label>Total Tax Due</label>
-                  <p style={{ color: 'var(--danger)', fontWeight: 600 }}>₱{result.total_tax_due.toLocaleString()}</p>
+                  <p style={{ color: 'var(--danger)', fontWeight: 600 }}>{formatPeso(result.total_tax_due)}</p>
                 </div>
                 <div className="info-item" style={{ gridColumn: 'span 2' }}>
                   <label>Monthly Deduction</label>
                   <p style={{ color: 'var(--primary)', fontWeight: 600, fontSize: 18 }}>
-                    ₱{result.monthly_deduction.toLocaleString()}
+                    {formatPeso(result.monthly_deduction)}
                   </p>
                 </div>
               </div>
-              <button onClick={handleCreate} className="btn btn-success" style={{ width: '100%', marginTop: 12 }}>
-                Create Distribution
+              <button onClick={handleCreate} disabled={loading || creating} className="btn btn-success" style={{ width: '100%', marginTop: 12 }}>
+                {creating ? 'Creating...' : 'Create Distribution'}
               </button>
             </div>
           )}
@@ -511,19 +561,19 @@ function DistributionDetailModal({ distribution, onClose }) {
             </div>
             <div className="info-item">
               <label>Total Bonus</label>
-              <p>₱{parseFloat(distribution.total_bonus_amount).toLocaleString()}</p>
+              <p>{formatPeso(distribution.total_bonus_amount)}</p>
             </div>
             <div className="info-item">
               <label>Taxable Amount</label>
-              <p>₱{parseFloat(distribution.taxable_amount).toLocaleString()}</p>
+              <p>{formatPeso(distribution.taxable_amount)}</p>
             </div>
             <div className="info-item">
               <label>Total Tax Due</label>
-              <p style={{ color: 'var(--danger)' }}>₱{parseFloat(distribution.total_tax_due).toLocaleString()}</p>
+              <p style={{ color: 'var(--danger)' }}>{formatPeso(distribution.total_tax_due)}</p>
             </div>
             <div className="info-item">
               <label>Monthly Deduction</label>
-              <p style={{ color: 'var(--primary)', fontWeight: 600 }}>₱{parseFloat(distribution.monthly_deduction).toLocaleString()}</p>
+              <p style={{ color: 'var(--primary)', fontWeight: 600 }}>{formatPeso(distribution.monthly_deduction)}</p>
             </div>
             <div className="info-item">
               <label>Distribution Period</label>

@@ -278,8 +278,8 @@ function createPayrollRecordService(pool) {
       );
       if (!rows.length) throw createError('Payroll record not found.', 404);
       const old = rows[0];
-      if (old.status !== 'Draft' || old.is_archived) {
-        throw createError('Only non-archived draft payroll records can be edited.', 409);
+      if (!['Draft', 'Released'].includes(old.status) || old.is_archived) {
+        throw createError('Only non-archived draft or released payroll records can be edited.', 409);
       }
       if (old.net_pay == null || (old.deductions != null &&
           (typeof old.deductions !== 'object' || Array.isArray(old.deductions)))) {
@@ -308,8 +308,8 @@ function createPayrollRecordService(pool) {
         `INSERT INTO audit_trail
            (emp_id, action, entity_type, entity_id, old_value, new_value, performed_by, created_at)
          VALUES ($1, 'PAYROLL_TAX_DISTRIBUTION_UPDATED', 'payroll_record', $2, $3, $4, $5, NOW())`,
-        [old.emp_id, payrollId, JSON.stringify({ tax_distribution: prior ?? null, net_pay: old.net_pay, adjusted_net_pay: old.adjusted_net_pay }),
-          JSON.stringify({ tax_distribution: data.amount, net_pay: result.rows[0].net_pay, adjusted_net_pay: result.rows[0].adjusted_net_pay }), performedBy]
+        [old.emp_id, payrollId, JSON.stringify({ status: old.status, tax_distribution: prior ?? null, net_pay: old.net_pay, adjusted_net_pay: old.adjusted_net_pay }),
+          JSON.stringify({ status: result.rows[0].status, tax_distribution: data.amount, net_pay: result.rows[0].net_pay, adjusted_net_pay: result.rows[0].adjusted_net_pay }), performedBy]
       );
       await client.query('COMMIT');
       return result.rows[0];

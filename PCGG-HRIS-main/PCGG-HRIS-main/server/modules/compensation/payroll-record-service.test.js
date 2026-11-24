@@ -1,7 +1,7 @@
 const { createPayrollRecordService } = require('./payroll-record-service');
 
 const taxIntegration = process.env.PAYROLL_TAX_DB_TEST === '1' ? describe : describe.skip;
-taxIntegration('draft tax deduction edits in PostgreSQL', () => {
+taxIntegration('payroll tax deduction edits in PostgreSQL', () => {
   let client, service;
   beforeAll(async () => {
     const path = require('path');
@@ -25,8 +25,9 @@ taxIntegration('draft tax deduction edits in PostgreSQL', () => {
       INSERT INTO payroll_records VALUES
         ('DRAFT', 'TEST', '{"tax_distribution": 150.25, "tax": 10}', 1000, 1100, 'Draft', false, NOW()),
         ('EMPTY', 'TEST', '{}', 1000, NULL, 'Draft', false, NOW()),
-        ('RELEASED', 'TEST', '{}', 1000, NULL, 'Released', false, NOW()),
-        ('ARCHIVED', 'TEST', '{}', 1000, NULL, 'Draft', true, NOW());
+        ('RELEASED', 'TEST', '{"tax_distribution": 20}', 1000, 1100, 'Released', false, NOW()),
+        ('ARCHIVED', 'TEST', '{}', 1000, NULL, 'Released', true, NOW()),
+        ('OTHER', 'TEST', '{}', 1000, NULL, 'Pending', false, NOW());
     `);
     service = createPayrollRecordService({
       connect: async () => ({ query: client.query.bind(client), release: () => {} }),
@@ -52,12 +53,23 @@ taxIntegration('draft tax deduction edits in PostgreSQL', () => {
     expect(result.adjusted_net_pay).toBeNull();
   });
 
-  test('rejects released, archived, stale, and invalid edits without an audit entry', async () => {
-    await expect(service.updateTaxDistribution('RELEASED', { amount: '1', expected_amount: null }, 'HR-TEST')).rejects.toMatchObject({ status: 409 });
+  test('updates released payroll and audits its status and both net amounts', async () => {
+    const result = await service.updateTaxDistribution('RELEASED', { amount: '35.50', expected_amount: '20' }, 'HR-TEST');
+    expect(result.status).toBe('Released');
+    expect(result.deductions.tax_distribution).toBe(35.5);
+    expect(result.net_pay).toBe('984.50');
+    expect(result.adjusted_net_pay).toBe('1084.50');
+    const audit = await client.query("SELECT old_value, new_value FROM audit_trail WHERE entity_id = 'RELEASED'");
+    expect(audit.rows[0].old_value).toMatchObject({ status: 'Released', tax_distribution: 20, net_pay: '1000.00' });
+    expect(audit.rows[0].new_value).toMatchObject({ status: 'Released', tax_distribution: '35.50', net_pay: '984.50' });
+  });
+
+  test('rejects archived, unsupported, stale, and invalid edits without an audit entry', async () => {
     await expect(service.updateTaxDistribution('ARCHIVED', { amount: '1', expected_amount: null }, 'HR-TEST')).rejects.toMatchObject({ status: 409 });
+    await expect(service.updateTaxDistribution('OTHER', { amount: '1', expected_amount: null }, 'HR-TEST')).rejects.toMatchObject({ status: 409 });
     await expect(service.updateTaxDistribution('EMPTY', { amount: '1', expected_amount: null }, 'HR-TEST')).rejects.toMatchObject({ status: 409 });
     await expect(service.updateTaxDistribution('EMPTY', { amount: '-1', expected_amount: '25.5' }, 'HR-TEST')).rejects.toMatchObject({ status: 400 });
-    const audit = await client.query("SELECT count(*)::int AS count FROM audit_trail WHERE entity_id IN ('RELEASED', 'ARCHIVED')");
+    const audit = await client.query("SELECT count(*)::int AS count FROM audit_trail WHERE entity_id IN ('ARCHIVED', 'OTHER')");
     expect(audit.rows[0].count).toBe(0);
   });
 
