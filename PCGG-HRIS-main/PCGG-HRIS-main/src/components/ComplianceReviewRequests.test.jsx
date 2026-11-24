@@ -63,3 +63,16 @@ test('case submission table supports employee search and review from details', a
   await waitFor(() => expect(apiPut).toHaveBeenCalledWith('/administrative-cases/review-requests/1',
     { status: 'Approved', remarks: null }))
 })
+
+test('processed license submissions expose read-only decision details', async () => {
+  apiGet.mockResolvedValue([{ ...request, status: 'Rejected', can_review: false,
+    reviewed_by: 'HR-2', reviewed_at: '2026-01-05T12:30:00Z', review_remarks: 'Needs correction' }])
+  render(<ComplianceReviewRequests endpoint="/licenses" onChanged={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'View submission for Sample Employee' }))
+  const details = screen.getByRole('dialog', { name: 'Submission details' })
+  expect(details.textContent).toContain('Rejected')
+  expect(details.textContent).toContain('Needs correction')
+  expect(details.textContent).toContain('HR-2')
+  expect(details.textContent).toContain('2026-01-05 12:30')
+  expect(within(details).queryByRole('button', { name: /approve|reject/i })).toBeNull()
+})

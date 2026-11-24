@@ -111,6 +111,11 @@ test('employees see the approved revision and review remarks', async () => {
   expect(await screen.findByText('Approved: 8:30 AM')).toBeTruthy()
   expect(screen.getByText('Remarks: Original')).toBeTruthy()
   expect(screen.getByText('Review: Adjusted')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'View result for DTRC1' }))
+  const details = screen.getByRole('dialog', { name: 'DTR correction result' })
+  expect(details.textContent).toContain('Approved value: 8:30 AM')
+  expect(details.textContent).toContain('Decision remarks: Adjusted')
+  expect(details.textContent).toContain('Request remarks: Original')
 })
 
 test.each([

@@ -7,6 +7,7 @@ import EmployeeTable from '../../components/EmployeeTable'
 import useVisibleRefresh from '../../hooks/useVisibleRefresh'
 import RequestEmployeeSelect from '../../components/RequestEmployeeSelect'
 import TimePicker from '../../components/TimePicker'
+import ProcessedRequestDetails from '../../components/ProcessedRequestDetails'
 
 function getStatusBadgeClass(status) {
   switch (status) {
@@ -164,6 +165,16 @@ export default function OvertimeManager() {
                     <span className={getStatusBadgeClass(req.status)}>
                       {req.status}
                     </span>
+                    <div><ProcessedRequestDetails user={user} request={req} title="Overtime request"
+                      reference={req.overtime_id} remarks={req.remarks} remarksLabel="Recorded remarks (request or decision)" fields={[
+                        ['Overtime date', formatDate(req.overtime_date)],
+                        ['Planned hours', req.planned_hours],
+                        ['Actual hours', req.actual_hours],
+                        ['Compensation type', req.compensation_type],
+                        ['Reason', req.reason],
+                        ['Work description', req.work_description],
+                        ['Filed by', req.filed_by],
+                      ]} /></div>
                   </td>
                   <td style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                     {req.approver_name || '—'}

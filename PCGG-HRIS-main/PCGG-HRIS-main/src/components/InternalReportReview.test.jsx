@@ -82,3 +82,16 @@ test('employee loading failures are visible in report details', async () => {
   fireEvent.click(within(details).getByRole('button', { name: 'Open case' }))
   expect((await within(details).findByRole('alert')).textContent).toContain('Unable to load employees: Unavailable')
 })
+
+test('processed report details show the recorded reviewer and decision', async () => {
+  apiGet.mockResolvedValue([{ id: 1, title: 'Concern', status: 'Closed', filed_by: 'EMP-1',
+    reporter_name: 'Reporter', description: 'Details', subject_emp_ids: [], subject_names: [],
+    reviewed_by: 'HR-1', reviewed_at: '2026-01-05T12:30:00Z', review_remarks: 'Closed after review' }])
+  render(<InternalReportReview />)
+  fireEvent.click(await screen.findByRole('button', { name: 'View report Concern' }))
+  const details = screen.getByRole('dialog', { name: 'Report details' })
+  expect(details.textContent).toContain('Closed after review')
+  expect(details.textContent).toContain('HR-1')
+  expect(details.textContent).toContain('2026-01-05 12:30')
+  expect(within(details).queryByRole('button', { name: /open case|close report/i })).toBeNull()
+})

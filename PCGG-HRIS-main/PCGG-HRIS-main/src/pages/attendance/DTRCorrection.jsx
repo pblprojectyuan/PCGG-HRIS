@@ -10,6 +10,7 @@ import TimePicker from '../../components/TimePicker'
 import { formatTime12Hour } from '../../utils/dates'
 import useVisibleRefresh from '../../hooks/useVisibleRefresh'
 import RequestEmployeeSelect from '../../components/RequestEmployeeSelect'
+import ProcessedRequestDetails from '../../components/ProcessedRequestDetails'
 
 const FIELD_OPTIONS = [
   { value: 'time_in', label: 'Time In' },
@@ -209,6 +210,17 @@ export default function DTRCorrection() {
                     <span className={getStatusBadgeClass(corr.status)}>
                       {corr.status}
                     </span>
+                    <div><ProcessedRequestDetails user={user} request={corr} title="DTR correction"
+                      reference={corr.correction_id} remarks={corr.review_remarks} remarksLabel="Decision remarks" fields={[
+                        ['Correction date', formatDate(corr.correction_date)],
+                        ['Field', getFieldLabel(corr.field_to_correct)],
+                        ['Original value', displayValue(corr.field_to_correct, corr.current_value)],
+                        ['Requested value', displayValue(corr.field_to_correct, corr.corrected_value)],
+                        ['Approved value', corr.approved_value ? displayValue(corr.field_to_correct, corr.approved_value) : null],
+                        ['Reason', corr.reason],
+                        ['Request remarks', corr.remarks],
+                        ['Filed by', corr.filed_by],
+                      ]} /></div>
                   </td>
                   <td style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                     {corr.approver_name || '—'}

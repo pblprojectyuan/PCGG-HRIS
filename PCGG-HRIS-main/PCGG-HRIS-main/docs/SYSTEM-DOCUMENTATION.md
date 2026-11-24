@@ -565,6 +565,16 @@ complete employee-facing explanation or unmatched-punch screen.
    it according to the agreed office workflow.
 5. Confirm the outcome in attendance or payroll inputs where applicable.
 
+For approved or rejected O.B., overtime and DTR correction requests, the
+employee concerned and Super and HR Administrators can select **View result**
+for read-only request and decision details. Existing list and approval access
+remain unchanged. Administrative-case and license submissions and internal
+reports have their own detail views and retain their existing confidentiality
+restrictions; their review lists include up to 100 recent processed entries.
+O.B. and overtime use one remarks field for filing and review, so the recorded
+remarks cannot always be attributed to the reviewer.
+These views do not provide an appeal or a way to change the decision.
+
 For planned overtime, select a duration in hours and minutes, up to 3 hours;
 the system stores it as decimal hours rounded to two decimal places. The limit
 applies to new requests, not existing records or actual hours. An overtime request is not

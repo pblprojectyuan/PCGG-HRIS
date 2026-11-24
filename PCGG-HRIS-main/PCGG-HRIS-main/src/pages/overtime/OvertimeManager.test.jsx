@@ -40,6 +40,18 @@ test('employees cannot record actual hours on legacy approved requests', async (
   expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
 })
 
+test('the employee concerned can inspect an overtime decision', async () => {
+  mocks.role = 'Employee'
+  mocks.apiGet.mockResolvedValue([{ id: 2, overtime_id: 'OT-2', emp_id: 'EMP-1',
+    overtime_date: '2026-10-01', planned_hours: 2, actual_hours: 1.5,
+    status: 'Approved', remarks: 'Approved as adjusted', approved_by: 'HR-1' }])
+  render(<OvertimeManager />)
+  fireEvent.click(await screen.findByRole('button', { name: 'View result for OT-2' }))
+  const dialog = screen.getByRole('dialog', { name: 'Overtime request result' })
+  expect(dialog.textContent).toContain('Actual hours: 1.5')
+  expect(dialog.textContent).toContain('Approved as adjusted')
+})
+
 test('planned overtime uses hours and minutes selectors and submits decimal hours', async () => {
   mocks.role = 'Employee'
   render(<OvertimeManager />)

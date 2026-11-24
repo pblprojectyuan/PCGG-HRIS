@@ -23,6 +23,8 @@ function ReportDetails({ report, openReview }) {
     <div>Named employees: {report.subject_names.join(', ') || 'None selected'}</div>
     <p style={{ whiteSpace: 'pre-wrap' }}>{report.description}</p>
     {report.review_remarks && <div>Review remarks: {report.review_remarks}</div>}
+    {report.reviewed_by && <div>Reviewed by: {report.reviewed_by}</div>}
+    {report.reviewed_at && <div>Reviewed at (UTC): {String(report.reviewed_at).replace('T', ' ').slice(0, 16)}</div>}
     {report.status === 'Pending' && <div style={{ display: 'flex', gap: 8 }}>
       <button type="button" className="btn btn-primary btn-sm" onClick={() => openReview(report, 'Open Case')}>Open case</button>
       <button type="button" className="btn btn-secondary btn-sm" onClick={() => openReview(report, 'Close')}>Close report</button>
@@ -92,7 +94,11 @@ export default function InternalReportReview({ onChanged, tableView = false }) {
       {error && <p role="alert">{error}</p>}
       {!tableView && !reports.length && !error && !loading && <p>No reports available for review.</p>}
       {!tableView && reports.map(report => <div key={report.id} style={{ borderTop: '1px solid var(--border)', padding: '12px 0' }}>
-        <ReportDetails report={report} openReview={openReview} />
+        {report.status === 'Pending' ? <ReportDetails report={report} openReview={openReview} /> : <>
+          <strong>{report.title}</strong> <span>{report.status}</span>{' '}
+          <button type="button" className="btn btn-secondary btn-sm"
+            aria-label={`View report ${report.title}`} onClick={() => setDetailId(report.id)}>View</button>
+        </>}
       </div>)}
     </div>
     {tableView && <EmployeeTable rows={reports} label="internal reports" dateKey="created_at"

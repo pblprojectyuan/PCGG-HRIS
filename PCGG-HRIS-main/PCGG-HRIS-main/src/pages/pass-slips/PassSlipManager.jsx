@@ -8,6 +8,7 @@ import TimePicker from '../../components/TimePicker'
 import { formatTime12Hour as formatTime } from '../../utils/dates'
 import useVisibleRefresh from '../../hooks/useVisibleRefresh'
 import RequestEmployeeSelect from '../../components/RequestEmployeeSelect'
+import ProcessedRequestDetails from '../../components/ProcessedRequestDetails'
 
 function getStatusBadgeClass(status) {
   switch (status) {
@@ -136,6 +137,15 @@ export default function PassSlipManager() {
                     <span className={getStatusBadgeClass(slip.status)}>
                       {slip.status}
                     </span>
+                    <div><ProcessedRequestDetails user={user} request={slip} title="O.B. slip"
+                      reference={slip.pass_slip_id} remarks={slip.remarks} remarksLabel="Recorded remarks (request or decision)" fields={[
+                        ['Date', formatDate(slip.date)],
+                        ['Time out', slip.time_out ? formatTime(slip.time_out) : null],
+                        ['Time in', slip.time_in ? formatTime(slip.time_in) : null],
+                        ['Destination', slip.destination],
+                        ['Purpose', slip.purpose],
+                        ['Filed by', slip.filed_by],
+                      ]} /></div>
                   </td>
                   <td style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                     {slip.approver_name || '—'}

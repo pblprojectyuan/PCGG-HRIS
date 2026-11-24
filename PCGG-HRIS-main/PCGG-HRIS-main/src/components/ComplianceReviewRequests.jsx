@@ -26,6 +26,7 @@ function SubmissionDetails({ request, openReview }) {
     </div>}
     {request.review_remarks && <div>Review remarks: {request.review_remarks}</div>}
     {request.reviewed_by && <div>Reviewed by: {request.reviewed_by}</div>}
+    {request.reviewed_at && <div>Reviewed at (UTC): {String(request.reviewed_at).replace('T', ' ').slice(0, 16)}</div>}
     {request.can_review && <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
       {['Approved', 'Rejected'].map(action => <button key={action} type="button"
         className={`btn btn-sm ${action === 'Approved' ? 'btn-success' : 'btn-danger'}`}
@@ -96,7 +97,11 @@ export default function ComplianceReviewRequests({ endpoint, onChanged, tableVie
       {error && <p role="alert">{error}</p>}
       {!tableView && !requests.length && !error && !loading && <p>No submissions.</p>}
       {!tableView && requests.map(request => <div key={request.id} style={{ borderTop: '1px solid var(--border)', padding: '12px 0' }}>
-        <SubmissionDetails request={request} openReview={openReview} />
+        {request.status === 'Pending' ? <SubmissionDetails request={request} openReview={openReview} /> : <>
+          <strong>{request.employee_name} ({request.emp_id})</strong> <span>{request.status}</span>{' '}
+          <button type="button" className="btn btn-secondary btn-sm"
+            aria-label={`View submission for ${request.employee_name}`} onClick={() => setDetailId(request.id)}>View</button>
+        </>}
       </div>)}
     </div>
     {tableView && <EmployeeTable rows={requests} label="case submissions" dateKey="created_at"
