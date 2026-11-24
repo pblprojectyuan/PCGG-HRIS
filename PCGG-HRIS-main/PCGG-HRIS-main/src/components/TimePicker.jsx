@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom'
 
 const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'))
 const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'))
-const DURATION_HOURS = Array.from({ length: 100 }, (_, i) => String(i).padStart(2, '0'))
 const PERIODS = ['AM', 'PM']
 
 const MENU_GAP = 4
@@ -138,7 +137,7 @@ function Dropdown({ value, placeholder, options, onChange, ariaLabel }) {
   )
 }
 
-export default function TimePicker({ value, onChange, duration = false }) {
+export default function TimePicker({ value, onChange, duration = false, maxDurationHours = 99 }) {
   // Kept locally so a partially-filled time (e.g. only the hour picked) stays
   // on screen — the parent only receives a value once all three are chosen.
   const parse = input => {
@@ -162,6 +161,7 @@ export default function TimePicker({ value, onChange, duration = false }) {
     // Picking an hour on its own means "on the hour" — default the minutes to
     // 00 so the user only has to touch the minute field for other values.
     if (field === 'hour' && !parts.minute) next.minute = '00'
+    if (duration && Number(next.hour) === maxDurationHours && next.hour) next.minute = '00'
     setParts(next)
     onChange(serialize(next))
   }
@@ -171,7 +171,9 @@ export default function TimePicker({ value, onChange, duration = false }) {
       <Dropdown
         value={parts.hour}
         placeholder="HH"
-        options={duration ? DURATION_HOURS : HOURS}
+        options={duration
+          ? Array.from({ length: maxDurationHours + 1 }, (_, i) => String(i).padStart(2, '0'))
+          : HOURS}
         onChange={v => update('hour', v)}
         ariaLabel={duration ? 'Planned hours' : 'Hour'}
       />
@@ -179,7 +181,7 @@ export default function TimePicker({ value, onChange, duration = false }) {
       <Dropdown
         value={parts.minute}
         placeholder="MM"
-        options={MINUTES}
+        options={duration && parts.hour && Number(parts.hour) === maxDurationHours ? ['00'] : MINUTES}
         onChange={v => update('minute', v)}
         ariaLabel={duration ? 'Planned minutes' : 'Minute'}
       />

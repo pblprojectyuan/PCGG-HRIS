@@ -79,6 +79,10 @@ function createOvertimeService(pool) {
     // Validate required fields
     if (!overtime_date) throw createError('overtime_date is required.', 400);
     if (!planned_hours) throw createError('planned_hours is required.', 400);
+    if (!['number', 'string'].includes(typeof planned_hours) || !Number.isFinite(Number(planned_hours))
+      || Number(planned_hours) <= 0 || Number(planned_hours) > 3) {
+      throw createError('Planned hours must be greater than zero and cannot exceed 3 hours.', 400);
+    }
     if (!reason) throw createError('reason is required.', 400);
     // CTO Filing has been removed — overtime can only be compensated as 'Pay'.
     if (compensation_type && compensation_type !== 'Pay') {

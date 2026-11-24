@@ -66,3 +66,24 @@ test('planned overtime uses hours and minutes selectors and submits decimal hour
     emp_id: 'EMP-1', overtime_date: '2999-01-01', planned_hours: 2.33, reason: 'Work',
   })))
 })
+
+test('planned overtime selector permits at most three hours including minutes', async () => {
+  mocks.role = 'Employee'
+  render(<OvertimeManager />)
+  fireEvent.click(await screen.findByRole('button', { name: '+ File Overtime Request' }))
+  const form = screen.getByText('File Overtime Request').closest('.modal').querySelector('form')
+  fireEvent.change(form.querySelector('input[type="date"]'), { target: { value: '2999-01-01' } })
+  fireEvent.change(within(form).getByPlaceholderText('Why is overtime needed?'), { target: { value: 'Work' } })
+
+  fireEvent.click(within(form).getByRole('button', { name: 'Planned minutes' }))
+  fireEvent.click(screen.getByRole('option', { name: '59' }))
+  fireEvent.click(within(form).getByRole('button', { name: 'Planned hours' }))
+  expect(screen.queryByRole('option', { name: '04' })).toBeNull()
+  fireEvent.click(screen.getByRole('option', { name: '03' }))
+  expect(within(form).getByRole('button', { name: 'Planned minutes' }).textContent).toContain('00')
+  fireEvent.click(within(form).getByRole('button', { name: 'Planned minutes' }))
+  expect(within(screen.getByRole('listbox', { name: 'Planned minutes' })).getAllByRole('option').map(option => option.textContent)).toEqual(['00'])
+  fireEvent.click(screen.getByRole('option', { name: '00' }))
+  fireEvent.click(within(form).getByRole('button', { name: 'Submit Request' }))
+  await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledWith('/overtime', expect.objectContaining({ planned_hours: 3 })))
+})

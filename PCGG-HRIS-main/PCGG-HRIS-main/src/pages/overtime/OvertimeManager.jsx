@@ -271,6 +271,10 @@ function OvertimeRequestModal({ empId, isSuper, onClose, onSuccess }) {
       showError('Planned hours must be greater than zero.')
       return
     }
+    if (hours * 60 + minutes > 180) {
+      showError('Planned hours cannot exceed 3 hours.')
+      return
+    }
     setLoading(true)
     try {
       const payload = {
@@ -317,11 +321,12 @@ function OvertimeRequestModal({ empId, isSuper, onClose, onSuccess }) {
               <label>Planned Hours *</label>
               <TimePicker
                 duration
+                maxDurationHours={3}
                 value={formData.planned_duration}
                 onChange={v => setFormData({ ...formData, planned_duration: v })}
               />
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                Select a duration in hours and minutes.
+                Select a duration in hours and minutes, up to 3 hours.
               </div>
             </div>
 

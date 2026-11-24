@@ -71,6 +71,19 @@ describe('attendance overtime service', () => {
     dateNow.mockRestore();
   });
 
+  test('limits planned hours for new requests to a positive maximum of three', async () => {
+    const user = { emp_id: 'EMP-1', role: 'Regular Employee' };
+    const data = { emp_id: 'EMP-1', overtime_date: '2026-10-01', reason: 'Work' };
+    for (const planned_hours of [3.01, 3.001, -1, 'abc', true]) {
+      await expect(service.createRequest(user, { ...data, planned_hours }))
+        .rejects.toMatchObject({ status: 400, message: 'Planned hours must be greater than zero and cannot exceed 3 hours.' });
+    }
+    expect(pool.query).not.toHaveBeenCalled();
+    pool.query.mockResolvedValueOnce({ rows: [{ id: 1 }] }).mockResolvedValueOnce({ rows: [] });
+    await expect(service.createRequest(user, { ...data, planned_hours: 3 })).resolves.toEqual({ id: 1 });
+    expect(pool.query.mock.calls[0][1][3]).toBe(3);
+  });
+
   test('lists approved unpaid Pay requests for payroll', async () => {
     pool.query.mockResolvedValue({ rows: [{ id: 1, status: 'Approved', is_paid: false }] });
 
