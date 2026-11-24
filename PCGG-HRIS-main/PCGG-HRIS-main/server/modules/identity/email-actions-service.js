@@ -38,7 +38,11 @@ function createEmailActionsService(pool, { jwt, jwtSecret, issueEmailVerificatio
     return { success: true, message: 'Email verified successfully.' };
   }
 
-  async function resendVerification(empId) {
+  async function resendVerification(empId, body = {}) {
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        (body.reuse_existing !== undefined && typeof body.reuse_existing !== 'boolean')) {
+      throw httpError(400, 'Invalid verification request.');
+    }
     const row = await pool.query(
       `SELECT e.email, e.first_name, u.email_verified
        FROM users u JOIN employees e ON e.emp_id = u.emp_id
@@ -46,7 +50,8 @@ function createEmailActionsService(pool, { jwt, jwtSecret, issueEmailVerificatio
     );
     if (!row.rows.length) throw httpError(404, 'User not found.');
     if (row.rows[0].email_verified) return { success: true, message: 'Email is already verified.' };
-    await issueEmailVerification(empId, row.rows[0].email, row.rows[0].first_name);
+    await issueEmailVerification(empId, row.rows[0].email, row.rows[0].first_name,
+      { reuseExisting: body.reuse_existing === true });
     return { success: true, message: 'Verification email sent.' };
   }
   return { verifyEmail, resendVerification };

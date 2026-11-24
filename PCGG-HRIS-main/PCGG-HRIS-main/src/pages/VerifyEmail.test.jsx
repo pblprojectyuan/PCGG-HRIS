@@ -50,8 +50,10 @@ test('automatically sends once after unverified sign-in and offers retry on fail
   open()
   expect((await screen.findByRole('alert')).textContent).toContain('Mail service unavailable')
   expect(mocks.resendVerification).toHaveBeenCalledTimes(1)
+  expect(mocks.resendVerification).toHaveBeenNthCalledWith(1, { reuse_existing: true })
   fireEvent.click(screen.getByRole('button', { name: 'Resend verification email' }))
   await waitFor(() => expect(mocks.resendVerification).toHaveBeenCalledTimes(2))
+  expect(mocks.resendVerification).toHaveBeenNthCalledWith(2)
   expect((await screen.findByRole('status')).textContent).toContain('Verification email sent.')
 })
 
@@ -89,4 +91,5 @@ test('unverified sign-in automatically triggers email delivery', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   expect(await screen.findByRole('status')).toBeTruthy()
   expect(mocks.resendVerification).toHaveBeenCalledTimes(1)
+  expect(mocks.resendVerification).toHaveBeenCalledWith({ reuse_existing: true })
 })

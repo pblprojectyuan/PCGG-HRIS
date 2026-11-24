@@ -442,6 +442,11 @@ are **retired**. Salary Grade management and Plantilla remain active. See
 5. If required, request a verification code by email and change the initial password before accessing the application. Sign in again with the new password.
 6. Optionally configure an authenticator app under **Account Security**. Sign out when finished, especially on a shared workstation.
 
+The verification email is sent when an employee account is created. Signing in
+before verification sends the same still-valid link again, rather than
+invalidating the first email. A manually requested replacement link invalidates
+the previous link; each link expires 24 hours after it is first issued.
+
 The frontend keeps its session token in browser `sessionStorage` and restores the
 session through `GET /api/auth/me`. Invalid/expired API sessions normally redirect
 to login. This is not a cookie-based session implementation.

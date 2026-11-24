@@ -142,7 +142,7 @@ router.post('/verify-email', budgets.verifyEmail, async (req, res) => {
 
 router.post('/resend-verification', authenticate, budgets.resend, async (req, res) => {
   try {
-    res.json(await emailActions.resendVerification(req.user.emp_id));
+    res.json(await emailActions.resendVerification(req.user.emp_id, req.body));
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });
     console.error('resend-verification error:', err);

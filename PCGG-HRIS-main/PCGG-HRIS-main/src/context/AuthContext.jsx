@@ -98,8 +98,8 @@ export function AuthProvider({ children }) {
     return userData
   }
 
-  const resendVerification = async () => {
-    return apiPost('/auth/resend-verification', {})
+  const resendVerification = async (options = {}) => {
+    return apiPost('/auth/resend-verification', options)
   }
 
   const logout = () => {

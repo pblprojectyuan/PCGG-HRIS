@@ -46,7 +46,7 @@ export default function VerifyEmail() {
     } else if (location.state?.sendOnArrival && user) {
       navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: null })
       setLoading('send')
-      resendVerification().then(result => {
+      resendVerification({ reuse_existing: true }).then(result => {
         setMessage(result.message || 'Verification email sent.')
       }).catch(err => {
         setError(err.message || 'Could not send the verification email. Please try again.')
@@ -93,7 +93,7 @@ export default function VerifyEmail() {
         {user
           ? <button type="button" className="verify-link" disabled={Boolean(loading)} onClick={logout}>Sign out</button>
           : <Link className="verify-link" to="/login">Back to sign in</Link>}
-        <p className="verify-help">The link expires after 24 hours. Check your spam folder if it does not arrive.</p>
+        <p className="verify-help">The link expires 24 hours after it was first issued. Check your spam folder if it does not arrive.</p>
       </section>
     </main>
   )

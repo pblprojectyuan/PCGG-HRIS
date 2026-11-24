@@ -252,7 +252,7 @@ async function sendEmailVerificationEmail(toEmail, firstName, verifyToken) {
       </td></tr>
       <tr><td style="padding:32px 40px;">
         <p style="color:#475569;font-size:14px;line-height:1.6;">Hello <strong>${escHtml(firstName)}</strong>,</p>
-        <p style="color:#475569;font-size:14px;line-height:1.6;">Please confirm your email to activate full access to the HRIS. This link expires in <strong>24 hours</strong>.</p>
+        <p style="color:#475569;font-size:14px;line-height:1.6;">Please confirm your email to activate full access to the HRIS. This link expires <strong>24 hours after it was first issued</strong>.</p>
         <p style="text-align:center;margin:24px 0;">
           <a href="${verifyLink}" style="display:inline-block;background:#D9B12E;color:#0A1F33;font-weight:700;text-decoration:none;padding:12px 32px;border-radius:8px;">Verify Email</a>
         </p>
@@ -261,7 +261,7 @@ async function sendEmailVerificationEmail(toEmail, firstName, verifyToken) {
   </td></tr></table>
 </body></html>`.trim();
 
-  const text = `Hello ${firstName},\n\nVerify your PCGG HRIS email (24h):\n${verifyLink}\n`;
+  const text = `Hello ${firstName},\n\nVerify your PCGG HRIS email (expires 24 hours after the link was first issued):\n${verifyLink}\n`;
 
   await sendMail({
     from: FROM,

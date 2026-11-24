@@ -228,7 +228,7 @@ function createEmployeeProvisioningService({ pool, resolveDeployment, identitySe
 
       let verificationWarning;
       try {
-        await issueEmailVerification(emp_id, email, first_name);
+        await issueEmailVerification(emp_id, email, first_name, { reuseExisting: true });
       } catch (mailErr) {
         console.error('Employee verification email error:', mailErr.message);
         verificationWarning = 'Employee created, but the verification email could not be sent. The employee can request another email at sign-in.';

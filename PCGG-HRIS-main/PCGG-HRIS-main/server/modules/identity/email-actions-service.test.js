@@ -53,5 +53,13 @@ test('resending verification uses the employee address and skips already verifie
   await service.resendVerification('E1');
   expect(deps.issueEmailVerification).not.toHaveBeenCalled();
   await service.resendVerification('E1');
-  expect(deps.issueEmailVerification).toHaveBeenCalledWith('E1', 'a@example.test', 'Sample');
+  expect(deps.issueEmailVerification).toHaveBeenCalledWith('E1', 'a@example.test', 'Sample', { reuseExisting: false });
+});
+
+test('automatic resending requests reuse, while invalid options are rejected', async () => {
+  const { service, pool, deps } = build();
+  pool.query.mockResolvedValue({ rows: [{ email_verified: false, email: 'a@example.test', first_name: 'Sample' }] });
+  await service.resendVerification('E1', { reuse_existing: true });
+  expect(deps.issueEmailVerification).toHaveBeenCalledWith('E1', 'a@example.test', 'Sample', { reuseExisting: true });
+  await expect(service.resendVerification('E1', { reuse_existing: 'true' })).rejects.toMatchObject({ status: 400 });
 });

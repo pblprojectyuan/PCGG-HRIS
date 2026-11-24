@@ -59,12 +59,20 @@ function signEmailVerificationToken(empId, email, sessionVersion) {
     { algorithm: 'HS256', expiresIn: '24h', jwtid: crypto.randomBytes(16).toString('hex') });
 }
 
-async function issueEmailVerification(empId, email, firstName) {
+async function issueEmailVerification(empId, email, firstName, options) {
   const { sendEmailVerificationEmail } = require('./email');
   return createEmailVerificationService(pool, {
     signToken: signEmailVerificationToken,
+    verifyToken: token => {
+      try {
+        return jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+      } catch (error) {
+        if (error instanceof jwt.JsonWebTokenError) return null;
+        throw error;
+      }
+    },
     sendEmail: sendEmailVerificationEmail,
-  }).issue(empId, email, firstName);
+  }).issue(empId, email, firstName, options);
 }
 
 module.exports = {

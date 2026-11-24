@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { AuthProvider, useAuth } from './AuthContext'
-import { apiGet } from '../utils/api'
+import { apiGet, apiPost } from '../utils/api'
 
 vi.mock('../utils/api', () => ({
   apiGet: vi.fn(),
@@ -62,4 +62,15 @@ test('times out a stalled restoration and cancels retries on unmount', async () 
   unmount()
   await act(async () => { await vi.advanceTimersByTimeAsync(30000) })
   expect(apiGet).toHaveBeenCalledTimes(1)
+})
+
+test('passes automatic resend options to the verification endpoint', async () => {
+  function SendVerification() {
+    const { resendVerification } = useAuth()
+    return <button onClick={() => resendVerification({ reuse_existing: true })}>Send</button>
+  }
+  apiPost.mockResolvedValue({ success: true })
+  render(<AuthProvider><SendVerification /></AuthProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/auth/resend-verification', { reuse_existing: true }))
 })
