@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { apiGet, apiPost, apiDelete, formatDate } from '../../utils/api'
+import { apiGet, apiPost, apiPut, apiDelete, formatDate } from '../../utils/api'
+import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import EmployeeTable from '../../components/EmployeeTable'
@@ -80,10 +81,13 @@ export default function TaxDistributionManager() {
         </button>
       </div>
 
-      {/* Active Distributions */}
+      <CurrentPayrollRecords />
+
+      {/* Bonus distribution schedules remain separate from saved payroll deductions. */}
       <div className="card" style={{ marginBottom: 20 }}>
         <div className="card-header">
-          <h3>Active Distributions</h3>
+          <h3>Bonus Distribution Schedules</h3>
+          <p>These schedules are separate from the deductions saved in payroll records.</p>
         </div>
         <EmployeeTable rows={distributions.filter(d => d.status === 'Active')} label="tax distributions" dateLabel="record created">
           {rows => (
@@ -152,8 +156,6 @@ export default function TaxDistributionManager() {
         </EmployeeTable>
       </div>
 
-      <CurrentPayrollRecords />
-
       {/* Bonus Type Settings */}
       <div className="card">
         <div className="card-header">
@@ -207,10 +209,15 @@ export default function TaxDistributionManager() {
 
 function CurrentPayrollRecords() {
   const reconnectVersion = useReconnectVersion()
+  const { isPayroll } = useAuth()
   const [records, setRecords] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
+  const [editing, setEditing] = useState(null)
+  const [amount, setAmount] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -234,11 +241,40 @@ function CurrentPayrollRecords() {
     return () => { active = false }
   }, [reconnectVersion, retry])
 
+  const startEditing = record => {
+    setEditing(record)
+    setAmount(record.deductions?.tax_distribution == null ? '' : String(record.deductions.tax_distribution))
+    setSaveError('')
+  }
+
+  const save = async event => {
+    event.preventDefault()
+    if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(amount)) {
+      setSaveError('Enter a non-negative amount with at most two decimal places.')
+      return
+    }
+    setSaving(true)
+    setSaveError('')
+    try {
+      const previous = editing.deductions?.tax_distribution
+      const updated = await apiPut(`/payroll/${encodeURIComponent(editing.payroll_id)}/tax-distribution`, {
+        amount,
+        expected_amount: previous == null ? null : String(previous),
+      })
+      setRecords(current => current.map(record => record.payroll_id === updated.payroll_id ? { ...record, ...updated } : record))
+      setEditing(null)
+    } catch (err) {
+      setSaveError(err.message || 'Could not save the tax distribution.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <div className="card" style={{ marginBottom: 20 }}>
       <div className="card-header">
-        <h3>Current Payroll Records</h3>
-        <p>Draft and released, non-archived payroll records. Tax distribution amounts are those saved in each payroll record.</p>
+        <h3>Active Distributions</h3>
+        <p>Draft and released, non-archived payroll records. Draft tax deductions can be edited; released payroll is read-only.</p>
       </div>
       {loading ? <p role="status">Loading payroll records...</p> : error ? (
         <div role="alert">
@@ -261,7 +297,12 @@ function CurrentPayrollRecords() {
                     <td>{formatDate(record.period_start)} – {formatDate(record.period_end)}</td>
                     <td>{record.status}</td>
                     <td style={{ textAlign: 'right' }}>{record.deductions?.tax_distribution == null ? '—' : Number.isFinite(Number(record.deductions.tax_distribution)) ? `₱${Number(record.deductions.tax_distribution).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Invalid amount'}</td>
-                    <td><Link to={`/payroll/payslip/${encodeURIComponent(record.payroll_id)}`}>View payslip</Link></td>
+                    <td>
+                      <Link to={`/payroll/payslip/${encodeURIComponent(record.payroll_id)}`}>View payslip</Link>
+                      {isPayroll() && record.status === 'Draft' && (
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => startEditing(record)}>Edit tax deduction</button>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {rows.length === 0 && <tr><td colSpan="6">No current payroll records found.</td></tr>}
@@ -269,6 +310,31 @@ function CurrentPayrollRecords() {
             </table>
           )}
         </EmployeeTable>
+      )}
+      {editing && (
+        <div className="modal-overlay">
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="edit-payroll-tax-title">
+            <div className="modal-header">
+              <h3 id="edit-payroll-tax-title">Edit payroll tax deduction</h3>
+            </div>
+            <form onSubmit={save}>
+              <div className="modal-body">
+                <p>Payroll {editing.payroll_id} · {editing.emp_id}</p>
+                <p>Changing this deduction updates this draft's net pay and adjusted net pay. Bonus schedules are not changed.</p>
+                {saveError && <p role="alert">{saveError}</p>}
+                <div className="form-group">
+                  <label htmlFor="payroll-tax-amount">Tax distribution deduction (₱)</label>
+                  <input id="payroll-tax-amount" type="number" min="0" max="9999999999.99" step="0.01"
+                    value={amount} onChange={event => setAmount(event.target.value)} required disabled={saving} />
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => setEditing(null)}>Cancel</button>
+                <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving...' : 'Save deduction'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   )

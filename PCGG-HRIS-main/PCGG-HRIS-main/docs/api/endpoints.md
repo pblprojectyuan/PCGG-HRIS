@@ -380,6 +380,7 @@ Invalid selections/dates return HTTP 400 with `{ error }`.
 | POST | `/` | bearer+PAYROLL_ROLES |
 | POST | `/archive-period` | bearer+PAYROLL_ROLES |
 | POST | `/batch-by-type` | bearer+PAYROLL_ROLES |
+| PUT | `/:id/tax-distribution` | bearer+PAYROLL_ROLES |
 | PUT | `/:id` | bearer+PAYROLL_ROLES |
 | POST | `/:id/archive` | bearer+PAYROLL_ROLES |
 | POST | `/:id/unarchive` | bearer |

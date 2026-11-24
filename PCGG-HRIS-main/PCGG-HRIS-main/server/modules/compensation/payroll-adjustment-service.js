@@ -25,7 +25,7 @@ function createPayrollAdjustmentService(pool) {
     return runTransaction(pool, async client => {
       const { payroll_id, emp_id, adjustment_type, category, description, amount, earning_type_id } = data;
       // Verify payroll record exists and is not Released
-      const payCheck = await client.query('SELECT status FROM payroll_records WHERE payroll_id = $1', [payroll_id]);
+      const payCheck = await client.query('SELECT status FROM payroll_records WHERE payroll_id = $1 FOR UPDATE', [payroll_id]);
       if (payCheck.rows.length === 0) throw createError('Payroll record not found.', 404);
       if (payCheck.rows[0].status === 'Released') {
         throw createError('Cannot adjust a Released payroll record.', 409);
@@ -64,7 +64,7 @@ function createPayrollAdjustmentService(pool) {
       const old = oldResult.rows[0];
 
       // Block edits on Released payroll
-      const payCheck = await client.query('SELECT status FROM payroll_records WHERE payroll_id = $1', [old.payroll_id]);
+      const payCheck = await client.query('SELECT status FROM payroll_records WHERE payroll_id = $1 FOR UPDATE', [old.payroll_id]);
       if (payCheck.rows[0]?.status === 'Released') {
         throw createError('Cannot adjust a Released payroll record.', 409);
       }
@@ -107,7 +107,7 @@ function createPayrollAdjustmentService(pool) {
       if (oldResult.rows.length === 0) throw createError('Adjustment not found.', 404);
       const old = oldResult.rows[0];
 
-      const payCheck = await client.query('SELECT status FROM payroll_records WHERE payroll_id = $1', [old.payroll_id]);
+      const payCheck = await client.query('SELECT status FROM payroll_records WHERE payroll_id = $1 FOR UPDATE', [old.payroll_id]);
       if (payCheck.rows[0]?.status === 'Released') {
         throw createError('Cannot adjust a Released payroll record.', 409);
       }
@@ -159,7 +159,7 @@ function validateUpdateAdjustment(data = {}) {
 async function syncAdjustedNetPay(client, payrollId) {
   // Helper: recalculate adjusted_net_pay for a payroll record and persist it.
   // adjusted_net_pay = net_pay (engine) + sum(additions) - sum(deductions)
-  const payResult = await client.query('SELECT net_pay FROM payroll_records WHERE payroll_id = $1', [payrollId]);
+  const payResult = await client.query('SELECT net_pay FROM payroll_records WHERE payroll_id = $1 FOR UPDATE', [payrollId]);
   if (payResult.rows.length === 0) return;
 
   const baseNet = parseFloat(payResult.rows[0].net_pay);

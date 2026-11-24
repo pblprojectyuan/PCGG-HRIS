@@ -48,6 +48,12 @@ describe('payroll adjustment service', () => {
 
     expect(result).toEqual(adjustment);
     expect(client.query).toHaveBeenNthCalledWith(1, 'BEGIN');
+    expect(client.query).toHaveBeenNthCalledWith(2,
+      'SELECT status FROM payroll_records WHERE payroll_id = $1 FOR UPDATE', ['PAY-1']
+    );
+    expect(client.query).toHaveBeenNthCalledWith(4,
+      'SELECT net_pay FROM payroll_records WHERE payroll_id = $1 FOR UPDATE', ['PAY-1']
+    );
     expect(client.query).toHaveBeenNthCalledWith(6,
       'UPDATE payroll_records SET adjusted_net_pay = $2 WHERE payroll_id = $1', ['PAY-1', 1075]
     );
@@ -58,7 +64,7 @@ describe('payroll adjustment service', () => {
   test('rejects creation on missing or released payroll and rolls back', async () => {
     let payrollChecks = 0;
     client.query.mockImplementation(async sql => {
-      if (sql === 'SELECT status FROM payroll_records WHERE payroll_id = $1') {
+      if (sql === 'SELECT status FROM payroll_records WHERE payroll_id = $1 FOR UPDATE') {
         payrollChecks++;
         return payrollChecks === 1 ? { rows: [] } : { rows: [{ status: 'Released' }] };
       }
@@ -103,7 +109,7 @@ describe('payroll adjustment service', () => {
         adjustmentReads++;
         return adjustmentReads === 1 ? { rows: [] } : { rows: [{ id: 7, payroll_id: 'PAY-1' }] };
       }
-      if (sql === 'SELECT status FROM payroll_records WHERE payroll_id = $1') {
+      if (sql === 'SELECT status FROM payroll_records WHERE payroll_id = $1 FOR UPDATE') {
         return { rows: [{ status: 'Released' }] };
       }
       return { rows: [] };
