@@ -37,6 +37,36 @@ node server/run-migration.js enforce-org-integrity.sql
 
 Or just paste the file's contents into the Neon SQL Editor.
 
+### Verify database contents, not only schema
+
+Startup migrations create and update tables; they do not migrate local employee
+records or login accounts. Applying only schema and QMODSIM observations leaves
+authentication and HR pages without their source data.
+
+Before transferring test data, back up the target and rehearse on an isolated
+Neon branch. Preserve employee IDs, relationships, bcrypt password hashes and
+sequence positions. Compare every transferred table's row counts and contents,
+keep foreign keys enforced, and preserve the target's
+`hris_live_refresh_identity` rather than copying the local listener identity.
+Do not restore retired cost-center tables or columns into the current schema.
+
+Check the resulting database before declaring deployment complete:
+
+```sql
+SELECT
+  (SELECT count(*) FROM employees) AS employees,
+  (SELECT count(*) FROM users) AS login_accounts,
+  (SELECT count(*) FROM users u JOIN employees e ON e.emp_id = u.emp_id)
+    AS linked_login_accounts,
+  (SELECT count(*) FROM attendance) AS attendance_records,
+  (SELECT count(*) FROM payroll_records) AS payroll_records;
+```
+
+Finally, sign in through the deployed Vercel frontend and verify employee,
+payroll and analytics pages. A successful health check is not proof of a content
+migration. Document uploads are files on disk; transferring database metadata
+alone does not transfer those files.
+
 ## Step 2 — Render backend
 
 1. Push this branch (`backup-3.2`) — `render.yaml` is already configured for server-only deploy.
