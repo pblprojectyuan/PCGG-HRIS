@@ -220,7 +220,9 @@ export default function DTRCorrection() {
                         ['Reason', corr.reason],
                         ['Request remarks', corr.remarks],
                         ['Filed by', corr.filed_by],
-                      ]} /></div>
+                      ]}>
+                      {corr.supporting_document && <SupportingDocument correction={corr} />}
+                    </ProcessedRequestDetails></div>
                   </td>
                   <td style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                     {corr.approver_name || '—'}
@@ -664,7 +666,7 @@ function ApproveModal({ correction, action, unavailable, onClose, onSuccess }) {
             </div>
 
             {correction.supporting_document && (
-              <SupportingDocument correction={correction} showError={showError} />
+              <SupportingDocument correction={correction} />
             )}
 
             {isApprove && (
@@ -739,14 +741,17 @@ function ApproveModal({ correction, action, unavailable, onClose, onSuccess }) {
   )
 }
 
-function SupportingDocument({ correction, showError }) {
+function SupportingDocument({ correction }) {
   const [preview, setPreview] = useState('')
   const [previewError, setPreviewError] = useState('')
-  const isImage = ['.jpg', '.jpeg', '.png'].includes(fileExtension(correction.supporting_document))
+  const [downloadError, setDownloadError] = useState('')
+  const extension = fileExtension(correction.supporting_document)
+  const isImage = ['.jpg', '.jpeg', '.png'].includes(extension)
+  const isPdf = extension === '.pdf'
   const endpoint = `/dtr-corrections/${correction.id}/document`
 
   useEffect(() => {
-    if (!isImage) return
+    if (!isImage && !isPdf) return
     let cancelled = false
     let url
     setPreview('')
@@ -756,19 +761,20 @@ function SupportingDocument({ correction, showError }) {
       url = URL.createObjectURL(blob)
       setPreview(url)
     }).catch(error => {
-      if (!cancelled) setPreviewError(`Could not load supporting image: ${error.message}`)
+      if (!cancelled) setPreviewError(`Could not load supporting ${isImage ? 'image' : 'PDF'}: ${error.message}`)
     })
     return () => {
       cancelled = true
       if (url) URL.revokeObjectURL(url)
     }
-  }, [endpoint, isImage, correction.supporting_document])
+  }, [endpoint, isImage, isPdf, correction.supporting_document])
 
   const download = async () => {
+    setDownloadError('')
     try {
       saveBlob(await apiBlob(endpoint), correction.supporting_document)
     } catch (error) {
-      showError(error.message, 'Download Failed')
+      setDownloadError(`Could not download supporting document: ${error.message}`)
     }
   }
 
@@ -776,19 +782,26 @@ function SupportingDocument({ correction, showError }) {
     <div style={{ marginBottom: 16 }}>
       <strong>Supporting Document</strong>
       <div style={{ overflowWrap: 'anywhere', fontSize: 13 }}>{correction.supporting_document}</div>
-      {isImage && (
+      {(isImage || isPdf) && (
         previewError ? <p role="alert">{previewError}</p> : preview ? (
-          <img
+          isImage ? <img
             src={preview}
             alt={`Supporting document for ${correction.correction_id}`}
             onError={() => setPreviewError('Could not display the supporting image. Try downloading it.')}
             style={{ display: 'block', maxWidth: '100%', maxHeight: 400, objectFit: 'contain', marginTop: 8 }}
-          />
-        ) : <p role="status">Loading supporting image...</p>
+          /> : <object
+            data={preview}
+            type="application/pdf"
+            title={`Supporting document for ${correction.correction_id}`}
+            onError={() => setPreviewError('Could not display the supporting PDF. Try downloading it.')}
+            style={{ display: 'block', width: '100%', height: 400, border: 0, marginTop: 8 }}
+          >PDF preview is unavailable. Download the supporting document instead.</object>
+        ) : <p role="status">Loading supporting {isImage ? 'image' : 'PDF'}...</p>
       )}
       <button type="button" className="btn btn-sm" onClick={download} style={{ marginTop: 8 }}>
         Download supporting document
       </button>
+      {downloadError && <p role="alert">{downloadError}</p>}
     </div>
   )
 }

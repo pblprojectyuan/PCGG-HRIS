@@ -247,17 +247,82 @@ test.each(['evidence.JPG', 'evidence.jpeg', 'evidence.png'])('review displays an
   expect(revokeObjectURL).toHaveBeenCalledWith('blob:dtr-preview')
 })
 
-test('review allows PDF downloads without treating them as images', async () => {
+test('review previews and downloads an authenticated PDF', async () => {
+  const createObjectURL = vi.fn(() => 'blob:dtr-pdf')
+  const revokeObjectURL = vi.fn()
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL, revokeObjectURL }))
   const blob = new Blob(['pdf'], { type: 'application/pdf' })
   apiBlob.mockResolvedValue(blob)
   apiGet.mockResolvedValue([{ ...request, supporting_document: 'evidence.pdf' }])
   state.user = { emp_id: 'PAY-1', role: 'Payroll Officer' }
   render(<DTRCorrection />)
   fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
-  expect(apiBlob).not.toHaveBeenCalled()
+  const preview = await screen.findByTitle('Supporting document for DTRC1')
+  expect(preview.getAttribute('data')).toBe('blob:dtr-pdf')
+  expect(apiBlob).toHaveBeenCalledWith('/dtr-corrections/1/document')
   expect(screen.queryByRole('img')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Download supporting document' }))
   await waitFor(() => expect(saveBlob).toHaveBeenCalledWith(blob, 'evidence.pdf'))
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(revokeObjectURL).toHaveBeenCalledWith('blob:dtr-pdf')
+})
+
+test.each([
+  ['Approved', { emp_id: 'EMP-1', role: 'Regular Employee' }],
+  ['Rejected', { emp_id: 'HR-1', role: 'HR Administrator' }],
+])('%s result previews the supporting image for an authorized viewer', async (status, user) => {
+  const createObjectURL = vi.fn(() => 'blob:result-image')
+  const revokeObjectURL = vi.fn()
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL, revokeObjectURL }))
+  apiBlob.mockResolvedValue(new Blob(['image'], { type: 'image/png' }))
+  apiGet.mockResolvedValue([{ ...request, status, can_review: false, supporting_document: 'evidence.png' }])
+  state.user = user
+  render(<DTRCorrection />)
+  expect(apiBlob).not.toHaveBeenCalled()
+  fireEvent.click(await screen.findByRole('button', { name: 'View result for DTRC1' }))
+  const dialog = screen.getByRole('dialog', { name: 'DTR correction result' })
+  expect((await within(dialog).findByRole('img', { name: 'Supporting document for DTRC1' })).getAttribute('src'))
+    .toBe('blob:result-image')
+  expect(apiBlob).toHaveBeenCalledWith('/dtr-corrections/1/document')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+  expect(revokeObjectURL).toHaveBeenCalledWith('blob:result-image')
+})
+
+test('processed PDF can be viewed and downloaded in the result', async () => {
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+    createObjectURL: vi.fn(() => 'blob:result-pdf'), revokeObjectURL: vi.fn(),
+  }))
+  const blob = new Blob(['pdf'], { type: 'application/pdf' })
+  apiBlob.mockResolvedValue(blob)
+  apiGet.mockResolvedValue([{ ...request, status: 'Approved', supporting_document: 'evidence.pdf' }])
+  state.user = { emp_id: 'SUPER-1', role: 'Super Administrator' }
+  render(<DTRCorrection />)
+  fireEvent.click(await screen.findByRole('button', { name: 'View result for DTRC1' }))
+  const dialog = screen.getByRole('dialog', { name: 'DTR correction result' })
+  expect((await within(dialog).findByTitle('Supporting document for DTRC1')).getAttribute('data')).toBe('blob:result-pdf')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Download supporting document' }))
+  await waitFor(() => expect(saveBlob).toHaveBeenCalledWith(blob, 'evidence.pdf'))
+})
+
+test('result visibly reports preview and download errors', async () => {
+  apiBlob.mockRejectedValue(new Error('File not found'))
+  apiGet.mockResolvedValue([{ ...request, status: 'Rejected', supporting_document: 'evidence.png' }])
+  state.user = { emp_id: 'EMP-1', role: 'Regular Employee' }
+  render(<DTRCorrection />)
+  fireEvent.click(await screen.findByRole('button', { name: 'View result for DTRC1' }))
+  const dialog = screen.getByRole('dialog', { name: 'DTR correction result' })
+  expect((await within(dialog).findByRole('alert')).textContent).toContain('Could not load supporting image: File not found')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Download supporting document' }))
+  await waitFor(() => expect(within(dialog).getByText('Could not download supporting document: File not found')).toBeTruthy())
+})
+
+test('a non-subject supervisor cannot open the processed result preview', async () => {
+  apiGet.mockResolvedValue([{ ...request, status: 'Approved', supporting_document: 'evidence.png' }])
+  state.user = { emp_id: 'OTHER', role: 'Department Supervisor' }
+  render(<DTRCorrection />)
+  await screen.findByText('DTRC1')
+  expect(screen.queryByRole('button', { name: 'View result for DTRC1' })).toBeNull()
+  expect(apiBlob).not.toHaveBeenCalled()
 })
 
 test('review surfaces image download failures', async () => {

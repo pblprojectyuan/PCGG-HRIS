@@ -568,7 +568,9 @@ complete employee-facing explanation or unmatched-punch screen.
 For approved or rejected O.B., overtime and DTR correction requests, the
 employee concerned and Super and HR Administrators can select **View result**
 for read-only request and decision details. Existing list and approval access
-remain unchanged. Administrative-case and license submissions and internal
+remain unchanged. DTR correction results also preview attached JPEG, PNG and
+PDF documents and allow them to be downloaded, subject to existing document
+access rules. Administrative-case and license submissions and internal
 reports have their own detail views and retain their existing confidentiality
 restrictions; their review lists include up to 100 recent processed entries.
 O.B. and overtime use one remarks field for filing and review, so the recorded

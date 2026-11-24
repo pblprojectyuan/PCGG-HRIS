@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 
-export default function ProcessedRequestDetails({ user, request, title, reference, fields, remarks, remarksLabel = 'Remarks' }) {
+export default function ProcessedRequestDetails({ user, request, title, reference, fields, remarks, remarksLabel = 'Remarks', children }) {
   const [open, setOpen] = useState(false)
   const allowed = ['HR Administrator', 'Super Administrator'].includes(user?.role)
     || Boolean(user?.emp_id && user.emp_id === request.emp_id)
@@ -27,6 +27,7 @@ export default function ProcessedRequestDetails({ user, request, title, referenc
           <div><strong>Reviewed by:</strong> {request.approver_name || request.approved_by || 'Not recorded'}</div>
           <div><strong>Decision date:</strong> {request.approved_date ? String(request.approved_date).slice(0, 10) : 'Not recorded'}</div>
           <div style={{ whiteSpace: 'pre-wrap' }}><strong>{remarksLabel}:</strong> {remarks || 'None recorded'}</div>
+          {children}
         </div>
         <div className="modal-footer">
           <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>Close</button>
