@@ -1,0 +1,50 @@
+# Local demo only. This stack is isolated from the production Compose project.
+name: pcgg-hris-local
+
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: PCGG-HRIS-main/PCGG-HRIS-main/Dockerfile
+      target: runtime
+    environment:
+      NODE_ENV: development
+      PORT: "3000"
+      TZ: Asia/Manila
+      DATABASE_URL: postgresql://local_demo:local_demo@db:5432/pcgg_hris_demo
+      DATABASE_SSL: "false"
+      JWT_SECRET: local-demo-only-not-for-production
+      APP_URL: http://localhost:${LOCAL_PORT:-3000}
+      FORCE_HTTPS: "false"
+      CROSSCHEX_ENABLED: "false"
+      CROSSCHEX_SYNC_ENABLED: "false"
+      EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-smtp}
+      APPS_SCRIPT_MAIL_URL: ${APPS_SCRIPT_MAIL_URL:-}
+      APPS_SCRIPT_MAIL_SECRET: ${APPS_SCRIPT_MAIL_SECRET:-}
+    ports:
+      - "127.0.0.1:${LOCAL_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uploads:/app/server/uploads
+
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: local_demo
+      POSTGRES_PASSWORD: local_demo
+      POSTGRES_DB: pcgg_hris_demo
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./database/pcgg_hris_dummy.sql:/docker-entrypoint-initdb.d/01-dummy.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+volumes:
+  pgdata:
+  uploads:

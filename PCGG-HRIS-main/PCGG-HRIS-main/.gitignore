@@ -1,0 +1,44 @@
+# ── Dependencies ─────────────────────────────────────────
+node_modules/
+.venv/
+
+# ── Build output (never commit compiled assets) ───────────
+dist/
+
+# ── Environment variables (contain secrets) ───────────────
+.env
+.env.local
+.env.*.local
+.env.production
+.env.staging
+
+# ── Log files ─────────────────────────────────────────────
+*.log
+npm-debug.log*
+
+# ── Database dumps (only keep the one in database/) ───────
+*.dump
+# To include the dummy DB, it lives at database/pcgg_hris_dummy.sql
+# and is intentionally tracked.
+
+# ── Server uploads (user-generated content — never commit) ─
+server/uploads/announcements/*
+server/uploads/announcements/**
+server/uploads/credentials/*
+server/uploads/credentials/**
+server/uploads/documents/*
+server/uploads/documents/**
+server/uploads/dtr-corrections/*
+server/uploads/dtr-corrections/**
+server/uploads/profile-photos/*
+server/uploads/profile-photos/**
+!server/uploads/**/.gitkeep
+
+# ── IDE / editor configs ──────────────────────────────────
+.cursor/
+.kiro/
+.vscode/
+
+# ── OS files ──────────────────────────────────────────────
+.DS_Store
+Thumbs.db

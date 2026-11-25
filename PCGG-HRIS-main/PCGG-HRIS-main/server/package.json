@@ -1,0 +1,46 @@
+{
+  "name": "pcgg-hris-server",
+  "version": "1.0.0",
+  "description": "PCGG HRIS Backend API - Express.js + PostgreSQL",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "init-db": "node init-tables.js",
+    "seed": "node seed.js",
+    "setup": "node init-tables.js && node seed.js",
+    "migrate": "node run-migration.js",
+    "migrate:documents": "node migrate-employee-documents.js",
+    "seed:documents": "node seed-employee-documents.js",
+    "test": "jest",
+    "test:availability": "jest --runInBand http-hardening.test.js rate-limits.test.js request-budgets.test.js identity-budgets.test.js database-pool.test.js resource-limits.test.js bounded-resource-routes.test.js salary-grade-service.test.js employee-directory-service.test.js attendance-service.test.js payroll-record-service.test.js audit-trail-service.test.js crosschex-integration-service.test.js"
+  },
+  "jest": {
+    "testEnvironment": "node"
+  },
+  "dependencies": {
+    "axios": "^1.20.0",
+    "bcrypt": "^5.1.1",
+    "cors": "^2.8.5",
+    "csv-parse": "^7.0.3",
+    "csv-stringify": "^6.7.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.22.3",
+    "express-rate-limit": "^8.7.1",
+    "form-data": "^4.0.6",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.0.2",
+    "nodemailer": "^8.0.7",
+    "pg": "^8.13.1",
+    "rate-limit-redis": "^4.2.0",
+    "redis": "^5.0.0",
+    "sharp": "^0.34.5",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "fast-check": "^4.7.0",
+    "jest": "^30.3.0",
+    "supertest": "^7.2.2"
+  }
+}

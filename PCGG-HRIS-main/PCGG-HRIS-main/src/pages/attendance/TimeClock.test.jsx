@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { ThemeProvider } from '../../context/ThemeContext'
+import TimeClock from './TimeClock'
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+vi.mock('../../utils/api', () => ({ apiGet: api.get, apiPost: api.post }))
+vi.mock('../../context/AuthContext', () => ({
+  useAuth: () => ({ user: { emp_id: 'SELF', first_name: 'Sample', last_name: 'Employee' } }),
+}))
+vi.mock('../../components/PageGuide', () => ({ default: () => null }))
+
+const ready = () => ({
+  date: '2026-11-22', manilaTime: '09:30', isFriday: false, dailyDebug: true, clockInAvailableAt: '08:55',
+  blockedReason: null, record: null, canClockIn: true, canClockOut: false,
+})
+const open = wfh => render(<ThemeProvider><MemoryRouter><TimeClock wfh={wfh} /></MemoryRouter></ThemeProvider>)
+beforeEach(() => {
+  api.get.mockReset().mockResolvedValue(ready())
+  api.post.mockReset()
+})
+afterEach(cleanup)
+
+test.each([false, true])('wfh=%s uses its own clock endpoints and displays saved time in and out', async wfh => {
+  const endpoint = wfh ? '/attendance/wfh' : '/attendance/clock'
+  const source = wfh ? 'Web WFH (Friday)' : 'Web Time Clock'
+  const record = { time_in: '09:30', time_out: null, status: 'Present', source }
+  api.post.mockResolvedValueOnce({ ...ready(), record, canClockIn: false, canClockOut: false, clockOutAvailableAt: '17:30' })
+  open(wfh)
+  const timeIn = await screen.findByRole('button', { name: 'Time In', exact: true })
+  const timeOut = screen.getByRole('button', { name: 'Time Out', exact: true })
+  expect(api.get).toHaveBeenCalledWith(`${endpoint}/today`)
+  expect(screen.getByRole('heading', { name: wfh ? 'WFH Time Clock' : 'Regular Time Clock', exact: true })).toBeTruthy()
+  expect(screen.getByText(/Available from 08:55 \(Manila time\)/)).toBeTruthy()
+  expect(screen.queryByText(/WFH time clock is only available on Fridays/)).toBeNull()
+  if (wfh) expect(screen.getByText(/WFH day restriction is temporarily disabled/)).toBeTruthy()
+  fireEvent.click(timeIn)
+  await waitFor(() => expect(timeOut.disabled).toBe(true))
+  expect(api.post).toHaveBeenCalledWith(`${endpoint}/clock-in`, {})
+  expect(timeIn.disabled).toBe(true)
+  expect(screen.getByText('Time Out will be available at 17:30 (Manila time) after 8 hours.')).toBeTruthy()
+  expect(timeOut.disabled).toBe(true)
+})
+
+test.each([false, true])('wfh=%s enables time out only when the server allows it', async wfh => {
+  const endpoint = wfh ? '/attendance/wfh' : '/attendance/clock'
+  const source = wfh ? 'Web WFH (Friday)' : 'Web Time Clock'
+  const record = { time_in: '09:30', time_out: null, status: 'Present', source }
+  api.get.mockResolvedValue({
+    ...ready(), record, canClockIn: false, canClockOut: true, clockOutAvailableAt: '17:30',
+  })
+  api.post.mockResolvedValue({
+    ...ready(), record: { ...record, time_out: '18:30' }, canClockIn: false, canClockOut: false,
+  })
+  open(wfh)
+  const timeOut = await screen.findByRole('button', { name: 'Time Out', exact: true })
+  expect(timeOut.disabled).toBe(false)
+  fireEvent.click(timeOut)
+  await waitFor(() => expect(screen.getByText('18:30')).toBeTruthy())
+  expect(api.post).toHaveBeenCalledWith(`${endpoint}/clock-out`, {})
+  expect(timeOut.disabled).toBe(true)
+  expect(screen.getByText(`You have completed today's ${wfh ? 'WFH ' : ''}attendance.`)).toBeTruthy()
+})
+
+test('time in remains disabled and shows the allowed time before the shift window opens', async () => {
+  api.get.mockResolvedValue({
+    ...ready(), manilaTime: '06:54', clockInAvailableAt: '06:55', canClockIn: false,
+  })
+  open(false)
+  expect((await screen.findByRole('button', { name: 'Time In', exact: true })).disabled).toBe(true)
+  expect(screen.getByText('Time In is available from 06:55 (Manila time).')).toBeTruthy()
+  expect(api.post).not.toHaveBeenCalled()
+})
+
+test('a record from the other clock disables regular punches and explains the conflict', async () => {
+  const blockedReason = 'Attendance for today was already recorded through another source.'
+  api.get.mockResolvedValue({
+    ...ready(), blockedReason, canClockIn: false, canClockOut: false,
+    record: { source: 'Web WFH (Friday)', time_in: '08:00', time_out: null, status: 'Present' },
+  })
+  open(false)
+  expect((await screen.findByRole('button', { name: 'Time In', exact: true })).disabled).toBe(true)
+  expect(screen.getByRole('button', { name: 'Time Out', exact: true }).disabled).toBe(true)
+  expect(screen.getAllByText(blockedReason).length).toBeGreaterThan(0)
+  expect(api.post).not.toHaveBeenCalled()
+})
+
+test('a failed status request disables punches and offers an explicit retry', async () => {
+  api.get.mockRejectedValueOnce(new Error('Service unavailable')).mockResolvedValue(ready())
+  open(false)
+  await screen.findByText(/Could not load time clock status: Service unavailable/)
+  expect(screen.getByRole('button', { name: 'Time In', exact: true }).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Retry', exact: true }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Time In', exact: true }).disabled).toBe(false))
+  expect(api.get).toHaveBeenCalledTimes(2)
+})

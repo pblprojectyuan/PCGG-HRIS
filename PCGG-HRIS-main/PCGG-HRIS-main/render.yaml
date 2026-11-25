@@ -1,0 +1,73 @@
+# Render Blueprint for the PCGG HRIS API and its bundled QMODSIM runtime
+# -------------------------------------------------
+# This service builds from the repository root so its Docker image contains
+# the app and sibling qmodsim package. The database is Neon (external) — set DATABASE_URL
+# and CORS_ORIGINS in the Render dashboard after the first deploy.
+#
+# Deploy: push this repo to GitHub, then in Render click
+#   "New +" -> "Blueprint" -> pick this repo. Render reads this file.
+#
+services:
+  - type: web
+    name: pcgg-hris-api
+    runtime: docker
+    rootDir: .
+    dockerContext: .
+    dockerfilePath: PCGG-HRIS-main/PCGG-HRIS-main/Dockerfile
+    plan: free            # change to "starter" to keep it always-on + add a disk (see below)
+    region: singapore     # closest region; change if you prefer
+    branch: main          # the branch Render auto-deploys from
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "20"
+      # Neon pooled connection string — set in the dashboard (sync: false
+      # keeps it out of the repo). Looks like:
+      #   postgresql://user:pass@ep-xxx-pooler.ap-southeast-1.aws.neon.tech/pcgg_hris?sslmode=require
+      - key: DATABASE_URL
+        sync: false
+      # Direct (non-pooler) connection to the same Neon database for live updates.
+      - key: DATABASE_URL_DIRECT
+        sync: false
+      - key: DATABASE_SSL
+        value: "true"
+      # Shared counters are mandatory in production; provision Redis separately.
+      # Use a private connection or TLS. No Redis resource is created here.
+      - key: RATE_LIMIT_REDIS_URL
+        sync: false
+      - key: RATE_LIMIT_NAMESPACE
+        value: pcgg-hris-production
+      # Vercel frontend origin (comma-separated if you add a custom domain):
+      #   https://pcgg-hris.vercel.app
+      - key: CORS_ORIGINS
+        sync: false
+      # Auto-generated strong secret for signing JWTs (never commit a real one).
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FORCE_HTTPS
+        value: "true"
+      # Frontend URL — used for email links and as the CORS fallback.
+      # Set to the Vercel domain, e.g. https://pcgg-hris.vercel.app
+      - key: APP_URL
+        sync: false
+      - key: MFA_ISSUER
+        value: PCGG HRIS
+      # ---- Email (optional — required only for email verification / password reset) ----
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+
+    # ---- Persistent uploads (REQUIRED if you want uploaded documents to survive
+    # restarts/redeploys). Disks are only available on paid instances, so first
+    # change `plan` above to `starter`, then uncomment this block. ----
+    # disk:
+    #   name: uploads
+    #   mountPath: /opt/render/project/src/server/uploads
+    #   sizeGB: 1
+
+# NOTE: no database is provisioned here — Postgres lives on Neon.
+# Set DATABASE_URL (pooled connection string) in the Render dashboard.

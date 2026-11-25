@@ -1,0 +1,47 @@
+.tax-manager .card {
+  margin-bottom: 20px;
+}
+
+.tax-manager .card-header {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.tax-manager .card-header p {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.tax-manager-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tax-manager-amount {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tax-manager-nowrap {
+  white-space: nowrap;
+}
+
+.tax-manager-employee {
+  font-weight: 600;
+}
+
+.tax-manager td small {
+  color: var(--text-muted);
+}
+
+@media (max-width: 600px) {
+  .tax-manager .card-header .btn {
+    width: 100%;
+  }
+}

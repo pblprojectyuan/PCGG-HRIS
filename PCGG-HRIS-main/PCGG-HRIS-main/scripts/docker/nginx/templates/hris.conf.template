@@ -1,0 +1,123 @@
+# =============================================================================
+# PCGG HRIS — site configuration (TEMPLATE)
+# Rendered by the nginx image entrypoint to /etc/nginx/conf.d/hris.conf with
+# ${APP_DOMAIN} substituted (NGINX_ENVSUBST_FILTER limits substitution to it).
+#
+#   :80   ACME HTTP-01 challenges + 301 to https://${APP_DOMAIN}
+#   :443  default server: rejects TLS for unknown hostnames / direct-IP scans
+#   :443  ${APP_DOMAIN}: TLS termination, proxy to the Node app
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# HTTP
+# ---------------------------------------------------------------------------
+server {
+    listen 80 default_server;
+    server_name _;
+
+    # Container healthcheck (loopback only).
+    location = /nginx-health {
+        access_log off;
+        allow 127.0.0.1;
+        deny  all;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Let's Encrypt HTTP-01 (scripts/deploy.sh issue-cert / renew-cert).
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/acme;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://${APP_DOMAIN}$request_uri;
+    }
+}
+
+# ---------------------------------------------------------------------------
+# HTTPS catch-all — no certificate is presented for unknown names.
+# ---------------------------------------------------------------------------
+server {
+    listen 443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+}
+
+# ---------------------------------------------------------------------------
+# HTTPS — PCGG HRIS
+# ---------------------------------------------------------------------------
+server {
+    listen 443 ssl;
+    http2  on;
+    server_name ${APP_DOMAIN};
+
+    include /etc/nginx/snippets/tls.conf;
+    include /etc/nginx/snippets/security-headers.conf;
+
+    limit_conn hris_conn 100;
+
+    # Never serve dotfiles (.env, .git, ...) even if one were ever exposed.
+    location ~ /\.(?!well-known/) {
+        return 404;
+    }
+
+    # ---- CrossChex Cloud webhook: small body cap, mirrors the app's 256 kB
+    # parser limit (AGENTS.md §7.1 "Mounting order"). ----
+    location = /api/integrations/crosschex/webhook {
+        client_max_body_size 256k;
+        limit_req zone=hris_api burst=100 nodelay;
+        include /etc/nginx/snippets/proxy-app.conf;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-store" always;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+
+    # ---- JSON API (HR data: never cached by browsers or intermediaries) ----
+    location ^~ /api/ {
+        # Matches express.json({ limit: '20mb' }) and 10 MB multipart uploads.
+        client_max_body_size 20m;
+        limit_req zone=hris_api burst=200 nodelay;
+        include /etc/nginx/snippets/proxy-app.conf;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-store" always;
+        include /etc/nginx/snippets/security-headers.conf;
+
+        # Unauthenticated credential endpoints get a tighter coarse limit
+        # (the app additionally enforces per-account/per-IP Redis budgets).
+        location ~ ^/api/auth/(login|login/mfa-verify|request-reset|reset-password|verify-email)$ {
+            client_max_body_size 64k;
+            limit_req zone=hris_auth burst=60 nodelay;
+            include /etc/nginx/snippets/proxy-app.conf;
+            proxy_hide_header Cache-Control;
+            add_header Cache-Control "no-store" always;
+            include /etc/nginx/snippets/security-headers.conf;
+        }
+    }
+
+    # ---- Vite build output: content-hashed file names => immutable ----
+    location ^~ /assets/ {
+        include /etc/nginx/snippets/proxy-app.conf;
+        proxy_cache            hris_assets;
+        proxy_cache_valid      200 30d;
+        proxy_cache_valid      any 1m;
+        proxy_cache_lock       on;
+        proxy_cache_use_stale  error timeout updating http_502 http_503 http_504;
+        proxy_ignore_headers   Cache-Control Expires Set-Cookie;
+        proxy_hide_header      Cache-Control;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        add_header X-Cache-Status $upstream_cache_status always;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+
+    # ---- SPA shell + public/ files: always revalidate so a new deploy is
+    # picked up immediately (ETag keeps this cheap). ----
+    location / {
+        limit_req zone=hris_api burst=200 nodelay;
+        include /etc/nginx/snippets/proxy-app.conf;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-cache" always;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+}

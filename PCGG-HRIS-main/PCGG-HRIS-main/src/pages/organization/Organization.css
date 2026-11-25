@@ -1,0 +1,73 @@
+/* Organization pages: tables that fit the screen and the gray table scheme. */
+
+:root {
+  --table-gray-border: #e5e7eb;
+  --table-gray-hover: #f9fafb;
+}
+
+:root[data-theme="dark"] {
+  --table-gray-border: #344253;
+  --table-gray-hover: #1b2430;
+}
+
+/* ----- Gray body scheme (Organizational Structure divisions, roster) -----
+   The header uses the shared blue table header from index.css. */
+.table-gray td {
+  border-bottom-color: var(--table-gray-border);
+}
+
+.table-gray tbody tr:hover {
+  background: var(--table-gray-hover);
+}
+
+/* ----- Plantilla table: sized to the screen, no sideways scrolling ----- */
+.plantilla-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.plantilla-table th,
+.plantilla-table td,
+.page-content .card > .table-wrapper > table.plantilla-table > thead > tr > th,
+.page-content .card > .table-wrapper > table.plantilla-table > tbody > tr > td {
+  padding: 8px 6px;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
+  vertical-align: middle;
+  font-size: 12px;
+}
+
+.plantilla-table th {
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+}
+
+.plantilla-table td code {
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}
+
+.plantilla-table .badge {
+  font-size: 10px;
+  padding: 3px 7px;
+}
+
+.plantilla-table .plantilla-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plantilla-table .plantilla-actions .btn {
+  width: 100%;
+  justify-content: center;
+  padding: 6px 4px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.plantilla-filters label {
+  white-space: nowrap;
+}

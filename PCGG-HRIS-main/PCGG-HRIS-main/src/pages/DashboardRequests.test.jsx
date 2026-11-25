@@ -1,0 +1,163 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import DashboardRequests from './DashboardRequests'
+import { apiGet } from '../utils/api'
+
+vi.mock('../utils/api', async importOriginal => ({ ...await importOriginal(), apiGet: vi.fn() }))
+const emptyData = () => ({
+  pending_total: 0,
+  queues: ['pass-slips', 'overtime', 'shift-changes', 'dtr-corrections', 'internal-reports', 'administrative-cases', 'licenses'].map(key => ({ key, total: 0, rows: [] })),
+  incomplete_proofs: { total: 0, page: 1, per_page: 5, rows: [] },
+})
+const open = () => render(<MemoryRouter><DashboardRequests /></MemoryRouter>)
+beforeEach(() => { vi.clearAllMocks(); apiGet.mockResolvedValue(emptyData()) })
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+test('shows a loading state instead of claiming there are no requests', () => {
+  apiGet.mockReturnValue(new Promise(() => {}))
+  open()
+  expect(screen.getByRole('status').textContent).toBe('Loading requests...')
+  expect(screen.queryByText('No pending requests.')).toBeNull()
+})
+
+test('renders separate empty queues with module links', async () => {
+  open()
+  expect(await screen.findByText('No employees with missing certification proof.')).toBeTruthy()
+  expect(screen.getAllByText('No pending requests.')).toHaveLength(6)
+  expect(screen.getAllByRole('table')).toHaveLength(7)
+  expect(screen.getByRole('link', { name: 'View all O.B. slips' }).getAttribute('href')).toBe('/pass-slips')
+  expect(screen.getByRole('link', { name: 'View all Administrative cases' }).getAttribute('href')).toBe('/administrative-cases')
+  expect(screen.getByRole('link', { name: 'View all License renewals' }).getAttribute('href')).toBe('/licenses')
+  expect(screen.queryByRole('link', { name: 'View all Shift changes' })).toBeNull()
+})
+
+test('renders approval counts separately from PDS employees and links to the correct review module', async () => {
+  const data = emptyData()
+  data.pending_total = 8
+  data.queues[0] = {
+    key: 'pass-slips', total: 8,
+    rows: [{ id: 1, emp_id: 'DEMO-1', employee_name: 'Demo Employee', department: 'Demo Office', request_date: '2026-11-02', detail: 'Demo meeting' }],
+  }
+  data.incomplete_proofs = {
+    total: 1, page: 1, per_page: 5,
+    rows: [{ emp_id: 'DEMO-2', employee_name: 'Proof Employee', detail: 'Eligibility: 1 missing' }],
+  }
+  apiGet.mockResolvedValue(data)
+  open()
+  const requests = await screen.findByRole('table', { name: 'Pending O.B. slips' })
+  expect(within(requests).getByText('Demo meeting')).toBeTruthy()
+  expect(within(requests).getByRole('link', { name: /Review/ }).getAttribute('href')).toBe('/pass-slips')
+  expect(screen.getByRole('link', { name: 'View proof for Proof Employee' }).getAttribute('href')).toBe('/employees/DEMO-2?tab=documents')
+  expect(document.querySelector('.dashboard-pending-total').textContent).toBe('8')
+  expect(screen.getByText('Separate from approval requests.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull()
+})
+
+test('shows every incomplete employee inside the table instead of page buttons', async () => {
+  const data = emptyData()
+  data.incomplete_proofs = { total: 12, rows: Array.from({ length: 12 }, (_, i) => ({
+    emp_id: `DEMO-${i}`, employee_name: `Employee ${i}`, detail: 'Eligibility: 1 missing',
+  })) }
+  apiGet.mockResolvedValue(data)
+  open()
+  const table = await screen.findByRole('table', { name: 'Employees missing PDS certification proof' })
+  expect(within(table).getAllByRole('row')).toHaveLength(13)
+  expect(screen.queryByTitle('Next page')).toBeNull()
+  expect(apiGet).toHaveBeenLastCalledWith('/dashboard/updates?all_rows=true')
+})
+
+test('shows request errors explicitly and retries successfully', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  apiGet.mockRejectedValueOnce(new Error('Unable to load workforce requests.'))
+  open()
+  expect((await screen.findByRole('alert')).textContent).toContain('Unable to load workforce requests.')
+  expect(screen.queryByText('No pending requests.')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry requests' }))
+  expect(await screen.findByText('No employees with missing certification proof.')).toBeTruthy()
+  expect(apiGet).toHaveBeenCalledTimes(2)
+  log.mockRestore()
+})
+
+test('filters locally as the user types, preserves overall counts and clears without refetching', async () => {
+  const data = emptyData()
+  data.incomplete_proofs = { total: 12, overall_total: 12, rows: [
+    { emp_id: 'DEMO-1', employee_name: 'Juan Cruz', detail: 'Missing proof' },
+  ] }
+  apiGet.mockResolvedValue(data)
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Search incomplete PDS employees' }))
+  const input = screen.getByRole('combobox', { name: 'Search incomplete PDS employees by name or ID' })
+  fireEvent.change(input, { target: { value: 'Demo & ID' } })
+  expect(await screen.findByText('No incomplete employees match this name or ID.')).toBeTruthy()
+  expect(screen.getByRole('link', { name: '12 employees missing PDS proof' })).toBeTruthy()
+  const region = screen.getByRole('region', { name: 'Scrollable incomplete PDS employees' })
+  expect(region.tabIndex).toBe(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+  expect(apiGet).toHaveBeenCalledTimes(1)
+  expect(input.value).toBe('')
+  expect(await screen.findByText('Juan Cruz')).toBeTruthy()
+})
+
+test('updates visible data every 15 seconds without resetting search or scroll, and cleans up', async () => {
+  vi.useFakeTimers()
+  const data = emptyData()
+  data.incomplete_proofs = { total: 1, rows: [{ emp_id: 'DEMO-1', employee_name: 'Juan Cruz', detail: 'Missing proof' }] }
+  apiGet.mockResolvedValue(data)
+  const { unmount } = open()
+  await act(async () => {})
+  expect(screen.queryByRole('button', { name: /Refresh/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Search incomplete PDS employees' }))
+  const input = screen.getByRole('combobox', { name: /Search incomplete PDS/ })
+  fireEvent.change(input, { target: { value: 'Juan' } })
+  const region = screen.getByRole('region', { name: 'Scrollable incomplete PDS employees' })
+  region.scrollTop = 100
+  apiGet.mockResolvedValue({ ...data, pending_total: 9 })
+  await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
+  expect(apiGet).toHaveBeenCalledTimes(2)
+  expect(document.querySelector('.dashboard-pending-total').textContent).toBe('9')
+  expect(screen.getByRole('combobox', { name: /Search incomplete PDS/ })).toBe(input)
+  expect(input.value).toBe('Juan')
+  expect(region.scrollTop).toBe(100)
+  unmount()
+  await vi.advanceTimersByTimeAsync(30000)
+  expect(apiGet).toHaveBeenCalledTimes(2)
+})
+
+test('pauses while hidden, updates on return and does not overlap requests', async () => {
+  vi.useFakeTimers()
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  let resolve
+  apiGet.mockReturnValue(new Promise(done => { resolve = done }))
+  open()
+  await act(async () => { await vi.advanceTimersByTimeAsync(30000) })
+  expect(apiGet).toHaveBeenCalledTimes(1)
+  await act(async () => resolve(emptyData()))
+  visibility.mockReturnValue('hidden')
+  await act(async () => { await vi.advanceTimersByTimeAsync(30000) })
+  expect(apiGet).toHaveBeenCalledTimes(1)
+  apiGet.mockResolvedValue(emptyData())
+  visibility.mockReturnValue('visible')
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+  expect(apiGet).toHaveBeenCalledTimes(2)
+})
+
+test('retains last loaded data on update failure and recovers automatically', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  open()
+  await act(async () => {})
+  const table = screen.getByRole('table', { name: 'Employees missing PDS certification proof' })
+  apiGet.mockRejectedValueOnce(new Error('Connection interrupted'))
+  await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
+  expect(screen.getByRole('alert').textContent).toContain('Showing last loaded information')
+  expect(screen.getByRole('table', { name: 'Employees missing PDS certification proof' })).toBe(table)
+  expect(screen.queryByRole('button', { name: 'Retry requests' })).toBeNull()
+  await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
+  expect(screen.queryByRole('alert')).toBeNull()
+})

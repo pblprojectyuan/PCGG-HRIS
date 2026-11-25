@@ -1,0 +1,7 @@
+# Shell scripts must keep LF endings or bash fails on Windows checkouts ("$'\r': command not found").
+*.sh text eol=lf
+# Files mounted into / read by Linux containers.
+Dockerfile text eol=lf
+docker-compose*.yml text eol=lf
+.env.production.example text eol=lf
+scripts/docker/** text eol=lf

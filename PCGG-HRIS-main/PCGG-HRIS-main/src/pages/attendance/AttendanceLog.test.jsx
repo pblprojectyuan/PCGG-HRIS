@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { ThemeProvider } from '../../context/ThemeContext'
+import AttendanceLog from './AttendanceLog'
+
+const { auth, data } = vi.hoisted(() => ({
+  auth: { user: null },
+  data: { getEmployees: vi.fn(), getAttendance: vi.fn(), getAttendanceMonths: vi.fn() },
+}))
+vi.mock('../../context/AuthContext', () => ({
+  useAuth: () => ({
+    user: auth.user,
+    isHR: () => ['HR Administrator', 'Super Administrator'].includes(auth.user.role),
+  }),
+}))
+vi.mock('../../context/DataContext', () => ({ useData: () => data }))
+vi.mock('../../components/PageGuide', () => ({ default: () => null }))
+vi.mock('../../modules/core-hr/attendance-analytics', async original => ({
+  ...await original(), philippineToday: () => '2026-11-11',
+}))
+vi.mock('react-chartjs-2', () => ({
+  Bar: () => <div data-testid="attendance-chart" />,
+}))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  auth.user = { emp_id: 'SELF', role: 'HR Administrator' }
+  data.getEmployees.mockResolvedValue([
+    { emp_id: 'SELF', first_name: 'Sample', last_name: 'Employee', status: 'Active' },
+  ])
+  data.getAttendanceMonths.mockResolvedValue(['2026-11'])
+  data.getAttendance.mockResolvedValue([
+    { log_id: 'LOG-1', emp_id: 'SELF', date: '2026-11-02', status: 'Present' },
+  ])
+})
+afterEach(cleanup)
+const open = () => render(<ThemeProvider><MemoryRouter><AttendanceLog /></MemoryRouter></ThemeProvider>)
+
+test.each(['Super Administrator', 'Employee'])('%s sees attendance without source or synthetic labels', async role => {
+  auth.user.role = role
+  data.getAttendance.mockResolvedValue([
+    { log_id: 'LOG-1', emp_id: 'SELF', date: '2026-11-02', time_in: '08:00', time_out: '17:00',
+      status: 'Present', source: 'Dummy attendance (synthetic)', remarks: 'Synthetic demo: regular workday.' },
+  ])
+  open()
+  await screen.findByText('2026-11-02')
+  const table = screen.getByRole('table')
+  expect(within(table).queryByRole('columnheader', { name: 'Source' })).toBeNull()
+  expect(screen.queryByText(/synthetic/i)).toBeNull()
+  expect(screen.getByText('Employee attendance records')).toBeTruthy()
+  const row = within(table).getByText('2026-11-02').closest('tr')
+  expect(within(row).getAllByRole('cell')).toHaveLength(role === 'Super Administrator' ? 5 : 4)
+  expect(within(row).getByText('08:00')).toBeTruthy()
+  expect(within(row).getByText('17:00')).toBeTruthy()
+  expect(within(row).getByText('Present')).toBeTruthy()
+})
+
+test.each(['HR Administrator', 'Super Administrator'])('%s sees recorded Attendance & Absence on the Attendance page', async role => {
+  auth.user.role = role
+  open()
+  expect(screen.getByRole('heading', { name: 'Attendance Log' })).toBeTruthy()
+  expect(await screen.findByTestId('attendance-chart')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'ATTENDANCE & ABSENTEES' })).toBeTruthy()
+  expect(screen.getByText('RECORDED DATA')).toBeTruthy()
+  expect(screen.queryByText(/Demo preview|DEMO DATA/)).toBeNull()
+  expect(data.getAttendance).toHaveBeenCalledWith({ month: '2026-11' })
+})
+
+test.each(['Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor'])('%s retains the personal log without the organization-wide chart', async role => {
+  auth.user.role = role
+  open()
+  await waitFor(() => expect(data.getAttendance).toHaveBeenCalledWith({ emp_id: 'SELF', month: '2026-11' }))
+  expect(await screen.findByText('2026-11-02')).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'ATTENDANCE & ABSENTEES' })).toBeNull()
+  expect(screen.queryByTestId('attendance-chart')).toBeNull()
+  expect(data.getAttendance).toHaveBeenCalledTimes(1)
+})
+
+test.each(['Super Administrator', 'HR Administrator', 'Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor'])('%s filters with separate year and chronologically ordered months', async role => {
+  auth.user.role = role
+  data.getAttendanceMonths.mockResolvedValue(['2026-11', '2026-10', '2026-02', '2026-01', '2025-12', '2025-02'])
+  open()
+  const month = screen.getByRole('combobox', { name: 'Month' })
+  const year = screen.getByRole('combobox', { name: 'Year' })
+  await waitFor(() => expect(month.value).toBe('2026-11'))
+  expect(screen.getByRole('link', { name: 'Time In / Out', exact: true }).getAttribute('href')).toBe('/attendance/time-clock')
+  expect(screen.queryByRole('link', { name: 'WFH Time In / Out', exact: true })).toBeNull()
+  expect(year.value).toBe('2026')
+  expect(within(month).getAllByRole('option').map(option => option.textContent)).toEqual(['January', 'February', 'October', 'November'])
+  expect(within(year).getAllByRole('option').map(option => option.textContent)).toEqual(['2026', '2025'])
+
+  const emp_id = ['Super Administrator', 'HR Administrator'].includes(role) ? undefined : 'SELF'
+  fireEvent.change(month, { target: { value: '2026-02' } })
+  await waitFor(() => expect(data.getAttendance).toHaveBeenLastCalledWith({ emp_id, month: '2026-02' }))
+  fireEvent.change(year, { target: { value: '2025' } })
+  await waitFor(() => expect(data.getAttendance).toHaveBeenLastCalledWith({ emp_id, month: '2025-02' }))
+  expect(month.value).toBe('2025-02')
+  expect(within(month).getAllByRole('option').map(option => option.textContent)).toEqual(['February', 'December'])
+
+  fireEvent.change(month, { target: { value: '2025-12' } })
+  await waitFor(() => expect(data.getAttendance).toHaveBeenLastCalledWith({ emp_id, month: '2025-12' }))
+  fireEvent.change(year, { target: { value: '2026' } })
+  await waitFor(() => expect(data.getAttendance).toHaveBeenLastCalledWith({ emp_id, month: '2026-11' }))
+  expect(month.value).toBe('2026-11')
+  expect(year.value).toBe('2026')
+})
+
+test('empty attendance leaves both period filters disabled without fetching all history', async () => {
+  auth.user.role = 'Employee'
+  data.getAttendanceMonths.mockResolvedValue([])
+  open()
+  await waitFor(() => expect(data.getAttendanceMonths).toHaveBeenCalled())
+  for (const name of ['Month', 'Year']) {
+    const filter = screen.getByRole('combobox', { name })
+    expect(filter.disabled).toBe(true)
+    expect(filter.value).toBe('')
+    expect(within(filter).getByRole('option').textContent).toBe('No attendance data')
+  }
+  expect(data.getAttendance).not.toHaveBeenCalled()
+})

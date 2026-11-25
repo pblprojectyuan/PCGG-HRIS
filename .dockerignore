@@ -1,0 +1,22 @@
+# The build context is the monorepo root. Keep secrets and local data out.
+.git
+.github
+**/.env
+**/.env.*
+**/node_modules
+**/dist
+**/.DS_Store
+**/*.log
+**/coverage
+**/database
+**/uploads/**
+**/__pycache__
+qmodsim/docs
+qmodsim/tests
+qmodsim/qmodsim_output
+PCGG-HRIS-main/PCGG-HRIS-main/docs
+PCGG-HRIS-main/PCGG-HRIS-main/scripts
+PCGG-HRIS-main/PCGG-HRIS-main/server/seed*.js
+PCGG-HRIS-main/PCGG-HRIS-main/server/**/*.test.js
+PCGG-HRIS-main/PCGG-HRIS-main/src/**/*.test.js
+PCGG-HRIS-main/PCGG-HRIS-main/src/**/*.test.jsx
