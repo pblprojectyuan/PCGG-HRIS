@@ -57,7 +57,7 @@ def synthetic_inputs() -> dict:
 def test_runs_requested_models_from_supplied_synthetic_inputs():
     result = run_analysis(synthetic_inputs())
 
-    assert set(result) == {"m1", "m2", "m3", "m5", "m7"}
+    assert set(result) == {"m1", "m2", "m3", "m4", "m5", "m6", "m7"}
     assert result["m1"]["expected_arrivals"] > 0
     assert result["m2"]["terminals"] == 4
     assert np.isclose(sum(result["m3"]["stationary_state_share"].values()), 1)
@@ -73,6 +73,12 @@ def test_runs_requested_models_from_supplied_synthetic_inputs():
     )
     assert np.isclose(sum(result["m5"]["synthetic_employee_strategy_mix"].values()), 1)
     assert np.isclose(sum(result["m5"]["synthetic_control_strategy_mix"].values()), 1)
+    assert len(result["m4"]["scenarios"]) == 2
+    assert all(0 <= scenario["rosi"] for scenario in result["m4"]["scenarios"])
+    assert result["m6"]["synthetic_sample"] is True
+    assert 0 <= result["m6"]["operating_point"]["fmr"] <= 1
+    assert 0 <= result["m6"]["operating_point"]["fnmr"] <= 1
+    assert len(result["m6"]["roc_curve"]) == 101
     assert 0 <= result["m7"]["single_unit_chain_availability"] <= 1
 
 
@@ -88,11 +94,11 @@ def test_runner_rejects_non_stochastic_database_backed_matrix():
         raise AssertionError("invalid transition matrix was accepted")
 
 
-def test_steady_state_buffering_works_without_biometric_samples():
+def test_synthetic_biometric_model_does_not_require_biometric_samples():
     inputs = synthetic_inputs()
     inputs["reliability"]["buffer_hours"] = 0
     result = run_analysis(inputs)
-    assert "m6" not in result
+    assert result["m6"]["synthetic_sample"] is True
     assert np.isclose(result["m7"]["buffered_sync_probability"], result["m7"]["single_unit_chain_availability"])
 
 

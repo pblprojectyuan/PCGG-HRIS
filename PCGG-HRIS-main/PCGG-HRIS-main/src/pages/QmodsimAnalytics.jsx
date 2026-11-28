@@ -3,7 +3,9 @@ import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { CHART_THEMES } from '../utils/chart-theme'
 import { apiGet } from '../utils/api'
-import { ArrivalsChart, AttendanceChart, BufferChart, QueueCharts, StrategyCharts } from './QmodsimCharts'
+import {
+  ArrivalsChart, AttendanceChart, BiometricCharts, BufferChart, QueueCharts, RiskCharts, StrategyCharts,
+} from './QmodsimCharts'
 import './QmodsimAnalytics.css'
 
 const HR_ROLES = new Set(['HR Administrator', 'Super Administrator'])
@@ -122,18 +124,55 @@ export default function QmodsimAnalytics() {
           <AttendanceChart model={result.m3} colors={colors} />
         </ModelCard>
 
+        <ModelCard title="M4 · FAIR security-risk scenarios"
+          description="Illustrative synthetic loss distributions and controls; these are not measured incidents or validated control effectiveness."
+          summary={<>
+            <Result label="Monte Carlo iterations per scenario" value={number(result.m4.iterations, 0)} />
+            {result.m4.scenarios.map(scenario => (
+              <div key={scenario.name}>
+                <Result label={`${scenario.name} · analytic ALE (PHP)`} value={number(scenario.analytic_ale_php)} />
+                <Result label={`${scenario.name} · estimated ALE (PHP)`} value={number(scenario.estimated_ale_php)} />
+                <Result label={`${scenario.name} · 95% ALE confidence interval (PHP)`}
+                  value={`${number(scenario.ale_ci95_php[0])} – ${number(scenario.ale_ci95_php[1])}`} />
+                <Result label={`${scenario.name} · VaR 95% / CVaR 95% (PHP)`}
+                  value={`${number(scenario.var95_php)} / ${number(scenario.cvar95_php)}`} />
+                <Result label={`${scenario.name} · ALE after illustrative controls (PHP)`}
+                  value={number(scenario.ale_after_controls_php)} />
+                <Result label={`${scenario.name} · illustrative ROSI`} value={number(scenario.rosi)} />
+              </div>
+            ))}
+          </>}>
+          <RiskCharts model={result.m4} colors={colors} />
+        </ModelCard>
+
         <ModelCard title="M5 · Inspection-game scenario"
-          description="Equilibrium probabilities derived from assumptions, not observed behavior or risk scores."
-          summary={<Result label="Illustrative game value (PHP)" value={number(result.m5.illustrative_game_value_php)} />}>
+          description="Equilibrium probabilities are assumption-based, not observed behavior or risk scores. The LP solver checks unilateral deviations."
+          summary={<>
+            <Result label="Illustrative game value (PHP)" value={number(result.m5.illustrative_game_value_php)} />
+            <Result label="Maximum unilateral deviation gain (PHP)"
+              value={number(result.m5.equilibrium_deviation_gain_php, 8)} />
+          </>}>
           <StrategyCharts model={result.m5} colors={colors} strategyLabel={strategyLabel} />
         </ModelCard>
 
-        <article className="workforce-chart workforce-analytics-outlined qmodsim-card">
-          <header><div>
-            <h3>M6 · Biometric feature entropy & ROC</h3>
-            <p>In scope, but deferred because the biometric scanner was unavailable when recommendations were made to the group. No M6 analysis is currently shown.</p>
-          </div></header>
-        </article>
+        <ModelCard title="M6 · Synthetic biometric entropy & ROC"
+          description="Generated embeddings and token samples only; no employee biometrics or scanner samples are loaded."
+          summary={<>
+            <Result label="Quantised embedding entropy (bits)"
+              value={`${number(result.m6.quantised_marginal_entropy_bits)} / ${number(result.m6.nominal_embedding_entropy_bits, 0)}`} />
+            <Result label="Effective embedding dimensions" value={number(result.m6.participation_ratio_effective_dim)} />
+            <Result label="Equal error rate (EER)" value={percent(result.m6.eer)} />
+            <Result label="Target FMR / measured FMR" value={`${percent(result.m6.operating_point.target_fmr)} / ${percent(result.m6.operating_point.fmr)}`} />
+            <Result label="FNMR at selected threshold" value={percent(result.m6.operating_point.fnmr)} />
+            <Result label="Secure-token entropy (measured / nominal bits)"
+              value={`${number(result.m6.token_entropy_bits_secure.measured)} / ${number(result.m6.token_entropy_bits_secure.nominal)}`} />
+            <Result label="Weak-token entropy (measured / nominal bits)"
+              value={`${number(result.m6.token_entropy_bits_weak.measured)} / ${number(result.m6.token_entropy_bits_weak.nominal)}`} />
+            <Result label="Probability of success in 1,000 impostor attempts"
+              value={percent(result.m6.probability_success_1000_guesses)} />
+          </>}>
+          <BiometricCharts model={result.m6} colors={colors} />
+        </ModelCard>
 
         <ModelCard title="M7 · Push-sync reliability"
           description="Synthetic stage data, not a verified map of deployed infrastructure. The highlighted point is the configured buffer."

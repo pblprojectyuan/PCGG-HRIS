@@ -5,7 +5,7 @@ const { loadObservations } = require('./qmodsim-observations');
 const SCENARIO_ID = 'pcgg-demo-v2';
 const MAX_INPUT_BYTES = 64 * 1024;
 const MAX_OUTPUT_BYTES = 256 * 1024;
-const EXPECTED_MODELS = ['m1', 'm2', 'm3', 'm5', 'm7'];
+const EXPECTED_MODELS = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'];
 
 function serviceError(code) {
   const error = new Error(code);

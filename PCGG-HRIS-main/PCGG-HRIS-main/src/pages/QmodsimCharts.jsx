@@ -130,6 +130,31 @@ export function StrategyCharts({ model, colors, strategyLabel }) {
   </div>
 }
 
+export function RiskCharts({ model, colors }) {
+  return <div className="qmodsim-plot-pair">
+    {model.scenarios.map(scenario => (
+      <Plot key={scenario.name}
+        title={`${scenario.name} loss exceedance`}
+        description="Illustrative annual loss exceedance curve from synthetic FAIR scenarios."
+        points={scenario.loss_exceedance_curve?.map(point => ({
+          x: point.annual_loss_php,
+          y: point.probability * 100,
+        }))}
+        xTitle="Annual loss (PHP)" yTitle="Exceedance probability" colors={colors} percentY zoomY />
+    ))}
+  </div>
+}
+
+export function BiometricCharts({ model, colors }) {
+  return <Plot title="Synthetic biometric ROC"
+    description="False-match rate versus genuine-accept rate on generated embeddings; no employee biometrics are used."
+    points={model.roc_curve?.map(point => ({
+      x: point.fmr * 100,
+      y: point.genuine_accept_rate * 100,
+    }))}
+    xTitle="False match rate (%)" yTitle="Genuine accept rate (%)" colors={colors} percentY zoomY />
+}
+
 export function BufferChart({ model, colors }) {
   return <Plot title="Sync probability by buffer duration"
     description="Steady-state approximation. Vertical scale is zoomed to show small differences."

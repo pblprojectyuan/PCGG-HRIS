@@ -36,7 +36,7 @@ const inputs = {
   },
   reliability: { stages: [{}, {}], buffer_hours: 72 },
 };
-const results = { m1: {}, m2: {}, m3: {}, m5: {}, m7: {} };
+const results = { m1: {}, m2: {}, m3: {}, m4: {}, m5: {}, m6: {}, m7: {} };
 
 function createChild(output = results, exitCode = 0) {
   const child = new EventEmitter();
@@ -51,7 +51,7 @@ function createChild(output = results, exitCode = 0) {
   return child;
 }
 
-test('runs the active models without biometric inputs', async () => {
+test('runs all models without loading biometric samples', async () => {
   const pool = { query: jest.fn().mockResolvedValue({ rows: [{
     scenario_id: 'pcgg-demo-v2',
     scenario_version: 2,
@@ -67,7 +67,7 @@ test('runs the active models without biometric inputs', async () => {
   const response = await service.getAnalysis();
   expect(response.scenario).toMatchObject({ id: 'pcgg-demo-v2', version: 2, source: 'database_observations' });
   expect(response.model_inputs.biometrics).toBeUndefined();
-  expect(response.results.m6).toBeUndefined();
+  expect(response.results.m6).toBeDefined();
   expect(response.provenance.scans).toBe('test observations');
   expect(response.results).toBe(results);
   expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('qmodsim_test_scenarios'), ['pcgg-demo-v2']);
@@ -111,9 +111,9 @@ test('fails explicitly when the model runtime exits unsuccessfully', async () =>
   expect(spawn.mock.calls[0][2].cwd).toBe(path.dirname(expectedQmodsimRoot));
 });
 
-test('accepts runner results without M6 but rejects a missing active model', async () => {
+test('accepts all model results but rejects a missing model', async () => {
   await expect(executeModels(inputs, { spawn: () => createChild(results) })).resolves.toEqual(results);
-  const { m7, ...incomplete } = results;
+  const { m6, ...incomplete } = results;
   await expect(executeModels(inputs, { spawn: () => createChild(incomplete) }))
     .rejects.toThrow('QMODSIM_INVALID_OUTPUT');
 });

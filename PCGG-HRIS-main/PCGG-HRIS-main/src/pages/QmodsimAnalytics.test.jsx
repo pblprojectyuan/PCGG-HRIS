@@ -47,6 +47,54 @@ const response = {
         'Dual-Custody + Surprise Audits': 0.5,
       },
       illustrative_game_value_php: 0,
+      equilibrium_deviation_gain_php: 1e-12,
+    },
+    m4: {
+      iterations: 20000,
+      scenarios: [
+        {
+          name: 'Payroll / DTR tampering',
+          analytic_ale_php: 1515000,
+          estimated_ale_php: 1510000,
+          ale_ci95_php: [1490000, 1530000],
+          var95_php: 4390000,
+          cvar95_php: 6090000,
+          ale_after_controls_php: 682000,
+          rosi: 1.38,
+          loss_exceedance_curve: [
+            { annual_loss_php: 1000000, probability: 0.6 },
+            { annual_loss_php: 4000000, probability: 0.05 },
+          ],
+        },
+        {
+          name: 'RA 10173 biometric data breach',
+          analytic_ale_php: 1510000,
+          estimated_ale_php: 1500000,
+          ale_ci95_php: [1480000, 1520000],
+          var95_php: 6110000,
+          cvar95_php: 8000000,
+          ale_after_controls_php: 600000,
+          rosi: 1,
+          loss_exceedance_curve: [
+            { annual_loss_php: 1000000, probability: 0.5 },
+            { annual_loss_php: 5000000, probability: 0.05 },
+          ],
+        },
+      ],
+    },
+    m6: {
+      quantised_marginal_entropy_bits: 469,
+      nominal_embedding_entropy_bits: 512,
+      participation_ratio_effective_dim: 110,
+      eer: 0.0077,
+      operating_point: { target_fmr: 0.001, fmr: 0.001, fnmr: 0.0217 },
+      roc_curve: [
+        { fmr: 0.001, genuine_accept_rate: 0.9783 },
+        { fmr: 0.01, genuine_accept_rate: 0.995 },
+      ],
+      token_entropy_bits_secure: { measured: 128, nominal: 128 },
+      token_entropy_bits_weak: { measured: 24.3, nominal: 36.5 },
+      probability_success_1000_guesses: 0.63,
     },
     m7: {
       single_unit_chain_availability: 0.99,
@@ -73,10 +121,13 @@ describe('QMODSIM analytics', () => {
     expect(screen.getByText('Expected lost time (man-hours)')).toBeTruthy()
     expect(screen.getByText('Illustrative payroll deductions (PHP)')).toBeTruthy()
     expect(screen.getByText('Dual-custody approval + audits')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'M6 · Biometric feature entropy & ROC' })).toBeTruthy()
-    expect(screen.getByText(/In scope, but deferred because the biometric scanner was unavailable/)).toBeTruthy()
-    expect(screen.queryByText('Synthetic equal-error rate')).toBeNull()
-    expect(screen.getAllByRole('img')).toHaveLength(7)
+    expect(screen.getByRole('heading', { name: 'M4 · FAIR security-risk scenarios' })).toBeTruthy()
+    expect(screen.getByText('Payroll / DTR tampering · analytic ALE (PHP)')).toBeTruthy()
+    expect(screen.getByText('Maximum unilateral deviation gain (PHP)')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'M6 · Synthetic biometric entropy & ROC' })).toBeTruthy()
+    expect(screen.getByText('Equal error rate (EER)')).toBeTruthy()
+    expect(screen.getByText(/no employee biometrics or scanner samples are loaded/)).toBeTruthy()
+    expect(screen.getAllByRole('img')).toHaveLength(10)
     const queue = charts.find(chart => chart['aria-label'].startsWith('Queue wait by terminals'))
     expect(queue.data.datasets[0].data[1]).toEqual({ x: 4, y: 0.1 })
     const buffer = charts.find(chart => chart['aria-label'].startsWith('Sync probability by buffer duration'))

@@ -9,10 +9,13 @@ describe only THIS checkout. Keep it updated as state changes.
 ## QMODSIM test analytics
 
 - Workforce Analytics includes a separate, HR/Super Administrator-only QMODSIM
-  panel directly below the predictive retirement forecast. Its inputs come only
-  from the versioned `qmodsim_test_scenarios` synthetic fixture, and its
-  outputs are labeled as simulations. It does not read or modify employee,
-  attendance, payroll, or biometric records.
+  panel directly below the predictive retirement forecast. It combines the
+  versioned `qmodsim_test_scenarios` fixture with bounded attendance aggregates,
+  active headcount, and seeded model observations. It runs all seven QMODSIM
+  models; M4 risk scenarios and M6 biometric entropy/ROC use generated
+  synthetic samples and illustrative assumptions. The panel does not modify
+  employee, attendance, payroll, or biometric records and does not load
+  biometric templates or scanner samples.
 - `docs/QMODSIM-ANALYTICS.md` documents the local Python setup, pinned model
   dependencies, container packaging, bounded model runner and test-data
   restrictions. The canonical QMODSIM package remains at the repository root;

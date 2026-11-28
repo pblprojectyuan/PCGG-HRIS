@@ -9,8 +9,10 @@ It does not read payroll or biometric feature samples.
 The startup migration `add-qmodsim-test-scenario.sql` creates the fixture table
 and inserts a versioned test scenario without overwriting an existing version.
 The API derives model inputs from this configuration and database observations,
-then invokes the existing QMODSIM
-Python package. Model output is cached in-process for one minute and concurrent
+then invokes all seven QMODSIM models. M4 risk scenarios and M6 biometric
+entropy/ROC use generated synthetic data and fixed illustrative assumptions;
+neither model loads real incident records, biometric templates, or scanner
+samples. Model output is cached in-process for one minute and concurrent
 requests share one run. Input, output, matrix/sample sizes, and runtime are
 bounded. The endpoint returns `503` if the Python runtime, fixture, or model
 runner is unavailable; it never substitutes default results.
@@ -19,14 +21,35 @@ runner is unavailable; it never substitutes default results.
 
 Seed values and results are illustrations. Attendance aggregates are used as
 proxies; attendance states are not forecasts for individual staff, strategy
-weights are not fraud prevalence, and reliability values do not verify deployed
+weights are not fraud prevalence, FAIR risk assumptions do not establish actual
+incident likelihood or control effectiveness, synthetic biometric metrics do
+not estimate scanner performance, and reliability values do not verify deployed
 infrastructure. M1 and M2 use fabricated scan observations. Do not use outputs
 for employment, disciplinary, payroll, biometric, security, or policy decisions.
 
-M6 (biometric feature entropy and ROC) remains in scope but is deferred because
-the biometric scanner was unavailable when recommendations were made to the
-group. The dashboard shows no M6 result, and the endpoint no longer reads its
-feature samples. Existing test data and standalone M6 model code are retained.
+## Mathematical verification
+
+The security-related mathematical models and their checks are in the canonical
+QMODSIM package:
+
+- M4 FAIR risk math (analytic ALE, Monte Carlo loss, and ROSI):
+  `qmodsim/models/m4_fair.py`; Wald-identity and ROSI tests are in
+  `qmodsim/tests/test_qmodsim.py` (`TestM4`).
+- M5 inspection-game minimax equilibrium: `qmodsim/models/m5_game.py`
+  checks the primal/dual LP values and rejects solutions with a profitable
+  unilateral deviation. Its tests are in `TestM5` in the same test file.
+- M6 entropy and biometric false-match/false-non-match math:
+  `qmodsim/models/m6_entropy.py`; synthetic input generation is in
+  `qmodsim/simulation/m6_biometrics.py`; entropy and error-curve checks are in
+  `TestM6`.
+
+These are mathematical consistency checks over illustrative inputs, not an
+independent security audit or proof that deployed controls are effective.
+Run the model tests from the repository root with:
+
+```powershell
+python -m unittest discover -s qmodsim/tests -t .
+```
 
 ## Local development
 

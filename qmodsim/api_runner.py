@@ -11,8 +11,12 @@ from .common import make_rng
 from .models import m1_arrivals as m1
 from .models import m2_queueing as m2
 from .models import m3_markov as m3
+from .models import m4_fair as m4
 from .models import m5_game as m5
+from .models import m6_entropy as m6
 from .models import m7_reliability as m7
+from .simulation import m4_monte_carlo as s4
+from .simulation import m6_biometrics as s6
 
 
 def run_analysis(inputs: dict[str, Any]) -> dict[str, Any]:
@@ -108,6 +112,31 @@ def run_analysis(inputs: dict[str, Any]) -> dict[str, Any]:
         ),
     }
 
+    risk_scenarios = (m4.payroll_tampering_scenario(), m4.dpa_breach_scenario())
+    risk_results = []
+    for scenario in risk_scenarios:
+        simulation = s4.run_monte_carlo(scenario, 20_000, rng)
+        before = m4.summarize_losses(simulation.loss_before)
+        after = m4.summarize_losses(simulation.loss_after)
+        loss, exceedance = m4.loss_exceedance_curve(simulation.loss_before, n_points=41)
+        risk_results.append({
+            "name": scenario.name,
+            "analytic_ale_php": scenario.analytic_ale,
+            "estimated_ale_php": before.ale,
+            "ale_ci95_php": list(before.ale_ci95),
+            "median_loss_php": before.median,
+            "var95_php": before.var95,
+            "cvar95_php": before.cvar95,
+            "ale_after_controls_php": after.ale,
+            "control_cost_php": scenario.control_cost_php,
+            "rosi": m4.rosi(before.ale, after.ale, scenario.control_cost_php),
+            "loss_exceedance_curve": [
+                {"annual_loss_php": float(x), "probability": float(y)}
+                for x, y in zip(loss, exceedance)
+            ],
+        })
+    results["m4"] = {"iterations": 20_000, "scenarios": risk_results}
+
     game_input = inputs["inspection_game"]
     game = m5.solve_inspection_game(m5.InspectionGameParams(
         gains=tuple(game_input["gains"]),
@@ -120,6 +149,51 @@ def run_analysis(inputs: dict[str, Any]) -> dict[str, Any]:
         "synthetic_control_strategy_mix": dict(zip(m5.AGENCY_STRATEGIES, game.sigma_a.tolist())),
         "illustrative_game_value_php": game.value,
         "equilibrium_deviation_gain_php": game.max_deviation_gain,
+    }
+
+    embeddings, labels = s6.generate_embeddings(s6.EmbeddingModel(), rng)
+    genuine, impostor = s6.pair_distances(embeddings, labels, 100_000, rng)
+    curves = m6.error_curves(genuine, impostor, np.linspace(0.3, 1.6, 101))
+    target_fmr = 1e-3
+    threshold = m6.threshold_for_fmr(impostor, target_fmr)
+    operating_fmr = m6.fmr_at(impostor, threshold)
+    secure_tokens = s6.secure_tokens(5_000)
+    weak_tokens = s6.weak_tokens(5_000, rng)
+    secure_entropy = m6.positional_entropy_bits(m6.tokens_to_codes(secure_tokens))
+    weak_entropy = m6.positional_entropy_bits(m6.tokens_to_codes(weak_tokens))
+    nominal_secure = m6.search_space_log2(16, 32)
+    nominal_weak = m6.search_space_log2(10, 11)
+    biometric_bits = -np.log2(operating_fmr)
+    brute_force = (
+        m6.brute_force_estimate("128-bit token at 1e11 guesses/s", nominal_secure, 1e11),
+        m6.brute_force_estimate("weak token at 10 guesses/s", nominal_weak, 10.0),
+    )
+    results["m6"] = {
+        "synthetic_sample": True,
+        "embedding_dim": int(embeddings.shape[1]),
+        "quantised_marginal_entropy_bits": m6.quantised_embedding_entropy_bits(embeddings, 4),
+        "nominal_embedding_entropy_bits": float(embeddings.shape[1] * 4),
+        "participation_ratio_effective_dim": m6.participation_ratio(embeddings),
+        "genuine_mean_distance": float(genuine.mean()),
+        "impostor_mean_distance": float(impostor.mean()),
+        "eer": curves.eer,
+        "eer_threshold": curves.eer_threshold,
+        "operating_point": {
+            "target_fmr": target_fmr,
+            "threshold": threshold,
+            "fmr": operating_fmr,
+            "fnmr": m6.fnmr_at(genuine, threshold),
+        },
+        "roc_curve": [
+            {"fmr": float(fmr), "genuine_accept_rate": float(1.0 - fnmr)}
+            for fmr, fnmr in zip(curves.fmr, curves.fnmr)
+        ],
+        "token_entropy_bits_secure": {"measured": secure_entropy, "nominal": nominal_secure},
+        "token_entropy_bits_weak": {"measured": weak_entropy, "nominal": nominal_weak},
+        "brute_force_expected_years": {
+            estimate.label: estimate.expected_years for estimate in brute_force
+        },
+        "probability_success_1000_guesses": m6.success_probability(1000, biometric_bits),
     }
 
     reliability_input = inputs["reliability"]
