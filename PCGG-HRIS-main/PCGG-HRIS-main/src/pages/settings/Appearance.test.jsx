@@ -32,7 +32,7 @@ test('defaults to Classic, switches palettes, persists and restores on remount',
   expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('soft')
   expect(screen.getByRole('status').textContent).toBe('Soft Navy theme is active.')
   expect(document.documentElement.classList.contains('theme-changing')).toBe(true)
-  act(() => vi.advanceTimersByTime(1049))
+  act(() => vi.advanceTimersByTime(749))
   expect(document.documentElement.classList.contains('theme-changing')).toBe(true)
   act(() => vi.advanceTimersByTime(1))
   expect(document.documentElement.classList.contains('theme-changing')).toBe(false)
@@ -51,10 +51,10 @@ test('reduced motion applies colors immediately without fade', () => {
   fireEvent.click(screen.getByRole('radio', { name: 'Deep Navy' }))
   expect(document.documentElement.dataset.theme).toBe('deep')
   expect(document.documentElement.classList.contains('theme-changing')).toBe(false)
-  expect(timer.mock.calls.some(([, delay]) => delay === 1050)).toBe(false)
+  expect(timer.mock.calls.some(([, delay]) => delay === 750)).toBe(false)
 })
 
-test('View Transitions reveal the new theme with a 1s ripple from the selected control', async () => {
+test('View Transitions reveal the new theme with a soft 700ms ripple from the selected control', async () => {
   vi.useRealTimers()
   const root = document.documentElement
   const animate = vi.fn()
@@ -73,7 +73,8 @@ test('View Transitions reveal the new theme with a 1s ripple from the selected c
     const [keyframes, options] = animate.mock.calls[0]
     expect(keyframes.clipPath[0]).toBe('circle(0px at 110px 210px)')
     expect(keyframes.clipPath[1]).toMatch(/^circle\([\d.]+px at 110px 210px\)$/)
-    expect(options).toMatchObject({ duration: 1000, pseudoElement: '::view-transition-new(root)' })
+    expect(keyframes.opacity).toEqual([0.35, 1])
+    expect(options).toMatchObject({ duration: 700, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' })
   } finally {
     delete document.startViewTransition
     delete root.animate
@@ -146,7 +147,7 @@ test('unmount removes the pending transition', () => {
   const timer = vi.spyOn(window, 'setTimeout')
   const clear = vi.spyOn(window, 'clearTimeout')
   fireEvent.click(screen.getByRole('radio', { name: 'Deep Navy' }))
-  const index = timer.mock.calls.findIndex(([, delay]) => delay === 1050)
+  const index = timer.mock.calls.findIndex(([, delay]) => delay === 750)
   expect(index).toBeGreaterThanOrEqual(0)
   const transitionId = timer.mock.results[index].value
   view.unmount()

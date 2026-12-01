@@ -2,8 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 export const THEME_STORAGE_KEY = 'hris_appearance'
-export const THEME_TRANSITION_MS = 1000
-const THEME_TRANSITION_EASING = 'cubic-bezier(0.65, 0, 0.35, 1)'
+export const THEME_TRANSITION_MS = 700
+const THEME_TRANSITION_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
 export const THEMES = [
   { id: 'classic', name: 'Classic', description: 'The original light workspace with navy and gold accents.' },
   { id: 'soft', name: 'Soft Navy', description: 'A softer blue-tinted workspace with the same navy and gold identity.' },
@@ -35,17 +35,48 @@ function rippleOrigin(origin) {
   const x = rect ? rect.left + rect.width / 2 : window.innerWidth / 2
   const y = rect ? rect.top + rect.height / 2 : window.innerHeight / 2
   const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))
-  return { x, y, radius }
+  return { x, y, radius, feather: Math.max(160, radius * 0.35) }
+}
+
+let softRippleSupport
+/** A feathered ripple needs an animatable registered length and CSS masks. */
+function supportsSoftRipple() {
+  if (softRippleSupport !== undefined) return softRippleSupport
+  const css = typeof window.CSS !== 'undefined' ? window.CSS : null
+  if (!css?.registerProperty || !css.supports) return (softRippleSupport = false)
+  const masks = css.supports('mask-image', 'radial-gradient(circle, #000, transparent)')
+    || css.supports('-webkit-mask-image', 'radial-gradient(circle, #000, transparent)')
+  try {
+    css.registerProperty({ name: '--theme-ripple-r', syntax: '<length>', inherits: true, initialValue: '0px' })
+    softRippleSupport = masks
+  } catch (error) {
+    softRippleSupport = masks && error?.name === 'InvalidModificationError'
+  }
+  return softRippleSupport
+}
+
+/** Runs the reveal on the new snapshot: a soft-edged ripple that also fades in. */
+function animateRipple(root, { x, y, radius, feather }, soft) {
+  const timing = { duration: THEME_TRANSITION_MS, easing: THEME_TRANSITION_EASING, pseudoElement: '::view-transition-new(root)' }
+  if (soft) {
+    return root.animate({ '--theme-ripple-r': ['0px', `${radius + feather}px`], opacity: [0.35, 1] }, timing)
+  }
+  return root.animate({
+    clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`],
+    opacity: [0.35, 1],
+  }, timing)
 }
 
 export function ThemeProvider({ children }) {
   const [preference, setPreference] = useState(readPreference)
   const transitionTimer = useRef(null)
+  const rippleSequence = useRef(0)
 
   /**
    * Applies the theme attribute and React state in one step. With the View
-   * Transitions API, the new theme is revealed by a 1s circular ripple from
-   * `origin`; otherwise all elements cross-fade together over the same 1s.
+   * Transitions API, the new theme is revealed by a soft, feathered ripple
+   * from `origin` that also fades in; otherwise all elements cross-fade
+   * together with the same duration and easing.
    */
   const applyTheme = (theme, next, animate, origin) => {
     const root = document.documentElement
@@ -58,18 +89,24 @@ export function ThemeProvider({ children }) {
     if (!animate || prefersReducedMotion()) { commit(); return }
 
     if (typeof document.startViewTransition === 'function') {
-      const { x, y, radius } = rippleOrigin(origin)
+      const ripple = rippleOrigin(origin)
+      const soft = supportsSoftRipple()
       try {
+        if (soft) {
+          root.style.setProperty('--theme-ripple-x', `${ripple.x}px`)
+          root.style.setProperty('--theme-ripple-y', `${ripple.y}px`)
+          root.style.setProperty('--theme-ripple-feather', `${ripple.feather}px`)
+          root.classList.add('theme-ripple-soft')
+        }
         const transition = document.startViewTransition(commit)
-        transition.ready.then(() => {
-          root.animate(
-            { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-            { duration: THEME_TRANSITION_MS, easing: THEME_TRANSITION_EASING, pseudoElement: '::view-transition-new(root)' },
-          )
-        }).catch(() => {})
-        transition.finished?.catch(() => {})
+        const sequence = ++rippleSequence.current
+        transition.ready.then(() => animateRipple(root, ripple, soft)).catch(() => {})
+        Promise.resolve(transition.finished).catch(() => {}).finally(() => {
+          if (sequence === rippleSequence.current) root.classList.remove('theme-ripple-soft')
+        })
         return
       } catch (error) {
+        root.classList.remove('theme-ripple-soft')
         console.error('Theme ripple unavailable; using color fade:', error)
       }
     }
@@ -114,7 +151,7 @@ export function ThemeProvider({ children }) {
     return () => {
       window.removeEventListener('storage', onStorage)
       clearTimeout(transitionTimer.current)
-      document.documentElement.classList.remove('theme-changing')
+      document.documentElement.classList.remove('theme-changing', 'theme-ripple-soft')
     }
   }, [])
 

@@ -50,7 +50,7 @@
     ],
     "notes": [
       { "message": "Themes are saved only in this browser, not in your account. All options keep a light reading area; dashboard chart colors, printouts and record data are unchanged." },
-      { "message": "Theme changes are revealed by a one-second ripple from the option you select (a synchronized one-second color fade in browsers without View Transitions), and are instant if your device requests reduced motion. Account Security and Logout are also in the profile menu at the top right." }
+      { "message": "Theme changes gently fade in with a soft ripple from the option you select (a synchronized color fade in browsers without View Transitions), and are instant if your device requests reduced motion. Account Security and Logout are also in the profile menu at the top right." }
     ]
   },
   "holiday-manager": {

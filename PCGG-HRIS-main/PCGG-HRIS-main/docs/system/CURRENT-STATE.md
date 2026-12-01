@@ -357,14 +357,19 @@ current code and does not replace the canonical specifications.
   rendering and synchronizes other tabs. This is a shared-browser preference,
   not an account/server/device-synced setting. Blocked storage is logged and shown
   on Appearance; selecting the theme again retries saving.
-- Theme switches use the View Transitions API: the new theme is revealed by a
-  1000ms circular clip-path ripple (`cubic-bezier(0.65, 0, 0.35, 1)`, no delay)
-  from the selected control; the snapshot layer has `pointer-events: none`.
-  Without View Transitions, every element (sidebar, topbar, portals, content)
-  cross-fades with one shared 1000ms timing and zero delay, cleaned up after
-  1050ms. Reduced-motion requests apply instantly; rapid switches/unmount clear
-  pending cleanup. The sidebar and topbar share the `--chrome-bg` token in every
-  theme. Screen-only palette overrides leave print tokens unchanged.
+- Theme switches use the View Transitions API: the new snapshot fades in
+  (opacity 0.35 to 1) behind a feathered radial mask that expands from the
+  selected control over 700ms (`cubic-bezier(0.22, 1, 0.36, 1)`, no delay).
+  The mask animates a registered `--theme-ripple-r` length with a feather of
+  max(160px, 35% of the radius). Browsers that cannot register/animate it use
+  a clip-path circle with the same fade. The snapshot layer has
+  `pointer-events: none`. Without View Transitions, every element (sidebar,
+  topbar, portals, content) cross-fades with the same 700ms timing and easing
+  and zero delay, cleaned up after 750ms. Reduced-motion requests apply
+  instantly, and view-transition pseudo animations are disabled in CSS; rapid
+  switches/unmount clear pending cleanup. The sidebar and topbar share the
+  `--chrome-bg` token in every theme. Screen-only palette overrides leave print
+  tokens unchanged.
 - Native radio cards, keyboard focus, responsive previews, reset and the page
   guide are included. Automated coverage checks initialization, invalid saved
   values, persistence, reset, storage errors, cross-tab updates, motion cleanup
