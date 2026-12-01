@@ -1444,7 +1444,7 @@
       },
       {
         "name": "Quick Actions",
-        "description": "HR can open separate O.B., overtime and DTR correction queues. The dashboard pending total counts only these queues; internal reports, administrative cases and license renewals remain in their dedicated modules. Expand each search icon for live name/ID suggestions, choose A-Z or filed-date sorting at the right, and see the record count below the filter. Scroll inside the table without pagination or refetching on every keystroke. View all opens the module for approval. Counts and tables update automatically every 15 seconds while this tab is visible and immediately when returning to the tab. Searches and scroll positions stay in place; update failures show a warning while retaining the last loaded data."
+        "description": "HR can open separate O.B., overtime, DTR correction, internal report, administrative case and license renewal queues. The dashboard pending total counts all six queues. Expand each search icon for live name/ID suggestions, choose A-Z or filed-date sorting at the right, and see the record count below the filter. Scroll inside the table without pagination or refetching on every keystroke. View all opens the module for approval. Counts and tables update automatically every 15 seconds while this tab is visible and immediately when returning to the tab. Searches and scroll positions stay in place; update failures show a warning while retaining the last loaded data."
       },
       {
         "name": "PDS Proof Follow-up",
