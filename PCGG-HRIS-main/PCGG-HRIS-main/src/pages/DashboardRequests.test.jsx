@@ -29,12 +29,30 @@ test('shows a loading state instead of claiming there are no requests', () => {
 test('renders separate empty queues with module links', async () => {
   open()
   expect(await screen.findByText('No employees with missing certification proof.')).toBeTruthy()
-  expect(screen.getAllByText('No pending requests.')).toHaveLength(6)
-  expect(screen.getAllByRole('table')).toHaveLength(7)
+  expect(screen.getAllByText('No pending requests.')).toHaveLength(3)
+  expect(screen.getAllByRole('table')).toHaveLength(4)
   expect(screen.getByRole('link', { name: 'View all O.B. slips' }).getAttribute('href')).toBe('/pass-slips')
-  expect(screen.getByRole('link', { name: 'View all Administrative cases' }).getAttribute('href')).toBe('/administrative-cases')
-  expect(screen.getByRole('link', { name: 'View all License renewals' }).getAttribute('href')).toBe('/licenses')
+  expect(screen.queryByRole('link', { name: 'View all Administrative cases' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'View all License renewals' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'View all Shift changes' })).toBeNull()
+})
+
+test('excludes removed queues from dashboard cards, summary links and pending totals', async () => {
+  const data = emptyData()
+  const removed = ['internal-reports', 'administrative-cases', 'licenses']
+  data.queues = data.queues.map(queue => ({
+    ...queue, total: removed.includes(queue.key) ? 5 : queue.key === 'overtime' ? 2 : 0,
+  }))
+  data.pending_total = 17
+  apiGet.mockResolvedValue(data)
+  open()
+  await screen.findByRole('table', { name: 'Pending Overtime filings' })
+  expect(document.querySelector('.dashboard-pending-total').textContent).toBe('2')
+  for (const title of ['Internal reports', 'Administrative cases', 'License renewals']) {
+    expect(screen.queryByText(title)).toBeNull()
+    expect(screen.queryByRole('table', { name: `Pending ${title}` })).toBeNull()
+  }
+  for (const key of removed) expect(document.querySelector(`a[href="/${key}"]`)).toBeNull()
 })
 
 test('renders approval counts separately from PDS employees and links to the correct review module', async () => {
@@ -138,7 +156,10 @@ test('updates visible data every 15 seconds without resetting search or scroll, 
   fireEvent.change(input, { target: { value: 'Juan' } })
   const region = screen.getByRole('region', { name: 'Scrollable incomplete PDS employees' })
   region.scrollTop = 100
-  apiGet.mockResolvedValue({ ...data, pending_total: 9 })
+  apiGet.mockResolvedValue({
+    ...data, pending_total: 9,
+    queues: data.queues.map(queue => queue.key === 'overtime' ? { ...queue, total: 9 } : queue),
+  })
   await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
   expect(apiGet).toHaveBeenCalledTimes(2)
   expect(document.querySelector('.dashboard-pending-total').textContent).toBe('9')

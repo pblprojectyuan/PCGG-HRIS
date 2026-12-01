@@ -10,9 +10,6 @@ const QUEUES = [
   { key: 'pass-slips', title: 'O.B. slips', className: 'dashboard-queue-ob', Icon: BriefcaseIcon },
   { key: 'overtime', title: 'Overtime filings', className: 'dashboard-queue-ot', Icon: ClockIcon },
   { key: 'dtr-corrections', title: 'DTR corrections', className: 'dashboard-queue-dtr', Icon: FileTextIcon },
-  { key: 'internal-reports', title: 'Internal reports', className: 'dashboard-queue-ob', Icon: FileTextIcon },
-  { key: 'administrative-cases', title: 'Administrative cases', className: 'dashboard-queue-ob', Icon: BriefcaseIcon },
-  { key: 'licenses', title: 'License renewals', className: 'dashboard-queue-dtr', Icon: FileTextIcon },
 ]
 
 export default function DashboardRequests() {
@@ -72,6 +69,9 @@ export default function DashboardRequests() {
   }, [reload])
 
   const ready = Boolean(data)
+  const pendingTotal = data
+    ? QUEUES.reduce((total, queue) => total + data.queues.find(item => item.key === queue.key).total, 0)
+    : 0
 
   return (
     <>
@@ -90,8 +90,8 @@ export default function DashboardRequests() {
         {ready && (
           <>
             <div className="dashboard-pending-overview">
-              <strong className="dashboard-pending-total">{data.pending_total}</strong>
-              <p>{data.pending_total === 1 ? 'Request' : 'Requests'} awaiting<br />HR / admin approval</p>
+              <strong className="dashboard-pending-total">{pendingTotal}</strong>
+              <p>{pendingTotal === 1 ? 'Request' : 'Requests'} awaiting<br />HR / admin approval</p>
             </div>
             <ul className="dashboard-summary-list">
               {QUEUES.map(queue => {
