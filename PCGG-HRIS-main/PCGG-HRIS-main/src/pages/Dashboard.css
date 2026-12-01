@@ -233,13 +233,8 @@
   margin: 0;
   padding: 0;
   overflow: hidden;
-  border: 1px solid #e4e7ec;
   border-radius: 16px;
-  box-shadow: 0 4px 18px rgba(34, 43, 62, .08);
   container: action-table / inline-size;
-}
-@media screen {
-  :root[data-theme="dark"] .dashboard-request-card { border-color: var(--border); }
 }
 
 @container action-table (max-width: 520px) {
