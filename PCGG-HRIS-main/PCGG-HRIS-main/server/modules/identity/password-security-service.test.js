@@ -51,7 +51,7 @@ test('password change requires a valid code bound to the current session version
   pool.query.mockResolvedValue({ rows: [{ password_hash: 'old-hash' }] });
   client.query.mockImplementation(sql => Promise.resolve({ rows: sql.includes('SELECT c.code_hash')
     ? [{ code_hash: hash('change', '123456'), attempts: 0, used: false, valid_time: true, session_version: 1, current_version: 2 }] : [] }));
-  await expect(service.changePassword('E1', { current_password: 'old-password', new_password: 'new-password', code: '123456' })).rejects.toMatchObject({ status: 401 });
+  await expect(service.changePassword('E1', { current_password: 'old-password', new_password: 'new-password', confirm_password: 'new-password', verification_token: hash('change-verified', hash('change', '123456')) })).rejects.toMatchObject({ status: 400 });
   expect(client.query.mock.calls.some(([sql]) => sql.includes('UPDATE users SET password_hash'))).toBe(false);
 });
 
@@ -60,10 +60,47 @@ test('password change consumes the code and expires other reset requests', async
   pool.query.mockResolvedValue({ rows: [{ password_hash: 'old-hash' }] });
   client.query.mockImplementation(sql => Promise.resolve({ rows: sql.includes('SELECT c.code_hash')
     ? [{ code_hash: hash('change', '123456'), attempts: 0, used: false, valid_time: true, session_version: 1, current_version: 1 }] : [] }));
-  await expect(service.changePassword('E1', { current_password: 'old-password', new_password: 'new-password', code: '123456' })).resolves.toMatchObject({ success: true });
+  const verified = await service.verifyChangeCode('E1', { current_password: 'old-password', code: '123456' });
+  expect(client.query.mock.calls.some(([sql]) => sql.includes('UPDATE users SET password_hash'))).toBe(false);
+  await expect(service.changePassword('E1', { current_password: 'old-password', new_password: 'new-password', confirm_password: 'new-password', verification_token: verified.verification_token })).resolves.toMatchObject({ success: true });
   expect(client.query.mock.calls.some(([sql]) => sql.includes('SET used = TRUE'))).toBe(true);
   expect(client.query.mock.calls.some(([sql]) => sql.includes("status = 'Expired'"))).toBe(true);
   expect(client.query.mock.calls.some(([sql]) => sql === 'COMMIT')).toBe(true);
+});
+
+test('password changes reject raw email codes and mismatched confirmations', async () => {
+  const { service, deps } = fixture();
+  await expect(service.changePassword('E1', { current_password: 'old-password', new_password: 'new-password', code: '123456' })).rejects.toMatchObject({ status: 400 });
+  await expect(service.changePassword('E1', { current_password: 'old-password', new_password: 'new-password', confirm_password: 'different-password', verification_token: 'a'.repeat(64) })).rejects.toMatchObject({ status: 400 });
+  expect(deps.hashPassword).not.toHaveBeenCalled();
+});
+
+test.each([
+  { attempts: 0, used: false, valid_time: true, code: '000000' },
+  { attempts: 5, used: false, valid_time: true, code: '123456' },
+  { attempts: 0, used: false, valid_time: false, code: '123456' },
+  { attempts: 0, used: true, valid_time: true, code: '123456' },
+])('email verification rejects wrong, exhausted, expired and used codes: %j', async state => {
+  const { pool, client, service, deps } = fixture();
+  pool.query.mockResolvedValue({ rows: [{ password_hash: 'old-hash' }] });
+  client.query.mockImplementation(sql => Promise.resolve({ rows: sql.includes('SELECT c.code_hash')
+    ? [{ code_hash: hash('change', '123456'), session_version: 1, current_version: 1, ...state }] : [] }));
+  await expect(service.verifyChangeCode('E1', { current_password: 'old-password', code: state.code })).rejects.toMatchObject({ status: 400 });
+  expect(deps.hashPassword).not.toHaveBeenCalled();
+  if (state.code === '000000') expect(client.query.mock.calls.some(([sql]) => sql.includes('attempts = attempts + 1'))).toBe(true);
+});
+
+test.each([
+  { code_hash: hash('change', '654321'), used: false, valid_time: true },
+  { code_hash: hash('change', '123456'), used: true, valid_time: true },
+  { code_hash: hash('change', '123456'), used: false, valid_time: false },
+])('a verification proof is rejected after resend, use or expiry: %j', async state => {
+  const { pool, client, service, deps } = fixture();
+  pool.query.mockResolvedValue({ rows: [{ password_hash: 'old-hash' }] });
+  client.query.mockImplementation(sql => Promise.resolve({ rows: sql.includes('SELECT c.code_hash')
+    ? [{ attempts: 0, session_version: 1, current_version: 1, ...state }] : [] }));
+  await expect(service.changePassword('E1', { current_password: 'old-password', new_password: 'new-password', confirm_password: 'new-password', verification_token: hash('change-verified', hash('change', '123456')) })).rejects.toMatchObject({ status: 400 });
+  expect(deps.hashPassword).not.toHaveBeenCalled();
 });
 
 test.each([
@@ -90,7 +127,7 @@ test('does not send change verification when the current password is wrong', asy
   const { pool, deps, service } = fixture();
   pool.query.mockResolvedValue({ rows: [{ password_hash: 'hash', email_verified: true }] });
   deps.comparePassword.mockResolvedValue(false);
-  await expect(service.sendChangeCode('E1', { current_password: 'wrong-password' })).rejects.toMatchObject({ status: 401 });
+  await expect(service.sendChangeCode('E1', { current_password: 'wrong-password' })).rejects.toMatchObject({ status: 400 });
   expect(deps.sendCode).not.toHaveBeenCalled();
 });
 

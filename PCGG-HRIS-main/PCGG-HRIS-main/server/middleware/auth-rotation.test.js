@@ -52,6 +52,17 @@ test('rejects sessions after the account session version changes', async () => {
   expect((await request(app()).get('/protected').set('Authorization', `Bearer ${token}`)).status).toBe(401);
 });
 
+test('permits email-code verification during a mandatory password change', async () => {
+  pool.query.mockResolvedValueOnce({ rows: [{
+    is_active: true, role: 'Regular Employee', session_version: 0,
+    must_change_password: true, email_verified: true, status: 'Active',
+  }] });
+  const instance = express();
+  instance.post('/api/auth/verify-password-change-code', authenticate, (req, res) => res.sendStatus(200));
+  const token = jwt.sign({ emp_id: 'TEST-1', role: 'Regular Employee', session_version: 0 }, process.env.JWT_SECRET);
+  expect((await request(instance).post('/api/auth/verify-password-change-code').set('Authorization', `Bearer ${token}`)).status).toBe(200);
+});
+
 test('uses the current database department instead of a token claim', async () => {
   const instance = express();
   instance.get('/department', authenticate, (req, res) => res.json({ department: req.user.department }));

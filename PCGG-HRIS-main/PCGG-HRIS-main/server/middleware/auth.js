@@ -25,7 +25,7 @@ const checkedSession = Symbol('checkedSession');
 const unverifiedPaths = new Set(['/api/auth/me', '/api/auth/resend-verification']);
 const restrictedPaths = new Set([
   '/api/auth/me', '/api/auth/resend-verification',
-  '/api/auth/password-change-code', '/api/auth/change-password',
+  '/api/auth/password-change-code', '/api/auth/verify-password-change-code', '/api/auth/change-password',
 ]);
 
 async function authenticate(req, res, next) {

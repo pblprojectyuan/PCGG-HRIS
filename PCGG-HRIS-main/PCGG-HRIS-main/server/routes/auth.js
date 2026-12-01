@@ -91,6 +91,16 @@ router.post('/reset-password', budgets.resetPassword, async (req, res) => {
 });
 
 // POST /api/auth/change-password — Logged-in user changes their own password
+router.post('/verify-password-change-code', authenticate, budgets.sensitiveAction, async (req, res) => {
+  try {
+    res.json(await passwordSecurity.verifyChangeCode(req.user.emp_id, req.body));
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    console.error('Password change verification error:', err);
+    res.status(500).json({ error: 'Could not verify the email code.' });
+  }
+});
+
 router.post('/change-password', authenticate, budgets.sensitiveAction, async (req, res) => {
   try {
     res.json(await passwordSecurity.changePassword(req.user.emp_id, req.body));

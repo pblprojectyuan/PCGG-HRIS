@@ -108,8 +108,18 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 | POST | `/reset-password` | public? |
 | POST | `/change-password` | bearer |
 | POST | `/password-change-code` | bearer |
+| POST | `/verify-password-change-code` | bearer |
 | GET | `/password-reset-requests` | bearer+HR_ROLES |
 | POST | `/password-reset-requests/:id/review` | bearer+HR_ROLES |
+
+Password changes require three steps: `/password-change-code` sends a code
+after checking `current_password`; `/verify-password-change-code` accepts
+`current_password` and the six-digit `code`, returning `verification_token`;
+`/change-password` accepts `current_password`, `verification_token`,
+`new_password`, and matching `confirm_password`. Raw email codes cannot be used
+to change a password directly. Verification expires with the original 15-minute
+challenge and is invalidated by resending a code, completing the change, or a
+session-version change.
 
 ### `/api/auth`  (`server/routes/auth-mfa.js`)
 

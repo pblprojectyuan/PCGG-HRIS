@@ -33,7 +33,7 @@ function createPasswordSecurityService(pool, { comparePassword, hashPassword, se
        FROM users u JOIN employees e ON e.emp_id = u.emp_id WHERE u.emp_id = $1 AND u.is_active = TRUE`, [empId]
     );
     const user = result.rows[0];
-    if (!user || !(await comparePassword(body.current_password, user.password_hash))) throw httpError(401, 'Current password is incorrect.');
+    if (!user || !(await comparePassword(body.current_password, user.password_hash))) throw httpError(400, 'Current password is incorrect.');
     if (!user.email_verified) throw httpError(403, 'Verify your email address first.');
     const code = newCode();
     const codeHash = hashCode(empId, 'change', code);
@@ -54,14 +54,19 @@ function createPasswordSecurityService(pool, { comparePassword, hashPassword, se
     return { success: true, message: 'A verification code has been sent to your email.' };
   }
 
-  async function changePassword(empId, body = {}) {
-    const { current_password: current, new_password: password, code } = body;
+  async function processPasswordChange(empId, body = {}, verifyOnly = false) {
+    const { current_password: current, new_password: password, code, verification_token: verificationToken } = body;
     if (typeof current !== 'string' || !current || Buffer.byteLength(current, 'utf8') > 128) throw httpError(400, 'Current password is required.');
-    checkPassword(password);
-    checkCode(code);
-    if (current === password) throw httpError(400, 'New password must be different from your current password.');
+    if (verifyOnly) {
+      checkCode(code);
+    } else {
+      if (typeof verificationToken !== 'string' || !/^[0-9a-f]{64}$/.test(verificationToken)) throw httpError(400, 'Verify the code sent to your email before changing your password.');
+      checkPassword(password);
+      if (body.confirm_password !== password) throw httpError(400, 'Passwords do not match.');
+      if (current === password) throw httpError(400, 'New password must be different from your current password.');
+    }
     const initial = await pool.query('SELECT password_hash FROM users WHERE emp_id = $1 AND is_active = TRUE', [empId]);
-    if (!initial.rows[0] || !(await comparePassword(current, initial.rows[0].password_hash))) throw httpError(401, 'Current password is incorrect.');
+    if (!initial.rows[0] || !(await comparePassword(current, initial.rows[0].password_hash))) throw httpError(400, 'Current password is incorrect.');
     const client = await pool.connect();
     let finished = false;
     try {
@@ -77,13 +82,19 @@ function createPasswordSecurityService(pool, { comparePassword, hashPassword, se
       if (!row || row.used || !row.valid_time || row.attempts >= 5 || row.session_version !== row.current_version) {
         await client.query('ROLLBACK');
         finished = true;
-        throw httpError(401, 'Verification code is invalid, expired or already used.');
+        throw httpError(400, 'Verification code is invalid, expired or already used.');
       }
-      if (!validCode(row.code_hash, hashCode(empId, 'change', code))) {
+      const verifiedProof = hashCode(empId, 'change-verified', row.code_hash);
+      if (verifyOnly ? !validCode(row.code_hash, hashCode(empId, 'change', code)) : !validCode(verifiedProof, verificationToken)) {
         await client.query('UPDATE password_change_challenges SET attempts = attempts + 1 WHERE emp_id = $1', [empId]);
         await client.query('COMMIT');
         finished = true;
-        throw httpError(401, 'Verification code is invalid, expired or already used.');
+        throw httpError(400, 'Verification code is invalid, expired or already used.');
+      }
+      if (verifyOnly) {
+        await client.query('COMMIT');
+        finished = true;
+        return { success: true, verification_token: verifiedProof, message: 'Email verified. You can now set your new password.' };
       }
       const hashed = await hashPassword(password, 12);
       await client.query('UPDATE password_change_challenges SET used = TRUE WHERE emp_id = $1', [empId]);
@@ -228,7 +239,12 @@ function createPasswordSecurityService(pool, { comparePassword, hashPassword, se
     } finally { client.release(); }
   }
 
-  return { sendChangeCode, changePassword, requestReset, listRequests, reviewRequest, resetPassword };
+  return {
+    sendChangeCode,
+    verifyChangeCode: (empId, body) => processPasswordChange(empId, body, true),
+    changePassword: (empId, body) => processPasswordChange(empId, body),
+    requestReset, listRequests, reviewRequest, resetPassword,
+  };
 }
 
 module.exports = { createPasswordSecurityService, GENERIC_REQUEST };
