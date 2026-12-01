@@ -57,7 +57,8 @@ function supportsSoftRipple() {
 
 /** Runs the reveal on the new snapshot: a soft-edged ripple that also fades in. */
 function animateRipple(root, { x, y, radius, feather }, soft) {
-  const timing = { duration: THEME_TRANSITION_MS, easing: THEME_TRANSITION_EASING, pseudoElement: '::view-transition-new(root)' }
+  // Keep the reveal fully open until the browser removes the snapshot.
+  const timing = { duration: THEME_TRANSITION_MS, easing: THEME_TRANSITION_EASING, fill: 'both', pseudoElement: '::view-transition-new(root)' }
   if (soft) {
     return root.animate({ '--theme-ripple-r': ['0px', `${radius + feather}px`], opacity: [0.35, 1] }, timing)
   }
@@ -100,8 +101,10 @@ export function ThemeProvider({ children }) {
         }
         const transition = document.startViewTransition(commit)
         const sequence = ++rippleSequence.current
-        transition.ready.then(() => animateRipple(root, ripple, soft)).catch(() => {})
+        let animation
+        transition.ready.then(() => { animation = animateRipple(root, ripple, soft) }).catch(() => {})
         Promise.resolve(transition.finished).catch(() => {}).finally(() => {
+          animation?.cancel()
           if (sequence === rippleSequence.current) root.classList.remove('theme-ripple-soft')
         })
         return

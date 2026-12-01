@@ -57,9 +57,12 @@ test('reduced motion applies colors immediately without fade', () => {
 test('View Transitions reveal the new theme with a soft 700ms ripple from the selected control', async () => {
   vi.useRealTimers()
   const root = document.documentElement
-  const animate = vi.fn()
+  const cancel = vi.fn()
+  const animate = vi.fn(() => ({ cancel }))
+  let finishTransition
+  const finished = new Promise(resolve => { finishTransition = resolve })
   root.animate = animate
-  document.startViewTransition = vi.fn(update => { update(); return { ready: Promise.resolve(), finished: Promise.resolve() } })
+  document.startViewTransition = vi.fn(update => { update(); return { ready: Promise.resolve(), finished } })
   try {
     open()
     const dark = screen.getByRole('radio', { name: 'Dark' })
@@ -74,7 +77,10 @@ test('View Transitions reveal the new theme with a soft 700ms ripple from the se
     expect(keyframes.clipPath[0]).toBe('circle(0px at 110px 210px)')
     expect(keyframes.clipPath[1]).toMatch(/^circle\([\d.]+px at 110px 210px\)$/)
     expect(keyframes.opacity).toEqual([0.35, 1])
-    expect(options).toMatchObject({ duration: 700, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' })
+    expect(options).toMatchObject({ duration: 700, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both', pseudoElement: '::view-transition-new(root)' })
+    expect(cancel).not.toHaveBeenCalled()
+    await act(async () => { finishTransition() })
+    expect(cancel).toHaveBeenCalledTimes(1)
   } finally {
     delete document.startViewTransition
     delete root.animate

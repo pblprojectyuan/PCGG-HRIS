@@ -360,6 +360,8 @@ current code and does not replace the canonical specifications.
 - Theme switches use the View Transitions API: the new snapshot fades in
   (opacity 0.35 to 1) behind a feathered radial mask that expands from the
   selected control over 700ms (`cubic-bezier(0.22, 1, 0.36, 1)`, no delay).
+  The animation retains its final frame until the snapshot is removed, avoiding
+  a zero-radius mask flash during the handoff back to the live page.
   The mask animates a registered `--theme-ripple-r` length with a feather of
   max(160px, 35% of the radius). Browsers that cannot register/animate it use
   a clip-path circle with the same fade. The snapshot layer has
