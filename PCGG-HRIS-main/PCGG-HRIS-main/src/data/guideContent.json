@@ -925,10 +925,6 @@
         "description": "One row per employee with employee ID, position and office, and the date their files were last updated"
       },
       {
-        "name": "Overdue PDS Supporting Documents",
-        "description": "HR and Super Administrators see active employees who missed their stored 3-working-day deadline. The panel covers Civil Service Eligibility, Work Experience, Training and Voluntary Work, uses the existing per-entry proof rules, and links to each employee's Documents tab. Saturday/Sunday are excluded, but holidays are not. Late uploads remain allowed; complete obligations leave this list."
-      },
-      {
         "name": "Multi-Format Support",
         "description": "Upload PDF, DOC, DOCX, JPG, PNG files up to 10MB"
       },
@@ -1429,7 +1425,7 @@
     "features": [
       {
         "name": "3-Working-Day PDS Deadline",
-        "description": "Existing accounts get a fresh deadline at first rollout; new accounts get one at creation. Count the three following Monday-Friday days at the same Philippine time of day. Weekends are excluded, not holidays. The reminder covers all four repository proof sections and does not reset on login, edits or uploads. Manual users are prompted to complete/save PDS information; CSV-origin users are prompted to upload missing proof. HR and Super Administrators get a separate overdue panel with document-review links."
+        "description": "Existing accounts get a fresh deadline at first rollout; new accounts get one at creation. Count the three following Monday-Friday days at the same Philippine time of day. Weekends are excluded, not holidays. The reminder covers all four repository proof sections and does not reset on login, edits or uploads. Manual users are prompted to complete/save PDS information; CSV-origin users are prompted to upload missing proof. HR and Super Administrators can filter the incomplete PDS certification proof table for overdue records and review documents."
       },
       {
         "name": "Employee Statistics",

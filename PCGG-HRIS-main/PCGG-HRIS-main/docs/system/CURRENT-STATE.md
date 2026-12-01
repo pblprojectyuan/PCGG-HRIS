@@ -227,16 +227,16 @@ describe only THIS checkout. Keep it updated as state changes.
 - The regular employee dashboard prompts manual users to complete/save their
   PDS and upload proof; CSV-origin and existing users see missing repository
   proof and the due date there. There is no header notification link or
-  page-wide reminder. HR and Super Administrators retain a separate overdue
-  follow-up panel on Updates and Document Repository.
+  page-wide reminder. HR and Super Administrators can filter overdue records in
+  the incomplete PDS certification proof table on Workforce Updates.
 - Missing/complete follows the existing per-entry proof rules in all four
   repository sections, including the existing empty-section proof requirement.
   An unrelated file, outdated key, archived file or missing private file does
   not fulfill an entry. This adds no new mandatory-field validation or HR
   certification of the whole PDS; the existing PDS sanitizer is unchanged.
-- HR and Super Administrator Updates and Document Repository display a separate,
-  paginated overdue list for active employees. It does not inflate approval
-  queue totals. Other roles cannot retrieve other employees' overdue details.
+- The Workforce Updates proof table includes incomplete and overdue active
+  employees, with a status filter. It does not inflate approval queue totals.
+  Other roles cannot retrieve other employees' overdue details.
 - Reads, logins, edits and late uploads never reset the deadline. New or archived
   proof requirements use the original account deadline. Late uploads remain
   allowed, and accounts are never blocked for an overdue requirement.

@@ -686,8 +686,8 @@ Existing accounts have unknown historical origin and receive a general
 supporting-document reminder.
 
 After the deadline, reminders say **Overdue**, but users retain normal access
-and can still upload. HR and Super Administrators see the oldest overdue active
-employees first in a separate, paginated panel on Updates and Document Repository.
+and can still upload. HR and Super Administrators can filter the incomplete PDS
+certification proof table on Workforce Updates to show overdue active employees.
 Complete entries stop appearing in the overdue list; archived, missing or stale
 proof can make the original obligation incomplete again. These checks track
 supporting evidence, not certification that every PDS field is complete.

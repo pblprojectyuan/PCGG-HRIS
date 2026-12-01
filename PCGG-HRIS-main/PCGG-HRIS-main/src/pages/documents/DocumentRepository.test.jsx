@@ -8,7 +8,7 @@ import DocumentRepository from './DocumentRepository'
 vi.mock('../../utils/api', () => ({ apiGet: vi.fn() }))
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ isHR: () => true }) }))
 vi.mock('../../components/PageGuide', () => ({ default: () => null }))
-vi.mock('../../components/PdsOverduePanel', () => ({ default: () => null }))
+vi.mock('../../components/PdsOverduePanel', () => ({ default: () => <h3>Overdue PDS supporting documents</h3> }))
 vi.mock('../../components/AppModals', () => ({ useModal: () => ({ modal: null, showSuccess: vi.fn() }) }))
 vi.mock('./DocumentModals', () => ({ DocumentUploadModal: () => null }))
 
@@ -35,6 +35,12 @@ const open = async () => {
   render(<MemoryRouter><DocumentRepository /></MemoryRouter>)
   return screen.findByRole('button', { name: 'Ana Reyes' })
 }
+
+test('shows the employee repository without the separate overdue panel', async () => {
+  await open()
+  expect(screen.queryByRole('heading', { name: 'Overdue PDS supporting documents' })).toBeNull()
+  expect(screen.getByRole('heading', { name: 'Employees (2)' })).toBeTruthy()
+})
 
 test('rows expand independently and lazily list each employee\u2019s files', async () => {
   const ana = await open()
