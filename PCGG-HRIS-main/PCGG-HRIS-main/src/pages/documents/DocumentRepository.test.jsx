@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useParams, useSearchParams } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { apiGet } from '../../utils/api'
 import DocumentRepository from './DocumentRepository'
+import EmployeeDocumentFolders from './EmployeeDocumentFolders'
 
 vi.mock('../../utils/api', () => ({ apiGet: vi.fn() }))
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ isHR: () => true }) }))
@@ -16,15 +17,17 @@ const employees = [
   { emp_id: 'EMP-1', first_name: 'Ana', last_name: 'Reyes', position: 'Analyst', office: 'HR', status: 'Active', document_count: 2, last_updated: '2026-11-01 09:00:00' },
   { emp_id: 'EMP-2', first_name: 'Ben', last_name: 'Cruz', position: 'Clerk', office: 'Legal', status: 'Active', document_count: 0, last_updated: null },
 ]
-const files = [
-  { id: 1, title: 'Service Record', filename: 'service-record.pdf', updated_at: '2026-11-01 09:00:00' },
-  { id: 2, title: 'ID Photo', filename: 'photo.png', updated_at: '2026-10-28 09:00:00' },
+const folders = [
+  { slot: 1, name: 'Civil Service Eligibility', document_count: 2, last_updated: '2026-11-01 09:00:00' },
+  { slot: 2, name: 'Work Experience', document_count: 0, last_updated: null },
 ]
 
 beforeEach(() => {
-  apiGet.mockImplementation(path => Promise.resolve(
-    path.startsWith('/documents/employees?') ? { data: employees, total: employees.length } : files
-  ))
+  apiGet.mockImplementation(path => {
+    if (path.startsWith('/documents/employees?')) return Promise.resolve({ data: employees, total: employees.length })
+    if (path.includes('/folders/')) return Promise.resolve({ data: [], total: 0 })
+    return Promise.resolve({ folders, total_documents: 2 })
+  })
 })
 afterEach(() => {
   cleanup()
@@ -42,7 +45,7 @@ test('shows the employee repository without the separate overdue panel', async (
   expect(screen.getByRole('heading', { name: 'Employees (2)' })).toBeTruthy()
 })
 
-test('keeps full employee details available when long values are truncated', async () => {
+test('keeps full employee details available for long values', async () => {
   const position = 'A particularly long position title for the office'
   apiGet.mockResolvedValue({
     data: [{ ...employees[0], position, office: 'HR' }],
@@ -54,27 +57,25 @@ test('keeps full employee details available when long values are truncated', asy
   expect(screen.getByTitle('EMP-1')).toBeTruthy()
 })
 
-test('rows expand independently and lazily list each employee\u2019s files', async () => {
+test('employee folders expand independently and load subfolders even when empty', async () => {
   const ana = await open()
   const ben = screen.getByRole('button', { name: 'Ben Cruz' })
   expect(ana.getAttribute('aria-expanded')).toBe('false')
   expect(document.getElementById(ana.getAttribute('aria-controls'))).not.toBeNull()
 
-  fireEvent.click(ana.closest('tr').cells[2])
+  fireEvent.click(ana)
   expect(ana.getAttribute('aria-expanded')).toBe('true')
-  expect(await screen.findByText('Service Record')).toBeTruthy()
-  expect(screen.getByText('PDF')).toBeTruthy()
-  expect(screen.getByText('PNG')).toBeTruthy()
-  expect(apiGet).toHaveBeenCalledWith('/documents/employee/EMP-1')
+  expect(await screen.findByText('Civil Service Eligibility')).toBeTruthy()
+  expect(screen.getByRole('link', { name: /Work Experience/ }).getAttribute('href'))
+    .toBe('/employees/EMP-1?tab=documents&folder=2')
+  expect(apiGet).toHaveBeenCalledWith('/documents/employees/EMP-1/folders')
 
   fireEvent.click(ben)
   expect(ana.getAttribute('aria-expanded')).toBe('true')
   expect(ben.getAttribute('aria-expanded')).toBe('true')
   const benPanel = document.getElementById(ben.getAttribute('aria-controls'))
-  expect(benPanel.textContent).toContain('No files yet')
-  expect(apiGet).not.toHaveBeenCalledWith('/documents/employee/EMP-2')
-  expect(screen.getAllByRole('link', { name: 'Open full folder' })[0].getAttribute('href'))
-    .toBe('/employees/EMP-1?tab=documents')
+  await waitFor(() => expect(benPanel.textContent).toContain('Work Experience'))
+  expect(apiGet).toHaveBeenCalledWith('/documents/employees/EMP-2/folders')
 
   fireEvent.click(ana)
   expect(ana.getAttribute('aria-expanded')).toBe('false')
@@ -93,17 +94,45 @@ test('native toggle buttons support Enter and Space without double toggling', as
   await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2))
 })
 
-test('failed file loads explain the retry path and retry after reopening', async () => {
+test('failed subfolder loads explain the retry path and retry after reopening', async () => {
   apiGet.mockImplementation(path => path.startsWith('/documents/employees?')
     ? Promise.resolve({ data: employees, total: employees.length })
     : Promise.reject(new Error('offline')))
   const ana = await open()
   fireEvent.click(ana)
   expect((await screen.findByRole('alert')).textContent).toContain('Close and reopen')
-  apiGet.mockImplementation(path => Promise.resolve(path.startsWith('/documents/employees?') ? { data: employees, total: 2 } : files))
+  apiGet.mockImplementation(path => Promise.resolve(path.startsWith('/documents/employees?') ? { data: employees, total: 2 } : { folders }))
   fireEvent.click(ana)
   fireEvent.click(ana)
-  expect(await screen.findByText('Service Record')).toBeTruthy()
+  expect(await screen.findByText('Work Experience')).toBeTruthy()
+})
+
+test('a subfolder link opens the selected folder in the employee documents tab', async () => {
+  function EmployeeDocuments() {
+    const { id } = useParams()
+    const [params, setParams] = useSearchParams()
+    return <EmployeeDocumentFolders employeeId={id} employeeName="Ana Reyes"
+      summary={{ folders, total_documents: 2 }} requestedFolder={params.get('folder')}
+      onFolderChange={slot => setParams({ tab: 'documents', ...(slot == null ? {} : { folder: String(slot) }) })}
+      onChanged={vi.fn()} />
+  }
+  render(<MemoryRouter initialEntries={['/documents']}><Routes>
+    <Route path="/documents" element={<DocumentRepository />} />
+    <Route path="/employees/:id" element={<EmployeeDocuments />} />
+  </Routes></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Ana Reyes' }))
+  fireEvent.click(await screen.findByRole('link', { name: /Work Experience/ }))
+  expect(await screen.findByText('No documents in Work Experience yet.')).toBeTruthy()
+  expect(apiGet).toHaveBeenCalledWith('/documents/employees/EMP-1/folders/2/documents?page=1&per_page=10')
+  fireEvent.click(screen.getByRole('button', { name: /Back to folders/ }))
+  expect(screen.getByRole('button', { name: 'Work Experience' })).toBeTruthy()
+})
+
+test('an unavailable subfolder link reports the problem and shows the folder list', () => {
+  render(<MemoryRouter><EmployeeDocumentFolders employeeId="EMP-1" employeeName="Ana Reyes"
+    summary={{ folders }} requestedFolder="99" onChanged={vi.fn()} /></MemoryRouter>)
+  expect(screen.getByRole('alert').textContent).toContain('requested subfolder is unavailable')
+  expect(screen.getByRole('button', { name: 'Work Experience' })).toBeTruthy()
 })
 
 test('loads every index page once and finds employees beyond the first page locally', async () => {

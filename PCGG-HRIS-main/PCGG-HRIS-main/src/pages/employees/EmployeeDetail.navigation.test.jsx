@@ -37,8 +37,9 @@ vi.mock('./PDSForm', () => ({
   AddressBlock: () => null,
 }))
 vi.mock('../documents/EmployeeDocumentFolders', () => ({
-  default: ({ employeeId }) => <div data-testid="documents-content">
+  default: ({ employeeId, requestedFolder }) => <div data-testid="documents-content">
     <Link to={`/employees/${employeeId}?tab=pds`}>View PDS profile</Link>
+    <span data-testid="requested-folder">{requestedFolder || 'none'}</span>
   </div>,
 }))
 
@@ -99,4 +100,14 @@ test('View PDS profile link switches the already-mounted employee page to the PD
 
   await waitFor(() => expect(screen.queryByTestId('pds-form')).toBeNull())
   expect(screen.getByTestId('documents-content')).toBeTruthy()
+})
+
+test('passes the requested document folder and clears it when switching tabs', async () => {
+  render(<MemoryRouter initialEntries={['/employees/EMP-001?tab=documents&folder=2']}><Routes>
+    <Route path="/employees/:id" element={<EmployeeDetail />} />
+  </Routes></MemoryRouter>)
+  expect((await screen.findByTestId('requested-folder')).textContent).toBe('2')
+  fireEvent.click(screen.getByRole('button', { name: /Basic Information/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Documents/ }))
+  expect(screen.getByTestId('requested-folder').textContent).toBe('none')
 })

@@ -29,7 +29,7 @@ const FILES_PER_PAGE = 10
  *              server enforces it regardless
  * onChanged  — reloads the summary after a change so the tab count stays correct
  */
-export default function EmployeeDocumentFolders({ employeeId, employeeName, summary, pdsRecords = [], canManage, canUpload = canManage, onChanged, onRetry }) {
+export default function EmployeeDocumentFolders({ employeeId, employeeName, summary, pdsRecords = [], canManage, canUpload = canManage, onChanged, onRetry, requestedFolder, onFolderChange }) {
   const reconnectVersion = useReconnectVersion()
   const { modal, showError, showSuccess } = useModal()
   const [openSlot, setOpenSlot] = useState(null)
@@ -45,6 +45,14 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
 
   const folders = summary?.folders || []
   const openFolderName = openSlot ? folderLabel(folders, openSlot) : ''
+  const requestedMatch = requestedFolder == null ? null : folders.find(folder => String(folder.slot) === requestedFolder)
+  const hasSummary = Boolean(summary)
+
+  useEffect(() => {
+    if (requestedFolder === undefined || !hasSummary) return
+    setPage(1)
+    setOpenSlot(requestedMatch?.slot ?? null)
+  }, [requestedFolder, requestedMatch?.slot, hasSummary, employeeId])
 
   useEffect(() => {
     if (!openSlot) return undefined
@@ -77,9 +85,13 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
     setPage(1)
     setFiles({ status: 'loading', data: [], total: 0 })
     setOpenSlot(slot)
+    onFolderChange?.(slot)
   }
 
-  const closeFolder = () => setOpenSlot(null)
+  const closeFolder = () => {
+    setOpenSlot(null)
+    onFolderChange?.(null)
+  }
 
   const refreshAfterChange = () => {
     setReloadKey(key => key + 1)
@@ -154,6 +166,10 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
         <div className="doc-sr-only" role="status" aria-live="polite">
           {openSlot ? `${openFolderName} opened` : 'Showing all subfolders'}
         </div>
+
+        {requestedFolder != null && !requestedMatch && (
+          <p role="alert" className="doc-muted" style={{ padding: '10px 12px' }}>The requested subfolder is unavailable. Select another folder below.</p>
+        )}
 
         {!openSlot && pdsRecords.length > 0 && (
           <section aria-labelledby="employee-imported-pds-heading" style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>

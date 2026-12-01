@@ -896,14 +896,14 @@
 ,
   "document-repository": {
     "title": "Document Repository",
-    "purpose": "Employee index for the 201 files. Click the search icon for live name/ID suggestions; sort A-Z or by the latest document change. Scroll within the table; filtering does not refetch the index or close folders. Documents are managed in the employee's Documents tab.",
+    "purpose": "Employee folder index for the 201 files. Click the search icon for live name/ID suggestions; sort A-Z or by the latest document change. Expand an employee to see their subfolders; filtering does not refetch the index or close folders. Documents are managed in the employee's Documents tab.",
     "workflows": [
       {
         "name": "Opening an Employee's Documents",
         "steps": [
           "Type a name or employee ID in the search box (or browse the list)",
-          "Click the employee's name. Their profile opens on the Documents tab",
-          "Click a subfolder to see its files"
+          "Expand the employee's folder to see their subfolders",
+          "Click a subfolder to open it in the employee's Documents tab"
         ]
       },
       {
@@ -922,7 +922,7 @@
     "features": [
       {
         "name": "Employee Index",
-        "description": "One row per employee with employee ID, position and office, and the date their files were last updated"
+        "description": "Employee folders show the ID, position and office, file count and last update. Expand one to see its subfolders and open one in the employee's Documents tab."
       },
       {
         "name": "Multi-Format Support",

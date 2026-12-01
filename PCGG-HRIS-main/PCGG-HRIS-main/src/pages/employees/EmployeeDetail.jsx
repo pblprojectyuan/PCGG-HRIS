@@ -62,6 +62,7 @@ export default function EmployeeDetail() {
       const next = new URLSearchParams(current)
       if (tab === '201') next.delete('tab')
       else next.set('tab', tab)
+      if (tab !== 'documents') next.delete('folder')
       return next
     }, { replace: true })
   }
@@ -581,6 +582,13 @@ export default function EmployeeDetail() {
           canUpload={isHR() || user?.emp_id === employeeId}
           onChanged={reloadDocumentSummary}
           onRetry={reloadDocumentSummary}
+          requestedFolder={searchParams.get('folder')}
+          onFolderChange={slot => setSearchParams(current => {
+            const next = new URLSearchParams(current)
+            if (slot == null) next.delete('folder')
+            else next.set('folder', String(slot))
+            return next
+          }, { replace: true })}
         />
       )}
 

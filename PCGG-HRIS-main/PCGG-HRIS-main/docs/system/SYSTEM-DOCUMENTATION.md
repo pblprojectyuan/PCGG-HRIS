@@ -645,9 +645,9 @@ Finance / Auditor has read access, not generation/release authority.
 
 ### 7.7 Document management
 
-1. HR opens **Document Repository**, selects an employee, and opens the profile's
-   **Documents** tab.
-2. Open the appropriate subfolder and use **Quick Upload**.
+1. HR opens **Document Repository**, expands an employee folder, and selects a
+   subfolder to open it in the profile's **Documents** tab.
+2. Use **Quick Upload** in the selected subfolder.
 3. Choose the saved PDS entry the file supports, confirm its category/title,
    and choose an allowed file.
 4. Upload, then verify the folder contents and file count.
