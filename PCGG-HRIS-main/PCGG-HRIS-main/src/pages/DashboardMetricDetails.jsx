@@ -65,7 +65,7 @@ export default function DashboardMetricDetails({ label, employees, drafts = fals
     return () => {
       element.close()
       document.body.style.overflow = previousOverflow
-      trigger.current?.focus()
+      trigger.current?.focus({ preventScroll: true })
     }
   }, [open])
   useEffect(() => {

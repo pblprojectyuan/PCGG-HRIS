@@ -45,7 +45,7 @@
   inset: 0;
   margin: auto;
   padding: 0;
-  width: min(900px, calc(100vw - 32px));
+  width: min(1200px, calc(100vw - 48px));
   max-width: none;
   max-height: calc(100dvh - 48px);
   overflow: auto;

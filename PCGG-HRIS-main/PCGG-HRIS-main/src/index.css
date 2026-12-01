@@ -161,6 +161,11 @@
   }
 }
 
+/* Keep the scrollbar space reserved so locking scroll for popups doesn't shift the page. */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   font-family: var(--font-family);
   background: var(--bg);
