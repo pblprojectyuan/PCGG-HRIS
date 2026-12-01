@@ -11,6 +11,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { apiGet, apiPost, apiPut } from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
+import BackButton from '../../components/BackButton'
 
 // ── Preset categories ──────────────────────────────────────────────────────
 const ADDITION_CATEGORIES = [
@@ -365,6 +366,7 @@ export default function PayrollAdjustment() {
   return (
     <>
       <PageGuide pageId="payroll-adjustment" />
+      <BackButton fallback="/payroll" />
 
       {/* Breadcrumb */}
       <div className="breadcrumb no-print">

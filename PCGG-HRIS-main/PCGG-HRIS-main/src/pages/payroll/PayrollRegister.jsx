@@ -14,6 +14,7 @@ import {
 import './PayrollRegister.css'
 import EmployeeTable from '../../components/EmployeeTable'
 import useReconnectVersion from '../../hooks/useReconnectVersion'
+import BackButton from '../../components/BackButton'
 
 const money = value => Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 // Zero shows as a dash and negatives in brackets, the way registers are read.
@@ -106,6 +107,7 @@ export default function PayrollRegister() {
     <>
       <style>{`@media print { @page { size: 356mm 216mm landscape; margin: 6mm; } }`}</style>
 
+      <BackButton fallback="/payroll" />
       <div className="breadcrumb no-print">
         <Link to="/payroll">Payroll</Link>
         <span>›</span>

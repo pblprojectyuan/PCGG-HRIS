@@ -9,6 +9,7 @@ import { useAuth } from '../../context/AuthContext'
 import { apiPut, apiPost, apiBlob } from '../../utils/api'
 import { saveBlob } from '../../utils/download'
 import PageGuide from '../../components/PageGuide'
+import BackButton from '../../components/BackButton'
 import { useModal } from '../../components/AppModals'
 
 // ── Icons ────────────────────────────────────────────────────────────────────
@@ -144,6 +145,7 @@ export default function BiometricImport() {
     <>
       {modal}
       <PageGuide pageId="biometric-import" />
+      <BackButton fallback="/attendance" />
 
       <div className="page-header">
         <div className="page-header-left">

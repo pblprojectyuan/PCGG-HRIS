@@ -18,6 +18,7 @@ import {
   getQuickPayrollPeriod,
 } from '../../modules/compensation/payroll-display-functions'
 import PageGuide from '../../components/PageGuide'
+import BackButton from '../../components/BackButton'
 import { useModal, ConfirmModal } from '../../components/AppModals'
 import PayrollDetailsModal from './PayrollDetailsModal'
 import PayrollPeriodForm from './PayrollPeriodForm'
@@ -152,6 +153,7 @@ export default function PayrollGeneration() {
   return (
     <>
       <PageGuide pageId="payroll-generation" />
+      <BackButton fallback="/payroll" />
       {loadError && <div className="alert alert-danger" role="alert">{loadError}</div>}
 
       {/* Duplicate payroll replace confirmation */}

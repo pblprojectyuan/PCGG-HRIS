@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { apiGet, apiPost } from '../utils/api'
 import PageGuide from '../components/PageGuide'
 import PasswordChangeForm from '../components/PasswordChangeForm'
+import BackButton from '../components/BackButton'
 import useVisibleRefresh from '../hooks/useVisibleRefresh'
 
 export default function AccountSecurity() {
@@ -46,12 +47,12 @@ export default function AccountSecurity() {
   return (
     <>
       <PageGuide pageId="account-security" />
+      <BackButton fallback="/my-profile" />
       <div className="page-header">
         <div className="page-header-left">
           <h2>Account Security</h2>
           <p>Email verification and password management</p>
         </div>
-        <Link to="/my-profile" className="btn btn-secondary">← My Profile</Link>
       </div>
 
       {message && <div className="alert alert-success" style={{ marginBottom: 16 }}>{message}</div>}

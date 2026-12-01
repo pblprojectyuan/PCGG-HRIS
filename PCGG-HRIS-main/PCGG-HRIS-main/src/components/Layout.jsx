@@ -6,11 +6,13 @@ import { useProfilePhoto } from '../context/ProfilePhotoContext'
 import ProfileMenu from './ProfileMenu'
 import { MenuIcon } from './Icons'
 import { startLiveUpdates } from '../utils/live-updates'
+import { usePagePhase } from './PageTransition'
 
 export default function Layout() {
   const { user } = useAuth()
   const { error: photoError, reload: reloadPhoto } = useProfilePhoto()
   const location = useLocation()
+  const pagePhase = usePagePhase()
   const [collapsed, setCollapsed] = useState(false)
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 1023px)').matches)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -83,9 +85,11 @@ export default function Layout() {
             <button type="button" className="btn btn-secondary" onClick={reloadPhoto}>Retry profile photo</button>
           </div>}
           {/* Pages are lazy chunks (App.jsx); the shell stays rendered while one loads. */}
-          <Suspense fallback={<div className="page-loading" role="status" aria-live="polite">Loading…</div>}>
-            <Outlet />
-          </Suspense>
+          <div className="page-transition" data-phase={pagePhase}>
+            <Suspense fallback={<div className="page-loading" role="status" aria-live="polite">Loading…</div>}>
+              <Outlet />
+            </Suspense>
+          </div>
         </main>
       </div>
     </div>

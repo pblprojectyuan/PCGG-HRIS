@@ -6,6 +6,15 @@ lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
 
+## Navigation and page transitions
+
+- Page changes inside the app shell fade the old page out (250ms) and the new
+  page in (250ms) — 500ms total. `usePageTransition` (App.jsx) delays the
+  rendered route location for the fade-out so every route sees consistent
+  params. Query-only changes, sign-in pages and reduced motion swap instantly.
+- Drill-down pages show a shared `BackButton`: it returns to the previous
+  in-app page, or to the parent module when the page was opened directly.
+
 ## Workforce analytics
 
 - Workforce Analytics includes demographics, the retirement forecast and the

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { apiGet, apiPost, apiPut, apiDelete } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
+import BackButton from '../../components/BackButton'
 import { useModal } from '../../components/AppModals'
 
 const TABS = [
@@ -68,6 +69,7 @@ export default function LicenseLookupManager() {
     <>
       {modal}
       <PageGuide pageId="license-lookup-manager" />
+      <BackButton fallback="/licenses" />
 
       <div className="page-header">
         <div className="page-header-left">

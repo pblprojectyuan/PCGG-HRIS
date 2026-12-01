@@ -4,6 +4,7 @@ import { useData } from '../../context/DataContext'
 import { apiGet } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import useReconnectVersion from '../../hooks/useReconnectVersion'
+import BackButton from '../../components/BackButton'
 
 // Leave type → short label and color
 const LEAVE_STYLE = {
@@ -171,6 +172,7 @@ export default function DTRView() {
         }
       `}</style>
 
+      <BackButton fallback="/attendance" />
       <div className="breadcrumb no-print">
         <Link to="/attendance">Attendance</Link>
         <span>›</span>

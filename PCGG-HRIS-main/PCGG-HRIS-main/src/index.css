@@ -2459,6 +2459,46 @@ tbody tr:hover .doc-folder-icon,
   margin: 0 6px;
 }
 
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding-left: 12px;
+}
+
+.back-button svg {
+  flex-shrink: 0;
+  transition: transform 160ms ease;
+}
+
+.back-button:hover svg,
+.back-button:focus-visible svg {
+  transform: translateX(-2px);
+}
+
+/* 250ms fade-out (old page) then 250ms fade-in (new page): 500ms per navigation. */
+.page-transition {
+  opacity: 1;
+  transition: opacity 250ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.page-transition[data-phase="out"] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-transition,
+  .page-transition[data-phase="out"] {
+    opacity: 1;
+    transition: none;
+  }
+
+  .back-button svg {
+    transition: none;
+  }
+}
+
 .role-badge {
   display: inline-block;
   padding: 2px 8px;

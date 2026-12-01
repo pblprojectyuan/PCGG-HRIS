@@ -6,6 +6,7 @@ import { apiGet } from '../../utils/api'
 import { buildPayrollStatement } from '../../modules/compensation/payroll-statement'
 import PageGuide from '../../components/PageGuide'
 import useReconnectVersion from '../../hooks/useReconnectVersion'
+import BackButton from '../../components/BackButton'
 
 export default function Payslip() {
   const reconnectVersion = useReconnectVersion()
@@ -120,6 +121,7 @@ export default function Payslip() {
         }
       `}</style>
 
+      <BackButton fallback={backPath} />
       <div className="breadcrumb no-print">
         <Link to={backPath}>{personalView ? 'My Payslips' : 'Payroll'}</Link>
         <span>›</span>

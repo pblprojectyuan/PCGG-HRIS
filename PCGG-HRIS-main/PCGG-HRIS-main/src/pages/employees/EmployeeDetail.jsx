@@ -13,6 +13,7 @@ import { documentsTabLabel } from '../../modules/compliance-records/document-rul
 import { applyPlantillaSelection } from '../../modules/core-hr/plantilla-assignment'
 import { ACCOUNT_ROLES } from '../../modules/core-hr/account-roles'
 import useReconnectVersion from '../../hooks/useReconnectVersion'
+import BackButton from '../../components/BackButton'
 
 const TAB_IDS = ['201', 'documents', 'personal', 'family', 'education', 'service-record', 'pds']
 
@@ -319,6 +320,7 @@ export default function EmployeeDetail() {
     <>
       {modal}
       <PageGuide pageId="employee-detail" />
+      {!isMyProfile && <BackButton fallback="/employees" />}
       
       <div className="breadcrumb">
         {!isMyProfile && <><Link to="/employees">Employees</Link><span>›</span></>}
