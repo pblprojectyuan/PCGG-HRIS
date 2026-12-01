@@ -29,32 +29,30 @@ test('shows a loading state instead of claiming there are no requests', () => {
 test('renders separate empty queues with module links', async () => {
   open()
   expect(await screen.findByText('No employees with missing certification proof.')).toBeTruthy()
-  expect(screen.getAllByText('No pending requests.')).toHaveLength(6)
-  expect(screen.getAllByRole('table')).toHaveLength(7)
+  expect(screen.getAllByText('No pending requests.')).toHaveLength(3)
+  expect(screen.getAllByRole('table')).toHaveLength(4)
   expect(screen.getByRole('link', { name: 'View all O.B. slips' }).getAttribute('href')).toBe('/pass-slips')
-  expect(screen.getByRole('link', { name: 'View all Administrative cases' }).getAttribute('href')).toBe('/administrative-cases')
-  expect(screen.getByRole('link', { name: 'View all License renewals' }).getAttribute('href')).toBe('/licenses')
+  expect(screen.queryByRole('link', { name: 'View all Administrative cases' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'View all License renewals' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'View all Shift changes' })).toBeNull()
 })
 
-test('includes restored queues in dashboard cards, summary links and pending totals', async () => {
+test('excludes removed queues from dashboard cards, summary links and pending totals', async () => {
   const data = emptyData()
-  const restored = ['internal-reports', 'administrative-cases', 'licenses']
+  const removed = ['internal-reports', 'administrative-cases', 'licenses']
   data.queues = data.queues.map(queue => ({
-    ...queue, total: restored.includes(queue.key) ? 5 : queue.key === 'overtime' ? 2 : 0,
+    ...queue, total: removed.includes(queue.key) ? 5 : queue.key === 'overtime' ? 2 : 0,
   }))
   data.pending_total = 17
   apiGet.mockResolvedValue(data)
   open()
   await screen.findByRole('table', { name: 'Pending Overtime filings' })
-  expect(document.querySelector('.dashboard-pending-total').textContent).toBe('17')
+  expect(document.querySelector('.dashboard-pending-total').textContent).toBe('2')
   for (const title of ['Internal reports', 'Administrative cases', 'License renewals']) {
-    expect(screen.getByRole('heading', { name: `${title} 5` })).toBeTruthy()
-    expect(screen.getByRole('table', { name: `Pending ${title}` })).toBeTruthy()
+    expect(screen.queryByText(title)).toBeNull()
+    expect(screen.queryByRole('table', { name: `Pending ${title}` })).toBeNull()
   }
-  for (const key of restored) {
-    expect(document.querySelector(`.dashboard-summary-list a[href="/${key}"]`)).toBeTruthy()
-  }
+  for (const key of removed) expect(document.querySelector(`a[href="/${key}"]`)).toBeNull()
 })
 
 test('renders approval counts separately from PDS employees and links to the correct review module', async () => {

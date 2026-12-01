@@ -10,9 +10,6 @@ const QUEUES = [
   { key: 'pass-slips', title: 'O.B. slips', className: 'dashboard-queue-ob', Icon: BriefcaseIcon },
   { key: 'overtime', title: 'Overtime filings', className: 'dashboard-queue-ot', Icon: ClockIcon },
   { key: 'dtr-corrections', title: 'DTR corrections', className: 'dashboard-queue-dtr', Icon: FileTextIcon },
-  { key: 'internal-reports', title: 'Internal reports', className: 'dashboard-queue-ob', Icon: FileTextIcon },
-  { key: 'administrative-cases', title: 'Administrative cases', className: 'dashboard-queue-ob', Icon: BriefcaseIcon },
-  { key: 'licenses', title: 'License renewals', className: 'dashboard-queue-dtr', Icon: FileTextIcon },
 ]
 
 export default function DashboardRequests() {
