@@ -45,7 +45,7 @@ export function ProfilePhotoProvider({ children }) {
       } catch (err) {
         if (!cancelled && request === operation.current) {
           console.error('Profile photo load failed:', err)
-          setError('Your profile photo could not be loaded. Retry, or choose a new photo in Settings > Profile Management.')
+          setError('Your profile photo could not be loaded. Retry, or choose a new photo in Profile Management from the profile menu.')
         }
       } finally {
         if (!cancelled && request === operation.current) setLoading(false)
@@ -84,7 +84,7 @@ export function ProfilePhotoProvider({ children }) {
 
   const imageFailed = () => {
     setResponse(current => ({ ...current, url: '' }))
-    setError('Your profile photo could not be displayed. Retry, or choose a new photo in Settings > Profile Management.')
+    setError('Your profile photo could not be displayed. Retry, or choose a new photo in Profile Management from the profile menu.')
   }
 
   return <ProfilePhotoContext.Provider value={{

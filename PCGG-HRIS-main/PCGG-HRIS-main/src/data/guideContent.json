@@ -8,14 +8,14 @@
         "steps": [
           "Select Change profile photo and choose a JPEG or PNG up to 2 MB",
           "Review the preview, then select Save profile photo; Cancel photo leaves the current photo unchanged",
-          "The saved photo updates your header and sidebar and follows your account across devices",
+          "The saved photo updates your header avatar and follows your account across devices",
           "If uploading fails, retry using the retained preview. If the photo was saved but cannot be displayed, select Retry profile photo instead of uploading again"
         ]
       },
       {
         "name": "Updating your contact details",
         "steps": [
-          "Open Settings > Profile Management at the bottom of the sidebar",
+          "Select your profile picture at the top right of the page, then choose Profile Management",
           "Review your profile summary and update PDS contact email, mobile number, or telephone / landline",
           "Select Save contact details; invalid formats show messages without clearing your input",
           "Wait for the saved confirmation; Cancel changes restores the last loaded details",
@@ -40,7 +40,7 @@
       {
         "name": "Changing the workspace theme",
         "steps": [
-          "Scroll to Settings at the bottom of the sidebar and select Appearance",
+          "Select your profile picture at the top right of the page, then choose Appearance",
           "Select Classic, Soft Navy or Deep Navy; the change applies immediately",
           "Use Restore Classic theme to return to the original palette",
           "If saving fails, allow browser storage and select the theme again to retry"
@@ -49,7 +49,7 @@
     ],
     "notes": [
       { "message": "Themes are saved only in this browser, not in your account. All options keep a light reading area; dashboard chart colors, printouts and record data are unchanged." },
-      { "message": "Theme changes fade smoothly unless your device requests reduced motion. Account Security is also available in the bottom Settings section." }
+      { "message": "Theme changes fade smoothly unless your device requests reduced motion. Account Security and Logout are also in the profile menu at the top right." }
     ]
   },
   "holiday-manager": {

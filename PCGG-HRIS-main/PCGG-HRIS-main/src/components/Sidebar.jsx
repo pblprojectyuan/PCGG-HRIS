@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { NavLink, useNavigate, useLocation } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import ProfileAvatar from './ProfileAvatar'
 
 const Icon = ({ name }) => {
   const icons = {
@@ -148,14 +147,6 @@ const navConfig = [
       { to: '/audit', label: 'Audit Trail', icon: 'shield', roles: ['Super Administrator', 'HR Administrator'] },
     ]
   },
-  {
-    label: 'Settings',
-    links: [
-      { to: '/settings', label: 'Profile Management', icon: 'user', roles: 'all', end: true },
-      { to: '/account/security', label: 'Account Security', icon: 'shield', roles: 'all' },
-      { to: '/settings/appearance', label: 'Appearance', icon: 'palette', roles: 'all' },
-    ]
-  },
 ]
 
 function SidebarLink({ link, collapsed }) {
@@ -213,15 +204,7 @@ function SidebarLink({ link, collapsed }) {
 }
 
 export default function Sidebar({ collapsed, mobile = false, open = false, onClose }) {
-  const { user, logout } = useAuth()
-  const navigate = useNavigate()
-  // Removed unread announcement count feature
-  // const [unreadAnnouncements, setUnreadAnnouncements] = useState(0)
-
-  const handleLogout = () => {
-    logout()
-    navigate('/login')
-  }
+  const { user } = useAuth()
 
   const canSee = (roles) => {
     if (roles === 'all') return true
@@ -251,7 +234,7 @@ export default function Sidebar({ collapsed, mobile = false, open = false, onClo
           .map(l => l.children ? { ...l, children: l.children.filter(c => canSee(c.roles)) } : l)
         if (!visibleLinks.length) return null
         return (
-          <div className={`sidebar-section${section.label === 'Settings' ? ' sidebar-settings' : ''}`} key={section.label}>
+          <div className="sidebar-section" key={section.label}>
             <div className="sidebar-section-label">{section.label}</div>
             {visibleLinks.map(link => (
               <SidebarLink key={link.to} link={link} collapsed={collapsed} />
@@ -259,19 +242,6 @@ export default function Sidebar({ collapsed, mobile = false, open = false, onClo
           </div>
         )
       })}
-
-      <div className="sidebar-footer">
-        <div className="sidebar-user">
-          <ProfileAvatar className="sidebar-avatar" />
-          <div className="sidebar-user-info">
-            <p>{user?.first_name} {user?.last_name}</p>
-            <span>{user?.role}</span>
-          </div>
-          <button className="logout-btn" onClick={handleLogout} title="Logout">
-            <Icon name="logout" />
-          </button>
-        </div>
-      </div>
     </aside>
   )
 }

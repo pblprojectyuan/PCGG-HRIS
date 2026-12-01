@@ -3,7 +3,7 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import Sidebar from './Sidebar'
 import { useAuth } from '../context/AuthContext'
 import { useProfilePhoto } from '../context/ProfilePhotoContext'
-import ProfileAvatar from './ProfileAvatar'
+import ProfileMenu from './ProfileMenu'
 import { MenuIcon } from './Icons'
 import { startLiveUpdates } from '../utils/live-updates'
 
@@ -57,10 +57,6 @@ export default function Layout() {
       menuButton.current?.focus()
     }
   }, [mobile, menuOpen])
-  
-  const statusLabel = (user?.role === 'HR Administrator' || user?.role === 'Super Administrator')
-    ? 'ADMIN STATUS'
-    : 'EMPLOYEE STATUS'
 
   return (
     <div className="app-layout">
@@ -73,26 +69,10 @@ export default function Layout() {
             onClick={() => mobile ? setMenuOpen(true) : setCollapsed(!collapsed)}>
             <MenuIcon />
           </button>
-          
-          <div className="header-content">
-            <div className="header-logo-section">
-              <img src="/pcgg-logo.png" alt="PCGG Logo" className="header-logo" />
-              <div>
-                <div className="header-top-title">PRESIDENTIAL COMMISSION ON GOOD GOVERNMENT</div>
-                <div className="header-subtitle">
-                  PCGG Information and Service Request System — <span className="header-subtitle-status">{statusLabel}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          
-          <div className="header-user">
-            <div className="header-user-info">
-              <p>{user?.first_name} {user?.last_name}</p>
-              <span>{user?.role}</span>
-            </div>
-            <ProfileAvatar className="sidebar-avatar" style={{ width: 44, height: 44, fontSize: 16 }} />
-          </div>
+
+          <div className="header-content" />
+
+          <ProfileMenu />
         </header>
         <main className="page-content" id="main-content">
           {liveStatus === 'disconnected' && <div className="alert alert-warning" role="status">

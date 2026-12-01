@@ -25,10 +25,11 @@ test.each([
   expect(screen.getByRole('link', { name: /Announcements/i })).toBeTruthy()
 })
 
+// Profile Management, Account Security and Appearance live in the header profile menu.
 const common = [
   '/dashboard', '/announcements', '/internal-reports', '/my-profile', '/attendance',
   '/attendance/wfh-clock', '/pass-slips', '/overtime', '/dtr-corrections', '/training',
-  '/my-payslips', '/settings', '/account/security', '/settings/appearance',
+  '/my-payslips',
 ]
 const hr = [
   '/dashboard/analytics', '/employees', '/employment-types', '/employment-actions',
