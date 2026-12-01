@@ -6,21 +6,14 @@ lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
 
-## QMODSIM test analytics
+## Workforce analytics
 
-- Workforce Analytics includes a separate, HR/Super Administrator-only QMODSIM
-  panel directly below the predictive retirement forecast. It combines the
-  versioned `qmodsim_test_scenarios` fixture with bounded attendance aggregates,
-  active headcount, and seeded model observations. It runs all seven QMODSIM
-  models; M4 risk scenarios and M6 biometric entropy/ROC use generated
-  synthetic samples and illustrative assumptions. The panel does not modify
-  employee, attendance, payroll, or biometric records and does not load
-  biometric templates or scanner samples.
-- `docs/qmodsim/QMODSIM-ANALYTICS.md` documents the local Python setup, pinned model
-  dependencies, container packaging, bounded model runner and test-data
-  restrictions. The canonical QMODSIM package remains at the repository root;
-  Docker, Compose and Render build from that root so the backend and models are
-  packaged together.
+- Workforce Analytics includes demographics, the retirement forecast and the
+  compulsory-retirement employee list. The obsolete model simulation panel,
+  API, Python package and runtime dependencies have been removed.
+- Startup migration `remove-obsolete-model-tables.sql` deletes only the six
+  retired simulation fixture/observation tables. Employee, attendance, payroll
+  and CrossChex data are unaffected.
 
 ## Employee updates and temporary retirements
 

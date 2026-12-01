@@ -40,7 +40,7 @@ Or just paste the file's contents into the Neon SQL Editor.
 ### Verify database contents, not only schema
 
 Startup migrations create and update tables; they do not migrate local employee
-records or login accounts. Applying only schema and QMODSIM observations leaves
+records or login accounts. Applying only schema leaves
 authentication and HR pages without their source data.
 
 Before transferring test data, back up the target and rehearse on an isolated

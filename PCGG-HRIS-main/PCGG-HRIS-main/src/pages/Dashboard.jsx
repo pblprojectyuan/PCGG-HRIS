@@ -19,7 +19,6 @@ import WorkforceDemographics from './WorkforceDemographics'
 import { useTheme } from '../context/ThemeContext'
 import { CHART_THEMES } from '../utils/chart-theme'
 import PdsComplianceNotice from '../components/PdsComplianceNotice'
-import QmodsimAnalytics from './QmodsimAnalytics'
 
 ChartJS.register(ArcElement, CategoryScale, LinearScale, Title, Tooltip, Legend)
 ChartJS.defaults.font.family = "'Mulish Variable', 'Mulish', system-ui, sans-serif"
@@ -639,8 +638,6 @@ function HRDashboard({ user, view = 'updates' }) {
         </div>
 
       </div>
-
-      <QmodsimAnalytics />
 
       <section className="workforce-chart dashboard-retirement-details workforce-analytics-outlined" aria-labelledby="retirement-employees-heading">
         <h3 id="retirement-employees-heading" style={{ fontSize: 16, fontWeight: 600, marginBottom: 16 }}>

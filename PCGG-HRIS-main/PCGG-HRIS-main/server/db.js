@@ -119,8 +119,7 @@ const STARTUP_MIGRATIONS = [
   'relax-pds-tin-range.sql',
   'allow-international-pds-mobile.sql',
   'link-pds-records-to-employees.sql',
-  'add-qmodsim-test-scenario.sql',
-  'add-qmodsim-observations.sql',
+  'remove-obsolete-model-tables.sql',
 ];
 
 async function runStartupMigrations() {
