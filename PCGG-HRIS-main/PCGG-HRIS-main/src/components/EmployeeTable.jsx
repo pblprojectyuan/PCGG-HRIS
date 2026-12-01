@@ -84,6 +84,20 @@ export default function EmployeeTable({
     setSuggesting(false)
     setActive(-1)
   }
+  const sortControl = (
+    <label className="employee-table-sort">
+      <span>Sort by</span>
+      <select aria-label={`Sort ${label}`} value={sort} onChange={event => {
+        setSort(event.target.value)
+        if (scrollRef.current) scrollRef.current.scrollTop = 0
+      }}>
+        {defaultSort === 'original' && <option value="original">Column order</option>}
+        <option value="name">A-Z</option>
+        <option value="oldest">Oldest to newest</option>
+        <option value="newest">Newest to oldest</option>
+      </select>
+    </label>
+  )
 
   return (
     <div className={`employee-table ${className}`} aria-busy={loading}>
@@ -142,19 +156,7 @@ export default function EmployeeTable({
           )}
         </div>
         {query && <button type="button" className="btn btn-secondary btn-sm" onClick={() => updateQuery('')}>Clear search</button>}
-        {toolbarExtra}
-        <label className="employee-table-sort">
-          <span>Sort by</span>
-          <select aria-label={`Sort ${label}`} value={sort} onChange={event => {
-            setSort(event.target.value)
-            if (scrollRef.current) scrollRef.current.scrollTop = 0
-          }}>
-            {defaultSort === 'original' && <option value="original">Column order</option>}
-            <option value="name">A-Z</option>
-            <option value="oldest">Oldest to newest</option>
-            <option value="newest">Newest to oldest</option>
-          </select>
-        </label>
+        {toolbarExtra ? <div className="employee-table-controls">{toolbarExtra}{sortControl}</div> : sortControl}
         <span className="employee-table-count" role="status">{loading ? 'Updating results...' : `${sorted.length} ${query ? 'matching' : 'total'} records`}</span>
         <small className="employee-table-date-note">Date order: {dateLabel}; undated records last.</small>
       </div>

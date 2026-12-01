@@ -12,6 +12,7 @@
 .employee-search-suggestions small { font-size: 11px; }
 .employee-table-sort { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; }
 .employee-table-sort select { width: auto; max-width: 100%; min-height: 42px; }
+.employee-table-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px 20px; }
 .employee-table-count, .employee-table-date-note { font-size: 11px; color: var(--text-muted); }
 .employee-table-date-note { flex-basis: 100%; }
 .employee-table .employee-table-scroll { max-height: 420px; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }

@@ -220,7 +220,8 @@
 }
 .dashboard-request-card .employee-table-search { grid-column: 1; grid-row: 1; }
 .dashboard-request-card .employee-table-toolbar > button { grid-column: 1; grid-row: 2; justify-self: start; }
-.dashboard-request-card .employee-table-sort { grid-column: 2; grid-row: 1; justify-self: end; }
+.dashboard-request-card .employee-table-sort,
+.dashboard-request-card .employee-table-controls { grid-column: 2; grid-row: 1; justify-self: end; }
 .dashboard-request-card .employee-table-count { grid-column: 2; grid-row: 2; justify-self: end; }
 .dashboard-request-card .employee-table-date-note { grid-column: 1 / -1; grid-row: 3; }
 
@@ -234,7 +235,8 @@
 
 @container action-table (max-width: 520px) {
   .employee-table-toolbar:has(.employee-table-search.is-expanded) .employee-table-search { grid-column: 1 / -1; }
-  .employee-table-toolbar:has(.employee-table-search.is-expanded) .employee-table-sort { grid-row: 2; }
+  .employee-table-toolbar:has(.employee-table-search.is-expanded) .employee-table-sort,
+  .employee-table-toolbar:has(.employee-table-search.is-expanded) .employee-table-controls { grid-row: 2; }
   .employee-table-toolbar:has(.employee-table-search.is-expanded) .employee-table-count,
   .employee-table-toolbar:has(.employee-table-search.is-expanded) > button { grid-row: 3; }
   .employee-table-toolbar:has(.employee-table-search.is-expanded) .employee-table-date-note { grid-row: 4; }
