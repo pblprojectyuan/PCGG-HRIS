@@ -67,7 +67,7 @@
   .workforce-chart .workforce-age-excluded { color: var(--warning); }
   .workforce-chart-tag { background: var(--surface2); color: var(--text-muted); }
   .workforce-demographics-grid .workforce-chart,
-  .workforce-chart.workforce-analytics-outlined { border: 2px solid var(--analytics-outline); }
+  .workforce-chart.workforce-analytics-outlined { border: 1px solid var(--border); box-shadow: 0 4px 18px rgba(34, 43, 62, .08); }
   /* Black would disappear against the dark theme surface. */
   :root[data-theme="dark"] .workforce-demographics-grid,
   :root[data-theme="dark"] .workforce-analytics-outlined { --analytics-outline: #c9d3df; }
