@@ -117,6 +117,7 @@ const STARTUP_MIGRATIONS = [
   'add-pds-records.sql',
   'add-pds-source-workbook.sql',
   'relax-pds-tin-range.sql',
+  'allow-international-pds-mobile.sql',
   'link-pds-records-to-employees.sql',
   'add-qmodsim-test-scenario.sql',
   'add-qmodsim-observations.sql',

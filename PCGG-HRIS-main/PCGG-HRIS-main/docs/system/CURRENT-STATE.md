@@ -121,9 +121,13 @@ describe only THIS checkout. Keep it updated as state changes.
 
 ## PDS identifiers, addresses and email delivery
 
-- PDS government identifiers and Philippine mobile numbers are formatted as
-  entered and capped at their respective digit limits. Settings uses the same
-  mobile formatting; the server accepts local and +63 forms and stores E.164.
+- PDS government identifiers are formatted as entered and capped at their
+  digit limits. Mobile and telephone numbers accept digits with an optional
+  leading `+` only (no hyphens/spaces), are validated per country with
+  libphonenumber-js (numbers without `+` are Philippine), and are stored in
+  E.164. Emails must use a real IANA top-level domain.
+- Settings contact details use `PATCH /api/employees/:id/contact`, which merges
+  only `email`, `mobile_no` and `telephone_no` into the PDS.
 - New or changed PhilSys Card Numbers must contain 16 digits. Unchanged legacy
   PCNs are retained; invalid imported PCNs require correction before creation.
 - Manual employee creation and PDS editing allow the permanent address to be

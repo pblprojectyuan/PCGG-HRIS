@@ -64,7 +64,7 @@ test('filled template extracts normalized values, repeating sections, linked con
   expect(document.personal).toMatchObject({
     surname: 'De La Torre', first_name: 'Juan', middle_name: 'De Los Santos', date_of_birth: '1990-06-05',
     height_m: 1.65, sex: 'Female', civil_status: 'Married',
-    tin_no: '001234567', mobile_no: '09171234567',
+    tin_no: '001234567', mobile_no: '+639171234567',
     dual_citizenship: true, citizenship_by: 'birth', dual_citizenship_country: 'Canada',
   });
   expect(document.family.spouse.surname).toBe("Maria-Elena O'Neil");

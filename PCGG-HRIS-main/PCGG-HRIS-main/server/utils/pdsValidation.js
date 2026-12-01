@@ -11,9 +11,10 @@
  * last-resort guard for direct/bypassing API calls.
  */
 const { randomUUID } = require('crypto');
+const { EMAIL_REGEX, emailError, normalizeStoredPhone } = require('./contactValidation');
 
 // ── Item 2.3 — Philippine Government ID formats ─────────────────────────────
-// Landline/telephone numbers remain flexible free text.
+// Mobile and telephone numbers use international validation from contactValidation.js.
 const REGEX = {
   TIN: /^\d{9,12}$/,
   SSS: /^\d{2}-\d{7}-\d{1}$/,
@@ -24,8 +25,8 @@ const REGEX = {
   // UMID Common Reference Number (CRN) — 12 digits, format ####-#######-#
   UMID: /^\d{4}-\d{7}-\d{1}$/,
   PCN: /^(?:\d{16}|\d{4}(?:[- ]\d{4}){3})$/,
-  // Item 2.9 — practical RFC 5322-style check with a plausible-TLD guard
-  EMAIL: /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$/,
+  // Item 2.9 — practical RFC 5322-style check; emailError also requires an IANA TLD
+  EMAIL: EMAIL_REGEX,
   YEAR: /^\d{4}$/,
   // Units Earned — numeric/decimal only, non-negative (e.g. "3", "18", "45.5")
   UNITS: /^\d+(\.\d+)?$/,
@@ -33,7 +34,6 @@ const REGEX = {
 
 const NAME_EXTENSIONS = ['', 'Jr.', 'Sr.', 'I', 'II', 'III', 'IV', 'Other'];
 const CITIZENSHIP_TYPES = ['Filipino', 'Dual Citizenship', 'Other'];
-const BLOCKED_TLDS = new Set(['con', 'cim', 'comm', 'gmial', 'yaho', 'test', 'invalid', 'example']);
 
 function isBlank(v) {
   return v === undefined || v === null || v === '';
@@ -58,28 +58,21 @@ function maxPossibleHours(fromDate, toDate) {
   return days * 24;
 }
 
-/** Normalizes a PH mobile number to E.164 (+639XXXXXXXXX). Throws if invalid. */
+/** Normalizes a mobile number from any country to E.164 (e.g. +639171234567). Throws if invalid. */
 function normalizeMobile(value) {
   if (isBlank(value)) return value;
-  const raw = String(value).trim();
-  const digits = raw.replace(/\D/g, '');
-  if (/^639\d{9}$/.test(digits)) return `+${digits}`;
-  if (!/^09\d{9}$/.test(digits)) {
-    throw new Error(`Mobile No. "${raw}" is not a valid Philippine mobile number (e.g. 09171234567 or +639171234567).`);
+  const normalized = normalizeStoredPhone(value, 'mobile');
+  if (!normalized) {
+    throw new Error(`Mobile No. "${String(value).trim()}" is not a valid mobile number (e.g. 09171234567 or +14155552671).`);
   }
-  return `+63${digits.slice(1)}`;
+  return normalized;
 }
 
 function checkEmail(email) {
   if (isBlank(email)) return;
   const value = String(email).trim();
-  if (!REGEX.EMAIL.test(value)) {
-    throw new Error(`Email address "${value}" is not a valid email address.`);
-  }
-  const tld = value.split('.').pop().toLowerCase();
-  if (BLOCKED_TLDS.has(tld)) {
-    throw new Error(`Email address "${value}" has an invalid or misspelled domain (.${tld}).`);
-  }
+  const error = emailError(value);
+  if (error) throw new Error(`Email address "${value}" is invalid. ${error}`);
 }
 
 /** Sanitizes a `{ name_extension, name_extension_other }`-shaped object (self, father, spouse, mother). */
@@ -170,18 +163,17 @@ function sanitizePDS(pdsInput) {
     pds.dual_citizenship_country = '';
   }
 
-  // ── 2.5 Mobile (validated + normalized). Telephone/landline: free text ─
-  if (!isBlank(pds.mobile_no)) {
-    const digits = String(pds.mobile_no).replace(/\D/g, '');
-    if (!/^(?:09\d{9}|639\d{9})$/.test(digits)) {
-      changes.push(`Mobile No. "${pds.mobile_no}" is not a valid Philippine mobile number. Field cleared.`);
-      pds.mobile_no = '';
-    } else {
-      pds.mobile_no = normalizeMobile(pds.mobile_no);
+  // ── 2.5 Mobile and telephone (validated + normalized to E.164) ────────
+  // pds.spouse.telephone_no remains free text.
+  for (const [key, kind, label] of [['mobile_no', 'mobile', 'Mobile No.'], ['telephone_no', 'telephone', 'Telephone No.']]) {
+    if (isBlank(pds[key])) continue;
+    const normalized = normalizeStoredPhone(pds[key], kind);
+    if (normalized) pds[key] = normalized;
+    else {
+      changes.push(`${label} "${pds[key]}" is not a valid ${kind} number with a valid country code. Field cleared.`);
+      pds[key] = '';
     }
   }
-  // pds.telephone_no / pds.spouse.telephone_no: no validation — PH landline
-  // area codes vary too much by region to enforce a single pattern.
 
   const dob = parseDate(pds.date_of_birth);
   const dobYear = dob ? dob.getFullYear() : null;

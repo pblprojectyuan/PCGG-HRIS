@@ -1,3 +1,5 @@
+const { normalizeStoredPhone } = require('../../utils/contactValidation');
+
 const FORM_NAME = 'CS Form 212 (Revised 2026)';
 
 const PDS_2026_MAPPING = Object.freeze({
@@ -196,8 +198,8 @@ function digitsInRange(value, min, max) {
 }
 
 function normalizeMobile(value) {
-  const digits = digitsInRange(value, 11, 11);
-  return digits && /^09\d{9}$/.test(digits) ? digits : null;
+  if (value === null || value === undefined) return null;
+  return normalizeStoredPhone(value, 'mobile') || null;
 }
 
 function extractUnits(value) {

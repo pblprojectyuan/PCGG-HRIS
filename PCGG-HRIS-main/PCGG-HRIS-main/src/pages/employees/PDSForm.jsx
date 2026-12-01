@@ -448,7 +448,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
         {editing
           ? <>
               <input value={pds[key] || ''} onChange={e => updateFormattedPDSInput(key, e, pds[key], value => setPDS(key, value))}
-                maxLength={pdsInputMaxLength(key)} inputMode={key === 'mobile_no' ? 'tel' : pdsInputMaxLength(key) ? 'numeric' : undefined} {...extra} />
+                maxLength={pdsInputMaxLength(key)} inputMode={key === 'mobile_no' || key === 'telephone_no' ? 'tel' : pdsInputMaxLength(key) ? 'numeric' : undefined} {...extra} />
               {err && <small style={{ color:'var(--danger, #dc3545)' }}>{err}</small>}
             </>
           : <p>{pds[key] || '—'}</p>}
@@ -550,8 +550,8 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
           </label>}
           <AddressBlock addr={pds.permanent_address} editing={editing} disabled={sameAddress} onChange={(k,v) => setNested('permanent_address', k, v)} />
           <SectionHeading>Contact</SectionHeading>
-          {field('19. Telephone No.', 'telephone_no', 'text', { placeholder:'Landline number' })}
-          {validatedField('20. Mobile No.', 'mobile_no', { type:'tel', placeholder:'0917-123-4567' })}
+          {validatedField('19. Telephone No.', 'telephone_no', { type:'tel', placeholder:'0344337788 or +14155552671' })}
+          {validatedField('20. Mobile No.', 'mobile_no', { type:'tel', placeholder:'09171234567 or +14155552671' })}
           <div className="form-group"><label>21. E-mail Address</label>
             {identityEditable
               ? <input type="email" value={form.email || ''} onChange={e => setForm(f => ({ ...f, email:e.target.value }))} />

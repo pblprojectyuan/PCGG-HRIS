@@ -32,6 +32,7 @@ const { createEmployeeDeploymentService } = require('../modules/core-hr/employee
 const { createEmployeeUpdateService } = require('../modules/core-hr/employee-update-service');
 const { createEmployeeLifecycleService } = require('../modules/core-hr/employee-lifecycle-service');
 const { createEmployeeReferenceService } = require('../modules/core-hr/employee-reference-service');
+const { createEmployeeContactService } = require('../modules/core-hr/employee-contact-service');
 const { resolveDeployment } = require('../modules/core-hr/deployment-service');
 const { createIdentityService } = require('../modules/identity/identity-service');
 const { createLeaveBalanceService } = require('../modules/leave/leave-balance-service');
@@ -93,6 +94,7 @@ const employeeUpdateService = createEmployeeUpdateService({
 });
 const employeeLifecycleService = createEmployeeLifecycleService(pool, employeeIdentityService);
 const employeeReferenceService = createEmployeeReferenceService(pool);
+const employeeContactService = createEmployeeContactService(pool);
 
 // GET /api/employees
 router.get('/', authenticate, async (req, res) => {
@@ -196,6 +198,23 @@ router.post('/deploy', authenticate, requireRole(...HR_ROLES), async (req, res) 
     console.error('POST /employees/deploy error:', err);
     const status = err.status || 500;
     res.status(status).json({ error: status === 500 ? 'An internal server error occurred.' : err.message });
+  }
+});
+
+// PATCH /api/employees/:id/contact — updates only PDS email, mobile and
+// telephone; no other PDS field is read from the request or rewritten.
+router.patch('/:id/contact', authenticate, async (req, res) => {
+  if (!isSelf(req.user, req.params.id) && !canManageEmployees(req.user)) {
+    return res.status(403).json({ error: 'Access denied.' });
+  }
+  try {
+    const contact = await employeeContactService.update(req.params.id, req.body);
+    if (!contact) return res.status(404).json({ error: 'Employee not found.' });
+    res.json({ message: 'Contact details updated.', contact });
+  } catch (err) {
+    if (err.status && err.status < 500) return res.status(err.status).json({ error: err.message });
+    console.error('PATCH /employees/:id/contact error:', err);
+    res.status(500).json({ error: 'An internal server error occurred.' });
   }
 });
 

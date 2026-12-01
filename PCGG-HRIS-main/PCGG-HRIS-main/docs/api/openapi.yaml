@@ -1142,6 +1142,55 @@ paths:
         '404': { description: Employee not found. }
         '409': { description: The change would remove the last active Super Administrator. }
         '500': { $ref: '#/components/responses/Internal' }
+  /employees/{id}/contact:
+    patch:
+      operationId: updateEmployeeContact
+      summary: Update only the PDS contact email, mobile and telephone
+      description: |
+        The employee (own record) or HR may update these keys; no other PDS
+        field is read from the request or rewritten. Phone numbers accept
+        digits with an optional leading + (no hyphens), are validated per
+        country (numbers without + are Philippine) and stored in E.164.
+      tags: [core-hr]
+      x-context: core-hr
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                email: { type: string }
+                mobile_no: { type: string, pattern: '^(\+?\d+)?$' }
+                telephone_no: { type: string, pattern: '^(\+?\d+)?$' }
+      responses:
+        '200':
+          description: Contact details saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  contact:
+                    type: object
+                    properties:
+                      email: { type: string }
+                      mobile_no: { type: string }
+                      telephone_no: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Employee not found. }
+        '409': { description: Other stored PDS values fail database validation; nothing was saved. }
+        '500': { $ref: '#/components/responses/Internal' }
   /employees:
     post:
       operationId: createEmployee

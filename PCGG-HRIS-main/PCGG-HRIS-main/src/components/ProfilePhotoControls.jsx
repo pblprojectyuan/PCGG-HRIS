@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import Cropper from 'react-easy-crop'
 import { useProfilePhoto } from '../context/ProfilePhotoContext'
-import { ProfilePhotoReloadError, validateProfilePhotoFile } from '../modules/core-hr/profile-photo'
+import { ProfilePhotoReloadError, cropProfilePhoto, loadImage, validateProfilePhotoFile } from '../modules/core-hr/profile-photo'
+
+const MIN_ZOOM = 1
+const MAX_ZOOM = 3
 
 export default function ProfilePhotoControls() {
   const { savePhoto, loading } = useProfilePhoto()
@@ -8,6 +12,9 @@ export default function ProfilePhotoControls() {
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState('')
   const [decoded, setDecoded] = useState(false)
+  const [crop, setCrop] = useState({ x: 0, y: 0 })
+  const [zoom, setZoom] = useState(MIN_ZOOM)
+  const [area, setArea] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -17,10 +24,13 @@ export default function ProfilePhotoControls() {
     setFile(null)
     setPreview('')
     setDecoded(false)
+    setCrop({ x: 0, y: 0 })
+    setZoom(MIN_ZOOM)
+    setArea(null)
     if (input.current) input.current.value = ''
   }
 
-  function choose(event) {
+  async function choose(event) {
     const selected = event.target.files[0]
     if (!selected) return
     setError('')
@@ -28,22 +38,28 @@ export default function ProfilePhotoControls() {
     const problem = validateProfilePhotoFile(selected)
     reset()
     if (problem) { setError(problem); return }
+    let url = ''
     try {
-      setPreview(URL.createObjectURL(selected))
+      url = URL.createObjectURL(selected)
+      setPreview(url)
       setFile(selected)
+      await loadImage(url)
+      setDecoded(true)
     } catch (err) {
       console.error('Profile photo preview failed:', err)
-      setError('This photo could not be previewed. Choose the file again.')
+      if (url) reset()
+      setError('This image could not be read. Choose another JPEG or PNG photo.')
     }
   }
 
   async function save() {
-    if (!file || !decoded || busy) return
+    if (!file || !decoded || !area || busy) return
     setBusy(true)
     setError('')
     setMessage('')
     try {
-      await savePhoto(file)
+      const cropped = await cropProfilePhoto(preview, area)
+      await savePhoto(cropped)
       reset()
       setMessage('Your profile photo has been saved.')
     } catch (err) {
@@ -58,15 +74,24 @@ export default function ProfilePhotoControls() {
       hidden disabled={busy || loading} onChange={choose} />
     <div className="settings-photo-actions">
       <button type="button" className="btn btn-secondary" disabled={busy || loading} onClick={() => input.current.click()}>Change profile photo</button>
-      <p className="settings-note">JPEG or PNG, up to 2 MB. Preview first, then save.</p>
+      <p className="settings-note">JPEG or PNG, up to 2 MB. Crop to a square, then save.</p>
     </div>
-    {preview && <div className="settings-photo-preview">
-      <img src={preview} alt="Selected profile photo preview" onLoad={() => setDecoded(true)}
-        onError={() => { setDecoded(false); setError('This image could not be read. Choose another JPEG or PNG photo.') }} />
-      <div><p className="settings-photo-filename">{file.name}</p>
+    {preview && decoded && <div className="settings-photo-preview">
+      <div className="settings-photo-cropper" role="group" aria-label="Crop profile photo">
+        <Cropper image={preview} crop={crop} zoom={zoom} minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} aspect={1}
+          cropShape="round" showGrid={false} objectFit="cover" mediaProps={{ alt: 'Selected profile photo preview' }}
+          onCropChange={setCrop} onZoomChange={setZoom} onCropComplete={(_, pixels) => setArea(pixels)} />
+      </div>
+      <div className="settings-photo-crop-panel">
+        <p className="settings-photo-filename">{file.name}</p>
+        <p className="settings-note">Drag the photo to position it. Use the slider or scroll to zoom.</p>
+        <label className="settings-photo-zoom" htmlFor="settings-photo-zoom">Zoom
+          <input id="settings-photo-zoom" type="range" min={MIN_ZOOM} max={MAX_ZOOM} step={0.01} value={zoom}
+            disabled={busy} onChange={event => setZoom(Number(event.target.value))} />
+        </label>
         <div className="settings-photo-actions">
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { reset(); setError(''); setMessage('') }}>Cancel photo</button>
-          <button type="button" className="btn btn-primary" disabled={busy || !decoded} onClick={save}>{busy ? 'Saving photo...' : 'Save profile photo'}</button>
+          <button type="button" className="btn btn-primary" disabled={busy || !area} onClick={save}>{busy ? 'Saving photo...' : 'Save profile photo'}</button>
         </div>
       </div>
     </div>}

@@ -61,12 +61,34 @@
   margin-top: 20px;
 }
 
-.settings-photo-preview img {
-  width: 96px;
-  height: 96px;
-  object-fit: cover;
-  border-radius: 50%;
-  border: 1px solid var(--border);
+.settings-photo-cropper {
+  position: relative;
+  flex: 0 0 auto;
+  width: min(280px, 100%);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #1f2937;
+}
+
+.settings-photo-crop-panel {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.settings-photo-zoom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 16px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.settings-photo-zoom input {
+  flex: 1;
+  max-width: 240px;
+  accent-color: var(--primary, #0f2a4a);
 }
 
 .settings-photo-filename {

@@ -468,11 +468,12 @@ because the recovery screen exists.
 #### Personal profile photo
 
 Open **Settings > Profile Management > Change profile photo**. Choose a JPEG or
-PNG up to 2 MB, review the preview, then select **Save profile photo**. Cancel
-discards the preview without changing the saved photo. The photo follows your
+PNG up to 2 MB, drag and zoom it inside the square (1:1) crop frame, then select
+**Save profile photo**; only the cropped square is uploaded. Cancel
+discards the crop without changing the saved photo. The photo follows your
 account across browsers/devices and updates the header and sidebar. Photos are
-cropped/resized for avatars; image metadata is removed. A failed upload keeps the
-preview for retry; if saving succeeded but display failed, use **Retry profile
+resized for avatars; image metadata is removed. A failed upload keeps the
+crop for retry; if saving succeeded but display failed, use **Retry profile
 photo**, not another upload.
 
 The API serves only the signed-in account's photo through authenticated reads.

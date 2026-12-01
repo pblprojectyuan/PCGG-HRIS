@@ -7,9 +7,10 @@
         "name": "Changing your profile photo",
         "steps": [
           "Select Change profile photo and choose a JPEG or PNG up to 2 MB",
-          "Review the preview, then select Save profile photo; Cancel photo leaves the current photo unchanged",
+          "Drag the photo inside the square crop frame and use the Zoom slider to frame your face",
+          "Select Save profile photo to upload only the cropped square; Cancel photo leaves the current photo unchanged",
           "The saved photo updates your header avatar and follows your account across devices",
-          "If uploading fails, retry using the retained preview. If the photo was saved but cannot be displayed, select Retry profile photo instead of uploading again"
+          "If uploading fails, retry using the retained crop. If the photo was saved but cannot be displayed, select Retry profile photo instead of uploading again"
         ]
       },
       {
@@ -29,8 +30,8 @@
       { "name": "Appearance", "description": "Change appearance opens the existing Classic, Soft Navy, Deep Navy and Dark theme selector. Appearance is saved in this browser; contact details are saved to your employee record." }
     ],
     "notes": [
-      { "message": "Contact fields are optional. Philippine mobile numbers use 09XXXXXXXXX or +639XXXXXXXXX and are saved in +63 format; telephone / landline accepts free text." },
-      { "message": "The latest full PDS is retrieved before saving to preserve its other sections. If existing PDS values require correction, the contact-only save stops without clearing them; ask HR to review your PDS." }
+      { "message": "Contact fields are optional. Email must use name@domain.com with a real domain ending. Phone numbers use digits only (no spaces or hyphens): Philippine numbers start with 0 (09171234567); other countries start with + and the country code (+14155552671). Numbers are validated for the country's length and prefix rules and saved in international format." },
+      { "message": "Only your PDS contact email, mobile number and telephone / landline are read and saved here; no other PDS section is sent or changed. If other PDS values block the save, nothing is changed; ask HR to review your PDS." }
     ]
   },
   "appearance": {

@@ -74,9 +74,9 @@ UPDATE employees SET pds = jsonb_set(pds, '{agency_employee_no}', '""')
 UPDATE employees SET pds = jsonb_set(pds, '{umid_id}', '""')
   WHERE pds ? 'umid_id' AND pds->>'umid_id' !~ '^$|^[A-Za-z0-9-]{4,20}$';
 UPDATE employees SET pds = jsonb_set(pds, '{mobile_no}', '""')
-  WHERE pds ? 'mobile_no' AND pds->>'mobile_no' !~ '^$|^\+639\d{9}$';
+  WHERE pds ? 'mobile_no' AND pds->>'mobile_no' !~ '^$|^\+[1-9]\d{6,14}$';
 UPDATE employees SET pds = jsonb_set(pds, '{telephone_no}', '""')
-  WHERE pds ? 'telephone_no' AND pds->>'telephone_no' !~ '^$|^(\+63|0)(2|3[2-8]|4[2-9]|5[2-9]|6[2-8]|7[2-8]|8[2-8])\d{7,8}$';
+  WHERE pds ? 'telephone_no' AND pds->>'telephone_no' !~ '^$|^\+[1-9]\d{6,14}$|^(\+63|0)(2|3[2-8]|4[2-9]|5[2-9]|6[2-8]|7[2-8]|8[2-8])\d{7,8}$';
 UPDATE employees SET pds = jsonb_set(pds, '{name_extension}', '""')
   WHERE pds ? 'name_extension' AND pds->>'name_extension' NOT IN ('', 'Jr.', 'Sr.', 'I', 'II', 'III', 'IV', 'Other');
 UPDATE employees SET pds = jsonb_set(pds, '{citizenship}', '"Filipino"')
@@ -161,17 +161,18 @@ ALTER TABLE employees ADD CONSTRAINT chk_pds_citizenship CHECK (
 );
 
 -- ------------------------------------------------------------
--- 5. Item 2.5 — Mobile (stored normalized to E.164) & landline format
+-- 5. Item 2.5 — Mobile & telephone stored normalized to international E.164
 -- ------------------------------------------------------------
 ALTER TABLE employees DROP CONSTRAINT IF EXISTS chk_pds_mobile;
 ALTER TABLE employees ADD CONSTRAINT chk_pds_mobile CHECK (
   pds IS NULL OR NOT (pds ? 'mobile_no') OR pds->>'mobile_no' = '' OR
-  pds->>'mobile_no' ~ '^\+639\d{9}$'
+  pds->>'mobile_no' ~ '^\+[1-9]\d{6,14}$'
 );
 
 ALTER TABLE employees DROP CONSTRAINT IF EXISTS chk_pds_telephone;
 ALTER TABLE employees ADD CONSTRAINT chk_pds_telephone CHECK (
   pds IS NULL OR NOT (pds ? 'telephone_no') OR pds->>'telephone_no' = '' OR
+  pds->>'telephone_no' ~ '^\+[1-9]\d{6,14}$' OR
   pds->>'telephone_no' ~ '^(\+63|0)(2|3[2-8]|4[2-9]|5[2-9]|6[2-8]|7[2-8]|8[2-8])\d{7,8}$'
 );
 

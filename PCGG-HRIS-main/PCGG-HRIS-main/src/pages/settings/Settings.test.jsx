@@ -6,11 +6,11 @@ import { ThemeProvider } from '../../context/ThemeContext'
 import Settings from './Settings'
 import { publishReconnected } from '../../utils/live-refresh-events'
 
-const { auth, apiGet, apiPut } = vi.hoisted(() => ({
-  auth: { user: null }, apiGet: vi.fn(), apiPut: vi.fn(),
+const { auth, apiGet, api } = vi.hoisted(() => ({
+  auth: { user: null }, apiGet: vi.fn(), api: vi.fn(),
 }))
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => auth }))
-vi.mock('../../utils/api', () => ({ apiGet, apiPut }))
+vi.mock('../../utils/api', () => ({ apiGet, api }))
 vi.mock('../../components/PageGuide', () => ({ default: () => null }))
 vi.mock('../../components/ProfilePhotoControls', () => ({ default: () => null }))
 vi.mock('../../context/ProfilePhotoContext', () => ({
@@ -24,13 +24,13 @@ beforeEach(() => {
   auth.user = { emp_id: 'SELF-1', first_name: 'Sample', last_name: 'User', role: 'Employee', email: 'account@sample.org' }
   record = {
     emp_id: 'SELF-1', first_name: 'Sample', last_name: 'User', department: 'Sample Department', position: 'Analyst',
-    pds: { email: 'contact@sample.org', mobile_no: '+639171234567', telephone_no: '02 1234 5678',
+    pds: { email: 'contact@sample.org', mobile_no: '+639171234567', telephone_no: '(034) 433-7788',
       date_of_birth: '1990-01-01', education: [{ level: 'College', school_name: 'Original College' }] },
   }
   apiGet.mockImplementation(async () => record)
-  apiPut.mockImplementation(async (endpoint, payload) => {
-    record = { ...record, ...payload }
-    return { message: 'Employee updated successfully.' }
+  api.mockImplementation(async (endpoint, { body }) => {
+    record = { ...record, pds: { ...record.pds, ...body } }
+    return { message: 'Contact details updated.', contact: body }
   })
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -61,19 +61,21 @@ test.each(['Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Au
   expect(screen.getByRole('link', { name: 'Change appearance' }).getAttribute('href')).toBe('/settings/appearance')
 })
 
-test('saves contact details against the latest PDS, preserves other sections, and reloads persisted values', async () => {
+test('saves only contact fields through the contact endpoint and reloads persisted values', async () => {
   open()
   await ready()
-  record = { ...record, pds: { ...record.pds, education: [{ level: 'College', school_name: 'Latest College' }] } }
+  expect(screen.getByLabelText('Telephone / landline').value).toBe('+63344337788')
   edit('PDS contact email', ' new@sample.org ')
   edit('Mobile number', ' 09181234567 ')
   save()
   await screen.findByText('Your contact details have been saved.')
-  expect(apiPut).toHaveBeenCalledTimes(1)
-  expect(apiPut).toHaveBeenCalledWith('/employees/SELF-1', {
-    pds: { ...record.pds, email: 'new@sample.org', mobile_no: '+639181234567' },
+  expect(api).toHaveBeenCalledTimes(1)
+  expect(api).toHaveBeenCalledWith('/employees/SELF-1/contact', {
+    method: 'PATCH',
+    body: { email: 'new@sample.org', mobile_no: '+639181234567', telephone_no: '+63344337788' },
   })
-  expect(record.pds.education[0].school_name).toBe('Latest College')
+  expect(apiGet).toHaveBeenCalledTimes(2)
+  expect(record.pds.education[0].school_name).toBe('Original College')
   expect(record.pds.date_of_birth).toBe('1990-01-01')
   expect(screen.getByLabelText('Mobile number').value).toBe('+639181234567')
   expect(screen.getByRole('button', { name: 'Save contact details' }).matches(':disabled')).toBe(true)
@@ -82,17 +84,28 @@ test('saves contact details against the latest PDS, preserves other sections, an
   expect((await ready()).value).toBe('new@sample.org')
 })
 
-test('invalid contact formats are reported without submitting or clearing input', async () => {
+test('accepts international numbers and strips hyphens while typing', async () => {
   open()
   await ready()
-  edit('PDS contact email', 'not an email')
-  edit('Mobile number', '123')
+  edit('Mobile number', '+1-415-555-2671')
+  expect(screen.getByLabelText('Mobile number').value).toBe('+14155552671')
   save()
-  expect(screen.getByText('Not a valid email address')).toBeTruthy()
-  expect(screen.getByText('Format: 0917-123-4567 or +63-917-123-4567')).toBeTruthy()
+  await screen.findByText('Your contact details have been saved.')
+  expect(record.pds.mobile_no).toBe('+14155552671')
+})
+
+test('invalid contact formats are reported on blur without submitting or clearing input', async () => {
+  open()
+  await ready()
+  edit('PDS contact email', 'asfmkpiasfkm@gmail.asdasd')
+  fireEvent.blur(screen.getByLabelText('PDS contact email'))
+  expect(screen.getByText(/"\.asdasd" is not a recognized email domain ending/)).toBeTruthy()
+  edit('Mobile number', '+6391712345')
+  save()
+  expect(screen.getByText(/Not a valid Philippines \(\+63\) number/)).toBeTruthy()
   expect(screen.getByLabelText('PDS contact email').getAttribute('aria-invalid')).toBe('true')
-  expect(screen.getByLabelText('Mobile number').value).toBe('123')
-  expect(apiPut).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('Mobile number').value).toBe('+6391712345')
+  expect(api).not.toHaveBeenCalled()
   expect(apiGet).toHaveBeenCalledTimes(1)
 })
 
@@ -114,7 +127,7 @@ test('cancel restores saved details without a write', async () => {
   edit('Mobile number', '09181234567')
   fireEvent.click(screen.getByRole('button', { name: 'Cancel changes' }))
   expect(screen.getByLabelText('Mobile number').value).toBe('+639171234567')
-  expect(apiPut).not.toHaveBeenCalled()
+  expect(api).not.toHaveBeenCalled()
 })
 
 test('refreshes profile data after reconnection without overwriting edited contact details', async () => {
@@ -127,7 +140,7 @@ test('refreshes profile data after reconnection without overwriting edited conta
   await waitFor(() => expect(screen.getByLabelText('PDS contact email').value).toBe('draft@sample.org'))
   expect(screen.getByLabelText('Mobile number').value).toBe('+639171234567')
   fireEvent.click(screen.getByRole('button', { name: 'Cancel changes' }))
-  expect(screen.getByLabelText('Mobile number').value).toBe('09189999999')
+  expect(screen.getByLabelText('Mobile number').value).toBe('+639189999999')
 })
 
 test('a reconnect response started before saving cannot replace the saved profile', async () => {
@@ -146,13 +159,13 @@ test('a reconnect response started before saving cannot replace the saved profil
 })
 
 test('failed saves keep the draft and do not display success', async () => {
-  apiPut.mockRejectedValueOnce(new Error('Connection lost'))
+  api.mockRejectedValueOnce(new TypeError('Failed to fetch'))
   open()
   await ready()
-  edit('Telephone / landline', 'New telephone')
+  edit('Telephone / landline', '0344337799')
   save()
   expect((await screen.findByRole('alert')).textContent).toContain('could not be saved')
-  expect(screen.getByLabelText('Telephone / landline').value).toBe('New telephone')
+  expect(screen.getByLabelText('Telephone / landline').value).toBe('0344337799')
   expect(screen.queryByText('Your contact details have been saved.')).toBeNull()
   expect(console.error).toHaveBeenCalled()
 })
@@ -170,39 +183,40 @@ test('profile load failures have a working retry', async () => {
 test('a committed save with a failed reload is not mistaken for a failed write', async () => {
   open()
   await ready()
-  edit('Telephone / landline', 'New telephone')
-  apiGet.mockResolvedValueOnce(record).mockRejectedValueOnce(new Error('Reload failed'))
+  edit('Telephone / landline', '0344337799')
+  apiGet.mockRejectedValueOnce(new Error('Reload failed'))
   save()
   expect((await screen.findByRole('alert')).textContent).toContain('were saved, but the updated profile could not be loaded')
   expect(screen.getByRole('button', { name: 'Save contact details' }).matches(':disabled')).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: 'Reload profile' }))
-  expect((await screen.findByLabelText('Telephone / landline')).value).toBe('New telephone')
-  expect(apiPut).toHaveBeenCalledTimes(1)
+  await waitFor(() => expect(screen.getByLabelText('Telephone / landline').value).toBe('+63344337799'))
+  expect(api).toHaveBeenCalledTimes(1)
 })
 
-test('an existing invalid PDS is not silently changed by a contact-only save', async () => {
+test('server rejections are shown and nothing else in the PDS is sent', async () => {
   record.pds.tin_no = 'invalid'
+  api.mockRejectedValueOnce(new Error('Your contact details could not be saved because other values in your PDS need HR review. Nothing was saved.'))
   open()
   await ready()
-  edit('Telephone / landline', 'New telephone')
+  edit('Telephone / landline', '0344337799')
   save()
-  expect((await screen.findByRole('alert')).textContent).toContain('existing PDS needs review')
-  expect(apiPut).not.toHaveBeenCalled()
+  expect((await screen.findByRole('alert')).textContent).toContain('need HR review')
+  expect(Object.keys(api.mock.calls[0][1].body).sort()).toEqual(['email', 'mobile_no', 'telephone_no'])
   expect(record.pds.tin_no).toBe('invalid')
 })
 
 test('a pending save disables editing and prevents duplicate writes', async () => {
   let resolve
-  apiPut.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  api.mockImplementationOnce(() => new Promise(done => { resolve = done }))
   open()
   await ready()
-  edit('Telephone / landline', 'New telephone')
+  edit('Telephone / landline', '0344337799')
   save()
-  await waitFor(() => expect(apiPut).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(api).toHaveBeenCalledTimes(1))
   const pending = screen.getByRole('button', { name: 'Saving...' })
   expect(pending.matches(':disabled')).toBe(true)
   expect(screen.getByLabelText('PDS contact email').matches(':disabled')).toBe(true)
   fireEvent.click(pending)
-  expect(apiPut).toHaveBeenCalledTimes(1)
-  await act(async () => resolve({ message: 'Employee updated successfully.' }))
+  expect(api).toHaveBeenCalledTimes(1)
+  await act(async () => resolve({ message: 'Contact details updated.' }))
 })

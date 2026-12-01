@@ -7,7 +7,7 @@ import { saveBlob } from '../../utils/download'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import PDSForm, { EMPTY_PDS, AddressBlock } from './PDSForm'
-import { fieldError, sanitizePDSForm } from '../../utils/pdsValidation'
+import { fieldError, formatPDSInput, pdsInputMaxLength, sanitizePDSForm } from '../../utils/pdsValidation'
 import EmployeeDocumentFolders from '../documents/EmployeeDocumentFolders'
 import { documentsTabLabel } from '../../modules/compliance-records/document-rules'
 import { applyPlantillaSelection } from '../../modules/core-hr/plantilla-assignment'
@@ -639,8 +639,10 @@ export default function EmployeeDetail() {
               )}
 
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>Contact</p></div>
-              <div className="form-group"><label>19. Telephone No.</label>{canEditPds?<input value={pds.telephone_no} onChange={e=>setPDS('telephone_no',e.target.value)}/>:<p>{pds.telephone_no||'—'}</p>}</div>
-              <div className="form-group"><label>20. Mobile No.</label>{canEditPds?<input value={pds.mobile_no} onChange={e=>setPDS('mobile_no',e.target.value)}/>:<p>{pds.mobile_no||'—'}</p>}</div>
+              {[['telephone_no','19. Telephone No.'],['mobile_no','20. Mobile No.']].map(([key,label])=><div className="form-group" key={key}><label htmlFor={`employee-pds-${key}`}>{label}</label>{canEditPds?<>
+                <input id={`employee-pds-${key}`} type="tel" inputMode="tel" value={pds[key]||''} maxLength={pdsInputMaxLength(key)} onChange={e=>setPDS(key,formatPDSInput(key,e.target.value))} aria-invalid={!!fieldError(key,pds[key])}/>
+                {fieldError(key,pds[key])&&<small style={{color:'var(--danger, #dc3545)'}}>{fieldError(key,pds[key])}</small>}
+              </>:<p>{pds[key]||'—'}</p>}</div>)}
 
               <div style={{gridColumn:'span 2'}}><hr style={{margin:'12px 0',borderColor:'var(--border)'}}/><p style={{fontWeight:600,fontSize:13,margin:'0 0 8px'}}>17. Residential Address</p></div>
               <AddressBlock addr={pds.residential_address} editing={canEditPds} onChange={(k,v)=>setAddr('residential_address',k,v)}/>

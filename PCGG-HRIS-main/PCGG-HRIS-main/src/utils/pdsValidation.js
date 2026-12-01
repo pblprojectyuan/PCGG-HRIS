@@ -9,8 +9,9 @@
  * Hotfix policy: invalid values are *cleared*, not just flagged — see
  * `sanitizePDSForm`, used by EmployeeDetail's Save handler.
  *
- * Telephone/landline numbers remain flexible free text.
+ * Telephone and mobile numbers are validated internationally (see contactValidation.js).
  */
+import { EMAIL_REGEX, PHONE_INPUT_MAX_LENGTH, emailError, normalizeStoredPhone, phoneError, sanitizePhoneInput } from './contactValidation'
 
 export const REGEX = {
   TIN: /^\d{9,12}$/,
@@ -22,8 +23,7 @@ export const REGEX = {
   // UMID Common Reference Number (CRN) — 12 digits, format ####-#######-#
   UMID: /^\d{4}-\d{7}-\d{1}$/,
   PCN: /^(?:\d{16}|\d{4}(?:[- ]\d{4}){3})$/,
-  MOBILE: /^(?:\+63|0)9\d{9}$/,
-  EMAIL: /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$/,
+  EMAIL: EMAIL_REGEX,
   YEAR: /^\d{4}$/,
   // Units Earned — numeric/decimal only, non-negative (e.g. "3", "18", "45.5")
   UNITS: /^\d+(\.\d+)?$/,
@@ -33,7 +33,7 @@ export const NAME_EXTENSIONS = ['', 'Jr.', 'Sr.', 'I', 'II', 'III', 'IV', 'Other
 // Display labels for the Name Extension dropdown (stored value stays 'Other').
 export const NAME_EXTENSION_LABELS = { '': 'N/A', Other: 'Other (3rd, 4th, 5th, etc.)' }
 export const CITIZENSHIP_TYPES = ['Filipino', 'Dual Citizenship', 'Other']
-const BLOCKED_TLDS = new Set(['con', 'cim', 'comm', 'gmial', 'yaho', 'test', 'invalid', 'example'])
+const PHONE_KEYS = new Set(['mobile_no', 'telephone_no'])
 
 function isBlank(v) { return v === undefined || v === null || v === '' }
 
@@ -43,8 +43,8 @@ const INPUT_GROUPS = {
 }
 
 export function formatPDSInput(key, value) {
-  const international = key === 'mobile_no' && String(value).trimStart().startsWith('+')
-  const groups = key === 'mobile_no' ? (international ? [2, 3, 3, 4] : [4, 3, 4]) : INPUT_GROUPS[key]
+  if (PHONE_KEYS.has(key)) return sanitizePhoneInput(value)
+  const groups = INPUT_GROUPS[key]
   if (!groups) return value
   const digits = String(value).replace(/\D/g, '').slice(0, groups.reduce((sum, size) => sum + size, 0))
   let offset = 0
@@ -53,11 +53,11 @@ export function formatPDSInput(key, value) {
     offset += size
     return part
   }).filter(Boolean)
-  return (international ? '+' : '') + parts.join('-')
+  return parts.join('-')
 }
 
 export function pdsInputMaxLength(key) {
-  if (key === 'mobile_no') return 16
+  if (PHONE_KEYS.has(key)) return PHONE_INPUT_MAX_LENGTH
   const groups = INPUT_GROUPS[key]
   return groups ? groups.reduce((sum, size) => sum + size, 0) + groups.length - 1 : undefined
 }
@@ -83,10 +83,6 @@ export function updateFormattedPDSInput(key, event, previous, setValue) {
     }
     requestAnimationFrame(() => { if (document.activeElement === input) input.setSelectionRange(position, position) })
   }
-}
-
-function mobileDigits(value) {
-  return String(value).trim().replace(/[\s()-]/g, '')
 }
 
 function parseDate(value) {
@@ -116,27 +112,22 @@ export function fieldError(key, value) {
     case 'agency_employee_no': return REGEX.AGENCY_NO.test(value) ? '' : '4-20 letters/numbers'
     case 'umid_id': return REGEX.UMID.test(value) ? '' : 'Format: 0000-0000000-0 (12-digit CRN)'
     case 'philsys_no': return REGEX.PCN.test(String(value).trim()) ? '' : 'Must contain 16 digits (e.g. 1234-5678-9012-3456)'
-    case 'mobile_no': return REGEX.MOBILE.test(mobileDigits(value)) ? '' : 'Format: 0917-123-4567 or +63-917-123-4567'
+    case 'mobile_no': return phoneError(value, 'mobile')
+    case 'telephone_no': return phoneError(value, 'telephone')
     case 'height_cm': {
       const h = Number(value)
       return (isNaN(h) || h < 50 || h > 250) ? 'Must be between 50 and 250 cm' : ''
     }
     case 'units_earned': return REGEX.UNITS.test(value) ? '' : 'Numbers only (e.g. 3, 18, 45.5)'
-    case 'email': {
-      if (!REGEX.EMAIL.test(value)) return 'Not a valid email address'
-      const tld = value.split('.').pop().toLowerCase()
-      return BLOCKED_TLDS.has(tld) ? `Invalid or misspelled domain (.${tld})` : ''
-    }
+    case 'email': return emailError(value)
     default: return ''
   }
 }
 
-/** Normalizes a mobile number to E.164, or returns the raw value if invalid (caller should clear it). */
+/** Normalizes a mobile number from any country to E.164, or returns the raw value if invalid (caller should clear it). */
 export function normalizeMobile(value) {
   if (isBlank(value)) return value
-  const normalized = mobileDigits(value)
-  if (!REGEX.MOBILE.test(normalized)) return value
-  return normalized.startsWith('0') ? `+63${normalized.slice(1)}` : normalized
+  return normalizeStoredPhone(value, 'mobile') || value
 }
 
 /** Sanitizes a `{ name_extension, name_extension_other }`-shaped object (self, father, spouse, mother). */
@@ -220,13 +211,14 @@ export function sanitizePDSForm(pdsInput) {
     pds.dual_citizenship_country = ''
   }
 
-  // Mobile (validated + normalized). Telephone/landline: free text, no validation.
-  if (!isBlank(pds.mobile_no)) {
-    if (fieldError('mobile_no', pds.mobile_no)) {
-      changes.push(`Mobile No. "${pds.mobile_no}" is not a valid Philippine mobile number. Field cleared.`)
-      pds.mobile_no = ''
-    } else {
-      pds.mobile_no = normalizeMobile(pds.mobile_no)
+  // Mobile and telephone: validated internationally + normalized to E.164.
+  for (const [key, kind, label] of [['mobile_no', 'mobile', 'Mobile No.'], ['telephone_no', 'telephone', 'Telephone No.']]) {
+    if (isBlank(pds[key])) continue
+    const normalized = normalizeStoredPhone(pds[key], kind)
+    if (normalized) pds[key] = normalized
+    else {
+      changes.push(`${label} "${pds[key]}" is not a valid ${kind} number with a valid country code. Field cleared.`)
+      pds[key] = ''
     }
   }
 
