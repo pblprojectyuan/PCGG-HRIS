@@ -33,7 +33,7 @@ export default function Appearance() {
                 </span>
                 <span className="appearance-option-heading">
                   <input type="radio" name="workspace-theme" aria-label={option.name} value={option.id} checked={theme === option.id}
-                    onChange={() => setTheme(option.id)} onClick={() => { if (theme === option.id && error) setTheme(option.id) }} />
+                    onChange={event => setTheme(option.id, event.currentTarget)} onClick={event => { if (theme === option.id && error) setTheme(option.id, event.currentTarget) }} />
                   <span>{option.name}</span>
                 </span>
                 <span className="appearance-option-description">{option.description}</span>
@@ -49,8 +49,8 @@ export default function Appearance() {
         <div className="card-body">
           <h3>Same system, your preferred finish</h3>
           <p>Classic, Soft Navy, and Deep Navy use light reading areas; Dark uses a low-glare dark workspace. Dashboard chart colors, official forms, printouts and record data stay unchanged.</p>
-          <p>Switching uses a gentle color fade. If your device requests reduced motion, changes are instant.</p>
-          <button type="button" className="btn btn-secondary" onClick={() => setTheme('classic')}>Restore Classic theme</button>
+          <p>Switching reveals the new theme with a one-second ripple from the option you select. If your device requests reduced motion, changes are instant.</p>
+          <button type="button" className="btn btn-secondary" onClick={event => setTheme('classic', event.currentTarget)}>Restore Classic theme</button>
         </div>
       </div>
     </>

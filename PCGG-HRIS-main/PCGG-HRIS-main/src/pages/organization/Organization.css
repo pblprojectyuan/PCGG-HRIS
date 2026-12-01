@@ -6,8 +6,8 @@
 }
 
 :root[data-theme="dark"] {
-  --table-gray-border: #344253;
-  --table-gray-hover: #1b2430;
+  --table-gray-border: #263140;
+  --table-gray-hover: #121922;
 }
 
 /* ----- Gray body scheme (Organizational Structure divisions, roster) -----

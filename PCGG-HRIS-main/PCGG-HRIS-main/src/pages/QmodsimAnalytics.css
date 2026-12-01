@@ -132,19 +132,19 @@
 
 [data-theme="dark"] .qmodsim-provenance,
 [data-theme="dark"] .qmodsim-result dt {
-  color: #a7b4c5;
+  color: var(--text-muted);
 }
 
 [data-theme="dark"] .qmodsim-result,
 [data-theme="dark"] .qmodsim-table-wrap th,
 [data-theme="dark"] .qmodsim-table-wrap td {
-  border-color: #344253;
+  border-color: var(--border);
 }
 
 [data-theme="dark"] .qmodsim-inputs pre {
-  background: #111827;
-  border-color: #344253;
-  color: #dbe4ef;
+  background: var(--surface2);
+  border-color: var(--border);
+  color: var(--text);
 }
 
 @media (max-width: 1100px) {

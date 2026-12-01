@@ -208,12 +208,12 @@ describe('dashboard modules', () => {
     await screen.findByText('Sample Reyes')
     const forecast = charts.find(chart => chart.data.datasets.some(item => item.label === 'Retiring Employees'))
     expect(forecast.data.datasets[0].borderColor).toBe('#64b1e4')
-    expect(forecast.data.datasets[0].pointBackgroundColor).toBe('#161d27')
-    expect(forecast.options.scales.y.ticks.color).toBe('#a7b4c5')
-    expect(forecast.options.scales.y.grid.color).toBe('#344253')
+    expect(forecast.data.datasets[0].pointBackgroundColor).toBe('#0c1118')
+    expect(forecast.options.scales.y.ticks.color).toBe('#c6d0dc')
+    expect(forecast.options.scales.y.grid.color).toBe('#263140')
     const pie = charts.find(chart => chart.data.labels.includes('Female'))
-    expect(pie.data.datasets[0].borderColor).toBe('#161d27')
-    expect(pie.options.plugins.workforcePieDepth).toEqual({ label: '#a7b4c5', line: '#4e5f73' })
+    expect(pie.data.datasets[0].borderColor).toBe('#0c1118')
+    expect(pie.options.plugins.workforcePieDepth).toEqual({ label: '#c6d0dc', line: '#4e5f73' })
   })
 
   test('Analytics uses recorded data without a demo toggle', async () => {

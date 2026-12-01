@@ -56,30 +56,27 @@
   border: 1px solid #cbd5e1;
   --preview-navy: #0b2e59;
   --preview-bg: #f8fafc;
-  --preview-sidebar: #071f3b;
 }
 
 .appearance-preview--soft {
   --preview-navy: #163d70;
   --preview-bg: #eaf0f8;
-  --preview-sidebar: #102b50;
 }
 
 .appearance-preview--deep {
   --preview-navy: #002366;
   --preview-bg: #f1f4fa;
-  --preview-sidebar: #061632;
 }
 
 .appearance-preview--dark {
-  --preview-navy: #24598d;
-  --preview-bg: #0d1117;
-  --preview-sidebar: #091a2b;
+  --preview-navy: #08111c;
+  --preview-bg: #06080c;
 }
 
+/* Sidebar and header share one colour, matching the live layout. */
 .appearance-preview-sidebar {
   width: 22%;
-  background: var(--preview-sidebar);
+  background: var(--preview-navy);
   border-top: 5px solid #e1ad01;
 }
 
@@ -105,8 +102,8 @@
 }
 
 .appearance-preview--dark .appearance-preview-card {
-  border-color: #344253;
-  background: #202a37;
+  border-color: #263140;
+  background: #0c1118;
 }
 
 .appearance-preview-line {

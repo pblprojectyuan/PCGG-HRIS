@@ -84,9 +84,9 @@ test('dark appearance recolors the attendance chart canvas', () => {
   render(<AttendanceAnalytics demo employees={employees} />, { wrapper: ThemeProvider })
   const chart = charts.at(-1)
   expect(chart.data.datasets.map(item => item.backgroundColor)).toEqual(['#64b1e4', '#e4849e'])
-  expect(chart.options.scales.y.ticks.color).toBe('#a7b4c5')
-  expect(chart.options.scales.y.grid.color).toBe('#344253')
-  expect(chart.options.plugins.legend.labels.color).toBe('#a7b4c5')
+  expect(chart.options.scales.y.ticks.color).toBe('#c6d0dc')
+  expect(chart.options.scales.y.grid.color).toBe('#263140')
+  expect(chart.options.plugins.legend.labels.color).toBe('#c6d0dc')
 })
 
 test('half-month and custom dates apply only on Done; filters update locally', () => {

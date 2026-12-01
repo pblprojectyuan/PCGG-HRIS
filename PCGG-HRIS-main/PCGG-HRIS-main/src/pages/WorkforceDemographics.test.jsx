@@ -32,7 +32,7 @@ test('wave charts update their canvas colors when the appearance changes', () =>
   for (const [theme, text, grid] of [
     ['soft', '#52657e', '#ccd7e6'],
     ['deep', '#4a5e79', '#becbde'],
-    ['dark', '#a7b4c5', '#344253'],
+    ['dark', '#c6d0dc', '#263140'],
   ]) {
     fireEvent.click(screen.getByRole('button', { name: theme }))
     expect(employmentChart().options.scales.y.ticks.color).toBe(text)
@@ -41,9 +41,9 @@ test('wave charts update their canvas colors when the appearance changes', () =>
     expect(ageChart().options.scales.x.grid.color).toBe(grid)
     expect(employmentChart().data.datasets[0].borderColor).not.toBe(classic)
   }
-  expect(employmentChart().data.datasets[0].pointBackgroundColor).toBe('#161d27')
-  expect(charts.filter(chart => chart.type === 'pie').at(-1).data.datasets[0].borderColor).toBe('#161d27')
-  expect(charts.filter(chart => chart.type === 'pie').at(-1).options.plugins.workforcePieDepth.label).toBe('#a7b4c5')
+  expect(employmentChart().data.datasets[0].pointBackgroundColor).toBe('#0c1118')
+  expect(charts.filter(chart => chart.type === 'pie').at(-1).data.datasets[0].borderColor).toBe('#0c1118')
+  expect(charts.filter(chart => chart.type === 'pie').at(-1).options.plugins.workforcePieDepth.label).toBe('#c6d0dc')
   expect(charts.filter(chart => chart.type === 'pie').at(-1).data.datasets[0].backgroundColor[0]).not.toBe(classicPie)
   fireEvent.click(screen.getByRole('button', { name: 'classic' }))
   expect(employmentChart().data.datasets[0].borderColor).toBe(classic)

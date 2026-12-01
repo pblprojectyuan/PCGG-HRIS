@@ -357,9 +357,14 @@ current code and does not replace the canonical specifications.
   rendering and synchronizes other tabs. This is a shared-browser preference,
   not an account/server/device-synced setting. Blocked storage is logged and shown
   on Appearance; selecting the theme again retries saving.
-- Color changes fade for 300ms with cleanup after 350ms. Reduced-motion requests
-  skip the fade; rapid switches/unmount clear pending cleanup. Screen-only
-  palette overrides leave print tokens and dashboard chart colors unchanged.
+- Theme switches use the View Transitions API: the new theme is revealed by a
+  1000ms circular clip-path ripple (`cubic-bezier(0.65, 0, 0.35, 1)`, no delay)
+  from the selected control; the snapshot layer has `pointer-events: none`.
+  Without View Transitions, every element (sidebar, topbar, portals, content)
+  cross-fades with one shared 1000ms timing and zero delay, cleaned up after
+  1050ms. Reduced-motion requests apply instantly; rapid switches/unmount clear
+  pending cleanup. The sidebar and topbar share the `--chrome-bg` token in every
+  theme. Screen-only palette overrides leave print tokens unchanged.
 - Native radio cards, keyboard focus, responsive previews, reset and the page
   guide are included. Automated coverage checks initialization, invalid saved
   values, persistence, reset, storage errors, cross-tab updates, motion cleanup

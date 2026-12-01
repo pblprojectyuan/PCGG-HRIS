@@ -486,10 +486,12 @@ change PDS contact details, account email, roles or biometric device enrollment.
 
 Open **Settings > Appearance** and select **Classic**, **Soft Navy** or
 **Deep Navy**. These are similar navy/gold variants with light reading areas,
-not dark-mode themes. Changes apply immediately with a short color fade;
-reduced-motion preferences disable the fade. **Restore Classic theme** returns
-the original palette. Dashboard chart palettes and official print colors remain
-unchanged.
+not dark-mode themes; **Dark** is a low-glare dark workspace. Changes are
+revealed with a one-second ripple from the selected option (a synchronized
+one-second color fade in browsers without View Transitions); reduced-motion
+preferences apply changes instantly. The sidebar and top bar always share the
+same color. **Restore Classic theme** returns the original palette. Official
+print colors remain unchanged.
 
 The preference persists in this browser's local storage and synchronizes between
 open tabs on this origin. It is not account-specific and does not follow users

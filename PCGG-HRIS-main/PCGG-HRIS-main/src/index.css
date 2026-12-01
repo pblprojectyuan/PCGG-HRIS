@@ -33,6 +33,11 @@
   --sidebar-w: 240px;
   --sidebar-w-collapsed: 72px;
   --header-h: 120px;
+  /* Shared sidebar + topbar background; both always use this one token. */
+  --chrome-bg: var(--primary);
+  /* Theme switch timing (ripple reveal and fallback color fade). */
+  --theme-transition-duration: 1000ms;
+  --theme-transition-easing: cubic-bezier(0.65, 0, 0.35, 1);
   --bg-primary: var(--surface);
   --bg-secondary: var(--surface2);
   --bg-hover: var(--surface2);
@@ -98,16 +103,17 @@
     color-scheme: dark;
     --primary: #24598d;
     --primary-light: #3476b6;
-    --primary-dark: #091a2b;
+    --primary-dark: #050c14;
+    --chrome-bg: #08111c;
     --accent: #e6c45f;
     --accent-light: #f0d889;
-    --bg: #0d1117;
-    --surface: #161d27;
-    --surface2: #202a37;
-    --border: #344253;
-    --text: #e6edf5;
-    --text-muted: #a7b4c5;
-    --text-light: #8493a6;
+    --bg: #06080c;
+    --surface: #0c1118;
+    --surface2: #141b24;
+    --border: #263140;
+    --text: #f5f8fc;
+    --text-muted: #c6d0dc;
+    --text-light: #a5b2c2;
     --success: #4ade80;
     --success-bg: #123a2a;
     --warning: #fbbf24;
@@ -129,8 +135,18 @@
 
   :root[data-theme="dark"] .breadcrumb a,
   :root[data-theme="dark"] .demo-cred-id {
-    color: #9dc7f2;
+    color: #b4d6f7;
   }
+
+  /* Lighter navigation text on the darker dark-mode chrome. */
+  :root[data-theme="dark"] .sidebar-link { color: rgba(255, 255, 255, 0.88); }
+  :root[data-theme="dark"] .sidebar-sublink { color: rgba(255, 255, 255, 0.8); }
+  :root[data-theme="dark"] .sidebar-section-label { color: rgba(255, 255, 255, 0.58); }
+  :root[data-theme="dark"] .sidebar-brand-text p,
+  :root[data-theme="dark"] .sidebar-expand-btn { color: rgba(255, 255, 255, 0.72); }
+  :root[data-theme="dark"] .sidebar-link:hover,
+  :root[data-theme="dark"] .sidebar-link.active,
+  :root[data-theme="dark"] .sidebar-expand-btn:hover { color: #ffffff; }
 
   :root[data-theme="dark"] .page-guide-modal {
     background: var(--surface);
@@ -138,7 +154,7 @@
   }
 
   :root[data-theme="dark"] .page-guide-modal-header {
-    background: linear-gradient(135deg, #172b3b 0%, #1b3045 100%);
+    background: linear-gradient(135deg, #0d1822 0%, #111f2d 100%);
   }
 
   :root[data-theme="dark"] .page-guide-modal-header h2,
@@ -151,13 +167,35 @@
     color: var(--text);
   }
 
-  :root.theme-changing body,
-  :root.theme-changing .app-layout *,
-  :root.theme-changing .app-layout *::before,
-  :root.theme-changing .app-layout *::after {
-    transition-property: background-color, color, border-color, box-shadow !important;
-    transition-duration: 300ms !important;
-    transition-timing-function: ease !important;
+  /* Fallback when the View Transitions API is unavailable: every element,
+     including the sidebar, topbar, portals and main layout, fades with one
+     shared duration/easing and no delay so nothing updates out of step. */
+  :root.theme-changing,
+  :root.theme-changing *,
+  :root.theme-changing *::before,
+  :root.theme-changing *::after {
+    transition-property: background-color, color, border-color, box-shadow, fill, stroke !important;
+    transition-duration: var(--theme-transition-duration) !important;
+    transition-timing-function: var(--theme-transition-easing) !important;
+    transition-delay: 0s !important;
+  }
+
+  /* View Transitions ripple: the new theme is revealed by a circle animated
+     from ThemeContext. The snapshots never block clicks. */
+  ::view-transition {
+    pointer-events: none;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
+  ::view-transition-group(root) {
+    animation-duration: var(--theme-transition-duration);
+    animation-timing-function: var(--theme-transition-easing);
+    animation-delay: 0s;
   }
 }
 
@@ -238,7 +276,7 @@ textarea {
 /* ===== Sidebar ===== */
 .sidebar {
   width: var(--sidebar-w);
-  background: var(--primary-dark);
+  background: var(--chrome-bg);
   position: fixed;
   top: 0;
   left: 0;
@@ -535,7 +573,7 @@ textarea {
   left: var(--sidebar-w);
   right: 0;
   height: var(--header-h);
-  background: var(--primary);
+  background: var(--chrome-bg);
   border-bottom: 3px solid var(--accent);
   display: flex;
   align-items: center;
@@ -2350,10 +2388,10 @@ tbody tr:hover .doc-folder-icon,
     scroll-behavior: auto !important;
   }
 
-  :root.theme-changing body,
-  :root.theme-changing .app-layout *,
-  :root.theme-changing .app-layout *::before,
-  :root.theme-changing .app-layout *::after {
+  :root.theme-changing,
+  :root.theme-changing *,
+  :root.theme-changing *::before,
+  :root.theme-changing *::after {
     transition: none !important;
   }
 }

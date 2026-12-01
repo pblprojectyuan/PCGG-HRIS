@@ -1,6 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 
 export const THEME_STORAGE_KEY = 'hris_appearance'
+export const THEME_TRANSITION_MS = 1000
+const THEME_TRANSITION_EASING = 'cubic-bezier(0.65, 0, 0.35, 1)'
 export const THEMES = [
   { id: 'classic', name: 'Classic', description: 'The original light workspace with navy and gold accents.' },
   { id: 'soft', name: 'Soft Navy', description: 'A softer blue-tinted workspace with the same navy and gold identity.' },
@@ -24,22 +27,59 @@ export function initializeTheme() {
   document.documentElement.dataset.theme = readPreference().theme
 }
 
+const prefersReducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** Ripple origin: the centre of the control that triggered the change, or the viewport centre. */
+function rippleOrigin(origin) {
+  const rect = origin?.getBoundingClientRect?.()
+  const x = rect ? rect.left + rect.width / 2 : window.innerWidth / 2
+  const y = rect ? rect.top + rect.height / 2 : window.innerHeight / 2
+  const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))
+  return { x, y, radius }
+}
+
 export function ThemeProvider({ children }) {
   const [preference, setPreference] = useState(readPreference)
   const transitionTimer = useRef(null)
 
-  const applyTheme = (theme, animate) => {
+  /**
+   * Applies the theme attribute and React state in one step. With the View
+   * Transitions API, the new theme is revealed by a 1s circular ripple from
+   * `origin`; otherwise all elements cross-fade together over the same 1s.
+   */
+  const applyTheme = (theme, next, animate, origin) => {
     const root = document.documentElement
+    const commit = () => {
+      root.dataset.theme = theme
+      flushSync(() => setPreference(next))
+    }
     clearTimeout(transitionTimer.current)
     root.classList.remove('theme-changing')
-    if (animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      root.classList.add('theme-changing')
-      transitionTimer.current = setTimeout(() => root.classList.remove('theme-changing'), 350)
+    if (!animate || prefersReducedMotion()) { commit(); return }
+
+    if (typeof document.startViewTransition === 'function') {
+      const { x, y, radius } = rippleOrigin(origin)
+      try {
+        const transition = document.startViewTransition(commit)
+        transition.ready.then(() => {
+          root.animate(
+            { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+            { duration: THEME_TRANSITION_MS, easing: THEME_TRANSITION_EASING, pseudoElement: '::view-transition-new(root)' },
+          )
+        }).catch(() => {})
+        transition.finished?.catch(() => {})
+        return
+      } catch (error) {
+        console.error('Theme ripple unavailable; using color fade:', error)
+      }
     }
-    root.dataset.theme = theme
+
+    root.classList.add('theme-changing')
+    commit()
+    transitionTimer.current = setTimeout(() => root.classList.remove('theme-changing'), THEME_TRANSITION_MS + 50)
   }
 
-  const setTheme = theme => {
+  const setTheme = (theme, origin) => {
     if (!isTheme(theme)) throw new Error('Unsupported appearance theme.')
     let error = ''
     try {
@@ -48,8 +88,7 @@ export function ThemeProvider({ children }) {
       console.error('Unable to save appearance preference:', cause)
       error = 'Theme applied, but this browser could not save it. Allow local storage and select the theme again to retry.'
     }
-    applyTheme(theme, theme !== preference.theme)
-    setPreference({ theme, error })
+    applyTheme(theme, { theme, error }, theme !== preference.theme, origin)
   }
 
   useEffect(() => {
@@ -69,8 +108,7 @@ export function ThemeProvider({ children }) {
       }
       if (event.storageArea !== storage) return
       const theme = isTheme(event.newValue) ? event.newValue : 'classic'
-      applyTheme(theme, true)
-      setPreference({ theme, error: '' })
+      applyTheme(theme, { theme, error: '' }, true)
     }
     window.addEventListener('storage', onStorage)
     return () => {
