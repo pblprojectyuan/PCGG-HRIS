@@ -224,6 +224,7 @@
 .dashboard-request-card .employee-table-controls { grid-column: 2; grid-row: 1; justify-self: end; }
 .dashboard-request-card .employee-table-count { grid-column: 2; grid-row: 2; justify-self: end; }
 .dashboard-request-card .employee-table-date-note { grid-column: 1 / -1; grid-row: 3; }
+.dashboard-request-card .employee-table .employee-table-scroll { overscroll-behavior: auto; }
 
 .dashboard-request-card {
   margin: 0;
