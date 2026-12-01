@@ -1,7 +1,7 @@
 # Security Audit & Remediation — 2026-09-28
 
 > **Point-in-time audit (2026-09-28).** Historical evidence of what was found
-> then — not the living spec. Current security rules: AGENTS.md §5; current
+> then — not the living spec. Current security rules: docs/setup/AGENTS.md §5; current
 > route guards: `scripts/check-conformance.sh` check 8.
 
 Scope: full codebase review of the PCGG HRIS (Express API + React SPA + PostgreSQL)
@@ -60,7 +60,7 @@ whitelists, not request data.
 - **Shared default password `pcgg1234`** in `server/routes/employees.js`
   (POST `/` fallback) and `server/seed-*.js` — kept per project decision;
   a `TODO(security)` comment marks the site, and the pre-production checklist
-  in `AGENTS.md` requires replacing it with random temp passwords or forced
+  in `docs/setup/AGENTS.md` requires replacing it with random temp passwords or forced
   first-login reset before full-scale deployment.
 
 ## Requires manual follow-up

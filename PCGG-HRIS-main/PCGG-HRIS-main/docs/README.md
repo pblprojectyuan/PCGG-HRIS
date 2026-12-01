@@ -3,6 +3,20 @@
 This repository contains the HRIS application under `PCGG-HRIS-main/PCGG-HRIS-main`
 and the QMODSIM mathematical models under `qmodsim/`.
 
+## Documentation
+
+Documentation is grouped by topic under this folder:
+
+- [System overview and current state](system/README.md)
+- [Deployment guides](deployment/)
+- [Security reviews](security/)
+- [Product requirements](product/)
+- [Architecture documentation](architecture/)
+- [Technical guides](guides/)
+- [QMODSIM documentation](qmodsim/)
+- [Setup references and agent instructions](setup/)
+- [API documentation](api/)
+
 ## Run locally on Windows
 
 Use only the fictional demo database for local development. Never use
@@ -77,7 +91,7 @@ npm run dev -- --host 127.0.0.1
 Open [http://localhost:3000](http://localhost:3000). The Vite development
 server proxies `/api` requests to the backend at `http://localhost:3001`.
 Sign in with one of the fictional accounts listed in
-`PCGG-HRIS-main/PCGG-HRIS-main/database/README.md`.
+[the demo database guide](setup/DATABASE-DEMO-DATA.md).
 
 ### 5. Verify the models
 
@@ -91,4 +105,4 @@ The analytics page shows all seven models. M4 risk scenarios and M6
 biometric/entropy metrics are theoretical and generated from synthetic inputs;
 they are not evidence of real incidents, scanner behavior, or deployed security.
 The mathematical checks and their locations are documented in
-`PCGG-HRIS-main/PCGG-HRIS-main/docs/QMODSIM-ANALYTICS.md`.
+[QMODSIM analytics](qmodsim/QMODSIM-ANALYTICS.md).

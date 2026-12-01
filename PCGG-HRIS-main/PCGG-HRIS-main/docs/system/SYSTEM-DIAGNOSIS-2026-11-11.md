@@ -61,7 +61,7 @@ passwords are stored as unique salted bcrypt hashes with cost 12 or greater.
 **Priority:** High for reliability.
 
 **Evidence:** The session restoration handler in
-[`src/context/AuthContext.jsx`](../src/context/AuthContext.jsx) clears stored
+[`src/context/AuthContext.jsx`](../../src/context/AuthContext.jsx) clears stored
 authentication for every failed profile request, not only an explicit
 authentication failure.
 

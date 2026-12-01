@@ -1,7 +1,7 @@
 # PCGG HRIS — Performance Architecture & Optimization Blueprint
 
 Target: single Converge Cloud VPS running the Docker Compose stack in
-[`DEPLOY-CONVERGE.md`](DEPLOY-CONVERGE.md) (NGINX → Node 20/Express → PostgreSQL 18 + Redis).
+[`DEPLOY-CONVERGE.md`](../deployment/DEPLOY-CONVERGE.md) (NGINX → Node 20/Express → PostgreSQL 18 + Redis).
 Date: 2026-10-30. Every number below was measured, not estimated, unless marked
 otherwise (method in §8).
 

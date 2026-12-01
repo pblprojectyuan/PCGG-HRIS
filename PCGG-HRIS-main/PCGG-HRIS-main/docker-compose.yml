@@ -14,7 +14,7 @@
 #
 # Always run through scripts/deploy.sh, or pass the env file explicitly:
 #   docker compose --env-file .env.production up -d
-# See docs/DEPLOY-CONVERGE.md.
+# See docs/deployment/DEPLOY-CONVERGE.md.
 # =============================================================================
 
 name: pcgg-hris
@@ -93,7 +93,7 @@ services:
       NODE_ENV: production
       PORT: "3000"
       TZ: ${TZ:-Asia/Manila}
-      # ---- Node runtime (docs/PERFORMANCE-ARCHITECTURE.md §4.4) ----
+      # ---- Node runtime (docs/architecture/PERFORMANCE-ARCHITECTURE.md §4.4) ----
       # libuv pool (default 4) runs bcrypt, fs, dns.lookup and zlib. The login
       # gate allows 4 concurrent bcrypt(12) hashes, which alone would occupy
       # all 4 threads during a morning login burst and stall static-file and
@@ -188,7 +188,7 @@ services:
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?}
       TZ: ${TZ:-Asia/Manila}
     # Sized for a 2 vCPU / 4 GB VPS shared with the app, NGINX and Redis; scale
-    # the PG_* values with RAM (docs/PERFORMANCE-ARCHITECTURE.md §4.5).
+    # the PG_* values with RAM (docs/architecture/PERFORMANCE-ARCHITECTURE.md §4.5).
     command:
       - postgres
       - -c

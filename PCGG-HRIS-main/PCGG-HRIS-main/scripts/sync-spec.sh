@@ -3,10 +3,10 @@
 #
 # The spec is a fixed set of files, byte-identical in every checkout
 # (AGENTS.md rule 1):
-#   AGENTS.md, docs/PRODUCT.md, docs/api/openapi.yaml
+#   docs/setup/AGENTS.md, docs/product/PRODUCT.md, docs/api/openapi.yaml
 # The canonical copy lives in the checkout that contains a `.spec-canonical`
 # file at its root (today: the 3.2 working tree). Per-checkout facts belong in
-# docs/CURRENT-STATE.md — never in the spec files.
+# docs/system/CURRENT-STATE.md — never in the spec files.
 #
 # Usage (from the project root or anywhere inside the repo):
 #   scripts/sync-spec.sh [path-to-canonical-checkout]
@@ -35,7 +35,7 @@ if [ -z "$MASTER" ]; then
 fi
 
 rc=0
-for f in AGENTS.md docs/PRODUCT.md docs/api/openapi.yaml; do
+for f in docs/setup/AGENTS.md docs/product/PRODUCT.md docs/api/openapi.yaml; do
   if [ ! -f "$MASTER/$f" ]; then
     echo "error: canonical is missing $f" >&2; rc=1; continue
   fi

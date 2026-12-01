@@ -93,7 +93,7 @@ reintroducing legacy assignments or running an inappropriate rollback.
 - Salary Grade management and the salary information still used by active
   payroll and employee workflows.
 - Generic schema migration tooling, including
-  [run-migration.js](../server/run-migration.js).
+  [run-migration.js](../../server/run-migration.js).
 - Historical migration SQL, records, and audit history.
 
 The retired business conversion must not be confused with the schema migrations
@@ -427,11 +427,11 @@ prove complete, immutable coverage of every system action.
 
 | Migration | Purpose |
 |---|---|
-| [add-holiday-auto-calendar.sql](../server/migrations/add-holiday-auto-calendar.sql) | Adds holiday generation metadata and an index; retains existing holidays. |
-| [add-administrative-case-types.sql](../server/migrations/add-administrative-case-types.sql) | Creates the reusable case-type lookup, adds the case-type reference, and backfills missing links. |
-| [link-licenses-to-pds-eligibility.sql](../server/migrations/link-licenses-to-pds-eligibility.sql) | Adds the renewal/PDS reference, assigns missing eligibility IDs, and prevents duplicate employee/eligibility links. |
+| [add-holiday-auto-calendar.sql](../../server/migrations/add-holiday-auto-calendar.sql) | Adds holiday generation metadata and an index; retains existing holidays. |
+| [add-administrative-case-types.sql](../../server/migrations/add-administrative-case-types.sql) | Creates the reusable case-type lookup, adds the case-type reference, and backfills missing links. |
+| [link-licenses-to-pds-eligibility.sql](../../server/migrations/link-licenses-to-pds-eligibility.sql) | Adds the renewal/PDS reference, assigns missing eligibility IDs, and prevents duplicate employee/eligibility links. |
 
-These migrations are registered in [db.js](../server/db.js). The case-type and
+These migrations are registered in [db.js](../../server/db.js). The case-type and
 license/PDS migrations were applied twice successfully in development to check
 idempotence. Existing licenses were not automatically matched during migration.
 PDS JSON entries cannot have a normal relational foreign key, so the application
@@ -472,7 +472,7 @@ substitute for applying these additive migrations.
 
 External clients must stop calling retired endpoints and must not send a
 PDS-only row to an update/delete URL with a null ID. Full endpoint details are
-in [the API endpoint inventory](api/endpoints.md).
+in [the API endpoint inventory](../api/endpoints.md).
 
 ## 6. Practical workflow for HR
 
@@ -570,19 +570,19 @@ The counts above overlap and must not be added together.
 
 ## 9. Implementation references
 
-- [Read-only legacy positions route](../server/routes/positions.js)
-- [Training service](../server/modules/learning-development/training-service.js)
-  and [Training overview](../src/pages/training/TrainingList.jsx)
-- [Holiday rules](../server/modules/attendance/philippine-holiday-calendar.js),
-  [holiday service](../server/modules/attendance/holiday-service.js), and
-  [calendar scheduler](../server/modules/attendance/holiday-calendar-sync.js)
-- [Announcement validation](../server/modules/communications/announcement-service.js)
-- [Administrative case service](../server/modules/compliance-records/administrative-case-service.js)
-- [License service](../server/modules/compliance-records/license-service.js) and
-  [License Renewals page](../src/pages/licenses/LicenseManager.jsx), with
-  [frontend renewal date validation](../src/modules/compliance-records/license-validation.js)
-- [Employee update protections](../server/modules/core-hr/employee-update-service.js)
-  and [PDS sanitization](../server/utils/pdsValidation.js)
-- [SALN service](../server/modules/compliance-records/saln-service.js) and
-  [Audit Trail service](../server/modules/reporting/audit-trail-service.js)
-- [Current checkout notes](CURRENT-STATE.md) and [API inventory](api/endpoints.md)
+- [Read-only legacy positions route](../../server/routes/positions.js)
+- [Training service](../../server/modules/learning-development/training-service.js)
+  and [Training overview](../../src/pages/training/TrainingList.jsx)
+- [Holiday rules](../../server/modules/attendance/philippine-holiday-calendar.js),
+  [holiday service](../../server/modules/attendance/holiday-service.js), and
+  [calendar scheduler](../../server/modules/attendance/holiday-calendar-sync.js)
+- [Announcement validation](../../server/modules/communications/announcement-service.js)
+- [Administrative case service](../../server/modules/compliance-records/administrative-case-service.js)
+- [License service](../../server/modules/compliance-records/license-service.js) and
+  [License Renewals page](../../src/pages/licenses/LicenseManager.jsx), with
+  [frontend renewal date validation](../../src/modules/compliance-records/license-validation.js)
+- [Employee update protections](../../server/modules/core-hr/employee-update-service.js)
+  and [PDS sanitization](../../server/utils/pdsValidation.js)
+- [SALN service](../../server/modules/compliance-records/saln-service.js) and
+  [Audit Trail service](../../server/modules/reporting/audit-trail-service.js)
+- [Current checkout notes](../system/CURRENT-STATE.md) and [API inventory](../api/endpoints.md)

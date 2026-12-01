@@ -77,7 +77,7 @@ Internet ──443/80──▶ [Converge firewall / security group]
 | `scripts/docker/reference-data/` | Where reviewed reference-data `*.sql` goes (see its README) |
 | `scripts/docker/nginx/` | `nginx.conf`, site template, TLS/proxy/header snippets |
 | `scripts/deploy.sh` | init, deploy (+auto-rollback), rollback, certs, backup, status, logs |
-| [`PERFORMANCE-ARCHITECTURE.md`](PERFORMANCE-ARCHITECTURE.md) | Performance analysis, optimization decision matrix, tuning rationale, cache/monitoring runbook |
+| [`PERFORMANCE-ARCHITECTURE.md`](../architecture/PERFORMANCE-ARCHITECTURE.md) | Performance analysis, optimization decision matrix, tuning rationale, cache/monitoring runbook |
 
 Design decisions taken from the codebase:
 
@@ -220,7 +220,7 @@ scripts/deploy.sh seed-plantilla   # official plantilla, after org reference dat
 > **First administrator — open gap.** AGENTS.md §6 step 4 requires a one-time
 > provisioning script that creates the first administrator with a random temporary
 > password and forced change on first login. It does not exist in this checkout
-> yet (`docs/CURRENT-STATE.md`). Build it in `server/modules/identity/` before go-live;
+> yet (`docs/system/CURRENT-STATE.md`). Build it in `server/modules/identity/` before go-live;
 > do not insert users with raw SQL and do not use seed scripts.
 
 Re-running `init-database.sh` requires an empty volume. **Never** run

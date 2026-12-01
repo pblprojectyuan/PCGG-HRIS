@@ -45,8 +45,8 @@ was accessed to prepare this guide. No application behavior was changed.
 | Retired | Removed from active workflows; historical tables or compatibility reads may remain. |
 | Target | A proposed requirement, not a measured result or contractual service level. |
 
-The engineering rules in [AGENTS.md](../AGENTS.md) and end-user requirements in
-[PRODUCT.md](PRODUCT.md) remain authoritative. Where older documents disagree with
+The engineering rules in [AGENT instructions](../setup/AGENTS.md) and end-user
+requirements in [PRODUCT.md](../product/PRODUCT.md) remain authoritative. Where older documents disagree with
 current code, this guide identifies the difference rather than silently treating
 the desired behavior as implemented.
 
@@ -116,11 +116,11 @@ self-service responsibilities.
 | Super Administrator | Broad HR and payroll administration; elevated recovery operations such as payroll unarchive; account/role-related administration through available workflows | Not proof of a separate account-management console. NAP disposal is not implemented, and privileged actions must still follow approved records rules. |
 
 Permission evidence:
-[backend access helpers](../server/middleware/access.js),
-[authentication middleware](../server/middleware/auth.js),
-[frontend role helpers](../src/context/AuthContext.jsx),
-[sidebar navigation](../src/components/Sidebar.jsx), and
-[application routes](../src/App.jsx).
+[backend access helpers](../../server/middleware/access.js),
+[authentication middleware](../../server/middleware/auth.js),
+[frontend role helpers](../../src/context/AuthContext.jsx),
+[sidebar navigation](../../src/components/Sidebar.jsx), and
+[application routes](../../src/App.jsx).
 
 ### 2.2 Permission model
 
@@ -209,7 +209,7 @@ The following are **proposed product targets**, not performance measurements:
 | Safety and usability | Clear loading/empty/error states, understandable validation, success feedback, and confirmation for high-impact actions |
 | Security | Server-side authorization, bounded requests, TLS, parameterized SQL, private file access, and secret management |
 
-See [PRODUCT.md](PRODUCT.md) for the full targets and items requiring office sign-off.
+See [PRODUCT.md](../product/PRODUCT.md) for the full targets and items requiring office sign-off.
 
 ### 3.4 Software, hardware, and external prerequisites
 
@@ -305,9 +305,9 @@ of the exact versions installed on a deployed host.
 | Vercel / Render / Neon | Alternative split-hosting configuration | Static frontend, API runtime, and managed PostgreSQL respectively |
 
 The application is not a Next.js project. The outer repository's package files
-and [Neon helper](../../../neon.ts) are tooling, not the HRIS application root.
-Use the [application manifest](../package.json) and
-[server manifest](../server/package.json) for application dependencies.
+and [Neon helper](../../../../neon.ts) are tooling, not the HRIS application root.
+Use the [application manifest](../../package.json) and
+[server manifest](../../server/package.json) for application dependencies.
 
 ## 5. Architecture and data ownership
 
@@ -374,7 +374,7 @@ all existing legacy implementation.
 
 ### 5.4 Events and background work
 
-The [outbox migration](../server/migrations/add-domain-outbox.sql) adds durable
+The [outbox migration](../../server/migrations/add-domain-outbox.sql) adds durable
 internal events. A transaction can persist a domain change and its event together.
 When enabled, the relay delivers events at least once; consumers must be
 idempotent. Do not enable the relay before handlers are registered.
@@ -429,7 +429,7 @@ actions depend on role and record ownership.
 The dedicated Positions Manager, Promotion Tracks, salary-conversion screen,
 training promotion assessment, and separate training-entry/verification workflow
 are **retired**. Salary Grade management and Plantilla remain active. See
-[feature retirements](FEATURE-RETIREMENTS-AND-UPDATES-2026-10-23.md).
+[feature retirements](../product/FEATURE-RETIREMENTS-AND-UPDATES-2026-10-23.md).
 
 ## 7. User workflows
 
@@ -522,8 +522,8 @@ storage preparation and verification email happen after the transaction.
 Changing deployment is not the same as changing the employee's official plantilla
 seat. Review both values when someone is detailed or reassigned.
 
-Sources: [employee creation UI](../src/pages/employees/EmployeeList.jsx) and
-[provisioning service](../server/modules/core-hr/employee-provisioning-service.js).
+Sources: [employee creation UI](../../src/pages/employees/EmployeeList.jsx) and
+[provisioning service](../../server/modules/core-hr/employee-provisioning-service.js).
 
 ### 7.3 Employee PDS and training maintenance
 
@@ -626,12 +626,12 @@ Finance / Auditor has read access, not generation/release authority.
 **Important implementation limitations:**
 
 - Payroll preview/calculation lives in
-  [frontend compensation modules](../src/modules/compensation/).
-  The [payroll API service](../server/modules/compensation/payroll-record-service.js)
+  [frontend compensation modules](../../src/modules/compensation/).
+  The [payroll API service](../../server/modules/compensation/payroll-record-service.js)
   persists submitted calculated amounts; it is not an independent server-side
   recalculation of every payroll component. This differs from the API-first
   architectural goal.
-- [Input loading](../src/modules/compensation/payroll-generation-service.js)
+- [Input loading](../../src/modules/compensation/payroll-generation-service.js)
   catches several supporting-data failures and substitutes empty arrays. A visible
   preview alone does not establish that leave, deductions, earnings, holidays,
   or overtime loaded successfully.
@@ -695,8 +695,8 @@ Payroll, and Finance do not gain access to someone else's personnel files merely
 through their roles. Archived documents are not available through normal
 view/download and have no general restore UI.
 
-See [document routes](../server/routes/documents.js) and
-[document service](../server/modules/compliance-records/document-service.js).
+See [document routes](../../server/routes/documents.js) and
+[document service](../../server/modules/compliance-records/document-service.js).
 
 ### 7.8 Compliance, announcements, and reporting
 
@@ -742,7 +742,7 @@ PostgreSQL stores the business records. The schema combines:
 - Foreign keys, unique indexes, checks, and transactions for integrity.
 - Archive fields on selected record families.
 
-The schema-only [database schema](../database/schema.sql) currently declares 58
+The schema-only [database schema](../../database/schema.sql) currently declares 58
 base tables. That is **not the final running table count**: startup migrations
 add/rename tables and add columns. A deployment's effective schema is the base
 schema plus successfully applied migrations.
@@ -833,7 +833,7 @@ filing remains a supported product workflow.
 
 ### 8.6 Schema changes and data environments
 
-[server/db.js](../server/db.js) maintains the startup migration list and applies
+[server/db.js](../../server/db.js) maintains the startup migration list and applies
 eligible files on boot through a separate bounded migration connection.
 Files beginning with `seed-` are currently skipped by that startup runner.
 Reference-data seeding is therefore not guaranteed by the presence of a filename
@@ -847,9 +847,9 @@ Use the data files only for their intended purposes:
 
 | File | Permitted purpose |
 |---|---|
-| [schema.sql](../database/schema.sql) | Schema-only starting point; apply required migrations and reviewed reference data |
-| [pcgg_hris_dummy.sql](../database/pcgg_hris_dummy.sql) | Sanitized local/demo development data only |
-| Real-data backup identified in the [database safety notes](../database/README.md) | Restricted historical issue; do not open, copy, restore, or redistribute it |
+| [schema.sql](../../database/schema.sql) | Schema-only starting point; apply required migrations and reviewed reference data |
+| [pcgg_hris_dummy.sql](../../database/pcgg_hris_dummy.sql) | Sanitized local/demo development data only |
+| Real-data backup identified in the [database safety notes](../setup/DATABASE-DEMO-DATA.md) | Restricted historical issue; do not open, copy, restore, or redistribute it |
 
 Do not run development reset/seed scripts against real employee data.
 
@@ -889,7 +889,7 @@ specification exists here.
 **Configuration groups:** `CROSSCHEX_ENABLED`, API base/key/secret, webhook
 secret, allowed device serials, timezone, polling enable/interval/lookback/page
 size, record/page/deadline limits, and direct database connection.
-See [.env.example](../.env.example) for names and defaults.
+See [`.env.production.example`](../../.env.production.example) for names and defaults.
 
 Webhook authentication is header-only; query/body secret placement is not a
 supported recommendation. Production requires a device serial allow-list.
@@ -916,7 +916,7 @@ the authority for filing and approval.
 
 Without a configured HRDD key, inbound writes reject. Coordinate identifier
 mapping, retries, corrections/cancellations, freshness checks, and ownership with HRDD.
-Source: [HRDD service](../server/modules/integrations/hrdd-integration-service.js).
+Source: [HRDD service](../../server/modules/integrations/hrdd-integration-service.js).
 
 ### 9.3 Email
 
@@ -954,7 +954,7 @@ not merely an optional notification issue.
 - Most endpoints return JSON; authenticated downloads return file bytes.
 - Errors generally contain an `error` field; some also include a machine-readable
   `code`. Do not assume one uniform error envelope across every legacy route.
-- Frontend requests use the [shared API helper](../src/utils/api.js), including
+- Frontend requests use the [shared API helper](../../src/utils/api.js), including
   FormData and blob support.
 
 ### 10.2 Resource map
@@ -978,9 +978,9 @@ not merely an optional notification issue.
 | `/api/reports`, `/api/audit`, `/api/audit-trail` | Reporting and recorded actions |
 | `/api/integrations/hrdd`, `/api/integrations/crosschex` | Service-to-service synchronization and HR integration operations |
 
-Consult [OpenAPI](api/openapi.yaml), the
-[endpoint catalogue](api/endpoints.md), and the corresponding
-[route implementations](../server/routes/) for exact methods, parameters,
+Consult [OpenAPI](../api/openapi.yaml), the
+[endpoint catalogue](../api/endpoints.md), and the corresponding
+[route implementations](../../server/routes/) for exact methods, parameters,
 authorization, and response shapes. Historical generated notes may lag code;
 verify integration changes against the actual route/service before connecting a client.
 
@@ -1005,7 +1005,7 @@ budgets. Attendance date-bounded reads support windows up to 31 days and a
 These are rejection limits, not guaranteed pagination or silently truncated results.
 
 Several legacy handlers still map temporary database back-pressure to 500 rather
-than 503. See [performance notes](PERFORMANCE-ARCHITECTURE.md).
+than 503. See [performance notes](../architecture/PERFORMANCE-ARCHITECTURE.md).
 
 ## 11. Installation and configuration
 
@@ -1054,7 +1054,7 @@ configuration or commit credentials.
 | `DOMAIN_OUTBOX_*` | Optional event relay and retry configuration |
 | `VITE_API_BASE` | Build-time API base only for a separately hosted API; include `/api` |
 
-Use [.env.example](../.env.example) as the detailed configuration reference.
+Use [`.env.production.example`](../../.env.production.example) as the detailed configuration reference.
 For local Vite development, `APP_URL` should identify the browser-facing URL,
 normally `http://localhost:3000`. For same-origin built hosting on the API server,
 it normally identifies that public server URL.
@@ -1073,7 +1073,7 @@ psql -U postgres -d pcgg_hris -c "\dt"
 
 Use PostgreSQL 18 `psql` for the dump's meta-commands. Point the application
 connection at this database. Demo account details are documented in the
-[database guide](../database/README.md); they must never become production credentials.
+[database guide](../setup/DATABASE-DEMO-DATA.md); they must never become production credentials.
 
 For a real-employee environment, use schema-only initialization, successful
 schema migrations, reviewed reference data, and controlled first-administrator
@@ -1133,12 +1133,12 @@ Do not put secrets in `VITE_*` variables: they become browser-visible build data
 | Single VM / Converge container deployment | NGINX + Node app serving SPA/API + PostgreSQL 18 + Redis 7 | Compose networks, named data volumes, TLS, off-host backups, firewall, and host monitoring |
 | Single-origin Express hosting | Express serves built frontend and API; database/Redis can be separate | Valid code path, but still requires a production process manager/proxy, TLS, durable storage, and recovery arrangements |
 
-The [Render blueprint](../render.yaml) still declares a free instance and has its
+The [Render blueprint](../../render.yaml) still declares a free instance and has its
 persistent-disk section commented out. It is not production-ready merely by being
 checked in: sleeping instances and ephemeral uploads conflict with the intended
 availability and durability requirements.
 
-The [Vercel configuration](../vercel.json) builds a static SPA with a browser-route
+The [Vercel configuration](../../vercel.json) builds a static SPA with a browser-route
 fallback. It does not host this Express backend or PostgreSQL.
 
 ### 12.2 Container topology
@@ -1161,9 +1161,9 @@ initialization, health checks, deployment/rollback scripts, and backup support.
 Local verification recorded in earlier documentation is not verification on a
 Converge production VM.
 
-Use the [Converge deployment guide](DEPLOY-CONVERGE.md) for operator commands and
+Use the [Converge deployment guide](../deployment/DEPLOY-CONVERGE.md) for operator commands and
 network/TLS details. Alternative operational guides are
-[Render](../RENDER_DEPLOY_GUIDE.md) and [Vercel](../VERCEL_DEPLOY_GUIDE.md);
+[Render](../deployment/RENDER_DEPLOY_GUIDE.md) and [Vercel](../deployment/VERCEL_DEPLOY_GUIDE.md);
 cross-check older instructions against current configuration and Redis requirements.
 
 ## 13. Security, privacy, and records management
@@ -1221,8 +1221,8 @@ package. Any history cleanup, password rotation, or live-data changes need the
 appropriate owner authorization and coordinated execution.
 
 See [current state](CURRENT-STATE.md),
-[compliance audit](AUDIT-AGENTS-COMPLIANCE-2026-10-30.md), and
-[HTTP resilience review](SECURITY-AUDIT-2026-10-20-HTTP-RESILIENCE.md).
+[compliance audit](../security/AUDIT-AGENTS-COMPLIANCE-2026-10-30.md), and
+[HTTP resilience review](../security/SECURITY-AUDIT-2026-10-20-HTTP-RESILIENCE.md).
 
 ## 14. Operations, backup, and troubleshooting
 
@@ -1416,22 +1416,22 @@ not establish usability, official-form accuracy, or production readiness.
 | Source | Use |
 |---|---|
 | [README](../README.md) | Existing documentation index |
-| [AGENTS.md](../AGENTS.md) | Authoritative engineering rules and architectural specification |
-| [PRODUCT.md](PRODUCT.md) | User tasks, proposed quality targets, official forms, and definition of done |
+| [AGENT instructions](../setup/AGENTS.md) | Authoritative engineering rules and architectural specification |
+| [PRODUCT.md](../product/PRODUCT.md) | User tasks, proposed quality targets, official forms, and definition of done |
 | [CURRENT-STATE.md](CURRENT-STATE.md) | Checkout history, implementation notes, caveats, and known gaps |
-| [Application manifest](../package.json) / [backend manifest](../server/package.json) | Declared dependencies and commands |
-| [App routes](../src/App.jsx) / [sidebar](../src/components/Sidebar.jsx) | Browser screens and menu visibility |
-| [Page guides](../src/data/guideContent.json) | In-app help; some older entries can lag current workflows |
-| [Access helpers](../server/middleware/access.js) / [auth middleware](../server/middleware/auth.js) | Shared role, ownership, and session controls |
-| [Server assembly](../server/index.js) / [database helper](../server/db.js) | Middleware ordering, mounted APIs, startup, migrations, and background jobs |
-| [Schema](../database/schema.sql) / [migrations](../server/migrations/) | Physical database structures and evolution |
-| [Database guide](../database/README.md) | Safe local demo setup and data-file restrictions |
-| [OpenAPI](api/openapi.yaml) / [endpoint catalogue](api/endpoints.md) | Detailed API contract/reference |
-| [Environment template](../.env.example) | Configuration names, defaults, and integration settings |
-| [Converge deployment](DEPLOY-CONVERGE.md) | Container deployment, network, TLS, backup, and rollback operations |
-| [Performance architecture](PERFORMANCE-ARCHITECTURE.md) | Resource budgets, performance decisions, and remaining report limits |
-| [Feature retirements](FEATURE-RETIREMENTS-AND-UPDATES-2026-10-23.md) | Active versus retired management workflows |
-| [Compliance audit](AUDIT-AGENTS-COMPLIANCE-2026-10-30.md) | Recorded conformance and implementation issues |
+| [Application manifest](../../package.json) / [backend manifest](../../server/package.json) | Declared dependencies and commands |
+| [App routes](../../src/App.jsx) / [sidebar](../../src/components/Sidebar.jsx) | Browser screens and menu visibility |
+| [Page guides](../../src/data/guideContent.json) | In-app help; some older entries can lag current workflows |
+| [Access helpers](../../server/middleware/access.js) / [auth middleware](../../server/middleware/auth.js) | Shared role, ownership, and session controls |
+| [Server assembly](../../server/index.js) / [database helper](../../server/db.js) | Middleware ordering, mounted APIs, startup, migrations, and background jobs |
+| [Schema](../../database/schema.sql) / [migrations](../../server/migrations/) | Physical database structures and evolution |
+| [Database guide](../setup/DATABASE-DEMO-DATA.md) | Safe local demo setup and data-file restrictions |
+| [OpenAPI](../api/openapi.yaml) / [endpoint catalogue](../api/endpoints.md) | Detailed API contract/reference |
+| [Environment template](../../.env.production.example) | Configuration names, defaults, and integration settings |
+| [Converge deployment](../deployment/DEPLOY-CONVERGE.md) | Container deployment, network, TLS, backup, and rollback operations |
+| [Performance architecture](../architecture/PERFORMANCE-ARCHITECTURE.md) | Resource budgets, performance decisions, and remaining report limits |
+| [Feature retirements](../product/FEATURE-RETIREMENTS-AND-UPDATES-2026-10-23.md) | Active versus retired management workflows |
+| [Compliance audit](../security/AUDIT-AGENTS-COMPLIANCE-2026-10-30.md) | Recorded conformance and implementation issues |
 
 ### 18.2 Keeping this guide accurate
 
@@ -1442,5 +1442,5 @@ the code and verification evidence. Do not copy historical test results forward
 as if they were rerun.
 
 Canonical specification changes follow the approval/synchronization process in
-[AGENTS.md](../AGENTS.md). Keep this guide descriptive rather than modifying the
+[AGENT instructions](../setup/AGENTS.md). Keep this guide descriptive rather than modifying the
 canonical rules to match implementation debt.

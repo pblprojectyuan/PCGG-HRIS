@@ -69,7 +69,7 @@ Implemented:
   return up to 20000 rows, because an organisation-wide month is headcount ×
   days; open-ended attendance reads keep the 5000 cap. Dashboards use the
   aggregate `GET /payroll/summary` instead of the payroll list. Rationale and
-  measurements: `docs/PERFORMANCE-ARCHITECTURE.md` §3.4 and §4.2.
+  measurements: `docs/architecture/PERFORMANCE-ARCHITECTURE.md` §3.4 and §4.2.
 - CrossChex process mutex plus a dedicated direct-session PostgreSQL advisory
   lock, maximum 31-day windows, 50 pages, 10000 records and a 120-second cycle.
   HTTP calls share that cycle deadline. Oversized/incomplete fetches do not
@@ -79,7 +79,7 @@ Implemented:
   service/HTTP tests; this was a security patch, not a general dependency upgrade.
 
 Configuration and deployment requirements are authoritative in
-[.env.example](../.env.example) and [render.yaml](../render.yaml). The blueprint
+[.env.production.example](../../.env.production.example) and [render.yaml](../../render.yaml). The blueprint
 declares the Redis secret but does not provision Redis. A private/TLS Redis service
 and the direct sync-lock database connection still need operator configuration.
 
@@ -258,8 +258,8 @@ Source tests alone do not establish a safe production request rate.
 The earlier document-service review was static-only: 10 query sites, bound values
 and literal-only dynamic clauses; no SQLi found in that snapshot. The conceptual
 tautology remained a document-type parameter. No payload was executed. See
-[AGENTS.md](../AGENTS.md) for ongoing review/simulation rules and
-[CURRENT-STATE.md](CURRENT-STATE.md) for the checkout-specific record.
+[AGENTS.md](../setup/AGENTS.md) for ongoing review/simulation rules and
+[CURRENT-STATE.md](../system/CURRENT-STATE.md) for the checkout-specific record.
 
 Unrelated dependency advisories remain, including the legacy bcrypt installer
 chain, nodemailer and xlsx. No blanket audit fix or unrelated major migration was

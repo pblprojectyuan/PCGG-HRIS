@@ -60,7 +60,7 @@ Division**; reference validation recognizes both names as the same office.
 
 For the owner-approved permanent removal of fictional extra offices on localhost
 and the cloud demo, see the guarded manual
-[organization cleanup procedure](../RENDER_DEPLOY_GUIDE.md#approved-dummy-only-organization-cleanup).
+[organization cleanup procedure](../deployment/RENDER_DEPLOY_GUIDE.md#approved-dummy-only-organization-cleanup).
 This is separate from reassignment and must never run on real employee data.
 
 ### Email via Google Apps Script
@@ -83,7 +83,7 @@ It supports email verification and password-related codes, **not login 2FA**.
 
 Use the same `--env-file .env` on subsequent Compose commands.
 The web app must implement the mail contract described in
-[SYSTEM-DOCUMENTATION.md](../docs/SYSTEM-DOCUMENTATION.md#93-email); a publicly
+[SYSTEM-DOCUMENTATION.md](../system/SYSTEM-DOCUMENTATION.md#93-email); a publicly
 reachable endpoint with a shared secret is intended for a controlled demo, not
 production. Real email will be sent and Google quotas apply. Test with an
 address you control and fictional employee information only; the bundled demo

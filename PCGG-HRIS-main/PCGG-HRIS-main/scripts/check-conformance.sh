@@ -132,7 +132,7 @@ else
     [ -n "$c" ] && [ -f "$c/.spec-canonical" ] && { MASTER="$c"; break; }
   done
   if [ -n "$MASTER" ]; then
-    for f in AGENTS.md docs/PRODUCT.md docs/api/openapi.yaml; do
+    for f in docs/setup/AGENTS.md docs/product/PRODUCT.md docs/api/openapi.yaml; do
       cmp -s "$f" "$MASTER/$f" 2>/dev/null \
         || spec_drift="${spec_drift}$f differs from canonical — run scripts/sync-spec.sh
 "

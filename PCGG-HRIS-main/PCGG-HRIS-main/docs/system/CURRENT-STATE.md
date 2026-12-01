@@ -1,6 +1,6 @@
 # Current state — this checkout (3.3/3.5, branch `main`)
 
-Per-checkout facts only. The **spec** (`AGENTS.md`, `docs/PRODUCT.md`,
+Per-checkout facts only. The **spec** (`docs/setup/AGENTS.md`, `docs/product/PRODUCT.md`,
 `docs/api/openapi.yaml`) normally stays byte-identical in every checkout; its canonical copy
 lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh`
 to refresh. This file is the exception: it is per-repo by design and must
@@ -16,7 +16,7 @@ describe only THIS checkout. Keep it updated as state changes.
   synthetic samples and illustrative assumptions. The panel does not modify
   employee, attendance, payroll, or biometric records and does not load
   biometric templates or scanner samples.
-- `docs/QMODSIM-ANALYTICS.md` documents the local Python setup, pinned model
+- `docs/qmodsim/QMODSIM-ANALYTICS.md` documents the local Python setup, pinned model
   dependencies, container packaging, bounded model runner and test-data
   restrictions. The canonical QMODSIM package remains at the repository root;
   Docker, Compose and Render build from that root so the backend and models are
@@ -602,7 +602,7 @@ into configurable subfolders on the profile's Documents tab.
 ## AGENTS.md compliance audit - 2026-10-30
 
 Full-tree static audit plus manual tracing; report and refactoring blueprint in
-`docs/AUDIT-AGENTS-COMPLIANCE-2026-10-30.md`.
+`docs/security/AUDIT-AGENTS-COMPLIANCE-2026-10-30.md`.
 - **Fixed same day (owner-approved C1, C2, C3, C5, M3):** deductions/earnings
   owner-or-HR + payroll-only bulk reads; reports limited to `REPORT_ROLES` with
   supervisors pinned to their department; license reads HR-only;
@@ -641,7 +641,7 @@ Full-tree static audit plus manual tracing; report and refactoring blueprint in
 - **Verified:** production-scale synthetic benchmark (424 employees, 2 years of
   attendance/payroll) before/after, Jest 63/63 suites (855 passed), Vitest 14
   files/114 tests, build, conformance 11/11 (12 skipped), browser smoke test.
-  Details and numbers: `docs/PERFORMANCE-ARCHITECTURE.md`.
+  Details and numbers: `docs/architecture/PERFORMANCE-ARCHITECTURE.md`.
 - **Found, not fixed:** Reports "Payroll Register — All Periods" still exceeds
   the 5,000-row payroll budget after ~8 months (needs a period selector; page now
   degrades gracefully); 140 route handlers map 503 back-pressure to 500; the local
@@ -657,7 +657,7 @@ Full-tree static audit plus manual tracing; report and refactoring blueprint in
   `docker-compose.yml` (nginx proxy + app + PostgreSQL 18 + Redis 7; `backend`
   network is `internal`, only 80/443 published), `.env.production.example`,
   `scripts/deploy.sh`, `scripts/docker/{db-init,nginx,reference-data}/`, and the
-  operator guide `docs/DEPLOY-CONVERGE.md`. `.gitignore` now ignores
+  operator guide `docs/deployment/DEPLOY-CONVERGE.md`. `.gitignore` now ignores
   `.env.production`/`.env.staging`; `.gitattributes` forces LF for container files.
   This is an additional deployment target; Render/Vercel files are unchanged.
 - **Verified locally (2026-10-30):** on a throwaway PostgreSQL 18.6 cluster,
@@ -668,7 +668,7 @@ Full-tree static audit plus manual tracing; report and refactoring blueprint in
   parse (crossplane), `npm run build` and conformance (11 ok, 12 skipped) passed.
   The full stack was then built and run on Docker Desktop 29.8.1 via
   `scripts/deploy.sh` (init, deploy, redeploy, rollback, backup) with throwaway
-  secrets; results are in `docs/DEPLOY-CONVERGE.md` §7. **Not verified:**
+  secrets; results are in `docs/deployment/DEPLOY-CONVERGE.md` §7. **Not verified:**
   deployment to a Converge VM, Let's Encrypt issuance, SMTP and integrations.
 - **Sub-unit migration:** the previously observed duplicate-key failure on restart
   was addressed by limiting renumbering to legacy conversion. Existing sub-unit
@@ -678,7 +678,7 @@ Full-tree static audit plus manual tracing; report and refactoring blueprint in
 
 ## Feature retirements and PDS-backed updates - 2026-10-23
 
-See [HRIS Feature Retirements and Updates](FEATURE-RETIREMENTS-AND-UPDATES-2026-10-23.md)
+See [HRIS Feature Retirements and Updates](../product/FEATURE-RETIREMENTS-AND-UPDATES-2026-10-23.md)
 for the recent legacy position/promotion/salary-conversion retirements, PDS-backed
 Training and License Renewals, rolling holiday calendars, and announcement/case
 validation changes. The report distinguishes removed workflows from retained
@@ -711,7 +711,7 @@ production deployment or supersede unrelated historical notes below.
   Render blueprint declares the Redis secret but does not provision a service.
   Missing production Redis fails startup; runtime limiter failures return 503.
   See `.env.example` for configuration and
-  `docs/SECURITY-AUDIT-2026-10-20-HTTP-RESILIENCE.md` for the threat model, limits,
+  `docs/security/SECURITY-AUDIT-2026-10-20-HTTP-RESILIENCE.md` for the threat model, limits,
   rollout prerequisites, telemetry and CI recommendations. No WAF changes or
   deployments were made; recommendations are not deployed controls.
 - **Compatibility:** legacy under-limit response shapes remain intact; over-limit
@@ -765,7 +765,7 @@ Verification run 2026-10-10: Jest **37/37 suites, 278 tests**;
    attach it; do not push it elsewhere. Removal = history rewrite + force-push
    + password rotation + access review — destructive, needs explicit owner
    approval. The owner described the data as sample, but the backup file matched
-   the tracked version on 2026-11-21 and `database/README.md` still identifies
+   the tracked version on 2026-11-21 and `docs/setup/DATABASE-DEMO-DATA.md` still identifies
    it as real data. The historically documented source database must be treated
    as production under AGENTS.md §6.
 2. **`DELETE` routes still exist on tables outside the archive set** —
@@ -795,7 +795,7 @@ Verification run 2026-10-10: Jest **37/37 suites, 278 tests**;
 7. **`.env.example`** documents the new `CROSSCHEX_*` names with the old names
    marked deprecated — remove the fallbacks after one release, together with
    the `/unmapped` aliases and `verifyCrosschexSecret`.
-8. **`docs/SECURITY-AUDIT-*.md`** predates the refactor — regenerate the route
+8. **`docs/security/SECURITY-AUDIT-*.md`** predates the refactor — regenerate the route
    audit against the current inventory.
 
 ## Database dumps in `database/`

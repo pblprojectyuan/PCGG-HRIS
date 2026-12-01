@@ -1,8 +1,8 @@
 # Deploying PCGG HRIS — Vercel (frontend) + Render (API) + Neon (Postgres)
 
 > **Operational runbook.** This is a step-by-step guide, not the spec — where it
-> conflicts with `AGENTS.md` (§9–§10) or `docs/PRODUCT.md`, the spec wins.
-> Deployment rules and required env vars: AGENTS.md §10. Do not copy rules from
+> conflicts with `docs/setup/AGENTS.md` (§9–§10) or `docs/product/PRODUCT.md`, the spec wins.
+> Deployment rules and required env vars: `docs/setup/AGENTS.md` §10. Do not copy rules from
 > here into code or docs.
 
 Architecture:

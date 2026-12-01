@@ -1,6 +1,6 @@
 # PCGG HRIS — Product Requirements (End-User Side)
 
-Companion to [`AGENTS.md`](../AGENTS.md). AGENTS.md says **how** to build the system
+Companion to [the agent instructions](../setup/AGENTS.md). AGENTS.md says **how** to build the system
 safely; this file says **what users need from it**. When a feature is built or
 changed, it must satisfy both.
 
@@ -24,7 +24,7 @@ tasks for their own record.
 | Clock in/out on approved WFH days | WFH Time Clock | [exists] |
 | File O.B. slips, overtime, shift-change requests and DTR corrections, and track their status | Sidebar → each module | [exists] |
 | Submit an identified internal report and track its status without access to confidential case details | Internal Reports | [exists] |
-| Know when a FaceDeep 3 punch is missing or unmatched, and how to fix it | Attendance | [not built] — nothing is shown to employees; server-side sync varies by checkout (docs/CURRENT-STATE.md, AGENTS.md §7.1) |
+| Know when a FaceDeep 3 punch is missing or unmatched, and how to fix it | Attendance | [not built] — nothing is shown to employees; server-side sync varies by checkout (docs/system/CURRENT-STATE.md, AGENTS.md §7.1) |
 | View own payslip | Payroll → Payslip | [partial] — Payroll menu is not visible to Regular Employees today [to confirm] |
 | View own training (Learning & Development from own PDS) | Training & Development | [exists] |
 | Access SALN records | — | Retired and hidden from all users; existing records are preserved. |
@@ -47,8 +47,8 @@ tasks for their own record.
 | Maintain PDS identity fields, employment type, status, separation | [exists] |
 | Maintain org structure: departments, divisions, sub units, plantilla, positions, salary grades | [exists] |
 | Manage shifts, holidays and work suspensions | [exists] |
-| Approve or reject other users' DTR corrections, except requests filed by HR or Payroll; resolve unmatched biometric punches | [partial] — unmatched queue is API-only where implemented, no screen (docs/CURRENT-STATE.md) |
-| Monitor CrossChex sync | [partial] — status API only where implemented, no screen (docs/CURRENT-STATE.md) |
+| Approve or reject other users' DTR corrections, except requests filed by HR or Payroll; resolve unmatched biometric punches | [partial] — unmatched queue is API-only where implemented, no screen (docs/system/CURRENT-STATE.md) |
+| Monitor CrossChex sync | [partial] — status API only where implemented, no screen (docs/system/CURRENT-STATE.md) |
 | Monitor the CrossChex 5-year notice / 6-year expiry and archive reconciliation | [not built] |
 | Manage documents, licenses, administrative cases, trainings | [exists] |
 | Review internal reports and close them or initiate administrative cases, excluding reports that name the reviewer or were filed by them | Internal Reports / Admin Cases | [exists] |

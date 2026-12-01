@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # =============================================================================
 # PCGG HRIS — production image (single origin: Express serves /api/* and the
-# built React SPA from /app/dist). See docs/DEPLOY-CONVERGE.md.
+# built React SPA from /app/dist). See docs/deployment/DEPLOY-CONVERGE.md.
 #
 #   Stage 1  web-build    Vite build of the React SPA            -> /build/dist
 #   Stage 2  server-deps  production-only backend node_modules   -> /build/server/node_modules

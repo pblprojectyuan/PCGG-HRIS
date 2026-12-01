@@ -15,7 +15,7 @@ manual tracing (method in §6).
 
 | # | Area | Rule (source) | Machine-checkable? |
 |---|------|---------------|--------------------|
-| R1 | Spec integrity | `AGENTS.md`, `docs/PRODUCT.md`, `docs/api/openapi.yaml` byte-identical to canonical; changes need owner approval (Precedence 1) | check 12 |
+| R1 | Spec integrity | `docs/setup/AGENTS.md`, `docs/product/PRODUCT.md`, `docs/api/openapi.yaml` byte-identical to canonical; changes need owner approval (Precedence 1) | check 12 |
 | R2 | Layering | Business rules + SQL only in `server/modules/<context>/` factory services; no SQL in `server/routes/` or `server/utils/` (§2–3) | check 3 (diff) |
 | R3 | DI | Modules never `require('../db')`; services are `createXService(deps)` (§3 rule 3) | check 4 |
 | R4 | Ownership | Only the owning context writes its tables; `users` only via identity (§3 rule 1) | check 5 |
@@ -223,7 +223,7 @@ git filter-repo --path PCGG-HRIS-main/PCGG-HRIS-main/database/full-backup.sql --
 # 3. Force-push all refs; every collaborator re-clones
 git push --force --mirror
 # 4. Rotate: all user passwords (force reset), JWT_SECRET, DB credentials of the source DB
-# 5. Record the incident and access review in docs/CURRENT-STATE.md
+# 5. Record the incident and access review in docs/system/CURRENT-STATE.md
 ```
 
 ### 4.5 C5 / M7 — Startup migrations: only idempotent, ID-independent schema work

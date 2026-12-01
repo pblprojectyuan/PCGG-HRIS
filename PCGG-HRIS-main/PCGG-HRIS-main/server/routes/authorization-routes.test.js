@@ -1,5 +1,5 @@
 // Route-level authorisation contracts (AGENTS.md §5) for the endpoints fixed by
-// docs/AUDIT-AGENTS-COMPLIANCE-2026-10-30.md (C1-C3, M3). Uses real signed
+// docs/security/AUDIT-AGENTS-COMPLIANCE-2026-10-30.md (C1-C3, M3). Uses real signed
 // JWTs, the real `authenticate` and `requireRole`; database and time-clock
 // operations are mocked, so the guards themselves are under test.
 process.env.JWT_SECRET = 'authorization-routes-test-only-secret';
