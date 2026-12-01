@@ -13,7 +13,7 @@ const QUEUES = [
 ];
 const PAGE_SIZE = 5;
 
-function createDashboardUpdatesService(pool) {
+function createDashboardUpdatesService(pool, { complianceService } = {}) {
   async function getUpdates(user, query = {}) {
     if (!isHR(user)) {
       throw Object.assign(new Error('Only HR staff can view workforce updates.'), { status: 403 });
@@ -88,7 +88,25 @@ function createDashboardUpdatesService(pool) {
     if (employees.length > 1000) {
       throw resourceLimitError('PDS dashboard follow-up supports up to 1000 employees. Use the Document Repository to review a larger workforce.');
     }
-    const incomplete = employees.flatMap(employee => {
+    const overdueById = new Map((complianceService ? await complianceService.listAllOverdue(user) : [])
+      .map(employee => [employee.emp_id, employee]));
+    const toRow = employee => {
+      const overdue = overdueById.get(employee.emp_id);
+      overdueById.delete(employee.emp_id);
+      if (overdue) {
+        // Overdue follow-up covers all four PDS supporting-document sections.
+        const sections = overdue.sections.filter(section => section.missing_entries.length);
+        return [{
+          emp_id: employee.emp_id,
+          employee_name: employee.employee_name,
+          department: employee.department ?? null,
+          updated_at: employee.updated_at ?? null,
+          status: 'overdue',
+          due_at: overdue.due_at,
+          missing_count: overdue.missing_count,
+          detail: sections.map(section => `${section.name}: ${section.missing_entries.length} missing`).join('; '),
+        }];
+      }
       const sections = [
         { slot: 1, label: 'Eligibility' },
         { slot: 3, label: 'Learning and development' },
@@ -103,10 +121,14 @@ function createDashboardUpdatesService(pool) {
         employee_name: employee.employee_name,
         department: employee.department,
         updated_at: employee.updated_at,
+        status: 'incomplete',
+        due_at: null,
         missing_count: sections.reduce((sum, section) => sum + section.missing, 0),
         detail: sections.map(section => `${section.label}: ${section.missing} missing`).join('; '),
       }];
-    });
+    };
+    const incomplete = employees.flatMap(toRow);
+    incomplete.push(...[...overdueById.values()].flatMap(toRow));
     const filtered = incomplete.filter(employee => !search ||
       employee.employee_name.toLowerCase().includes(search) ||
       employee.emp_id.toLowerCase().includes(search));
@@ -115,7 +137,9 @@ function createDashboardUpdatesService(pool) {
       pending_total: queues.reduce((sum, queue) => sum + queue.total, 0),
       queues,
       incomplete_proofs: {
-        total: filtered.length, overall_total: incomplete.length, page: allRows ? 1 : page,
+        total: filtered.length, overall_total: incomplete.length,
+        overdue_total: incomplete.filter(employee => employee.status === 'overdue').length,
+        page: allRows ? 1 : page,
         per_page: allRows ? 1000 : PAGE_SIZE,
         rows: allRows ? filtered : filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
       },

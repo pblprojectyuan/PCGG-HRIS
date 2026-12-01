@@ -1448,7 +1448,7 @@
       },
       {
         "name": "PDS Proof Follow-up",
-        "description": "Click the magnifier to smoothly expand live name/ID search. Suggestions appear as you type; use arrows and Enter or click to select an employee. Clear search restores all rows. Sort A-Z or by employee record last-updated date (not PDS-specific). Scroll inside the table with its header fixed; no page buttons or filter reloads. Yellow ? means missing certification proof, not an approval request. Use the separate Overdue PDS Supporting Documents panel for deadline follow-up across all four sections. Empty sections also require proof. The overall action-center count is unaffected by local filtering."
+        "description": "Click the magnifier to smoothly expand live name/ID search. Suggestions appear as you type; use arrows and Enter or click to select an employee. Clear search restores all rows. Sort A-Z or by employee record last-updated date (not PDS-specific). Scroll inside the table with its header fixed; no page buttons or filter reloads. Yellow ? means missing certification proof, not an approval request; red ! marks an overdue employee. Use the Status filter (All, Incomplete, Overdue) to focus on deadline follow-up; overdue rows cover all four PDS supporting-document sections and show the missed deadline. Empty sections also require proof. The overall action-center count is unaffected by local filtering."
       }
     ],
     "warnings": [

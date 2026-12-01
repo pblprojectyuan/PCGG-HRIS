@@ -72,6 +72,27 @@ test('shows every incomplete employee inside the table instead of page buttons',
   expect(apiGet).toHaveBeenLastCalledWith('/dashboard/updates?all_rows=true')
 })
 
+test('filters PDS follow-up rows by incomplete or overdue status without refetching', async () => {
+  const data = emptyData()
+  data.incomplete_proofs = { total: 2, overall_total: 2, overdue_total: 1, rows: [
+    { emp_id: 'DEMO-1', employee_name: 'Incomplete Person', status: 'incomplete', detail: 'Eligibility: 1 missing' },
+    { emp_id: 'DEMO-2', employee_name: 'Overdue Person', status: 'overdue', due_at: '2026-11-05T09:00:00.000Z', detail: 'Work experience: 2 missing' },
+  ] }
+  apiGet.mockResolvedValue(data)
+  open()
+  const table = await screen.findByRole('table', { name: 'Employees missing PDS certification proof' })
+  expect(within(table).getAllByRole('row')).toHaveLength(3)
+  const status = screen.getByRole('combobox', { name: 'Filter incomplete PDS employees by status' })
+  fireEvent.change(status, { target: { value: 'overdue' } })
+  expect(within(table).queryByText('Incomplete Person')).toBeNull()
+  expect(within(table).getByText('Overdue Person')).toBeTruthy()
+  expect(within(table).getByRole('img', { name: 'Overdue PDS supporting documents' })).toBeTruthy()
+  fireEvent.change(status, { target: { value: 'incomplete' } })
+  expect(within(table).getByText('Incomplete Person')).toBeTruthy()
+  expect(within(table).queryByText('Overdue Person')).toBeNull()
+  expect(apiGet).toHaveBeenCalledTimes(1)
+})
+
 test('shows request errors explicitly and retries successfully', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   apiGet.mockRejectedValueOnce(new Error('Unable to load workforce requests.'))

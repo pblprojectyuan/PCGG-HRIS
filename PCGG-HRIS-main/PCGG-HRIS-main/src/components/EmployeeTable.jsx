@@ -16,7 +16,7 @@ export default function EmployeeTable({
   dateLabel = 'record date', defaultSort = 'name', extraFields = NO_FIELDS,
   className = '', loading = false, searchPeople, searchText,
   searchInputLabel, searchPlaceholder = 'Employee name or ID...', suggestionLabel = 'Suggested employees',
-  getSearchKey = defaultSearchKey, suggestionDetail = defaultSuggestionDetail,
+  getSearchKey = defaultSearchKey, suggestionDetail = defaultSuggestionDetail, toolbarExtra = null,
 }) {
   const [query, setQuery] = useState('')
   const [selectedEmployee, setSelectedEmployee] = useState(null)
@@ -142,6 +142,7 @@ export default function EmployeeTable({
           )}
         </div>
         {query && <button type="button" className="btn btn-secondary btn-sm" onClick={() => updateQuery('')}>Clear search</button>}
+        {toolbarExtra}
         <label className="employee-table-sort">
           <span>Sort by</span>
           <select aria-label={`Sort ${label}`} value={sort} onChange={event => {

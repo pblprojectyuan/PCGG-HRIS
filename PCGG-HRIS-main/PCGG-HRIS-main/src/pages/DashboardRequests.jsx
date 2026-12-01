@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiGet, formatDate } from '../utils/api'
 import EmployeeTable, { RecordWarning } from '../components/EmployeeTable'
 import { BriefcaseIcon, ChevronRightIcon, ClockIcon, FileTextIcon } from '../components/Icons'
 import { LIVE_REFRESH_EVENT } from '../utils/live-refresh-events'
+import { formatComplianceDeadline } from '../modules/compliance-records/document-rules'
 
 const QUEUES = [
   { key: 'pass-slips', title: 'O.B. slips', className: 'dashboard-queue-ob', Icon: BriefcaseIcon },
@@ -19,7 +20,11 @@ export default function DashboardRequests() {
   const [reload, setReload] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-
+  const [proofStatus, setProofStatus] = useState('all')
+  const proofRows = useMemo(() => {
+    const rows = data?.incomplete_proofs.rows || []
+    return proofStatus === 'all' ? rows : rows.filter(row => (row.status || 'incomplete') === proofStatus)
+  }, [data, proofStatus])
   useEffect(() => {
     let cancelled = false
     let inFlight = false
@@ -124,25 +129,42 @@ export default function DashboardRequests() {
               <div>
                 <p className="dashboard-section-eyebrow">DOCUMENTATION FOLLOW-UP</p>
                 <h2 id="missing-proofs-title">Incomplete PDS certification proof <span className="badge badge-warning">{data.incomplete_proofs.total}</span></h2>
-                <p>Eligibility and learning / development entries without matching documents, including empty sections.</p>
+                <p>Eligibility and learning / development entries without matching documents, including empty sections. Overdue employees missed the 3-working-day deadline for any PDS supporting document; late uploads remain allowed.</p>
               </div>
               <Link to="/documents">Document Repository</Link>
             </div>
-            <EmployeeTable rows={data.incomplete_proofs.rows} label="incomplete PDS employees"
-              dateKey="updated_at" dateLabel="employee record last updated (not PDS-specific)" loading={loading}>
+            <EmployeeTable rows={proofRows} label="incomplete PDS employees"
+              dateKey="updated_at" dateLabel="employee record last updated (not PDS-specific)" loading={loading}
+              toolbarExtra={<label className="employee-table-sort">
+                <span>Status</span>
+                <select aria-label="Filter incomplete PDS employees by status" value={proofStatus} onChange={event => setProofStatus(event.target.value)}>
+                  <option value="all">All</option>
+                  <option value="incomplete">Incomplete</option>
+                  <option value="overdue">Overdue{data.incomplete_proofs.overdue_total ? ` (${data.incomplete_proofs.overdue_total})` : ''}</option>
+                </select>
+              </label>}>
               {rows => (
               <table aria-label="Employees missing PDS certification proof">
-                <thead><tr><th>Employee</th><th>Missing proof</th><th>Action</th></tr></thead>
+                <thead><tr><th>Employee</th><th>Status</th><th>Missing proof</th><th>Action</th></tr></thead>
                 <tbody>
-                  {rows.map(employee => (
+                  {rows.map(employee => {
+                    const overdue = employee.status === 'overdue'
+                    return (
                     <tr key={employee.emp_id}>
                       <td><strong>{employee.employee_name}</strong><small>{employee.emp_id} | {employee.department || 'No office'}</small></td>
-                      <td><RecordWarning label="Missing PDS certification proof" />{employee.detail}</td>
+                      <td>{overdue
+                        ? <><span className="badge badge-danger">Overdue</span>{employee.due_at && <small>Due {formatComplianceDeadline(employee.due_at)}</small>}</>
+                        : <span className="badge badge-warning">Incomplete</span>}</td>
+                      <td><RecordWarning overdue={overdue} label={overdue ? 'Overdue PDS supporting documents' : 'Missing PDS certification proof'} />{employee.detail}</td>
                       <td><Link to={`/employees/${encodeURIComponent(employee.emp_id)}?tab=documents`} aria-label={`View proof for ${employee.employee_name}`}>View proof</Link></td>
                     </tr>
-                  ))}
-                  {!rows.length && <tr><td colSpan={3} className="dashboard-request-empty">
-                    {data.incomplete_proofs.total ? 'No incomplete employees match this name or ID.' : 'No employees with missing certification proof.'}
+                    )
+                  })}
+                  {!rows.length && <tr><td colSpan={4} className="dashboard-request-empty">
+                    {proofRows.length ? 'No incomplete employees match this name or ID.'
+                      : proofStatus === 'overdue' ? 'No employees with overdue supporting documents.'
+                      : proofStatus === 'incomplete' ? 'No employees with incomplete certification proof.'
+                      : data.incomplete_proofs.total ? 'No incomplete employees match this name or ID.' : 'No employees with missing certification proof.'}
                   </td></tr>}
                 </tbody>
               </table>

@@ -94,6 +94,13 @@ function createPdsComplianceService({ pool, storage, now = () => new Date() }) {
     if (!Number.isInteger(requested) || requested < 1 || requested > 100000) {
       throw Object.assign(new Error('page must be a positive integer no greater than 100000.'), { status: 400 });
     }
+    const rows = await listAllOverdue(user);
+    const page = Math.min(requested, Math.max(1, Math.ceil(rows.length / 10)));
+    return { total: rows.length, page, per_page: 10, rows: rows.slice((page - 1) * 10, page * 10) };
+  }
+
+  async function listAllOverdue(user) {
+    if (!isHR(user)) throw Object.assign(new Error('Only HR and Super Administrators can view overdue employees.'), { status: 403 });
     const result = await pool.query(
       `SELECT ${DEADLINE_FIELDS} FROM employee_compliance_deadlines c
        JOIN employees e ON e.emp_id = c.emp_id JOIN users u ON u.emp_id = e.emp_id
@@ -102,12 +109,10 @@ function createPdsComplianceService({ pool, storage, now = () => new Date() }) {
       [now().toISOString()]
     );
     if (result.rows.length > 1000) throw resourceLimitError('Compliance follow-up supports up to 1000 overdue candidates.');
-    const rows = (await snapshots(result.rows)).filter(employee => employee.status === 'overdue');
-    const page = Math.min(requested, Math.max(1, Math.ceil(rows.length / 10)));
-    return { total: rows.length, page, per_page: 10, rows: rows.slice((page - 1) * 10, page * 10) };
+    return (await snapshots(result.rows)).filter(employee => employee.status === 'overdue');
   }
 
-  return { initialize, getOwn, listOverdue };
+  return { initialize, getOwn, listOverdue, listAllOverdue };
 }
 
 module.exports = { createPdsComplianceService, validateCreationSource };

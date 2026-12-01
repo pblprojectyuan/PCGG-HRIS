@@ -316,9 +316,12 @@ paths:
             shift-changes, dtr-corrections, administrative-cases and licenses. Rows contain id, emp_id,
             employee_name, department, created_at, request_date and detail.
             incomplete_proofs contains total (filtered), overall_total (unfiltered),
-            page, per_page (5, or 1000 with all_rows), and rows
-            with emp_id, employee_name, department, missing_count, detail and
-            updated_at (employee record timestamp, not PDS-specific).
+            overdue_total, page, per_page (5, or 1000 with all_rows), and rows
+            with emp_id, employee_name, department, status (incomplete or overdue),
+            due_at (overdue deadline, otherwise null), missing_count, detail and
+            updated_at (employee record timestamp, not PDS-specific). Overdue rows
+            merge active employees past the 3-working-day deadline and count missing
+            entries across all four PDS supporting-document sections.
             Out-of-range pages are clamped to the last available page.
         '400': { description: Invalid page, search text or all_rows flag. }
         '401': { description: Authentication required. }

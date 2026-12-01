@@ -188,10 +188,10 @@ describe('dashboard modules', () => {
     expect(screen.queryByText('Overdue compliance follow-up')).toBeNull()
   })
 
-  test.each(['HR Administrator', 'Super Administrator'])('%s Updates presents overdue personnel separately from approval queues', role => {
+  test.each(['HR Administrator', 'Super Administrator'])('%s Updates folds overdue personnel into the PDS proof table instead of a separate panel', role => {
     auth.user.role = role
     openDashboard()
-    expect(screen.getByText('Overdue compliance follow-up')).toBeTruthy()
+    expect(screen.queryByText('Overdue compliance follow-up')).toBeNull()
     expect(screen.queryByText('PDS dashboard reminder')).toBeNull()
   })
 

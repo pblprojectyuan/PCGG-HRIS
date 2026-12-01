@@ -139,6 +139,37 @@ test('complete mode explicitly rejects queues exceeding the record budget', asyn
     .rejects.toMatchObject({ status: 413, code: 'RESOURCE_LIMIT' });
 });
 
+test('merges overdue employees into proof follow-up and tags each row incomplete or overdue', async () => {
+  const pool = { query: jest.fn(async sql => {
+    if (sql.includes('FROM employees e')) {
+      return { rows: [
+        { ...employee, emp_id: 'DEMO-1', employee_name: 'Incomplete Only' },
+        { ...employee, emp_id: 'DEMO-2', employee_name: 'Both', updated_at: '2026-11-01T10:00:00Z' },
+        { ...employee, emp_id: 'DEMO-3', employee_name: 'Overdue Other Section', pds: {}, documents: [] },
+      ] };
+    }
+    return { rows: [] };
+  }) };
+  const overdue = (emp_id, sections) => ({
+    emp_id, due_at: '2026-11-05T09:00:00.000Z',
+    missing_count: sections.reduce((sum, [, count]) => sum + count, 0),
+    sections: sections.map(([name, count], slot) => ({ slot, name, missing_entries: Array(count).fill('x') })),
+  });
+  const complianceService = { listAllOverdue: jest.fn().mockResolvedValue([
+    overdue('DEMO-2', [['Eligibility', 1], ['Work experience', 0]]),
+    overdue('DEMO-3', [['Work experience', 2]]),
+  ]) };
+  const result = await createDashboardUpdatesService(pool, { complianceService }).getUpdates(user, { all_rows: 'true' });
+  expect(complianceService.listAllOverdue).toHaveBeenCalledWith(user);
+  expect(result.incomplete_proofs).toMatchObject({ total: 3, overall_total: 3, overdue_total: 2 });
+  expect(result.incomplete_proofs.rows).toEqual([
+    expect.objectContaining({ emp_id: 'DEMO-1', status: 'incomplete', due_at: null }),
+    expect.objectContaining({ emp_id: 'DEMO-2', status: 'overdue', due_at: '2026-11-05T09:00:00.000Z',
+      updated_at: '2026-11-01T10:00:00Z', missing_count: 1, detail: 'Eligibility: 1 missing' }),
+    expect.objectContaining({ emp_id: 'DEMO-3', status: 'overdue', detail: 'Work experience: 2 missing' }),
+  ]);
+});
+
 test.each(['yes', ['true'], {}])('rejects invalid all_rows flags without reading data', async all_rows => {
   const { service, pool } = setup();
   await expect(service.getUpdates(user, { all_rows })).rejects.toMatchObject({ status: 400 });

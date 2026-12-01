@@ -19,7 +19,6 @@ import WorkforceDemographics from './WorkforceDemographics'
 import { useTheme } from '../context/ThemeContext'
 import { CHART_THEMES } from '../utils/chart-theme'
 import PdsComplianceNotice from '../components/PdsComplianceNotice'
-import PdsOverduePanel from '../components/PdsOverduePanel'
 import QmodsimAnalytics from './QmodsimAnalytics'
 
 ChartJS.register(ArcElement, CategoryScale, LinearScale, Title, Tooltip, Legend)
@@ -570,7 +569,6 @@ function HRDashboard({ user, view = 'updates' }) {
 
       {view === 'updates' && (
         <>
-        <PdsOverduePanel />
         {detailsLoaded.current && detailsError && <p role="alert">{detailsError}</p>}
         {resetError ? <p role="alert">{resetError}</p> : resetCount > 0 &&
           <div className="alert alert-warning">Password reset requests awaiting review: {resetCount}. <Link to="/account/security">Review requests</Link></div>}

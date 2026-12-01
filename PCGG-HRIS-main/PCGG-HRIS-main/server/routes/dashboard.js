@@ -1,11 +1,17 @@
 const router = require('express').Router();
+const path = require('path');
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { HR_ROLES } = require('../middleware/access');
 const { createDashboardUpdatesService } = require('../modules/core-hr/dashboard-updates-service');
 const { createQmodsimAnalyticsService } = require('../modules/reporting/qmodsim-analytics-service');
+const { createDocumentStorage } = require('../modules/compliance-records/document-storage');
+const { createPdsComplianceService } = require('../modules/compliance-records/pds-compliance-service');
 
-const service = createDashboardUpdatesService(pool);
+const complianceService = createPdsComplianceService({
+  pool, storage: createDocumentStorage({ rootDir: path.join(__dirname, '..', 'uploads', 'documents') }),
+});
+const service = createDashboardUpdatesService(pool, { complianceService });
 const qmodsimService = createQmodsimAnalyticsService(pool);
 
 router.get('/updates', authenticate, requireRole(...HR_ROLES), async (req, res) => {
