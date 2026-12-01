@@ -42,6 +42,18 @@ test('shows the employee repository without the separate overdue panel', async (
   expect(screen.getByRole('heading', { name: 'Employees (2)' })).toBeTruthy()
 })
 
+test('keeps full employee details available when long values are truncated', async () => {
+  const position = 'A particularly long position title for the office'
+  apiGet.mockResolvedValue({
+    data: [{ ...employees[0], position, office: 'HR' }],
+    total: 1,
+  })
+  const name = await open()
+  expect(name.querySelector('[title="Ana Reyes"]')).toBeTruthy()
+  expect(screen.getByTitle(`${position} · HR`)).toBeTruthy()
+  expect(screen.getByTitle('EMP-1')).toBeTruthy()
+})
+
 test('rows expand independently and lazily list each employee\u2019s files', async () => {
   const ana = await open()
   const ben = screen.getByRole('button', { name: 'Ben Cruz' })

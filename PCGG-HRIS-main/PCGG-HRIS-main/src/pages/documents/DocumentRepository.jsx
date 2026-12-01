@@ -174,7 +174,7 @@ export default function DocumentRepository() {
         <div className="doc-sr-only" role="status" aria-live="polite">{resultsMessage}</div>
         <EmployeeTable rows={data} label="document employees" dateKey="last_updated" dateLabel="last document updated" loading={status === 'loading'}>
           {rows => (
-          <table>
+          <table className="doc-employee-index">
             <thead>
               <tr>
                 <th scope="col">Name</th>
@@ -200,6 +200,8 @@ export default function DocumentRepository() {
               {status !== 'error' && rows.map(emp => {
                 const open = openRows.has(emp.emp_id)
                 const id = panelId(emp.emp_id)
+                const name = employeeDisplayName(emp)
+                const position = positionAndOffice(emp)
                 return (
                   <Fragment key={emp.emp_id}>
                     <tr className={`doc-folder-row${open ? ' is-open' : ''}`} onClick={() => toggleRow(emp.emp_id)}>
@@ -212,14 +214,14 @@ export default function DocumentRepository() {
                         >
                           <ChevronRightIcon className="doc-folder-chevron" />
                           <FolderIcon className="doc-folder-icon" />
-                          {employeeDisplayName(emp)}
+                          <span className="doc-cell-text" title={name}>{name}</span>
                         </button>
                         {emp.status && emp.status !== 'Active' && (
                           <span className="badge badge-default" style={{ marginLeft: 8 }}>{emp.status}</span>
                         )}
                       </td>
-                      <td>{emp.emp_id}</td>
-                      <td>{positionAndOffice(emp)}</td>
+                      <td><span className="doc-cell-text" title={emp.emp_id}>{emp.emp_id}</span></td>
+                      <td><span className="doc-cell-text" title={position}>{position}</span></td>
                       <td>
                         {emp.last_updated
                           ? formatDocumentDate(emp.last_updated)

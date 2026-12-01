@@ -20,7 +20,7 @@
 .employee-table-scroll thead { position: sticky; top: 0; z-index: 2; }
 .employee-table-scroll thead th { background: var(--table-head-bg); }
 .employee-table-scroll:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.record-warning { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 19px; height: 19px; border-radius: 50%; font-size: 13px; font-weight: 900; line-height: 1; margin-right: 6px; border: 1px solid currentColor; }
+.record-warning { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 17px; height: 17px; border-radius: 50%; font-size: 12px; font-weight: 900; line-height: 1; margin-right: 5px; border: 1px solid currentColor; }
 .record-warning.is-missing { color: #facc15; background: #422006; }
 .record-warning.is-overdue { color: #fff; background: #b91c1c; border-color: #ef4444; }
 @media (prefers-reduced-motion: reduce) { .employee-search-reveal { transition: none !important; } }

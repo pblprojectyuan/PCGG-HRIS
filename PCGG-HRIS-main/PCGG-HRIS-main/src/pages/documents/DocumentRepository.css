@@ -5,6 +5,24 @@
   --doc-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
+.doc-employee-index {
+  table-layout: fixed;
+  min-width: 680px;
+}
+
+.doc-employee-index th:nth-child(1) { width: 30%; }
+.doc-employee-index th:nth-child(2) { width: 18%; }
+.doc-employee-index th:nth-child(3) { width: 34%; }
+.doc-employee-index th:nth-child(4) { width: 18%; }
+
+.doc-cell-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .doc-repository .doc-folder-row {
   cursor: pointer;
   transition: background-color var(--doc-motion-fast) var(--doc-ease);
@@ -21,7 +39,8 @@
 .doc-folder-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  max-width: 100%;
   margin: 0;
   padding: 0;
   border: none;
@@ -41,8 +60,8 @@
 }
 
 .doc-folder-chevron {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   flex-shrink: 0;
   color: var(--doc-icon-color);
   transition: transform var(--doc-motion) var(--doc-ease), color var(--doc-motion-fast) var(--doc-ease);
@@ -58,10 +77,15 @@
   transition: color var(--doc-motion-fast) var(--doc-ease);
 }
 
+.doc-repository .doc-folder-icon {
+  width: 17px;
+  height: 17px;
+}
+
 .doc-file-icon svg {
   display: block;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 
 .doc-folder-row:hover .doc-folder-icon,
@@ -78,12 +102,12 @@
   background: var(--surface2);
 }
 
-.card.doc-repository > .table-wrapper > table > tbody > tr.doc-files-row > td {
+.doc-repository .doc-files-row > td {
   padding: 0;
   border-bottom-width: 0;
 }
 
-.card.doc-repository > .table-wrapper > table > tbody > tr.doc-files-row.is-open > td {
+.doc-repository .doc-files-row.is-open > td {
   border-bottom-width: 1px;
 }
 
@@ -114,7 +138,7 @@
 }
 
 .doc-files-content {
-  padding: 0 18px 14px 66px;
+  padding: 0 10px 8px 48px;
 }
 
 .doc-file-list {
@@ -127,8 +151,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 8px 10px;
+  gap: 12px;
+  padding: 5px 8px;
   border-radius: var(--radius-sm);
   transition: background-color var(--doc-motion-fast) var(--doc-ease);
 }
@@ -140,7 +164,7 @@
 .doc-file-name {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
