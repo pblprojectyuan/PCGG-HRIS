@@ -46,6 +46,13 @@ test('requires a password change on protected APIs while permitting the change f
   expect((await request(instance).get('/api/auth/me').set('Authorization', `Bearer ${token}`)).status).toBe(200);
 });
 
+test('refuses non-staff roles such as Applicant on the staff API, even with a valid token', async () => {
+  pool.query.mockClear();
+  const token = jwt.sign({ emp_id: 'APP-1', role: 'Applicant', session_version: 0 }, process.env.JWT_SECRET);
+  expect((await request(app()).get('/protected').set('Authorization', `Bearer ${token}`)).status).toBe(403);
+  expect(pool.query).not.toHaveBeenCalled();
+});
+
 test('rejects sessions after the account session version changes', async () => {
   pool.query.mockResolvedValueOnce({ rows: [{ is_active: true, role: 'Regular Employee', session_version: 1, must_change_password: false, status: 'Active' }] });
   const token = jwt.sign({ emp_id: 'TEST-1', role: 'Regular Employee', session_version: 0 }, process.env.JWT_SECRET);

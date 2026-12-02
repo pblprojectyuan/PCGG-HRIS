@@ -8,6 +8,7 @@ const jwt = require('jsonwebtoken');
 const { createAuthenticatedBudgets } = require('./request-budgets');
 const pool = require('../db');
 const { createSessionSecurityService } = require('../modules/identity/session-security-service');
+const { isStaffRole } = require('../modules/identity/access-policy');
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -47,6 +48,12 @@ async function authenticate(req, res, next) {
     // replayed as a Bearer token against self-service endpoints.
     if (decoded.purpose || !decoded.emp_id || !decoded.role || !Number.isInteger(decoded.session_version)) {
       return res.status(401).json({ error: 'Invalid or expired token.' });
+    }
+
+    // Every route behind `authenticate` is the staff API. Accounts without a
+    // staff role (e.g. Applicants) are refused here until a route opts in.
+    if (!isStaffRole(decoded.role)) {
+      return res.status(403).json({ error: 'Insufficient permissions.' });
     }
 
     req.user = decoded;

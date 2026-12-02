@@ -10,7 +10,7 @@ Documentation is grouped by topic under this folder:
 - [Deployment guides](deployment/)
 - [Security reviews](security/)
 - [Product requirements](product/)
-- [Architecture documentation](architecture/)
+- [Architecture documentation](architecture/) — start with [the DDD modular monolith design and roadmap](architecture/DDD-MODULAR-MONOLITH.md)
 - [Technical guides](guides/)
 - [Setup references and agent instructions](setup/)
 - [API documentation](api/)

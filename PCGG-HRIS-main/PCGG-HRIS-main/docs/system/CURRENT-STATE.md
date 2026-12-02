@@ -6,6 +6,20 @@ lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
 
+## Architecture migration (DDD modular monolith)
+
+- Branch `ddd/identity-roles-foundation` holds the first step: Identity owns a role
+  registry and hub policy (`modules/identity/access-policy.js`), `authenticate` refuses
+  non-staff roles before any lookup, `requireHub` guards hub routes, and
+  `server/architecture.test.js` freezes the current module boundaries. `Applicant` exists
+  only as a recognised role; no applicant accounts, recruitment tables or routes exist.
+- The design, decisions and ordered roadmap are in
+  [`../architecture/DDD-MODULAR-MONOLITH.md`](../architecture/DDD-MODULAR-MONOLITH.md).
+  Work stays on the branch until reviewed; it has not been deployed.
+- `docs/setup/AGENTS.md` and `docs/product/PRODUCT.md` were edited here with the owner's
+  approval and must be mirrored into the canonical spec checkout (unreachable from this
+  machine; conformance check 12 is skipped).
+
 ## Navigation and page transitions
 
 - Page changes inside the app shell fade the old page out (250ms) and the new

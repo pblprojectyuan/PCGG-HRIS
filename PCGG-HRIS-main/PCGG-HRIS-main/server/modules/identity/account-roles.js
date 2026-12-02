@@ -1,7 +1,15 @@
-const ACCOUNT_ROLES = [
+const PRIVILEGED_ROLES = Object.freeze([
   'Super Administrator', 'HR Administrator', 'Payroll Officer',
-  'Department Supervisor', 'Finance / Auditor', 'Regular Employee',
-];
+  'Department Supervisor', 'Finance / Auditor',
+]);
+const EMPLOYEE_ROLE = 'Regular Employee';
+// Applicants are not staff: the role is never assignable through employee
+// provisioning (validateAccountRole rejects it) and has no employee record.
+const APPLICANT_ROLE = 'Applicant';
+
+// Roles HR may assign to an employee account.
+const ACCOUNT_ROLES = Object.freeze([...PRIVILEGED_ROLES, EMPLOYEE_ROLE]);
+const ALL_ROLES = Object.freeze([...ACCOUNT_ROLES, APPLICANT_ROLE]);
 
 function validateAccountRole(role) {
   if (!ACCOUNT_ROLES.includes(role)) {
@@ -33,4 +41,13 @@ async function requireAnotherActiveSuperAdmin(client, empId) {
   }
 }
 
-module.exports = { ACCOUNT_ROLES, validateAccountRole, lockSuperAdminChanges, requireAnotherActiveSuperAdmin };
+module.exports = {
+  ACCOUNT_ROLES,
+  PRIVILEGED_ROLES,
+  EMPLOYEE_ROLE,
+  APPLICANT_ROLE,
+  ALL_ROLES,
+  validateAccountRole,
+  lockSuperAdminChanges,
+  requireAnotherActiveSuperAdmin,
+};

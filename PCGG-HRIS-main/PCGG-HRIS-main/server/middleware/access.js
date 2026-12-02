@@ -1,6 +1,8 @@
 /**
  * Access control helpers — shared role checks and ownership guards.
  */
+const { canAccessHub } = require('../modules/identity/access-policy');
+
 const HR_ROLES = ['Super Administrator', 'HR Administrator'];
 const PAYROLL_ROLES = ['Super Administrator', 'HR Administrator', 'Payroll Officer'];
 const FINANCE_ROLES = ['Super Administrator', 'Finance / Auditor', 'Payroll Officer'];
@@ -45,6 +47,19 @@ function requireAnyRole(...roles) {
       return res.status(401).json({ error: 'Not authenticated.' });
     }
     if (!roles.includes(req.user.role)) {
+      return res.status(403).json({ error: 'Insufficient permissions.' });
+    }
+    next();
+  };
+}
+
+// Hub membership is decided by Identity (modules/identity/access-policy.js).
+function requireHub(hub) {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Not authenticated.' });
+    }
+    if (!canAccessHub(req.user.role, hub)) {
       return res.status(403).json({ error: 'Insufficient permissions.' });
     }
     next();
@@ -147,6 +162,7 @@ module.exports = {
   canManageEmployees,
   isSelf,
   requireAnyRole,
+  requireHub,
   canAccessEmployee,
   stripPrivilegedEmployeeFields,
   stripPrivilegedPDSFields,

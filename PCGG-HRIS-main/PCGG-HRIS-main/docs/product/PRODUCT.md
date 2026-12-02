@@ -98,6 +98,13 @@ back to periodic refresh. The separate notification bell remains unbuilt.
 Owns the GRDS/RDS retention periods and NAP Form No. 3 submissions. Needs a
 read-only report of record series and dates eligible for disposal review. [not built]
 
+### Applicant (planned role; not a staff role) [not built] [to confirm]
+Creates an account, enters personal data in the PDS structure, applies to a vacant
+position and uploads supporting documents. HR reviews the application and decides
+whether the applicant is eligible for the position. Interviews and examinations happen
+outside the system, and current employees do not apply through it. Applicants have no
+access to any staff or admin screen. Design: [DDD-MODULAR-MONOLITH.md](../architecture/DDD-MODULAR-MONOLITH.md).
+
 ---
 
 ## 2. Usability and accessibility standards

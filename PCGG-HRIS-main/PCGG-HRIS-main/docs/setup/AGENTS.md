@@ -50,6 +50,11 @@ that apply to every checkout.
 - MUST NOT write to another context's tables; call that context's service or emit a
   domain event (§3 "Cross-module rules", §7).
 - MUST NOT `require('../db')` (or any path to `db.js`) inside `server/modules/`.
+- MUST NOT add a new import from one `server/modules/<context>/` into another, or from a
+  module into `server/middleware/`; `server/architecture.test.js` lists the existing
+  exceptions, which may only shrink (§3 "Target architecture").
+- MUST take role names and hub membership from the Identity registry
+  (`modules/identity/account-roles.js`, `access-policy.js`), never from new ad-hoc arrays.
 - MUST add a co-located `*.test.js` for every new or changed service.
 - MUST keep pure frontend logic (payroll, attendance, validation maths) in
   `src/modules/<context>/`, not in components.
@@ -197,7 +202,7 @@ Consequences:
 ├── database/
 │   └── *.sql               # sanitised DUMMY dump + schema-only dump (dev only — §6; docs/system/CURRENT-STATE.md lists files)
 ├── docs/                   # Documentation organized by topic
-│   ├── architecture/       # Architecture and performance
+│   ├── architecture/       # Architecture and performance; DDD-MODULAR-MONOLITH.md is the target design
 │   ├── deployment/         # Deployment runbooks
 │   ├── product/            # Product requirements and feature history
 │   ├── security/           # Security and compliance reviews
@@ -218,7 +223,8 @@ Consequences:
 │   ├── utils/              # email, mfa, pdsValidation, auth-helpers, audit helpers
 │   ├── uploads/            # user files (git-ignored except .gitkeep)
 │   ├── seed*.js            # demo data — dev only
-│   └── org-diagnostics.test.js
+│   ├── org-diagnostics.test.js
+│   └── architecture.test.js  # module-boundary ratchet (§3 "Target architecture")
 └── src/
     ├── main.jsx, App.jsx   # router + ProtectedRoute/HROnlyRoute guards
     ├── context/            # AuthContext (JWT session), DataContext (shared cache)
@@ -264,6 +270,29 @@ Contexts marked "routes only today" still have SQL inside `server/routes/*.js`.
 When you touch one of those routes for any non-trivial change, **extract the logic into
 a service under the matching context first**, then make the change. Do not add new SQL
 to a route file.
+
+### Target architecture (DDD modular monolith)
+
+The system stays one backend and one SPA with two experiences (employee-facing hub and
+admin hub). The full design, decisions, ownership matrix and ordered roadmap are in
+[`../architecture/DDD-MODULAR-MONOLITH.md`](../architecture/DDD-MODULAR-MONOLITH.md); the table
+above is the **current** layout. Rules that already apply:
+
+1. **Contexts that are planned but not built:** Recruitment (applicants, vacancies,
+   applications, HR eligibility decision). Splits planned for Organization & Plantilla and
+   Discipline & Cases. Do not create them ad hoc; follow the roadmap's order.
+2. **New contexts use the hexagonal layout** — `domain/` (no `pg`, Express or JWT),
+   `application/`, `infrastructure/`, `api/` and an `index.js` that is the only file other
+   modules import. Existing contexts migrate when touched, not all at once.
+3. **Identity is the authority for roles and hubs.** Hubs (admin, employee, applicant) are
+   access areas, not contexts. Each context still enforces its own domain permissions at its
+   service boundary.
+4. **Boundary ratchet:** `server/architecture.test.js` fails on a new cross-module import, a
+   `db.js` import in a module, or a new module dependency on `server/middleware/`. Remove an
+   allowlist entry when you remove the dependency; never add one without the project owner's
+   approval.
+5. **Hiring effects** that must succeed together (employee + account) stay in one
+   transaction through explicit service composition; downstream effects use domain events (§7).
 
 ### Cross-module rules
 
@@ -433,6 +462,18 @@ Roles (string literals stored in `users.role`): `Super Administrator`,
 `HR Administrator`, `Payroll Officer`, `Finance / Auditor`, `Department Supervisor`,
 `Regular Employee`. Use the exported sets — `HR_ROLES`, `PAYROLL_ROLES`,
 `FINANCE_ROLES`, `EMPLOYEE_LIST_ROLES`, `LEAVE_APPROVER_ROLES` — not ad-hoc arrays.
+
+Identity owns the role registry and hub policy (`server/modules/identity/account-roles.js`,
+`access-policy.js`): five privileged roles, `Regular Employee`, and the planned non-staff
+role `Applicant`.
+
+- `ACCOUNT_ROLES` is what HR may assign to an employee account. `Applicant` is never
+  assignable through employee provisioning and has no employee record.
+- `authenticate` is the **staff API gate**: a valid token whose role is not a staff role gets
+  403 before any database lookup. Routes for other account kinds must use their own guard
+  once those accounts exist; do not loosen `authenticate`.
+- `requireHub('admin' | 'employee' | 'applicant')` guards hub-specific routes from the
+  Identity policy. It does not replace record-level or domain checks.
 
 - Record-level access: use `canAccessEmployee(pool, user, empId)` for anything keyed
   by employee (self, HR/Payroll/Finance, or same-department supervisor). Every
@@ -803,6 +844,8 @@ Not provisioned yet. When it is, it is built like this, never from the dummy dum
   dispatches through `domainEventBus`, retries with exponential backoff. It only
   starts when `DOMAIN_OUTBOX_RELAY_ENABLED=true` and only claims event types that have
   a subscriber. Delivery is at-least-once: **handlers must be idempotent by `event_id`**.
+  No production subscriber is registered today; the planned events and first consumers are in
+  [`../architecture/DDD-MODULAR-MONOLITH.md`](../architecture/DDD-MODULAR-MONOLITH.md) §5 and §8.
 - Register handlers with `domainEventBus.subscribe(eventType, handler)` in the owning
   module and wire them in `server/index.js`. Never process events synchronously inside
   the HTTP request.
@@ -1170,6 +1213,7 @@ Verification — run what matches the scope of your change, always before claimi
 | **Every task** | `scripts/check-conformance.sh <base>` — must pass before declaring done |
 | Any backend file | `node --check server/<path>.js` for each edited file |
 | Backend services | `cd server && npm test` (Jest; `*.test.js` co-located) |
+| Module boundaries | `cd server && npm test -- architecture.test.js` (also runs in the full suite) |
 | Org / plantilla / employees | `cd server && npm test -- --runInBand org-diagnostics.test.js` |
 | Org DB integration | same, with `ORG_DIAGNOSTICS_DB=1` (see notes below) |
 | Frontend logic | `npm test` (Vitest; `src/**/*.test.js`) |

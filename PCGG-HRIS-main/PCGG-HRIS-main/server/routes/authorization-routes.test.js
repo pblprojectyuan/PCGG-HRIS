@@ -224,7 +224,7 @@ describe('M3 — web clock-in/out never return internal error text', () => {
   });
 });
 
-test.each(['Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor', 'HR Administrator', 'Super Administrator'])(
+test.each(['Regular Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor', 'HR Administrator', 'Super Administrator'])(
   '%s can use the regular clock only as their authenticated employee', async role => {
     expect((await get('/api/attendance/clock/today?emp_id=EMP-OTHER', role)).status).toBe(200);
     expect(mockTimeClock.getTodayStatus).toHaveBeenCalledWith('EMP-SELF', 'regular');
@@ -248,7 +248,7 @@ test('regular clock status and mutations require authentication', async () => {
 
 test('a busy time clock responds with retryable 503 and Retry-After', async () => {
   mockTimeClock.clockIn.mockRejectedValue(Object.assign(new Error('Time clock is busy.'), { status: 503 }));
-  const response = await request(app).post('/api/attendance/clock/clock-in').set('Authorization', bearer('Employee'));
+  const response = await request(app).post('/api/attendance/clock/clock-in').set('Authorization', bearer('Regular Employee'));
   expect(response.status).toBe(503);
   expect(response.headers['retry-after']).toBe('5');
 });
