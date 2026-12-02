@@ -22,6 +22,10 @@ describe only THIS checkout. Keep it updated as state changes.
 
 ## Navigation and page transitions
 
+- The sidebar groups Employees, Offboarding & Promotions, Departments, and Salary
+  Grades under Organization. License Renewals and Training & Development appear
+  in the Employees submenu where that menu is available; other employee roles
+  retain Training & Development under Development.
 - Page changes inside the app shell fade the old page out (250ms) and the new
   page in (250ms) — 500ms total. `usePageTransition` (App.jsx) delays the
   rendered route location for the fade-out so every route sees consistent

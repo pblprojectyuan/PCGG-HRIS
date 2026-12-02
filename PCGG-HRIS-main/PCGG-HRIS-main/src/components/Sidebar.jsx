@@ -74,43 +74,39 @@ const navConfig = [
     ]
   },
   {
-    label: 'HR Management',
+    label: 'Organization',
     links: [
       {
         to: '/employees', label: 'Employees', icon: 'users',
         roles: ['Super Administrator', 'HR Administrator', 'Department Supervisor'],
         children: [
           { to: '/employment-types', label: 'Employment Types', icon: 'idCard', roles: ['Super Administrator', 'HR Administrator'] },
+          {
+            to: '/licenses', label: 'License Renewals', icon: 'badge',
+            roles: ['Super Administrator', 'HR Administrator'],
+            children: [
+              { to: '/licenses/reference-data', label: 'Reference Data', icon: 'layers', roles: ['Super Administrator', 'HR Administrator'] },
+            ]
+          },
+          { to: '/training', label: 'Training & Development', icon: 'graduation', roles: 'all' },
         ]
       },
       { to: '/employment-actions', label: 'Offboarding & Promotions', icon: 'briefcase', roles: ['Super Administrator', 'HR Administrator'] },
-      { to: '/my-profile', label: 'My Profile', icon: 'user', roles: 'all' },
-      { to: '/attendance', label: 'Attendance', icon: 'fingerprint', roles: 'all' },
-      { to: '/attendance/wfh-clock', label: 'WFH Time Clock', icon: 'clock', roles: 'all' },
-      { to: '/pass-slips', label: 'O.B. Slips', icon: 'ticket', roles: 'all' },
-      { to: '/overtime', label: 'Overtime Filing', icon: 'clockPlus', roles: 'all' },
-      { to: '/dtr-corrections', label: 'DTR Corrections', icon: 'edit', roles: 'all' },
-    ]
-  },
-  {
-    label: 'Personnel Information',
-    links: [
       {
-        to: '/licenses', label: 'License Renewals', icon: 'badge',
+        to: '/departments', label: 'Departments', icon: 'building',
         roles: ['Super Administrator', 'HR Administrator'],
         children: [
-          { to: '/licenses/reference-data', label: 'Reference Data', icon: 'layers', roles: ['Super Administrator', 'HR Administrator'] },
+          { to: '/org-structure', label: 'Divisions', icon: 'layers', roles: ['Super Administrator', 'HR Administrator'] },
+          { to: '/plantilla', label: 'Plantilla', icon: 'briefcase', roles: ['Super Administrator', 'HR Administrator'] },
         ]
       },
-      { to: '/administrative-cases', label: 'Admin Cases', icon: 'alertTriangle', roles: ['Super Administrator', 'HR Administrator'] },
-      { to: '/holidays', label: 'Holidays & Suspensions', icon: 'calendarX', roles: ['Super Administrator', 'HR Administrator'] },
-      { to: '/shifts', label: 'Shift Management', icon: 'clockRotate', roles: ['Super Administrator', 'HR Administrator'] },
+      { to: '/salary-grades', label: 'Salary Grades', icon: 'layers', roles: ['Super Administrator', 'HR Administrator'] },
     ]
   },
   {
-    label: 'Development',
+    label: 'Documents',
     links: [
-      { to: '/training', label: 'Training & Development', icon: 'graduation', roles: 'all' },
+      { to: '/documents', label: 'Document Repository', icon: 'folderOpen', roles: ['Super Administrator', 'HR Administrator'] },
     ]
   },
   {
@@ -127,33 +123,46 @@ const navConfig = [
     ]
   },
   {
-    label: 'Documents',
+    label: 'HR Management',
     links: [
-      { to: '/documents', label: 'Document Repository', icon: 'folderOpen', roles: ['Super Administrator', 'HR Administrator'] },
+      { to: '/my-profile', label: 'My Profile', icon: 'user', roles: 'all' },
+      { to: '/attendance', label: 'Attendance', icon: 'fingerprint', roles: 'all' },
+      { to: '/attendance/wfh-clock', label: 'WFH Time Clock', icon: 'clock', roles: 'all' },
+      { to: '/pass-slips', label: 'O.B. Slips', icon: 'ticket', roles: 'all' },
+      { to: '/overtime', label: 'Overtime Filing', icon: 'clockPlus', roles: 'all' },
+      { to: '/dtr-corrections', label: 'DTR Corrections', icon: 'edit', roles: 'all' },
+    ]
+  },
+  {
+    label: 'Personnel Information',
+    links: [
+      { to: '/administrative-cases', label: 'Admin Cases', icon: 'alertTriangle', roles: ['Super Administrator', 'HR Administrator'] },
+      { to: '/holidays', label: 'Holidays & Suspensions', icon: 'calendarX', roles: ['Super Administrator', 'HR Administrator'] },
+      { to: '/shifts', label: 'Shift Management', icon: 'clockRotate', roles: ['Super Administrator', 'HR Administrator'] },
+    ]
+  },
+  {
+    label: 'Development',
+    links: [
+      { to: '/training', label: 'Training & Development', icon: 'graduation', roles: ['Regular Employee', 'Payroll Officer', 'Finance / Auditor'] },
     ]
   },
   {
     label: 'System',
     links: [
-      {
-        to: '/departments', label: 'Departments', icon: 'building',
-        roles: ['Super Administrator', 'HR Administrator'],
-        children: [
-          { to: '/plantilla', label: 'Plantilla', icon: 'briefcase', roles: ['Super Administrator', 'HR Administrator'] },
-          { to: '/org-structure', label: 'Divisions', icon: 'layers', roles: ['Super Administrator', 'HR Administrator'] },
-        ]
-      },
-      { to: '/salary-grades', label: 'Salary Grades', icon: 'layers', roles: ['Super Administrator', 'HR Administrator'] },
       { to: '/audit', label: 'Audit Trail', icon: 'shield', roles: ['Super Administrator', 'HR Administrator'] },
     ]
   },
 ]
 
-function SidebarLink({ link, collapsed }) {
+function containsPath(link, pathname) {
+  return link.to === pathname || (link.children || []).some(child => containsPath(child, pathname))
+}
+
+function SidebarLink({ link, collapsed, nested = false }) {
   const location = useLocation()
-  const childPaths = (link.children || []).map(c => c.to)
   // Keep the group open when the user is already somewhere inside it.
-  const [expanded, setExpanded] = useState(() => childPaths.includes(location.pathname))
+  const [expanded, setExpanded] = useState(() => (link.children || []).some(child => containsPath(child, location.pathname)))
 
   if (link.retired) {
     return <span className="sidebar-link sidebar-link-retired" aria-disabled="true" title={`${link.label} (temporarily retired)`}>
@@ -164,7 +173,7 @@ function SidebarLink({ link, collapsed }) {
 
   if (!link.children?.length) {
     return (
-      <NavLink end={link.end} to={link.to} className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`} title={collapsed ? link.label : ''}>
+      <NavLink end={link.end} to={link.to} className={({ isActive }) => `sidebar-link ${nested ? 'sidebar-sublink' : ''} ${isActive ? 'active' : ''}`} title={collapsed ? link.label : ''}>
         <Icon name={link.icon} />
         <span className="sidebar-link-text">{link.label}</span>
       </NavLink>
@@ -175,7 +184,7 @@ function SidebarLink({ link, collapsed }) {
     <>
       <div className="sidebar-link-row">
         {/* `end` so a child route (e.g. /licenses/reference-data) doesn't also light up the parent */}
-        <NavLink end to={link.to} className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`} title={collapsed ? link.label : ''}>
+        <NavLink end to={link.to} className={({ isActive }) => `sidebar-link ${nested ? 'sidebar-sublink' : ''} ${isActive ? 'active' : ''}`} title={collapsed ? link.label : ''}>
           <Icon name={link.icon} />
           <span className="sidebar-link-text">{link.label}</span>
         </NavLink>
@@ -192,10 +201,7 @@ function SidebarLink({ link, collapsed }) {
       {expanded && !collapsed && (
         <div className="sidebar-sublinks">
           {link.children.map(child => (
-            <NavLink key={child.to} to={child.to} className={({ isActive }) => `sidebar-link sidebar-sublink ${isActive ? 'active' : ''}`}>
-              <Icon name={child.icon} />
-              <span className="sidebar-link-text">{child.label}</span>
-            </NavLink>
+            <SidebarLink key={child.to} link={child} collapsed={collapsed} nested />
           ))}
         </div>
       )}
@@ -209,6 +215,13 @@ export default function Sidebar({ collapsed, mobile = false, open = false, onClo
   const canSee = (roles) => {
     if (roles === 'all') return true
     return user && roles.includes(user.role)
+  }
+
+  const visibleLink = (link) => {
+    if (!canSee(link.roles)) return null
+    return link.children
+      ? { ...link, children: link.children.map(visibleLink).filter(Boolean) }
+      : link
   }
 
   return (
@@ -229,9 +242,7 @@ export default function Sidebar({ collapsed, mobile = false, open = false, onClo
       </div>
 
       {navConfig.map(section => {
-        const visibleLinks = section.links
-          .filter(l => canSee(l.roles))
-          .map(l => l.children ? { ...l, children: l.children.filter(c => canSee(c.roles)) } : l)
+        const visibleLinks = section.links.map(visibleLink).filter(Boolean)
         if (!visibleLinks.length) return null
         return (
           <div className="sidebar-section" key={section.label}>

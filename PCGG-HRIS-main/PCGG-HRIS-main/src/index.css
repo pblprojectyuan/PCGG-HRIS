@@ -496,6 +496,10 @@ textarea {
   height: 14px;
 }
 
+.sidebar-sublinks .sidebar-sublinks .sidebar-sublink {
+  padding-left: 66px;
+}
+
 .sidebar-footer {
   margin-top: auto;
   padding: 12px 16px;

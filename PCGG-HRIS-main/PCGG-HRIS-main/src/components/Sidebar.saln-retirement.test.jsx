@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import Sidebar from './Sidebar'
@@ -49,6 +49,31 @@ test.each([
   auth.role = role
   render(<MemoryRouter><Sidebar collapsed={false} /></MemoryRouter>)
   for (const button of screen.queryAllByRole('button', { name: /^Expand .* submenu$/ })) fireEvent.click(button)
+  const licenseMenu = screen.queryByRole('button', { name: 'Expand License Renewals submenu' })
+  if (licenseMenu) fireEvent.click(licenseMenu)
   const links = screen.getAllByRole('link').map(link => link.getAttribute('href'))
   expect(links.sort()).toEqual([...common, ...extra].sort())
+})
+
+test('organizes HR navigation and retains the nested license reference link', () => {
+  auth.role = 'HR Administrator'
+  const { container } = render(<MemoryRouter><Sidebar collapsed={false} /></MemoryRouter>)
+  const sections = [...container.querySelectorAll('.sidebar-section')]
+  expect(sections.slice(0, 5).map(section => section.querySelector('.sidebar-section-label').textContent))
+    .toEqual(['Overview', 'Communications', 'Organization', 'Documents', 'Finance'])
+  const organization = sections[2]
+  fireEvent.click(within(organization).getByRole('button', { name: 'Expand Employees submenu' }))
+  expect(within(organization).getByRole('link', { name: 'License Renewals' }).getAttribute('href')).toBe('/licenses')
+  expect(within(organization).getByRole('link', { name: 'Training & Development' }).getAttribute('href')).toBe('/training')
+  fireEvent.click(within(organization).getByRole('button', { name: 'Expand License Renewals submenu' }))
+  expect(within(organization).getByRole('link', { name: 'Reference Data' }).getAttribute('href')).toBe('/licenses/reference-data')
+  expect(within(sections[3]).getByRole('link', { name: 'Document Repository' }).getAttribute('href')).toBe('/documents')
+})
+
+test('opens both employee and license menus when visiting license reference data directly', () => {
+  auth.role = 'HR Administrator'
+  render(<MemoryRouter initialEntries={['/licenses/reference-data']}><Sidebar collapsed={false} /></MemoryRouter>)
+  expect(screen.getByRole('button', { name: 'Collapse Employees submenu' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Collapse License Renewals submenu' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Reference Data' }).getAttribute('aria-current')).toBe('page')
 })
