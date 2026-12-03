@@ -6,23 +6,21 @@ lives in the 3.2 working tree — do not edit it here, run `scripts/sync-spec.sh
 to refresh. This file is the exception: it is per-repo by design and must
 describe only THIS checkout. Keep it updated as state changes.
 
-## Navigation and page transitions
+## QMODSIM test analytics
 
-- Page changes inside the app shell fade the old page out (250ms) and the new
-  page in (250ms) — 500ms total. `usePageTransition` (App.jsx) delays the
-  rendered route location for the fade-out so every route sees consistent
-  params. Query-only changes, sign-in pages and reduced motion swap instantly.
-- Drill-down pages show a shared `BackButton`: it returns to the previous
-  in-app page, or to the parent module when the page was opened directly.
-
-## Workforce analytics
-
-- Workforce Analytics includes demographics, the retirement forecast and the
-  compulsory-retirement employee list. The obsolete model simulation panel,
-  API, Python package and runtime dependencies have been removed.
-- Startup migration `remove-obsolete-model-tables.sql` deletes only the six
-  retired simulation fixture/observation tables. Employee, attendance, payroll
-  and CrossChex data are unaffected.
+- Workforce Analytics includes a separate, HR/Super Administrator-only QMODSIM
+  panel directly below the predictive retirement forecast. It combines the
+  versioned `qmodsim_test_scenarios` fixture with bounded attendance aggregates,
+  active headcount, and seeded model observations. It runs all seven QMODSIM
+  models; M4 risk scenarios and M6 biometric entropy/ROC use generated
+  synthetic samples and illustrative assumptions. The panel does not modify
+  employee, attendance, payroll, or biometric records and does not load
+  biometric templates or scanner samples.
+- `docs/qmodsim/QMODSIM-ANALYTICS.md` documents the local Python setup, pinned model
+  dependencies, container packaging, bounded model runner and test-data
+  restrictions. The canonical QMODSIM package remains at the repository root;
+  Docker, Compose and Render build from that root so the backend and models are
+  packaged together.
 
 ## Employee updates and temporary retirements
 
@@ -227,16 +225,16 @@ describe only THIS checkout. Keep it updated as state changes.
 - The regular employee dashboard prompts manual users to complete/save their
   PDS and upload proof; CSV-origin and existing users see missing repository
   proof and the due date there. There is no header notification link or
-  page-wide reminder. HR and Super Administrators can filter overdue records in
-  the incomplete PDS certification proof table on Workforce Updates.
+  page-wide reminder. HR and Super Administrators retain a separate overdue
+  follow-up panel on Updates and Document Repository.
 - Missing/complete follows the existing per-entry proof rules in all four
   repository sections, including the existing empty-section proof requirement.
   An unrelated file, outdated key, archived file or missing private file does
   not fulfill an entry. This adds no new mandatory-field validation or HR
   certification of the whole PDS; the existing PDS sanitizer is unchanged.
-- The Workforce Updates proof table includes incomplete and overdue active
-  employees, with a status filter. It does not inflate approval queue totals.
-  Other roles cannot retrieve other employees' overdue details.
+- HR and Super Administrator Updates and Document Repository display a separate,
+  paginated overdue list for active employees. It does not inflate approval
+  queue totals. Other roles cannot retrieve other employees' overdue details.
 - Reads, logins, edits and late uploads never reset the deadline. New or archived
   proof requirements use the original account deadline. Late uploads remain
   allowed, and accounts are never blocked for an overdue requirement.

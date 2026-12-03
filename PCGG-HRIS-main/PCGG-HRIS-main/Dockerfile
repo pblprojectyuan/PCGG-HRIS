@@ -11,6 +11,7 @@
 # =============================================================================
 
 ARG NODE_VERSION=20
+ARG PYTHON_VERSION=3.11
 
 # -----------------------------------------------------------------------------
 # Stage 1 — build the React SPA
@@ -51,19 +52,35 @@ RUN npm ci --omit=dev --no-audit --no-fund \
  && npm cache clean --force
 
 # -----------------------------------------------------------------------------
+# Stage 2b — pinned QMODSIM Python dependencies
+# -----------------------------------------------------------------------------
+FROM node:${NODE_VERSION}-bookworm-slim AS qmodsim-deps
+ARG PYTHON_VERSION
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python${PYTHON_VERSION} python${PYTHON_VERSION}-venv \
+ && rm -rf /var/lib/apt/lists/*
+COPY qmodsim/requirements.txt /tmp/qmodsim-requirements.txt
+RUN python${PYTHON_VERSION} -m venv /opt/qmodsim-venv \
+ && /opt/qmodsim-venv/bin/python -m pip install --no-cache-dir -r /tmp/qmodsim-requirements.txt
+
+# -----------------------------------------------------------------------------
 # Stage 3 — runtime
 # -----------------------------------------------------------------------------
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
+ARG PYTHON_VERSION
 
 ENV NODE_ENV=production \
     PORT=3000 \
     TZ=Asia/Manila \
-    NPM_CONFIG_UPDATE_NOTIFIER=false
+    NPM_CONFIG_UPDATE_NOTIFIER=false \
+    QMODSIM_PYTHON=/opt/qmodsim-venv/bin/python \
+    QMODSIM_ROOT=/opt/qmodsim \
+    PYTHONPATH=/opt
 
 # tini: PID 1 that forwards signals and reaps zombies.
 # tzdata: lets TZ apply to the Node process (attendance "today", holiday sync).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tini tzdata ca-certificates \
+ && apt-get install -y --no-install-recommends tini tzdata ca-certificates python${PYTHON_VERSION} \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -74,6 +91,8 @@ WORKDIR /app
 COPY PCGG-HRIS-main/PCGG-HRIS-main/server/ ./server/
 COPY --from=server-deps /build/server/node_modules ./server/node_modules
 COPY --from=web-build /build/dist ./dist
+COPY qmodsim/ /opt/qmodsim/
+COPY --from=qmodsim-deps /opt/qmodsim-venv /opt/qmodsim-venv
 
 # Upload directories are the only writable paths (mounted as a volume).
 RUN mkdir -p server/uploads/announcements server/uploads/credentials \
