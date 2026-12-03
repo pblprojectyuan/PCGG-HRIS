@@ -1,0 +1,157 @@
+.qmodsim-section {
+  margin: 24px 0 32px;
+}
+
+.qmodsim-provenance {
+  color: var(--text-muted, #64748b);
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+
+.qmodsim-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 20px;
+}
+
+.qmodsim-card-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(0, 3fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.qmodsim-visualization,
+.qmodsim-plot {
+  min-width: 0;
+}
+
+.qmodsim-summary {
+  margin: 0;
+}
+
+.qmodsim-plot-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.qmodsim-plot h4 {
+  font-size: 14px;
+  margin: 0 0 6px;
+}
+
+.qmodsim-plot p {
+  min-height: 38px;
+}
+
+.qmodsim-plot-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.qmodsim-plot-canvas {
+  position: relative;
+  height: 300px;
+  min-width: 350px;
+}
+
+.qmodsim-plot-bars {
+  min-width: 440px;
+}
+
+.qmodsim-result {
+  align-items: baseline;
+  border-top: 1px solid var(--border, #edf1f5);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 8px 0;
+}
+
+.qmodsim-result dt {
+  color: var(--text-muted, #64748b);
+  font-size: 12px;
+}
+
+.qmodsim-result dd {
+  color: var(--text, #172b4d);
+  font-size: 13px;
+  font-weight: 700;
+  margin: 0;
+  text-align: right;
+}
+
+.qmodsim-inputs,
+.qmodsim-chart-data {
+  margin-top: 16px;
+}
+
+.qmodsim-inputs summary,
+.qmodsim-chart-data summary {
+  color: #1d4ed8;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 0;
+}
+
+.qmodsim-inputs pre {
+  background: #f8fafc;
+  border: 1px solid #dbe3ec;
+  border-radius: 8px;
+  max-height: 320px;
+  overflow: auto;
+  padding: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.qmodsim-table-wrap {
+  max-height: 220px;
+  overflow: auto;
+}
+
+.qmodsim-table-wrap table {
+  border-collapse: collapse;
+  font-size: 12px;
+  width: 100%;
+}
+
+.qmodsim-table-wrap th,
+.qmodsim-table-wrap td {
+  border-bottom: 1px solid #e2e8f0;
+  padding: 7px;
+  text-align: left;
+}
+
+.qmodsim-error {
+  color: #b91c1c;
+}
+
+[data-theme="dark"] .qmodsim-provenance,
+[data-theme="dark"] .qmodsim-result dt {
+  color: var(--text-muted);
+}
+
+[data-theme="dark"] .qmodsim-result,
+[data-theme="dark"] .qmodsim-table-wrap th,
+[data-theme="dark"] .qmodsim-table-wrap td {
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .qmodsim-inputs pre {
+  background: var(--surface2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+@media (max-width: 1100px) {
+  .qmodsim-card-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 760px) {
+  .qmodsim-plot-pair { grid-template-columns: minmax(0, 1fr); }
+  .qmodsim-plot-canvas { height: 260px; }
+}
