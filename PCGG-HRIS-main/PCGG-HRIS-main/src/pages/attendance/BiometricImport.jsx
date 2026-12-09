@@ -55,6 +55,8 @@ export default function BiometricImport() {
   const [dragOver, setDragOver] = useState(false)
   const [importing, setImporting] = useState(false)
   const [result, setResult] = useState(null)
+  const [backupFile, setBackupFile] = useState(null)
+  const [convertingBackup, setConvertingBackup] = useState(false)
 
   // Clear attendance state
   const [clearMode, setClearMode] = useState('date')
@@ -115,6 +117,21 @@ export default function BiometricImport() {
     }
   }
 
+  const handleConvertBackup = async (event) => {
+    event.preventDefault()
+    if (!backupFile || convertingBackup) return
+    setConvertingBackup(true)
+    try {
+      const { convertAnvizBackup } = await import('../../modules/attendance/anviz-backup')
+      const workbook = await convertAnvizBackup(backupFile)
+      saveBlob(workbook, 'anviz_punches.xlsx')
+    } catch (err) {
+      showError(err.message, 'Anviz Conversion Failed')
+    } finally {
+      setConvertingBackup(false)
+    }
+  }
+
   // ── Clear attendance ───────────────────────────────────────────────────────
   const handleClearAttendance = () => {
     const label = clearMode === 'date' ? `date ${clearDate}` : `month ${clearMonth}`
@@ -150,7 +167,7 @@ export default function BiometricImport() {
       <div className="page-header">
         <div className="page-header-left">
           <h2>Biometric Attendance Data</h2>
-          <p>Import ZKTeco device exports and manage attendance data</p>
+          <p>Import ZKTeco exports, convert Anviz backups to Excel, and manage attendance data</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <a
@@ -169,23 +186,53 @@ export default function BiometricImport() {
 
       {/* Tab switcher */}
       <div className="card" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid var(--border)' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 0, borderBottom: '1px solid var(--border)' }}>
           <button
             className={`btn ${activeTab === 'import' ? 'btn-primary' : 'btn-secondary'}`}
             style={{ borderRadius: '4px 0 0 0', borderBottom: 'none' }}
-            onClick={() => setActiveTab('import')}
+            onClick={() => { setActiveTab('import'); setBackupFile(null) }}
           >
             Import from ZKTeco
           </button>
           <button
+            className={`btn ${activeTab === 'anviz' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setActiveTab('anviz')}
+          >
+            Anviz to Excel
+          </button>
+          <button
             className={`btn ${activeTab === 'clear' ? 'btn-primary' : 'btn-secondary'}`}
             style={{ borderRadius: '0 4px 0 0', borderBottom: 'none' }}
-            onClick={() => setActiveTab('clear')}
+            onClick={() => { setActiveTab('clear'); setBackupFile(null) }}
           >
             Clear Data
           </button>
         </div>
       </div>
+
+      {activeTab === 'anviz' && (
+        <div className="card">
+          <div className="card-header"><h3>Convert Anviz Backup to Excel</h3></div>
+          <div className="card-body">
+            <p>Choose an Anviz BAK.KQ backup to download a spreadsheet of punches. The file stays in your browser and does not change attendance records.</p>
+            <form onSubmit={handleConvertBackup}>
+              <div className="form-group">
+                <label htmlFor="anviz-backup">Anviz backup (.kq)</label>
+                <input
+                  id="anviz-backup"
+                  type="file"
+                  accept=".kq"
+                  disabled={convertingBackup}
+                  onChange={event => setBackupFile(event.target.files[0] ?? null)}
+                />
+              </div>
+              <button type="submit" className="btn btn-primary" disabled={!backupFile || convertingBackup}>
+                {convertingBackup ? 'Converting...' : 'Download Excel'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ── IMPORT TAB ── */}
       {activeTab === 'import' && (

@@ -251,6 +251,23 @@
     ]
   }
 ,
+  "biometric-import": {
+    "title": "Biometric Attendance Data",
+    "purpose": "Import supported ZKTeco attendance exports or convert an Anviz backup into a standalone spreadsheet.",
+    "workflows": [
+      {
+        "name": "Converting an Anviz backup to Excel",
+        "steps": [
+          "Open Anviz to Excel and select the BAK.KQ backup from the device.",
+          "Select Download Excel to save a workbook with User ID, Timestamp, and Type.",
+          "Review the workbook in Excel. The conversion does not upload the backup or import any attendance records."
+        ]
+      }
+    ],
+    "notes": [
+      { "message": "The converter supports BAK.KQ attendance backups with up to 100,000 punches. Timestamps retain device-local time." }
+    ]
+  },
   "biometric-simulator": {
     "title": "Biometric Data Simulator",
     "purpose": "Simulate ZKTeco biometric attendance data for testing and development purposes.",
