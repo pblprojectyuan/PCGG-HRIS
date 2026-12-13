@@ -77,7 +77,7 @@ paths:
       summary: Archive own simulation logs and start a fresh test
       x-context: attendance
       description: |
-        Super Administrator and HR Administrator only. Archives all non-archived
+        Super Administrator only. Archives all non-archived
         test sessions belonging to the signed-in administrator, across Regular
         and WFH, including open sessions. Retains timestamps and writes an audit
         entry. Also archives linked Admin Simulation daily attendance rows.
@@ -110,7 +110,7 @@ paths:
       summary: Edit the administrator's saved simulation times
       x-context: attendance
       description: |
-        Super Administrator and HR Administrator only; only the signed-in
+        Super Administrator only; only the signed-in
         administrator's own non-archived test sessions may be edited.
         Effective time-out must be at or after time-in and cannot overlap other
         test sessions. Closed sessions cannot be reopened by clearing time-out.
@@ -155,7 +155,7 @@ paths:
       summary: Read the signed-in administrator's simulation attendance
       x-context: attendance
       description: |
-        Super Administrator and HR Administrator only. New punches and saved-time
+        Super Administrator only. New punches and saved-time
         edits also publish daily real attendance; earlier isolated sessions remain
         unpublished until punched out or edited. Returns at most 100 sessions
         overlapping a Manila calendar date, the open session (if any), and
@@ -183,7 +183,7 @@ paths:
       summary: Open a simulated session and publish real attendance
       x-context: attendance
       description: |
-        Super Administrator and HR Administrator only. Employee identity comes
+        Super Administrator only. Employee identity comes
         from the authenticated principal. Requires effective_timestamp with an
         explicit UTC offset; actual_time_in is always server-generated.
         No shift-hour or weekday restrictions. Only one open test session per
@@ -218,7 +218,7 @@ paths:
       summary: Close a simulated session and update real attendance
       x-context: attendance
       description: |
-        Super Administrator and HR Administrator only. Uses the same request
+        Super Administrator only. Uses the same request
         shape as simulated clock-in. Effective clock-out must be at or after
         effective clock-in; equal timestamps and overnight sessions are valid.
         Actual clock-out is server-generated. Repeated clock-out is rejected.
@@ -1504,6 +1504,8 @@ paths:
         Asia/Manila clock. Regular clocking has no weekday restriction.
         Approved leave, existing attendance from another source and inconsistent
         daily records block clocking; records are never overwritten.
+        Super Administrators alone bypass clock-in windows and minimum waits;
+        their status includes flexibleTiming and canEditTimes.
       tags: [attendance]
       x-context: attendance
       security: [{ bearerAuth: [] }]
@@ -1527,6 +1529,7 @@ paths:
         Web Time Clock and shift-based Present/Late status. Employee/day locking
         prevents duplicate web punches and races with biometric ingestion.
         Attendance and audit are committed together.
+        Super Administrators alone may clock in at any hour.
       tags: [attendance]
       x-context: attendance
       security: [{ bearerAuth: [] }]
@@ -1553,6 +1556,8 @@ paths:
         Requires an unfinished Web Time Clock record for today and a time after
         time in. Cannot finish WFH, imported or biometric attendance.
         Attendance and audit are committed together.
+        Super Administrators alone can clock out immediately, including the
+        same recorded minute. Time-out still cannot precede time-in.
       tags: [attendance]
       x-context: attendance
       security: [{ bearerAuth: [] }]
@@ -1579,6 +1584,8 @@ paths:
         WFH_DEBUG_DAILY remains enabled by default; setting it to false restores
         the Friday-only gate. Leave and attendance-source conflict checks remain
         active. WFH and regular clocks are separate views of the same daily record.
+        Super Administrators alone bypass weekday, clock-in-window and minimum-wait
+        gates. Leave, source conflicts and duplicate/session checks remain active.
       tags: [attendance]
       x-context: attendance
       security: [{ bearerAuth: [] }]
@@ -1602,6 +1609,7 @@ paths:
         Source remains Web WFH (Friday) for compatibility. Regular, imported and
         biometric attendance are not overwritten. Shares the regular clock's
         employee/day lock and atomic audit.
+        Super Administrators alone can clock in on any weekday and at any hour.
       tags: [attendance]
       x-context: attendance
       security: [{ bearerAuth: [] }]
@@ -1628,6 +1636,8 @@ paths:
         Requires an unfinished WFH record for today and time after time in.
         Daily access remains temporarily enabled. Does not finish regular,
         imported or biometric attendance.
+        Super Administrators alone can clock out immediately, including the
+        same recorded minute, but time-out cannot precede time-in.
       tags: [attendance]
       x-context: attendance
       security: [{ bearerAuth: [] }]
@@ -1643,6 +1653,47 @@ paths:
         '404': { description: Employee not found. }
         '409': { description: Attendance changed during the request. }
         '503': { description: Clock or database temporarily busy; includes Retry-After. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /attendance/clock/records/{id}:
+    put:
+      operationId: editOwnLiveTimeClockRecord
+      summary: Super Administrator testing edit of own completed live attendance
+      x-context: attendance
+      description: |
+        Super Administrator only. Edits the authenticated employee's completed,
+        non-archived Web Time Clock or Web WFH (Friday) attendance in the given
+        mode. Cannot edit biometric, imported, simulation-published or other
+        employees' records. Active DTR corrections block the edit.
+        Both times are required (HH:MM or HH:MM:SS); time-out must be at or after
+        time-in on the stored date. Recalculates shift-based Present/Late status
+        and audits before/after times plus the actual server edit timestamp.
+        Changes affect reports and future payroll previews, not existing payroll.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [time_in, time_out]
+              properties:
+                mode: { type: string, enum: [regular, wfh], default: regular }
+                time_in: { type: string, example: '08:00' }
+                time_out: { type: string, example: '17:00' }
+      responses:
+        '200': { description: Object containing the updated attendance record }
+        '400': { description: Invalid ID, mode, time or time ordering }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Own live attendance not found in this mode }
+        '409': { description: Record incomplete, changed or has active DTR corrections }
+        '503': { description: Clock or database temporarily busy; includes Retry-After }
         '500': { $ref: '#/components/responses/Internal' }
 
   /payroll/summary:
@@ -2885,6 +2936,8 @@ components:
         blockedReason: { type: string, nullable: true }
         canClockIn: { type: boolean }
         canClockOut: { type: boolean }
+        flexibleTiming: { type: boolean, description: Server-authorized Super Administrator live testing }
+        canEditTimes: { type: boolean, description: Own completed live web attendance may be edited for testing }
         isFriday: { type: boolean }
         dailyDebug: { type: boolean }
     PdsCompliance:

@@ -12,7 +12,7 @@ const mockSessionStates = new Map();
 jest.mock('../modules/identity/session-security-service', () => ({
   createSessionSecurityService: () => ({ getSessionState: async empId => mockSessionStates.get(empId) }),
 }));
-const mockTimeClock = { getTodayStatus: jest.fn(), clockIn: jest.fn(), clockOut: jest.fn() };
+const mockTimeClock = { getTodayStatus: jest.fn(), clockIn: jest.fn(), clockOut: jest.fn(), editRecord: jest.fn() };
 jest.mock('../modules/attendance/time-clock-service', () => ({
   createTimeClockService: () => mockTimeClock,
 }));
@@ -53,7 +53,7 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-test.each(['Regular Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor'])(
+test.each(['Regular Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor', 'HR Administrator'])(
   '%s cannot read or write attendance simulations', async role => {
     expect((await get('/api/attendance/simulation/today', role)).status).toBe(403);
     for (const action of ['clock-in', 'clock-out']) {
@@ -72,7 +72,7 @@ test.each(['Regular Employee', 'Department Supervisor', 'Payroll Officer', 'Fina
   }
 );
 
-test.each(['Super Administrator', 'HR Administrator'])('%s simulation uses authenticated identity, not request identity or actual time', async role => {
+test.each(['Super Administrator'])('%s simulation uses authenticated identity, not request identity or actual time', async role => {
   const response = await request(app).post('/api/attendance/simulation/clock-in')
     .set('Authorization', bearer(role, 'ADMIN-SELF'))
     .send({ emp_id: 'OTHER', mode: 'regular', effective_timestamp: '2026-12-13T08:00:00+08:00', actual_timestamp: '2000-01-01T00:00:00Z' });
@@ -270,12 +270,13 @@ describe('M3 — web clock-in/out never return internal error text', () => {
 test.each(['Regular Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor', 'HR Administrator', 'Super Administrator'])(
   '%s can use the regular clock only as their authenticated employee', async role => {
     expect((await get('/api/attendance/clock/today?emp_id=EMP-OTHER', role)).status).toBe(200);
-    expect(mockTimeClock.getTodayStatus).toHaveBeenCalledWith('EMP-SELF', 'regular');
+    expect(mockTimeClock.getTodayStatus).toHaveBeenCalledWith('EMP-SELF', 'regular', undefined, undefined, role === 'Super Administrator');
     for (const [action, method, status] of [['clock-in', 'clockIn', 201], ['clock-out', 'clockOut', 200]]) {
       const response = await request(app).post(`/api/attendance/clock/${action}`)
-        .set('Authorization', bearer(role)).send({ emp_id: 'EMP-OTHER', date: '2000-01-01', time_in: '01:00' });
+        .set('Authorization', bearer(role)).send({ emp_id: 'EMP-OTHER', date: '2000-01-01', time_in: '01:00',
+          flexibleTiming: true, role: 'Super Administrator' });
       expect(response.status).toBe(status);
-      expect(mockTimeClock[method]).toHaveBeenCalledWith('EMP-SELF', 'regular');
+      expect(mockTimeClock[method]).toHaveBeenCalledWith('EMP-SELF', 'regular', undefined, role === 'Super Administrator');
     }
   });
 
@@ -294,4 +295,28 @@ test('a busy time clock responds with retryable 503 and Retry-After', async () =
   const response = await request(app).post('/api/attendance/clock/clock-in').set('Authorization', bearer('Regular Employee'));
   expect(response.status).toBe(503);
   expect(response.headers['retry-after']).toBe('5');
+});
+
+test.each(['Regular Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor', 'HR Administrator'])(
+  '%s cannot edit live attendance by spoofing testing privileges', async role => {
+    expect((await request(app).put('/api/attendance/clock/records/7').set('Authorization', bearer(role))
+      .send({ role: 'Super Administrator', time_in: '08:00', time_out: '17:00' })).status).toBe(403);
+    expect(mockTimeClock.editRecord).not.toHaveBeenCalled();
+  });
+
+test('live attendance editing requires authentication and uses only the Super Administrator identity', async () => {
+  const body = { emp_id: 'OTHER', mode: 'wfh', time_in: '08:00', time_out: '17:00', actual_timestamp: '2000-01-01' };
+  expect((await request(app).put('/api/attendance/clock/records/7').send(body)).status).toBe(401);
+  expect(mockTimeClock.editRecord).not.toHaveBeenCalled();
+  expect((await request(app).put('/api/attendance/clock/records/7')
+    .set('Authorization', bearer('Super Administrator', 'ADMIN-SELF')).send(body)).status).toBe(200);
+  expect(mockTimeClock.editRecord).toHaveBeenCalledWith('ADMIN-SELF', '7', 'wfh', '08:00', '17:00');
+});
+
+test.each(['HR Administrator', 'Super Administrator'])('%s WFH timing privileges come from authenticated role', async role => {
+  expect((await get('/api/attendance/wfh/today?flexibleTiming=true', role)).status).toBe(200);
+  expect(mockTimeClock.getTodayStatus).toHaveBeenCalledWith('EMP-SELF', 'wfh', undefined, undefined, role === 'Super Administrator');
+  expect((await request(app).post('/api/attendance/wfh/clock-in').set('Authorization', bearer(role))
+    .send({ flexibleTiming: true })).status).toBe(201);
+  expect(mockTimeClock.clockIn).toHaveBeenCalledWith('EMP-SELF', 'wfh', undefined, role === 'Super Administrator');
 });

@@ -15,6 +15,7 @@ async function checkIntegration() {
     const sandbox = {
       module: { exports: {} }, Date, Intl, process,
       require: name => {
+        if (name === '../modules/attendance/time-clock-policy') return require('./time-clock-policy');
         assert.equal(name, '../db');
         return { query: () => { throw new Error('Unexpected legacy database access'); } };
       },

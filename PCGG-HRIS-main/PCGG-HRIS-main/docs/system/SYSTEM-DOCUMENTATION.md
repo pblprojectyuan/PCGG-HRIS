@@ -552,13 +552,23 @@ eligibility entries plus optional renewal metadata.
 6. Track the request; an employee filing does not itself approve the correction.
 7. After review, open the monthly **DTR** and print only after checking completeness.
 
-HR and Super Administrators can check **Enable Simulation Mode** on either web
+Super Administrators can check **Enable Simulation Mode** on either web
 time-clock page. Edit the separate **Simulated Time In** and **Simulated Time Out**
 date/time fields in Asia/Manila before their respective punches. Defaults are
 08:00 and 17:00; select the next date for an overnight time-out.
 Simulation permits split sessions, weekends, early hours, equal-time punches,
 and overnight clock-out. Only one test session can remain open across both
 clocks. Older open test sessions display `INCOMPLETE` until closed.
+Only the **Super Administrator** role has attendance testing access. In Live Mode
+it can clock in at any hour and clock out immediately, including the same recorded
+minute. After completing both punches, editable **Saved Time In / Saved Time Out**
+fields and **Save Live Attendance Times** update its own real web attendance.
+Edits recalculate shift-based status and audit original/new times plus the actual
+edit timestamp. Biometric/imported records, other employees' records and attendance
+with active DTR corrections cannot be edited this way. Other roles retain their
+normal clock-in window, minimum wait and WFH rules. Leave/source conflicts, double
+clock-in, clock-out without clock-in and invalid time ordering remain protected.
+
 The simulation log preserves effective and actual server timestamps, labels
 all entries `SIMULATED`, and splits confirmed duration across Manila dates.
 Admin simulation punches now also write one real attendance row per employee/day,

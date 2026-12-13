@@ -3,11 +3,20 @@ const clock = require('../../utils/wfh-attendance');
 const { createTimeClockService, REGULAR_SOURCE } = require('./time-clock-service');
 
 function fixture() {
-  const state = { records: [], onLeave: false, failAudit: false, shift: { shift_type: 'FLEXI', time_in: '09:30' } };
+  const state = { records: [], onLeave: false, failAudit: false, hasCorrection: false,
+    shift: { shift_type: 'FLEXI', time_in: '09:30' } };
+  let snapshot;
   const query = jest.fn(async (sql, params) => {
+    if (sql === 'BEGIN') { snapshot = state.records.map(row => ({ ...row })); return { rows: [] }; }
+    if (sql === 'ROLLBACK') { state.records = snapshot; return { rows: [] }; }
     if (/^(BEGIN|COMMIT|ROLLBACK|SET LOCAL)/.test(sql) || /pg_advisory_xact_lock/.test(sql)) return { rows: [] };
     if (/SELECT emp_id FROM employees/.test(sql)) return { rows: [{ emp_id: params[0] }] };
+    if (/SELECT date::text|SELECT \* FROM attendance\s+WHERE id/.test(sql)) {
+      return { rows: state.records.filter(row => row.id === params[0] && row.emp_id === params[1] &&
+        row.source === params[2] && !row.is_simulated && !row.archived_at).map(row => ({ ...row })) };
+    }
     if (/SELECT \* FROM attendance/.test(sql)) return { rows: state.records };
+    if (/FROM dtr_corrections/.test(sql)) return { rows: state.hasCorrection ? [{ id: 1 }] : [] };
     if (/FROM leave_requests/.test(sql)) return { rows: state.onLeave ? [{}] : [] };
     if (/FROM employee_shifts/.test(sql)) return { rows: state.shift ? [state.shift] : [] };
     if (/INSERT INTO attendance/.test(sql)) {
@@ -19,6 +28,11 @@ function fixture() {
     if (/UPDATE attendance SET time_out/.test(sql)) {
       state.records = [{ ...state.records[0], time_out: params[0] }];
       return { rows: state.records };
+    }
+    if (/UPDATE attendance SET time_in = \$1, time_out/.test(sql)) {
+      const record = state.records.find(row => row.id === params[3] && row.emp_id === params[4] && row.source === params[5]);
+      Object.assign(record, { time_in: params[0], time_out: params[1], status: params[2] });
+      return { rows: [{ ...record }] };
     }
     if (/INSERT INTO audit_trail/.test(sql)) {
       if (state.failAudit) throw new Error('Audit write failed');
@@ -169,3 +183,62 @@ test('multiple existing daily records require HR review instead of selecting an 
   expect(status).toMatchObject({ canClockIn: false, canClockOut: false });
   expect(status.blockedReason).toMatch(/Multiple attendance records/);
 });
+
+test.each(['regular', 'wfh'])('%s trusted Super Administrator timing permits early and immediate punches but retains valid session state', async mode => {
+  const { service, pool } = fixture();
+  process.env.WFH_DEBUG_DAILY = 'false';
+  const midnight = new Date('2026-11-22T00:20:00+08:00');
+  expect((await service.getTodayStatus('EMP-1', mode, midnight)).canClockIn).toBe(false);
+  expect(await service.getTodayStatus('EMP-1', mode, midnight, pool, true)).toMatchObject({
+    flexibleTiming: true, clockInAvailableAt: '00:00', canClockIn: true,
+  });
+  expect(await service.clockIn('EMP-1', mode, midnight, true)).toMatchObject({
+    record: { time_in: '00:20' }, canClockOut: true,
+  });
+  await expect(service.clockIn('EMP-1', mode, midnight, true)).rejects.toMatchObject({ status: 400 });
+  await expect(service.clockOut('EMP-1', mode, new Date('2026-11-22T00:19:00+08:00'), true)).rejects.toMatchObject({ status: 400 });
+  expect(await service.clockOut('EMP-1', mode, midnight, true)).toMatchObject({
+    record: { time_in: '00:20', time_out: '00:20' }, canEditTimes: true, canClockOut: false,
+  });
+  await expect(service.clockOut('EMP-1', mode, midnight, true)).rejects.toMatchObject({ status: 400 });
+});
+
+test.each(['regular', 'wfh'])('%s edits own completed live times and audits before/after without changing the record identity', async mode => {
+  const { service, state, client } = fixture();
+  await service.clockIn('EMP-1', mode, now, true);
+  await service.clockOut('EMP-1', mode, now, true);
+  const original = { ...state.records[0] };
+  const edited = await service.editRecord('EMP-1', '7', mode, '10:00', '17:00', now);
+  expect(edited.record).toMatchObject({ id: original.id, emp_id: original.emp_id,
+    date: original.date, source: original.source, time_in: '10:00', time_out: '17:00', status: 'Late' });
+  const audit = client.query.mock.calls.find(([sql]) => sql.includes("'LIVE_TIME_CLOCK_EDIT'"));
+  expect(JSON.parse(audit[1][2])).toMatchObject({
+    before: { time_in: '09:30', time_out: '09:30' },
+    after: { time_in: '10:00', time_out: '17:00', status: 'Late' },
+    actual_timestamp: now.toISOString(), is_test_edit: true,
+  });
+  state.failAudit = true;
+  await expect(service.editRecord('EMP-1', '7', mode, '08:00', '17:00', now)).rejects.toThrow('Audit write failed');
+  expect(state.records[0].time_in).toBe('10:00');
+});
+
+test('live edit refuses open, non-owned, imported and corrected records', async () => {
+  const { service, state } = fixture();
+  await service.clockIn('EMP-1', 'regular', now, true);
+  await expect(service.editRecord('EMP-1', 7, 'regular', '08:00', '17:00')).rejects.toMatchObject({ status: 409 });
+  await service.clockOut('EMP-1', 'regular', now, true);
+  await expect(service.editRecord('OTHER', 7, 'regular', '08:00', '17:00')).rejects.toMatchObject({ status: 404 });
+  state.hasCorrection = true;
+  await expect(service.editRecord('EMP-1', 7, 'regular', '08:00', '17:00')).rejects.toMatchObject({ status: 409 });
+  state.hasCorrection = false;
+  state.records[0].source = 'Anviz CrossChex';
+  await expect(service.editRecord('EMP-1', 7, 'regular', '08:00', '17:00')).rejects.toMatchObject({ status: 404 });
+  expect(state.records[0].time_in).toBe('09:30');
+});
+
+test.each([['bad', '08:00', '17:00'], ['7', '24:00', '17:00'], ['7', '18:00', '17:00']])(
+  'live edit validates ID and ordered same-day times before connecting (%s)', async (id, timeIn, timeOut) => {
+    const { service, pool } = fixture();
+    await expect(service.editRecord('EMP-1', id, 'regular', timeIn, timeOut)).rejects.toMatchObject({ status: 400 });
+    expect(pool.connect).not.toHaveBeenCalled();
+  });

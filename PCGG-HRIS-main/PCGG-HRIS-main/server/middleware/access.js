@@ -148,6 +148,8 @@ function stripPrivilegedPDSFields(incomingPds, currentPds) {
   return merged;
 }
 
+const requireSuperAdmin = requireAnyRole('Super Administrator');
+
 module.exports = {
   HR_ROLES,
   PAYROLL_ROLES,
@@ -158,6 +160,7 @@ module.exports = {
   hasRole,
   isHR,
   isSuperAdmin,
+  requireSuperAdmin,
   canListEmployees,
   canManageEmployees,
   isSelf,

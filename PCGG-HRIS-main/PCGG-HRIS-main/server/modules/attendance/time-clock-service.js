@@ -21,12 +21,12 @@ function createTimeClockService(pool, clock) {
     throw clockError('Unknown time clock mode.');
   }
 
-  async function getTodayStatus(empId, mode = 'regular', now = new Date(), db = pool) {
+  async function getTodayStatus(empId, mode = 'regular', now = new Date(), db = pool, flexibleTiming = false) {
     const source = sourceFor(mode);
     const { date, time, dayOfWeek } = clock.getManilaParts(now);
     const isFriday = dayOfWeek === 5;
     const dailyDebug = mode === 'wfh' && process.env.WFH_DEBUG_DAILY !== 'false';
-    const availableDay = mode === 'regular' || isFriday || dailyDebug;
+    const availableDay = flexibleTiming || mode === 'regular' || isFriday || dailyDebug;
     const [attendance, leave, shift] = await Promise.all([
       db.query(
         `SELECT * FROM attendance
@@ -53,10 +53,10 @@ function createTimeClockService(pool, clock) {
     ]);
     const record = attendance.rows[0] || null;
     const scheduledStart = clock.timeToMinutes(shift.rows[0]?.time_in) ?? DEFAULT_SHIFT_START_MINUTES;
-    const clockInAvailableAt = formatTime(Math.max(EARLIEST_CLOCK_IN_MINUTES, scheduledStart - 5));
+    const clockInAvailableAt = flexibleTiming ? '00:00' : formatTime(Math.max(EARLIEST_CLOCK_IN_MINUTES, scheduledStart - 5));
     const currentMinutes = clock.timeToMinutes(time);
     const timeInMinutes = clock.timeToMinutes(record?.time_in);
-    const clockOutAvailableAt = timeInMinutes === null ? null : formatTime(timeInMinutes + REQUIRED_WORK_MINUTES);
+    const clockOutAvailableAt = timeInMinutes === null ? null : formatTime(timeInMinutes + (flexibleTiming ? 0 : REQUIRED_WORK_MINUTES));
     let blockedReason = null;
     if (!availableDay) {
       blockedReason = 'WFH time clock is only available on Fridays.';
@@ -73,16 +73,19 @@ function createTimeClockService(pool, clock) {
     }
     return {
       isFriday, dailyDebug, date, manilaTime: time, blockedReason, record,
+      flexibleTiming,
+      canEditTimes: flexibleTiming && attendance.rows.length === 1 && record?.source === source
+        && !record.is_simulated && Boolean(record.time_in && record.time_out),
       clockInAvailableAt, clockOutAvailableAt,
       canClockIn: !blockedReason && !record?.time_in && !record?.time_out
-        && currentMinutes !== null && currentMinutes >= clock.timeToMinutes(clockInAvailableAt),
+        && currentMinutes !== null && (flexibleTiming || currentMinutes >= clock.timeToMinutes(clockInAvailableAt)),
       canClockOut: !blockedReason && Boolean(record?.time_in) && !record?.time_out
         && currentMinutes !== null && timeInMinutes !== null
-        && currentMinutes - timeInMinutes >= REQUIRED_WORK_MINUTES,
+        && currentMinutes - timeInMinutes >= (flexibleTiming ? 0 : REQUIRED_WORK_MINUTES),
     };
   }
 
-  async function recordPunch(empId, mode, action, now) {
+  async function recordPunch(empId, mode, action, now, flexibleTiming) {
     const source = sourceFor(mode);
     const { date } = clock.getManilaParts(now);
     const client = await pool.connect();
@@ -93,7 +96,7 @@ function createTimeClockService(pool, clock) {
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`crosschex|${empId}|${date}`]);
       const employee = await client.query('SELECT emp_id FROM employees WHERE emp_id = $1', [empId]);
       if (!employee.rows.length) throw clockError('Employee not found.', 404);
-      const status = await getTodayStatus(empId, mode, now, client);
+      const status = await getTodayStatus(empId, mode, now, client, flexibleTiming);
       if (status.blockedReason) throw clockError(status.blockedReason, 403);
       if (action === 'in' && !status.canClockIn) {
         if (!status.record?.time_in && !status.record?.time_out
@@ -106,8 +109,10 @@ function createTimeClockService(pool, clock) {
         if (!status.record?.time_in) throw clockError('You must time in before timing out.');
         const start = clock.timeToMinutes(status.record.time_in);
         const end = clock.timeToMinutes(status.manilaTime);
-        if (start === null || end === null || end <= start) throw clockError('Time out must be after time in.');
-        if (end - start < REQUIRED_WORK_MINUTES) {
+        if (start === null || end === null || (flexibleTiming ? end < start : end <= start)) {
+          throw clockError(flexibleTiming ? 'Time out must be at or after time in.' : 'Time out must be after time in.');
+        }
+        if (!flexibleTiming && end - start < REQUIRED_WORK_MINUTES) {
           throw clockError(`You can only time out after 1 minute. Time out is available at ${status.clockOutAvailableAt}.`);
         }
         if (!status.canClockOut) throw clockError('You have already timed out for today.');
@@ -157,6 +162,7 @@ function createTimeClockService(pool, clock) {
          VALUES ($1, $2, 'attendance', $3, $4, $1, NOW())`,
         [empId, auditAction, String(record.id), JSON.stringify({
           date, [action === 'in' ? 'time_in' : 'time_out']: status.manilaTime, status: record.status, source,
+          flexible_timing: flexibleTiming,
         })]
       );
       await client.query('COMMIT');
@@ -164,10 +170,11 @@ function createTimeClockService(pool, clock) {
         ...status,
         record,
         clockOutAvailableAt: action === 'in'
-          ? formatTime(clock.timeToMinutes(record.time_in) + REQUIRED_WORK_MINUTES)
+          ? formatTime(clock.timeToMinutes(record.time_in) + (flexibleTiming ? 0 : REQUIRED_WORK_MINUTES))
           : status.clockOutAvailableAt,
         canClockIn: false,
-        canClockOut: false,
+        canClockOut: flexibleTiming && action === 'in',
+        canEditTimes: flexibleTiming && action === 'out',
       };
     } catch (error) {
       try { await client.query('ROLLBACK'); }
@@ -179,10 +186,70 @@ function createTimeClockService(pool, clock) {
     }
   }
 
+  async function editRecord(empId, recordId, mode, timeIn, timeOut, now = new Date()) {
+    const source = sourceFor(mode);
+    const id = Number(recordId);
+    if (!/^\d+$/.test(String(recordId)) || !Number.isSafeInteger(id) || id < 1) throw clockError('Invalid attendance ID.');
+    const seconds = value => {
+      if (typeof value !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value)) {
+        throw clockError('Both saved times must be valid HH:MM or HH:MM:SS values.');
+      }
+      const [hour, minute, second = 0] = value.split(':').map(Number);
+      return hour * 3600 + minute * 60 + second;
+    };
+    if (seconds(timeOut) < seconds(timeIn)) throw clockError('Time out must be at or after time in on the recorded date.');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SET LOCAL lock_timeout = '5s'");
+      const target = await client.query(`SELECT date::text AS date FROM attendance
+        WHERE id = $1 AND emp_id = $2 AND source = $3 AND NOT is_simulated AND archived_at IS NULL`, [id, empId, source]);
+      if (!target.rows[0]) throw clockError('Own live attendance record not found in this clock.', 404);
+      const date = target.rows[0].date;
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`crosschex|${empId}|${date}`]);
+      const existing = await client.query(`SELECT * FROM attendance
+        WHERE id = $1 AND emp_id = $2 AND source = $3 AND NOT is_simulated AND archived_at IS NULL FOR UPDATE`, [id, empId, source]);
+      const previous = existing.rows[0];
+      if (!previous) throw clockError('Attendance changed. Refresh and try again.', 409);
+      if (!previous.time_in || !previous.time_out) throw clockError('Time in and time out before editing saved live attendance.', 409);
+      const corrections = await client.query(`SELECT id FROM dtr_corrections
+        WHERE attendance_id = $1 AND archived_at IS NULL LIMIT 1`, [id]);
+      if (corrections.rows.length) throw clockError('This attendance has DTR corrections. Ask HR to review them before editing.', 409);
+      const shift = await client.query(`SELECT st.time_in, st.shift_type FROM employee_shifts es
+        JOIN shift_templates st ON st.id = es.shift_id
+        WHERE es.emp_id = $1 AND es.archived_at IS NULL AND st.archived_at IS NULL AND st.is_active
+          AND es.effective_date <= $2::date AND (es.end_date IS NULL OR es.end_date >= $2::date)
+        ORDER BY es.effective_date DESC, es.id DESC LIMIT 1`, [empId, date]);
+      const status = clock.determineStatus(timeIn, shift.rows[0]);
+      const result = await client.query(`UPDATE attendance SET time_in = $1, time_out = $2, status = $3
+        WHERE id = $4 AND emp_id = $5 AND source = $6 AND NOT is_simulated AND archived_at IS NULL RETURNING *`,
+      [timeIn, timeOut, status, id, empId, source]);
+      const record = result.rows[0];
+      if (!record) throw clockError('Attendance changed. Refresh and try again.', 409);
+      await client.query(`INSERT INTO audit_trail
+        (emp_id, action, entity_type, entity_id, details, performed_by, created_at)
+        VALUES ($1, 'LIVE_TIME_CLOCK_EDIT', 'attendance', $2, $3, $1, NOW())`,
+      [empId, String(id), JSON.stringify({
+        date, source, before: { time_in: previous.time_in, time_out: previous.time_out, status: previous.status },
+        after: { time_in: timeIn, time_out: timeOut, status }, actual_timestamp: now.toISOString(), is_test_edit: true,
+      })]);
+      await client.query('COMMIT');
+      return { record };
+    } catch (error) {
+      try { await client.query('ROLLBACK'); }
+      catch (rollbackError) { console.error('Live attendance edit rollback error:', rollbackError.message); }
+      if (error.code === '55P03') throw clockError('Time clock is busy. Please try again.', 503);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   return {
     getTodayStatus,
-    clockIn: (empId, mode = 'regular', now = new Date()) => recordPunch(empId, mode, 'in', now),
-    clockOut: (empId, mode = 'regular', now = new Date()) => recordPunch(empId, mode, 'out', now),
+    editRecord,
+    clockIn: (empId, mode = 'regular', now = new Date(), flexibleTiming = false) => recordPunch(empId, mode, 'in', now, flexibleTiming),
+    clockOut: (empId, mode = 'regular', now = new Date(), flexibleTiming = false) => recordPunch(empId, mode, 'out', now, flexibleTiming),
   };
 }
 

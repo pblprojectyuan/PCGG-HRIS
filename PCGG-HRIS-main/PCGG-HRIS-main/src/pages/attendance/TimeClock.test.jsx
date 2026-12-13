@@ -11,6 +11,7 @@ vi.mock('../../context/AuthContext', () => ({
   useAuth: () => ({
     user: { emp_id: 'SELF', first_name: 'Sample', last_name: 'Employee' },
     isAdmin: () => ['Super Administrator', 'HR Administrator'].includes(api.role),
+    hasRole: (...roles) => roles.includes(api.role),
   }),
 }))
 vi.mock('../../components/PageGuide', () => ({ default: () => null }))
@@ -154,7 +155,7 @@ test('ordinary employees cannot see the simulation controls', async () => {
 })
 
 test.each([false, true])('wfh=%s edits saved simulation log times and refreshes confirmed hours after Save', async wfh => {
-  api.role = 'HR Administrator'
+  api.role = 'Super Administrator'
   const session = {
     id: 7, mode: wfh ? 'wfh' : 'regular', is_simulated: true, affects_attendance: true, status: 'CLOCKED_OUT', duration_minutes: 540,
     effective_time_in: '2026-11-22T00:00:00.000Z', effective_time_out: '2026-11-22T09:00:00.000Z',
@@ -190,7 +191,7 @@ test.each([false, true])('wfh=%s edits saved simulation log times and refreshes 
 })
 
 test.each([false, true])('wfh=%s confirms reset, clears old test logs and enables a fresh simulation', async wfh => {
-  api.role = 'HR Administrator'
+  api.role = 'Super Administrator'
   const session = { id: 7, status: 'CLOCKED_IN', is_simulated: true, affects_attendance: true,
     effective_time_in: '2026-11-22T00:00:00.000Z', effective_time_out: null,
     actual_time_in: '2026-11-22T03:45:00.000Z', actual_time_out: null }
@@ -227,7 +228,7 @@ test.each([false, true])('wfh=%s confirms reset, clears old test logs and enable
 })
 
 test('old isolated logs can be saved unchanged to publish real attendance', async () => {
-  api.role = 'HR Administrator'
+  api.role = 'Super Administrator'
   const session = { id: 7, status: 'CLOCKED_OUT', is_simulated: true, affects_attendance: false,
     date: '2026-11-22', effective_time_in: '2026-11-22T00:00:00.000Z',
     effective_time_out: '2026-11-22T09:00:00.000Z' }
@@ -246,4 +247,53 @@ test('old isolated logs can be saved unchanged to publish real attendance', asyn
   expect(api.put).toHaveBeenCalledWith('/attendance/simulation/sessions/7', {
     mode: 'regular', effective_time_in: session.effective_time_in, effective_time_out: session.effective_time_out,
   })
+})
+
+test.each([false, true])('wfh=%s Super Administrator clocks live immediately and edits completed times', async wfh => {
+  api.role = 'Super Administrator'
+  const live = { ...ready(), manilaTime: '00:20', clockInAvailableAt: '00:00',
+    flexibleTiming: true, canEditTimes: false }
+  api.get.mockResolvedValue(live)
+  const record = { id: 7, emp_id: 'SELF', date: live.date, time_in: '00:20', time_out: null,
+    source: wfh ? 'Web WFH (Friday)' : 'Web Time Clock', status: 'Present' }
+  open(wfh)
+  const clockIn = await screen.findByRole('button', { name: 'Time In', exact: true })
+  expect(clockIn.disabled).toBe(false)
+  expect(screen.getByText(/time in at any hour/)).toBeTruthy()
+  api.post.mockResolvedValueOnce({ ...live, record, canClockIn: false, canClockOut: true })
+  fireEvent.click(clockIn)
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Time Out', exact: true }).disabled).toBe(false))
+  expect(screen.queryByLabelText('Saved Time In (Asia/Manila)')).toBeNull()
+  const closed = { ...record, time_out: '00:20' }
+  api.post.mockResolvedValueOnce({ ...live, record: closed, canClockIn: false, canClockOut: false, canEditTimes: true })
+  fireEvent.click(screen.getByRole('button', { name: 'Time Out', exact: true }))
+  const timeIn = await screen.findByLabelText('Saved Time In (Asia/Manila)')
+  const timeOut = screen.getByLabelText('Saved Time Out (Asia/Manila)')
+  expect(timeIn.value).toBe('00:20')
+  fireEvent.change(timeIn, { target: { value: '08:00' } })
+  fireEvent.change(timeOut, { target: { value: '17:00' } })
+  api.put.mockResolvedValueOnce({ record: { ...closed, time_in: '08:00', time_out: '17:00' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save Live Attendance Times' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save Live Attendance Times' }).disabled).toBe(false))
+  expect(timeIn.value).toBe('08:00')
+  expect(api.put).toHaveBeenCalledWith('/attendance/clock/records/7', {
+    mode: wfh ? 'wfh' : 'regular', time_in: '08:00', time_out: '17:00',
+  })
+  fireEvent.change(timeIn, { target: { value: '18:00' } })
+  api.put.mockRejectedValueOnce(new Error('Time out must be at or after time in on the recorded date.'))
+  fireEvent.click(screen.getByRole('button', { name: 'Save Live Attendance Times' }))
+  await screen.findByText('Time out must be at or after time in on the recorded date.')
+  expect(timeIn.value).toBe('18:00')
+  expect(screen.getByText('08:00')).toBeTruthy()
+})
+
+test.each(['HR Administrator', 'Regular Employee', 'Payroll Officer'])('%s cannot see testing controls or live time editing', async role => {
+  api.role = role
+  api.get.mockResolvedValue({ ...ready(), canClockIn: false, canClockOut: false, canEditTimes: true,
+    record: { id: 7, source: 'Web Time Clock', time_in: '08:00', time_out: '17:00', status: 'Present' } })
+  open(false)
+  await screen.findByText('08:00')
+  expect(screen.queryByRole('checkbox', { name: /Enable Simulation Mode/ })).toBeNull()
+  expect(screen.queryByLabelText('Saved Time In (Asia/Manila)')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Save Live Attendance Times' })).toBeNull()
 })

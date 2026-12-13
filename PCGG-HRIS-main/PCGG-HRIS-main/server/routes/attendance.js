@@ -11,7 +11,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
-const { HR_ROLES } = require('../middleware/access');
+const { HR_ROLES, isSuperAdmin, requireSuperAdmin } = require('../middleware/access');
 const wfhAttendance = require('../utils/wfh-attendance');
 const { createAttendanceService } = require('../modules/attendance/attendance-service');
 const { createAttendanceCsvService } = require('../modules/attendance/attendance-csv-service');
@@ -82,7 +82,7 @@ router.get('/months', authenticate, async (req, res) => {
 // GET /api/attendance/wfh/today — WFH clock status for logged-in employee
 router.get('/wfh/today', authenticate, async (req, res) => {
   try {
-    res.json(await timeClockService.getTodayStatus(req.user.emp_id, 'wfh'));
+    res.json(await timeClockService.getTodayStatus(req.user.emp_id, 'wfh', undefined, undefined, isSuperAdmin(req.user)));
   } catch (err) {
     sendClockError(res, err, 'GET /attendance/wfh/today');
   }
@@ -104,7 +104,7 @@ function sendClockError(res, err, label) {
 // POST /api/attendance/wfh/clock-in
 router.post('/wfh/clock-in', authenticate, async (req, res) => {
   try {
-    const result = await timeClockService.clockIn(req.user.emp_id, 'wfh');
+    const result = await timeClockService.clockIn(req.user.emp_id, 'wfh', undefined, isSuperAdmin(req.user));
     res.status(201).json(result);
   } catch (err) {
     sendClockError(res, err, 'POST /attendance/wfh/clock-in');
@@ -114,7 +114,7 @@ router.post('/wfh/clock-in', authenticate, async (req, res) => {
 // POST /api/attendance/wfh/clock-out
 router.post('/wfh/clock-out', authenticate, async (req, res) => {
   try {
-    res.json(await timeClockService.clockOut(req.user.emp_id, 'wfh'));
+    res.json(await timeClockService.clockOut(req.user.emp_id, 'wfh', undefined, isSuperAdmin(req.user)));
   } catch (err) {
     sendClockError(res, err, 'POST /attendance/wfh/clock-out');
   }
@@ -122,7 +122,7 @@ router.post('/wfh/clock-out', authenticate, async (req, res) => {
 
 router.get('/clock/today', authenticate, async (req, res) => {
   try {
-    res.json(await timeClockService.getTodayStatus(req.user.emp_id, 'regular'));
+    res.json(await timeClockService.getTodayStatus(req.user.emp_id, 'regular', undefined, undefined, isSuperAdmin(req.user)));
   } catch (err) {
     sendClockError(res, err, 'GET /attendance/clock/today');
   }
@@ -130,7 +130,7 @@ router.get('/clock/today', authenticate, async (req, res) => {
 
 router.post('/clock/clock-in', authenticate, async (req, res) => {
   try {
-    res.status(201).json(await timeClockService.clockIn(req.user.emp_id, 'regular'));
+    res.status(201).json(await timeClockService.clockIn(req.user.emp_id, 'regular', undefined, isSuperAdmin(req.user)));
   } catch (err) {
     sendClockError(res, err, 'POST /attendance/clock/clock-in');
   }
@@ -138,9 +138,18 @@ router.post('/clock/clock-in', authenticate, async (req, res) => {
 
 router.post('/clock/clock-out', authenticate, async (req, res) => {
   try {
-    res.json(await timeClockService.clockOut(req.user.emp_id, 'regular'));
+    res.json(await timeClockService.clockOut(req.user.emp_id, 'regular', undefined, isSuperAdmin(req.user)));
   } catch (err) {
     sendClockError(res, err, 'POST /attendance/clock/clock-out');
+  }
+});
+
+router.put('/clock/records/:id', authenticate, requireSuperAdmin, async (req, res) => {
+  try {
+    res.json(await timeClockService.editRecord(req.user.emp_id, req.params.id,
+      req.body.mode || 'regular', req.body.time_in, req.body.time_out));
+  } catch (err) {
+    sendClockError(res, err, 'PUT /attendance/clock/records/:id');
   }
 });
 

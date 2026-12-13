@@ -39,13 +39,15 @@ function timestampInput(value) {
 
 export default function TimeClock({ wfh = false }) {
   const reconnectVersion = useReconnectVersion()
-  const { user, isAdmin } = useAuth()
+  const { user, hasRole } = useAuth()
+  const canTestAttendance = hasRole('Super Administrator')
   const [simulationMode, setSimulationMode] = useState(false)
   const [simulationTimeIn, setSimulationTimeIn] = useState('')
   const [simulationTimeOut, setSimulationTimeOut] = useState('')
   const [sessionEdits, setSessionEdits] = useState({})
+  const [liveTimeEdit, setLiveTimeEdit] = useState(null)
   const simulationTimesInitialized = useRef(false)
-  const simulationEnabled = isAdmin() && simulationMode
+  const simulationEnabled = canTestAttendance && simulationMode
   const mode = wfh ? 'wfh' : 'regular'
   const endpoint = simulationEnabled ? '/attendance/simulation' : wfh ? '/attendance/wfh' : '/attendance/clock'
   const simulationDate = simulationEnabled ? simulationTimeIn.slice(0, 10) : ''
@@ -190,6 +192,28 @@ export default function TimeClock({ wfh = false }) {
     }
   }
 
+  const handleSaveLiveTimes = async (record, edit) => {
+    if (!edit.timeIn || !edit.timeOut) {
+      showError('Select both saved time in and time out.')
+      return
+    }
+    setClocking(true)
+    try {
+      const data = await apiPut(`/attendance/clock/records/${record.id}`, {
+        mode,
+        time_in: edit.timeIn === record.time_in.slice(0, 5) ? record.time_in : edit.timeIn,
+        time_out: edit.timeOut === record.time_out.slice(0, 5) ? record.time_out : edit.timeOut,
+      })
+      statusRequest.current++
+      setStatus(current => ({ ...current, record: data.record }))
+      setLiveTimeEdit(null)
+    } catch (err) {
+      showError(err.message)
+    } finally {
+      setClocking(false)
+    }
+  }
+
   if (loading) return <div className="page-content"><p>Loading...</p></div>
 
   const record = status?.record
@@ -197,10 +221,18 @@ export default function TimeClock({ wfh = false }) {
   const blocked = Boolean(status?.blockedReason)
   const isClockRecord = record?.source === (wfh ? 'Web WFH (Friday)' : 'Web Time Clock')
   const hasCompletedClock = isClockRecord && record?.time_in && record?.time_out
+  const liveDraft = liveTimeEdit && liveTimeEdit.id === record?.id ? liveTimeEdit : {
+    id: record?.id, timeIn: record?.time_in?.slice(0, 5) || '', timeOut: record?.time_out?.slice(0, 5) || '',
+  }
   const actionHint = simulationEnabled
     ? blocked ? status.blockedReason : status?.canClockOut
       ? 'Set the effective clock-out date and time, then tap Time Out.'
       : 'Set the effective clock-in date and time, then tap Time In. No shift-hour restrictions apply.'
+    : status?.flexibleTiming
+      ? blocked ? status.blockedReason : hasCompletedClock
+        ? 'Your live attendance is complete. Edit the saved times below for testing.'
+        : status.canClockOut ? 'You can time out immediately. Saved times can be edited after time out.'
+          : 'Super Administrator testing: time in at any hour without a shift-hour restriction.'
     : status?.canClockIn
     ? `Tap Time In when you start work today. Available from ${status.clockInAvailableAt} (Manila time).`
     : blocked
@@ -234,7 +266,7 @@ export default function TimeClock({ wfh = false }) {
         </Link>
       </div>
 
-      {isAdmin() && (
+      {canTestAttendance && (
         <div className="card" style={{ marginBottom: 'var(--space-md)' }}>
           <div className="card-body">
             <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -317,7 +349,7 @@ export default function TimeClock({ wfh = false }) {
         </div>
       )}
 
-      {!simulationEnabled && wfh && status && !isFriday && !status.dailyDebug && (
+      {!simulationEnabled && wfh && status && !isFriday && !status.dailyDebug && !status.flexibleTiming && (
         <div className="alert alert-info" style={{ marginTop: 'var(--space-md)' }}>
           WFH time clock is only available on Fridays. On other weekdays, use office biometric devices.
         </div>
@@ -390,6 +422,25 @@ export default function TimeClock({ wfh = false }) {
                 Time Out
               </button>
             </div>
+            {!simulationEnabled && canTestAttendance && status?.canEditTimes && hasCompletedClock && (
+              <div style={{ width: '100%', marginTop: 'var(--space-md)' }}>
+                <h3>Edit saved live attendance (Super Administrator testing)</h3>
+                <p>Changes affect real attendance, reports and future payroll previews. Original times are retained in the audit trail.</p>
+                <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'end' }}>
+                  <label>Saved Time In (Asia/Manila)
+                    <input type="time" className="form-control" value={liveDraft.timeIn} disabled={clocking}
+                      onChange={event => setLiveTimeEdit({ ...liveDraft, timeIn: event.target.value })} />
+                  </label>
+                  <label>Saved Time Out (Asia/Manila)
+                    <input type="time" className="form-control" value={liveDraft.timeOut} disabled={clocking}
+                      onChange={event => setLiveTimeEdit({ ...liveDraft, timeOut: event.target.value })} />
+                  </label>
+                  <button type="button" className="btn btn-secondary"
+                    disabled={clocking || Boolean(loadError) || !liveDraft.timeIn || !liveDraft.timeOut}
+                    onClick={() => handleSaveLiveTimes(record, liveDraft)}>Save Live Attendance Times</button>
+                </div>
+              </div>
+            )}
             {simulationEnabled && status && (
               <div className="card" style={{ marginTop: 'var(--space-md)' }}>
                 <div className="card-body">
