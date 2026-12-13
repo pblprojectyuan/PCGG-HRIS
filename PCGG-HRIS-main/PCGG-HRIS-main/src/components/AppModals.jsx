@@ -11,25 +11,66 @@
  * Or use the components directly with local state.
  */
 import { useState } from 'react'
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion, useDragControls, useIsPresent } from 'framer-motion'
+import {
+  DURATION, EASE_IN, EASE_IN_OUT, EASE_OUT, POPOVER_SCALE, RUBBER_BAND, exitDuration, offsetFromCenter, recentPointerOrigin,
+} from '../motion/tokens'
+import { SuccessPulse } from '../motion/primitives'
+
+const DISMISS_DISTANCE = 140
+
+// The dialog is centred, so its starting offset can be derived from the
+// viewport without measuring: it grows out of the button that opened it.
+function triggerOffset() {
+  const viewport = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
+  return offsetFromCenter(viewport, recentPointerOrigin())
+}
 
 // ── Shared overlay / modal shell ──────────────────────────────────────────
 function ModalShell({ maxWidth = 420, onClose, children }) {
+  const [from] = useState(triggerOffset)
+  const dragControls = useDragControls()
+  const isPresent = useIsPresent()
   return (
     <motion.div
       className="modal-overlay"
+      data-motion-managed=""
+      aria-hidden={isPresent ? undefined : 'true'}
+      inert={isPresent ? undefined : ''}
+      style={isPresent ? undefined : { pointerEvents: 'none' }}
       onClick={onClose}
       initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.15 }}
+      animate={{ opacity: 1, transition: { duration: DURATION.dropdown * 0.75, ease: EASE_OUT } }}
+      exit={{ opacity: 0, transition: { duration: exitDuration(DURATION.enter), ease: EASE_IN } }}
     >
       <motion.div
         className="modal"
+        data-draggable=""
         style={{ maxWidth }}
         onClick={e => e.stopPropagation()}
-        initial={{ opacity: 0, scale: 0.96, y: 8 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: 0.2, ease: 'easeOut' }}
+        // x and y follow different curves, so the dialog travels along an arc.
+        initial={{ opacity: 0, scale: POPOVER_SCALE, x: from.x, y: from.y }}
+        animate={{
+          opacity: 1, scale: 1, x: 0, y: 0,
+          transition: { duration: DURATION.enter, ease: EASE_OUT, y: { duration: DURATION.enter, ease: EASE_IN_OUT } },
+        }}
+        exit={{
+          opacity: 0, scale: POPOVER_SCALE, x: from.x, y: from.y,
+          transition: { duration: exitDuration(DURATION.enter), ease: EASE_IN },
+        }}
+        drag="y"
+        dragListener={false}
+        dragControls={dragControls}
+        dragConstraints={{ top: 0, bottom: 0 }}
+        dragElastic={RUBBER_BAND}
+        dragSnapToOrigin
+        dragTransition={{ bounceStiffness: 500, bounceDamping: 50 }}
+        onPointerDown={event => {
+          if (event.target.closest('.modal-header') && !event.target.closest('button, a, input, select, textarea')) {
+            dragControls.start(event)
+          }
+        }}
+        onDragEnd={(_, info) => { if (info.offset.y > DISMISS_DISTANCE) onClose?.() }}
       >
         {children}
       </motion.div>
@@ -110,7 +151,7 @@ export function SuccessModal({ title = 'Success', message, onClose }) {
   return (
     <ModalShell onClose={onClose}>
       <div className="modal-header" style={{ borderBottom: '2px solid var(--success)' }}>
-        <h3 style={{ color: 'var(--success)' }}>✓ {title}</h3>
+        <h3 style={{ color: 'var(--success)' }}><SuccessPulse>✓</SuccessPulse> {title}</h3>
         <button className="close-btn" onClick={onClose}>×</button>
       </div>
       <div className="modal-body">
@@ -150,14 +191,14 @@ export function useModal() {
   let modal = null
   if (state) {
     if (state.type === 'error') {
-      modal = <ErrorModal title={state.title} message={state.message} onClose={close} />
+      modal = <ErrorModal key="app-modal" title={state.title} message={state.message} onClose={close} />
     } else if (state.type === 'alert') {
-      modal = <AlertModal title={state.title} message={state.message} onClose={close} />
+      modal = <AlertModal key="app-modal" title={state.title} message={state.message} onClose={close} />
     } else if (state.type === 'success') {
-      modal = <SuccessModal title={state.title} message={state.message} onClose={close} />
+      modal = <SuccessModal key="app-modal" title={state.title} message={state.message} onClose={close} />
     } else if (state.type === 'confirm') {
       modal = (
-        <ConfirmModal
+        <ConfirmModal key="app-modal"
           title={state.title}
           message={state.message}
           confirmLabel={state.confirmLabel}
@@ -169,5 +210,5 @@ export function useModal() {
     }
   }
 
-  return { modal, showError, showAlert, showSuccess, showConfirm, closeModal: close }
+  return { modal: <AnimatePresence>{modal}</AnimatePresence>, showError, showAlert, showSuccess, showConfirm, closeModal: close }
 }

@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
+import { DURATION, EASE_IN, EASE_IN_OUT, EASE_OUT, STAGGER, exitDuration } from '../motion/tokens'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 
@@ -159,6 +161,31 @@ function containsPath(link, pathname) {
   return link.to === pathname || (link.children || []).some(child => containsPath(child, pathname))
 }
 
+// One indicator reused across every link: it glides between items via layoutId.
+const ActiveIndicator = () => (
+  <motion.span layoutId="sidebar-active-indicator" className="sidebar-active-indicator" aria-hidden="true"
+    transition={{ layout: { duration: DURATION.move, ease: EASE_IN_OUT } }} />
+)
+
+const linkContent = (link, label = link.label) => ({ isActive }) => <>
+  {isActive && <ActiveIndicator />}
+  <Icon name={link.icon} />
+  <span className="sidebar-link-text">{label}</span>
+</>
+
+const sublinkReveal = {
+  hidden: { height: 0, clipPath: 'inset(0 0 100% 0)', transition: { duration: exitDuration(DURATION.dropdown), ease: EASE_IN } },
+  visible: {
+    height: 'auto',
+    clipPath: 'inset(0 0 0% 0)',
+    transition: { duration: DURATION.dropdown, ease: EASE_OUT, staggerChildren: STAGGER },
+  },
+}
+const sublinkItem = {
+  hidden: { opacity: 0, x: -4 },
+  visible: { opacity: 1, x: 0, transition: { duration: DURATION.dropdown, ease: EASE_OUT } },
+}
+
 function SidebarLink({ link, collapsed, nested = false }) {
   const location = useLocation()
   // Keep the group open when the user is already somewhere inside it.
@@ -174,8 +201,7 @@ function SidebarLink({ link, collapsed, nested = false }) {
   if (!link.children?.length) {
     return (
       <NavLink end={link.end} to={link.to} className={({ isActive }) => `sidebar-link ${nested ? 'sidebar-sublink' : ''} ${isActive ? 'active' : ''}`} title={collapsed ? link.label : ''}>
-        <Icon name={link.icon} />
-        <span className="sidebar-link-text">{link.label}</span>
+        {linkContent(link)}
       </NavLink>
     )
   }
@@ -185,8 +211,7 @@ function SidebarLink({ link, collapsed, nested = false }) {
       <div className="sidebar-link-row">
         {/* `end` so a child route (e.g. /licenses/reference-data) doesn't also light up the parent */}
         <NavLink end to={link.to} className={({ isActive }) => `sidebar-link ${nested ? 'sidebar-sublink' : ''} ${isActive ? 'active' : ''}`} title={collapsed ? link.label : ''}>
-          <Icon name={link.icon} />
-          <span className="sidebar-link-text">{link.label}</span>
+          {linkContent(link)}
         </NavLink>
         <button
           type="button"
@@ -195,16 +220,24 @@ function SidebarLink({ link, collapsed, nested = false }) {
           aria-expanded={expanded}
           aria-label={`${expanded ? 'Collapse' : 'Expand'} ${link.label} submenu`}
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+          <motion.svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" initial={false}
+            animate={{ rotate: expanded ? 90 : 0 }} transition={{ duration: DURATION.dropdown, ease: EASE_IN_OUT }}>
+            <polyline points="9 18 15 12 9 6"/>
+          </motion.svg>
         </button>
       </div>
-      {expanded && !collapsed && (
-        <div className="sidebar-sublinks">
-          {link.children.map(child => (
-            <SidebarLink key={child.to} link={child} collapsed={collapsed} nested />
-          ))}
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {expanded && !collapsed && (
+          <motion.div className="sidebar-sublinks" key="sublinks" variants={sublinkReveal}
+            initial="hidden" animate="visible" exit="hidden">
+            {link.children.map(child => (
+              <motion.div key={child.to} variants={sublinkItem}>
+                <SidebarLink link={child} collapsed={collapsed} nested />
+              </motion.div>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   )
 }
@@ -241,6 +274,7 @@ export default function Sidebar({ collapsed, mobile = false, open = false, onClo
         </div>
       </div>
 
+      <LayoutGroup id="sidebar">
       {navConfig.map(section => {
         const visibleLinks = section.links.map(visibleLink).filter(Boolean)
         if (!visibleLinks.length) return null
@@ -253,6 +287,7 @@ export default function Sidebar({ collapsed, mobile = false, open = false, onClo
           </div>
         )
       })}
+      </LayoutGroup>
     </aside>
   )
 }

@@ -21,6 +21,8 @@
  *   maxLength   — optional maximum search length
  */
 import { useState, useRef, useEffect, useId } from 'react'
+import { MotionPopover } from '../motion/MotionPopover'
+import { CrossfadeIcon } from '../motion/primitives'
 
 export default function EmployeeSelect({
   employees = [],
@@ -165,11 +167,10 @@ export default function EmployeeSelect({
         color: 'var(--text-muted)',
         fontSize: 10,
       }}>
-        {open ? '▲' : '▼'}
+        <CrossfadeIcon iconKey={open ? 'up' : 'down'}>{open ? '▲' : '▼'}</CrossfadeIcon>
       </span>
 
-      {open && (
-        <div id={listId} role="listbox" aria-label="Matching employees" style={{
+      <MotionPopover open={open} triggerRef={inputRef} id={listId} role="listbox" aria-label="Matching employees" style={{
           position: 'absolute',
           top: 'calc(100% + 4px)',
           left: 0,
@@ -248,8 +249,7 @@ export default function EmployeeSelect({
               </div>
             ))
           )}
-        </div>
-      )}
+      </MotionPopover>
     </div>
   )
 }

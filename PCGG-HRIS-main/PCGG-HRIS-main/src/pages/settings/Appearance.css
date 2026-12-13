@@ -7,6 +7,7 @@
 }
 
 .appearance-option {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -19,7 +20,16 @@
 
 .appearance-option.is-selected {
   border-color: var(--primary);
+}
+
+/* Shared selection ring; framer-motion glides it between options (layoutId). */
+.appearance-selection-ring {
+  position: absolute;
+  inset: -2px;
+  border-radius: var(--radius-lg);
+  border: 2px solid var(--primary);
   box-shadow: 0 0 0 2px var(--accent);
+  pointer-events: none;
 }
 
 .appearance-option:focus-within {

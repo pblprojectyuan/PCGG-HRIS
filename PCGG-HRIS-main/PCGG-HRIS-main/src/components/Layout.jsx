@@ -1,19 +1,25 @@
-import { Outlet, useLocation } from 'react-router-dom'
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
 import Sidebar from './Sidebar'
 import { useAuth } from '../context/AuthContext'
 import { useProfilePhoto } from '../context/ProfilePhotoContext'
 import ProfileMenu from './ProfileMenu'
 import { MenuIcon } from './Icons'
 import { startLiveUpdates } from '../utils/live-updates'
-import { motion } from 'framer-motion'
-import { PAGE_FADE_MS, usePagePhase } from './PageTransition'
+import { AnimatedOutlet } from './PageTransition'
+import MotionEnhancer from '../motion/MotionEnhancer'
+import { CrossfadeIcon } from '../motion/primitives'
+
+const CollapseIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /><path d="m16 10-2 2 2 2" />
+  </svg>
+)
 
 export default function Layout() {
   const { user } = useAuth()
   const { error: photoError, reload: reloadPhoto } = useProfilePhoto()
   const location = useLocation()
-  const pagePhase = usePagePhase()
   const [collapsed, setCollapsed] = useState(false)
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 1023px)').matches)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -70,7 +76,9 @@ export default function Layout() {
           <button ref={menuButton} className="hamburger-btn" aria-label={mobile ? 'Open navigation' : 'Toggle navigation'}
             aria-controls="primary-navigation" aria-expanded={mobile ? menuOpen : !collapsed}
             onClick={() => mobile ? setMenuOpen(true) : setCollapsed(!collapsed)}>
-            <MenuIcon />
+            <CrossfadeIcon iconKey={!mobile && !collapsed ? 'collapse' : 'menu'}>
+              {!mobile && !collapsed ? <CollapseIcon /> : <MenuIcon />}
+            </CrossfadeIcon>
           </button>
 
           <div className="header-content" />
@@ -86,18 +94,10 @@ export default function Layout() {
             <button type="button" className="btn btn-secondary" onClick={reloadPhoto}>Retry profile photo</button>
           </div>}
           {/* Pages are lazy chunks (App.jsx); the shell stays rendered while one loads. */}
-          <motion.div
-            className="page-transition"
-            data-phase={pagePhase}
-            animate={pagePhase === 'out' ? { opacity: 0, y: -6 } : { opacity: 1, y: 0 }}
-            transition={{ duration: PAGE_FADE_MS / 1000, ease: [0.4, 0, 0.2, 1] }}
-          >
-            <Suspense fallback={<div className="page-loading" role="status" aria-live="polite">Loading…</div>}>
-              <Outlet />
-            </Suspense>
-          </motion.div>
+          <AnimatedOutlet />
         </main>
       </div>
+      <MotionEnhancer />
     </div>
   )
 }

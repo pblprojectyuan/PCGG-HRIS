@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import Layout from './Layout'
@@ -88,7 +88,7 @@ test('desktop collapse remains independent of mobile drawer and responds to resi
   expect(sidebar.classList.contains('collapsed')).toBe(false)
 })
 
-test('profile menu in the header holds settings and logout instead of the sidebar', () => {
+test('profile menu in the header holds settings and logout instead of the sidebar', async () => {
   media.matches = false
   openLayout()
   const sidebar = document.getElementById('primary-navigation')
@@ -123,7 +123,8 @@ test('profile menu in the header holds settings and logout instead of the sideba
   fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Profile Management' }))
   expect(screen.getByText('Sample personal settings')).toBeTruthy()
   expect(screen.queryByRole('menu')).toBeNull()
-  expect(menu.isConnected).toBe(false)
+  // The closed menu shrinks back into its trigger, then leaves the DOM.
+  await waitFor(() => expect(menu.isConnected).toBe(false))
 })
 
 test('logout from the profile menu signs out and returns to login', () => {

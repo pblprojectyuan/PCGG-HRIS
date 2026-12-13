@@ -406,6 +406,7 @@ textarea {
 }
 
 .sidebar-link {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -431,8 +432,18 @@ textarea {
 .sidebar-link.active {
   background: rgba(255, 255, 255, 0.1);
   color: white;
-  border-left-color: var(--accent);
   font-weight: 500;
+}
+
+/* Single shared indicator (framer-motion layoutId) that glides between links. */
+.sidebar-active-indicator {
+  position: absolute;
+  left: -3px;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--accent);
+  border-radius: 0 2px 2px 0;
 }
 
 .sidebar-link svg {
@@ -474,11 +485,10 @@ textarea {
 .sidebar-expand-btn svg {
   width: 14px;
   height: 14px;
-  transition: transform 0.15s;
 }
 
-.sidebar-expand-btn.expanded svg {
-  transform: rotate(90deg);
+.sidebar-sublinks {
+  overflow: hidden;
 }
 
 .sidebar.collapsed .sidebar-expand-btn {
@@ -734,7 +744,6 @@ textarea {
   border: 1px solid var(--border);
   border-radius: 12px;
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
-  animation: header-user-menu-in 160ms ease-out;
 }
 
 .header-user-menu-identity {
@@ -805,14 +814,6 @@ textarea {
   color: var(--danger, #b91c1c);
 }
 
-@keyframes header-user-menu-in {
-  from { opacity: 0; transform: translateY(-6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .header-user-menu { animation: none; }
-}
 
 .header-user-info {
   text-align: right;
@@ -1097,7 +1098,8 @@ tbody tr:hover {
   line-height: 1.3;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all 0.15s ease;
+  /* transform is animated by framer-motion (press feedback), never by CSS */
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
   text-decoration: none;
   white-space: nowrap;
 }
@@ -2491,7 +2493,87 @@ tbody tr:hover .doc-folder-icon,
   transform: translateX(-2px);
 }
 
-/* Page fade/slide is animated by framer-motion in Layout (250ms out, 250ms in). */
+/* Pages crossfade via framer-motion (AnimatedOutlet): the old page exits in
+   200ms while the new one enters in 250ms, overlapping in the same slot. */
+.page-transition-stack {
+  position: relative;
+}
+
+/* ?? Motion primitives (src/motion) ??????????????????????????????????????? */
+.motion-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.motion-switch.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.motion-switch-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.motion-switch-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 22px;
+  padding: 3px;
+  border-radius: 999px;
+}
+
+.motion-switch-knob {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+}
+
+.motion-switch-input:focus-visible + .motion-switch-track {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.motion-crossfade-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.motion-crossfade-icon-layer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.motion-success-pulse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+}
+
+/* Shared modals can be tugged by the header; it rubber-bands back. */
+.modal[data-draggable] .modal-header {
+  cursor: grab;
+  touch-action: none;
+}
+
+.modal[data-draggable] .modal-header:active {
+  cursor: grabbing;
+}
 @media (prefers-reduced-motion: reduce) {
 
   .back-button svg {

@@ -1,6 +1,5 @@
 import { lazy } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { PageTransitionProvider, usePageTransition } from './components/PageTransition'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ProfilePhotoProvider } from './context/ProfilePhotoContext'
 import { PdsComplianceProvider } from './context/PdsComplianceContext'
@@ -80,10 +79,8 @@ function HROnlyRoute({ children }) {
 
 function AppRoutes() {
   const { user } = useAuth()
-  const transition = usePageTransition(useLocation())
   return (
-    <PageTransitionProvider value={transition.phase}>
-    <Routes location={transition.location}>
+    <Routes>
       <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
       <Route path="/password-reset" element={user ? <Navigate to="/dashboard" replace /> : <PasswordReset />} />
       <Route path="/verify-email" element={<VerifyEmail />} />
@@ -147,7 +144,6 @@ function AppRoutes() {
       </Route>
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
-    </PageTransitionProvider>
   )
 }
 

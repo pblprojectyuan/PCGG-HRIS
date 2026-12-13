@@ -6,6 +6,7 @@ import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import { CalendarIcon, CheckCircleIcon, ClockIcon, UserIcon } from '../../components/Icons'
 import useReconnectVersion from '../../hooks/useReconnectVersion'
+import { MotionSwitch } from '../../motion/primitives'
 
 function formatTime(timeStr) {
   if (!timeStr) return '—'
@@ -269,14 +270,12 @@ export default function TimeClock({ wfh = false }) {
       {canTestAttendance && (
         <div className="card" style={{ marginBottom: 'var(--space-md)' }}>
           <div className="card-body">
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <input type="checkbox" checked={simulationEnabled} disabled={clocking}
-                onChange={event => setSimulationMode(event.target.checked)} />
+            <MotionSwitch checked={simulationEnabled} disabled={clocking} onChange={setSimulationMode}>
               Enable Simulation Mode
               <span className={simulationEnabled ? 'badge badge-warning' : 'badge badge-success'}>
                 {simulationEnabled ? 'SIMULATED' : 'LIVE'}
               </span>
-            </label>
+            </MotionSwitch>
             {simulationEnabled && (
               <>
                 <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 12 }}>

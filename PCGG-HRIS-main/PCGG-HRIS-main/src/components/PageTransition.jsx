@@ -1,35 +1,42 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { forwardRef, Suspense } from 'react'
+import { useLocation, useOutlet } from 'react-router-dom'
+import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
+import { DURATION, EASE_IN, EASE_OUT, exitDuration } from '../motion/tokens'
 
-export const PAGE_FADE_MS = 250
-const SHELL_FREE_PATHS = ['/login', '/password-reset', '/verify-email', '/change-password']
-const PageTransitionContext = createContext('in')
+export const PAGE_ENTER_MS = DURATION.enter * 1000
+export const PAGE_EXIT_MS = exitDuration(DURATION.enter) * 1000
 
-const insideShell = pathname => !SHELL_FREE_PATHS.some(path => pathname === path || pathname.startsWith(`${path}/`))
-const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
-
-/**
- * Holds the rendered location for one fade-out before showing the next page,
- * so a page change is a 250ms fade-out followed by a 250ms fade-in (500ms).
- * Every route reads the same delayed location, keeping params consistent.
- */
-export function usePageTransition(location) {
-  const [state, setState] = useState({ location, phase: 'in' })
-  const timer = useRef(null)
-  const shown = state.location
-
-  useEffect(() => {
-    if (location === shown) return
-    clearTimeout(timer.current)
-    const animate = location.pathname !== shown.pathname && insideShell(location.pathname)
-      && insideShell(shown.pathname) && !reducedMotion()
-    if (!animate) { setState({ location, phase: 'in' }); return }
-    setState(current => ({ ...current, phase: 'out' }))
-    timer.current = setTimeout(() => setState({ location, phase: 'in' }), PAGE_FADE_MS)
-  }, [location, shown])
-
-  useEffect(() => () => clearTimeout(timer.current), [])
-  return state
+const pageMotion = {
+  initial: { opacity: 0, y: 6 },
+  animate: { opacity: 1, y: 0, transition: { duration: DURATION.enter, ease: EASE_OUT } },
+  exit: { opacity: 0, transition: { duration: exitDuration(DURATION.enter), ease: EASE_IN } },
 }
 
-export const PageTransitionProvider = PageTransitionContext.Provider
-export const usePagePhase = () => useContext(PageTransitionContext)
+const loading = <div className="page-loading" role="status" aria-live="polite">Loading…</div>
+
+// popLayout measures the outgoing page, so the frame must forward its ref.
+const PageFrame = forwardRef(function PageFrame({ children }, ref) {
+  const isPresent = useIsPresent()
+  return (
+    <motion.div ref={ref} className="page-transition" data-phase={isPresent ? 'in' : 'out'}
+      aria-hidden={isPresent ? undefined : 'true'} inert={isPresent ? undefined : ''} {...pageMotion}>
+      <Suspense fallback={loading}>{children}</Suspense>
+    </motion.div>
+  )
+})
+
+/**
+ * Route outlet whose old and new pages overlap: the outgoing page keeps its own
+ * rendered route while fading out (20% faster) as the incoming page fades in.
+ */
+export function AnimatedOutlet() {
+  const location = useLocation()
+  const outlet = useOutlet()
+  return (
+    <div className="page-transition-stack">
+      <AnimatePresence mode="popLayout" initial={false}>
+        <PageFrame key={location.pathname}>{outlet}</PageFrame>
+      </AnimatePresence>
+    </div>
+  )
+}

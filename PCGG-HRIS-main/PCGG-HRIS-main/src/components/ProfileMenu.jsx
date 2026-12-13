@@ -1,7 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import { useAuth } from '../context/AuthContext'
 import ProfileAvatar from './ProfileAvatar'
+import { MotionPopover, popoverItemVariants } from '../motion/MotionPopover'
+
+const MotionNavLink = motion.create(NavLink)
 
 const ITEMS = [
   { to: '/settings', label: 'Profile Management', end: true,
@@ -74,26 +78,24 @@ export default function ProfileMenu() {
         </div>
         <ProfileAvatar className="sidebar-avatar header-avatar" />
       </button>
-      {open && (
-        <div ref={menu} id={`${id}-menu`} className="header-user-menu" role="menu" aria-label="Account">
-          <div className="header-user-menu-identity" aria-hidden="true">
+      <MotionPopover open={open} triggerRef={button} ref={menu} id={`${id}-menu`} className="header-user-menu" role="menu" aria-label="Account">
+          <motion.div variants={popoverItemVariants} className="header-user-menu-identity" aria-hidden="true">
             <strong>{user?.first_name} {user?.last_name}</strong>
             <span>{user?.role}</span>
-          </div>
+          </motion.div>
           {ITEMS.map(item => (
-            <NavLink key={item.to} to={item.to} end={item.end} role="menuitem"
+            <MotionNavLink key={item.to} to={item.to} end={item.end} role="menuitem" variants={popoverItemVariants}
               className={({ isActive }) => `header-user-menu-item ${isActive ? 'active' : ''}`}>
               <MenuIcon>{item.icon}</MenuIcon>
               <span>{item.label}</span>
-            </NavLink>
+            </MotionNavLink>
           ))}
           <div className="header-user-menu-divider" role="separator" />
-          <button type="button" role="menuitem" className="header-user-menu-item header-user-menu-logout" onClick={handleLogout}>
+          <motion.button type="button" role="menuitem" variants={popoverItemVariants} className="header-user-menu-item header-user-menu-logout" onClick={handleLogout}>
             <MenuIcon><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></MenuIcon>
             <span>Logout</span>
-          </button>
-        </div>
-      )}
+          </motion.button>
+      </MotionPopover>
     </div>
   )
 }

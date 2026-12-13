@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import BackButton from './BackButton'
-import { PageTransitionProvider, usePagePhase, usePageTransition } from './PageTransition'
+import { AnimatedOutlet, PAGE_EXIT_MS } from './PageTransition'
 
 let reducedMotion
 beforeEach(() => {
@@ -12,37 +12,26 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); window.history.replaceState(null, '') })
 
-function Phase() { return <span data-testid="phase">{usePagePhase()}</span> }
-function TransitionRoutes() {
-  const transition = usePageTransition(useLocation())
-  return <PageTransitionProvider value={transition.phase}>
-    <Phase />
-    <Routes location={transition.location}>
-      <Route path="/employees" element={<Link to="/employees/E1">Open employee</Link>} />
-      <Route path="/employees/:id" element={<p>Employee detail</p>} />
-    </Routes>
-  </PageTransitionProvider>
+function Shell() {
+  return <AnimatedOutlet />
 }
+const transitionRoutes = <Routes>
+  <Route element={<Shell />}>
+    <Route path="/employees" element={<Link to="/employees/E1">Open employee</Link>} />
+    <Route path="/employees/:id" element={<p>Employee detail</p>} />
+  </Route>
+</Routes>
 
-test('fades the old page out for 250ms before fading the new page in', () => {
-  vi.useFakeTimers()
-  render(<MemoryRouter initialEntries={['/employees']}><TransitionRoutes /></MemoryRouter>)
-  fireEvent.click(screen.getByText('Open employee'))
-  expect(screen.getByTestId('phase').textContent).toBe('out')
-  expect(screen.getByText('Open employee')).toBeTruthy()
-  act(() => vi.advanceTimersByTime(249))
-  expect(screen.queryByText('Employee detail')).toBeNull()
-  act(() => vi.advanceTimersByTime(1))
-  expect(screen.getByText('Employee detail')).toBeTruthy()
-  expect(screen.getByTestId('phase').textContent).toBe('in')
-})
-
-test('reduced motion swaps pages immediately', () => {
-  reducedMotion = true
-  render(<MemoryRouter initialEntries={['/employees']}><TransitionRoutes /></MemoryRouter>)
+test('old and new pages overlap: the new page mounts at once while the old one exits', async () => {
+  render(<MemoryRouter initialEntries={['/employees']}>{transitionRoutes}</MemoryRouter>)
   fireEvent.click(screen.getByText('Open employee'))
   expect(screen.getByText('Employee detail')).toBeTruthy()
-  expect(screen.getByTestId('phase').textContent).toBe('in')
+  const outgoing = screen.getByText('Open employee').closest('.page-transition')
+  expect(outgoing.getAttribute('data-phase')).toBe('out')
+  expect(outgoing.getAttribute('aria-hidden')).toBe('true')
+  expect(outgoing.hasAttribute('inert')).toBe(true)
+  await waitFor(() => expect(screen.queryByText('Open employee')).toBeNull(), { timeout: PAGE_EXIT_MS + 1000 })
+  expect(screen.getByText('Employee detail').closest('.page-transition').getAttribute('data-phase')).toBe('in')
 })
 
 const backRoutes = <Routes>

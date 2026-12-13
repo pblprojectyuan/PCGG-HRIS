@@ -1,4 +1,6 @@
+import { motion } from 'framer-motion'
 import { THEMES, useTheme } from '../../context/ThemeContext'
+import { DURATION, EASE_IN_OUT } from '../../motion/tokens'
 import PageGuide from '../../components/PageGuide'
 import './Appearance.css'
 
@@ -23,6 +25,8 @@ export default function Appearance() {
             <legend className="doc-sr-only">Choose workspace theme</legend>
             {THEMES.map(option => (
               <label key={option.id} className={`appearance-option ${theme === option.id ? 'is-selected' : ''}`}>
+                {theme === option.id && <motion.span layoutId="appearance-selection" className="appearance-selection-ring"
+                  aria-hidden="true" transition={{ layout: { duration: DURATION.move, ease: EASE_IN_OUT } }} />}
                 <span className={`appearance-preview appearance-preview--${option.id}`} aria-hidden="true">
                   <span className="appearance-preview-sidebar" />
                   <span className="appearance-preview-workspace">

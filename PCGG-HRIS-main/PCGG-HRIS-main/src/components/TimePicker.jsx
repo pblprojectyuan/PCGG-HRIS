@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { MotionPopover } from '../motion/MotionPopover'
 
 const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'))
 const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'))
@@ -117,8 +118,9 @@ function Dropdown({ value, placeholder, options, onChange, ariaLabel }) {
           <polyline points="6 9 12 15 18 9" />
         </svg>
       </button>
-      {open && menuStyle && createPortal(
-        <ul ref={menuRef} className="tp-menu" style={menuStyle} role="listbox" aria-label={ariaLabel}>
+      {createPortal(
+        <MotionPopover open={Boolean(open && menuStyle)} as="ul" ref={menuRef} triggerRef={triggerRef}
+          className="tp-menu" style={menuStyle || undefined} role="listbox" aria-label={ariaLabel}>
           {options.map(option => (
             <li
               key={option}
@@ -130,7 +132,7 @@ function Dropdown({ value, placeholder, options, onChange, ariaLabel }) {
               {option}
             </li>
           ))}
-        </ul>,
+        </MotionPopover>,
         document.body
       )}
     </div>
