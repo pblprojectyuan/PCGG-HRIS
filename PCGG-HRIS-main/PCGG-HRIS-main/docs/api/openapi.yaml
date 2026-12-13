@@ -71,6 +71,47 @@ tags:
   - name: reporting
 
 paths:
+  /attendance/simulation/sessions/{id}:
+    put:
+      operationId: editAttendanceSimulation
+      summary: Edit the administrator's saved simulation times
+      x-context: attendance
+      description: |
+        Super Administrator and HR Administrator only; only the signed-in
+        administrator's own non-archived test sessions may be edited.
+        Effective time-out must be at or after time-in and cannot overlap other
+        test sessions. Closed sessions cannot be reopened by clearing time-out.
+        Original actual punch timestamps are preserved. Adding time-out to an
+        open session records the current server time as its actual time-out.
+        Every edit is audited; live attendance and payroll remain unchanged.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [effective_time_in, effective_time_out]
+              properties:
+                mode: { type: string, enum: [regular, wfh], default: regular }
+                effective_time_in: { type: string, format: date-time }
+                effective_time_out: { type: string, format: date-time, nullable: true }
+      responses:
+        '200': { description: Updated simulation clock state and daily totals }
+        '400': { description: Invalid ID, timestamps or attempted reopening }
+        '401': { description: Authentication required }
+        '403': { description: Administrator role required }
+        '404': { description: Own session not found in this clock mode }
+        '409': { description: Overlapping test sessions or concurrent change }
+        '413': { description: More than 100 sessions on the selected date }
+        '503': { description: Temporary database capacity exhaustion }
+        '500': { description: Internal server error }
   /attendance/simulation/today:
     get:
       operationId: getAttendanceSimulation

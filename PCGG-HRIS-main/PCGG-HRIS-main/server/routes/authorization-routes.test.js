@@ -16,7 +16,7 @@ const mockTimeClock = { getTodayStatus: jest.fn(), clockIn: jest.fn(), clockOut:
 jest.mock('../modules/attendance/time-clock-service', () => ({
   createTimeClockService: () => mockTimeClock,
 }));
-const mockSimulation = { getState: jest.fn(), clockIn: jest.fn(), clockOut: jest.fn() };
+const mockSimulation = { getState: jest.fn(), clockIn: jest.fn(), clockOut: jest.fn(), editSession: jest.fn() };
 jest.mock('../modules/attendance/attendance-simulation-service', () => ({
   createAttendanceSimulationService: () => mockSimulation,
 }));
@@ -63,6 +63,9 @@ test.each(['Regular Employee', 'Department Supervisor', 'Payroll Officer', 'Fina
     expect(mockSimulation.getState).not.toHaveBeenCalled();
     expect(mockSimulation.clockIn).not.toHaveBeenCalled();
     expect(mockSimulation.clockOut).not.toHaveBeenCalled();
+    expect((await request(app).put('/api/attendance/simulation/sessions/1')
+      .set('Authorization', bearer(role)).send({ effective_time_in: '2026-12-13T08:00:00+08:00', effective_time_out: null })).status).toBe(403);
+    expect(mockSimulation.editSession).not.toHaveBeenCalled();
   }
 );
 
@@ -72,6 +75,11 @@ test.each(['Super Administrator', 'HR Administrator'])('%s simulation uses authe
     .send({ emp_id: 'OTHER', mode: 'regular', effective_timestamp: '2026-12-13T08:00:00+08:00', actual_timestamp: '2000-01-01T00:00:00Z' });
   expect(response.status).toBe(201);
   expect(mockSimulation.clockIn).toHaveBeenCalledWith('ADMIN-SELF', 'regular', '2026-12-13T08:00:00+08:00');
+  expect((await request(app).put('/api/attendance/simulation/sessions/1')
+    .set('Authorization', bearer(role, 'ADMIN-SELF')).send({ emp_id: 'OTHER', mode: 'regular',
+      effective_time_in: '2026-12-13T08:00:00+08:00', effective_time_out: '2026-12-13T17:00:00+08:00' })).status).toBe(200);
+  expect(mockSimulation.editSession).toHaveBeenCalledWith('ADMIN-SELF', '1', 'regular',
+    '2026-12-13T08:00:00+08:00', '2026-12-13T17:00:00+08:00');
   expect((await request(app).get('/api/attendance/simulation/today')).status).toBe(401);
 });
 

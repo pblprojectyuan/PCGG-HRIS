@@ -18,6 +18,13 @@ function fixture() {
       state.sessions.push(row);
       return { rows: [{ id: row.id }] };
     }
+    if (/SET effective_time_in/.test(sql)) {
+      const row = state.sessions.find(session => session.id === params[3] && session.emp_id === params[4]);
+      row.effective_time_in = params[0];
+      row.effective_time_out = params[1];
+      row.actual_time_out = params[1] ? row.actual_time_out || params[2] : null;
+      return { rows: [{ id: row.id }] };
+    }
     if (/UPDATE attendance_simulation_sessions/.test(sql)) {
       const row = state.sessions.find(session => session.id === params[2]);
       row.effective_time_out = params[0];
@@ -25,8 +32,15 @@ function fixture() {
       return { rows: [{ id: row.id }] };
     }
     if (/FROM attendance_simulation_sessions/.test(sql)) {
+      if (/WHERE id = \$1 AND emp_id/.test(sql)) {
+        return { rows: state.sessions.filter(row => row.id === params[0] && row.emp_id === params[1] && row.mode === params[2]).map(row => ({ ...row })) };
+      }
       let rows = state.sessions.filter(row => row.emp_id === params[0]);
-      if (/effective_time_out IS NULL AND/.test(sql)) {
+      if (/id <> \$2/.test(sql)) {
+        rows = rows.filter(row => row.id !== params[1] &&
+          Date.parse(row.effective_time_in) < (params[3] ? Date.parse(params[3]) : Infinity) &&
+          (row.effective_time_out ? Date.parse(row.effective_time_out) : Infinity) > Date.parse(params[2]));
+      } else if (/effective_time_out IS NULL AND/.test(sql)) {
         rows = rows.filter(row => !row.effective_time_out);
       } else if (/SELECT id FROM/.test(sql)) {
         rows = rows.filter(row => Date.parse(row.effective_time_out) > Date.parse(params[1]));
@@ -93,4 +107,56 @@ test('flags a forgotten clock-out, does not invent its duration, and rolls back 
   state.failAudit = true;
   await expect(service.clockOut('EMP-1', 'regular', '2026-12-13T06:00:00+08:00')).rejects.toThrow('Audit failed');
   expect(state.sessions[0].effective_time_out).toBeNull();
+});
+
+test('edits saved effective times, recalculates duration and retains original actual timestamps', async () => {
+  const { state, service, client } = fixture();
+  await service.clockIn('EMP-1', 'regular', '2026-12-13T08:00:00+08:00');
+  state.actual = new Date('2026-12-13T11:46:00+08:00');
+  await service.clockOut('EMP-1', 'regular', '2026-12-13T17:00:00+08:00');
+  state.actual = new Date('2026-12-13T12:00:00+08:00');
+  const result = await service.editSession('EMP-1', '1', 'regular',
+    '2026-12-13T09:00:00+08:00', '2026-12-13T18:30:00+08:00');
+  expect(result).toMatchObject({ durationMinutes: 570, record: {
+    actual_time_in: '2026-12-13T03:45:00.000Z', actual_time_out: '2026-12-13T03:46:00.000Z',
+    time_in: '09:00', time_out: '18:30',
+  } });
+  const audit = client.query.mock.calls.find(([sql]) => sql.includes("'ATTENDANCE_SIMULATION_EDIT'"));
+  expect(JSON.parse(audit[1][2])).toMatchObject({
+    before: { effective_time_in: '2026-12-13T00:00:00.000Z' },
+    after: { effective_time_in: '2026-12-13T01:00:00.000Z' },
+    actual_timestamp: '2026-12-13T04:00:00.000Z',
+  });
+  state.failAudit = true;
+  await expect(service.editSession('EMP-1', '1', 'regular',
+    '2026-12-13T10:00:00+08:00', '2026-12-13T18:30:00+08:00')).rejects.toThrow('Audit failed');
+  expect((await service.getState('EMP-1', 'regular', '2026-12-13')).record.time_in).toBe('09:00');
+});
+
+test('rejects reversed, overlapping, non-owned and reopening edits without changing saved sessions', async () => {
+  const { state, service } = fixture();
+  await service.clockIn('EMP-1', 'regular', '2026-12-13T08:00:00+08:00');
+  await service.clockOut('EMP-1', 'regular', '2026-12-13T10:00:00+08:00');
+  await service.clockIn('EMP-1', 'regular', '2026-12-13T12:00:00+08:00');
+  await service.clockOut('EMP-1', 'regular', '2026-12-13T14:00:00+08:00');
+  const before = state.sessions.map(row => ({ ...row }));
+  await expect(service.editSession('EMP-1', '1', 'regular', '2026-12-13T09:00:00+08:00', '2026-12-13T08:00:00+08:00'))
+    .rejects.toMatchObject({ status: 400 });
+  await expect(service.editSession('EMP-1', '1', 'regular', '2026-12-13T09:00:00+08:00', '2026-12-13T13:00:00+08:00'))
+    .rejects.toMatchObject({ status: 409 });
+  await expect(service.editSession('OTHER', '1', 'regular', '2026-12-13T09:00:00+08:00', '2026-12-13T10:00:00+08:00'))
+    .rejects.toMatchObject({ status: 404 });
+  await expect(service.editSession('EMP-1', '1', 'regular', '2026-12-13T09:00:00+08:00', null))
+    .rejects.toMatchObject({ status: 400 });
+  expect(state.sessions).toEqual(before);
+});
+
+test('saves open-session edits and closes them only when time-out is supplied', async () => {
+  const { service, state } = fixture();
+  await service.clockIn('EMP-1', 'wfh', '2026-12-13T08:00:00+08:00');
+  const open = await service.editSession('EMP-1', 1, 'wfh', '2026-12-13T22:00:00+08:00', null);
+  expect(open.record).toMatchObject({ status: 'CLOCKED_IN', time_in: '22:00', actual_time_out: null });
+  state.actual = new Date('2026-12-13T12:00:00+08:00');
+  await service.editSession('EMP-1', 1, 'wfh', '2026-12-13T22:00:00+08:00', '2026-12-14T06:00:00+08:00');
+  expect((await service.getState('EMP-1', 'wfh', '2026-12-14')).durationMinutes).toBe(360);
 });

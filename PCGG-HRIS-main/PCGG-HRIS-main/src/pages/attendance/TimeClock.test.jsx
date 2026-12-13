@@ -5,8 +5,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ThemeProvider } from '../../context/ThemeContext'
 import TimeClock from './TimeClock'
 
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), role: 'Regular Employee' }))
-vi.mock('../../utils/api', () => ({ apiGet: api.get, apiPost: api.post }))
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), role: 'Regular Employee' }))
+vi.mock('../../utils/api', () => ({ apiGet: api.get, apiPost: api.post, apiPut: api.put }))
 vi.mock('../../context/AuthContext', () => ({
   useAuth: () => ({
     user: { emp_id: 'SELF', first_name: 'Sample', last_name: 'Employee' },
@@ -24,6 +24,7 @@ beforeEach(() => {
   api.role = 'Regular Employee'
   api.get.mockReset().mockResolvedValue(ready())
   api.post.mockReset()
+  api.put.mockReset()
 })
 afterEach(cleanup)
 
@@ -150,4 +151,40 @@ test('ordinary employees cannot see the simulation controls', async () => {
   open(false)
   await screen.findByRole('button', { name: 'Time In', exact: true })
   expect(screen.queryByRole('checkbox', { name: /Enable Simulation Mode/ })).toBeNull()
+})
+
+test.each([false, true])('wfh=%s edits saved simulation log times and refreshes confirmed hours after Save', async wfh => {
+  api.role = 'HR Administrator'
+  const session = {
+    id: 7, mode: wfh ? 'wfh' : 'regular', is_simulated: true, status: 'CLOCKED_OUT', duration_minutes: 540,
+    effective_time_in: '2026-11-22T00:00:00.000Z', effective_time_out: '2026-11-22T09:00:00.000Z',
+    actual_time_in: '2026-11-22T03:45:00.000Z', actual_time_out: '2026-11-22T03:46:00.000Z',
+  }
+  const simulated = { ...ready(), record: session, sessions: [session], durationMinutes: 540, formattedHours: '9.00 hours' }
+  api.get.mockImplementation(async path => path.includes('/simulation/') ? simulated : ready())
+  open(wfh)
+  fireEvent.click(await screen.findByRole('checkbox', { name: /Enable Simulation Mode/ }))
+  const timeIn = await screen.findByLabelText('Time In for simulation session 7')
+  const timeOut = screen.getByLabelText('Time Out for simulation session 7')
+  expect(timeIn.value).toBe('2026-11-22T08:00')
+  expect(timeOut.value).toBe('2026-11-22T17:00')
+  fireEvent.change(timeIn, { target: { value: '2026-11-22T09:00' } })
+  fireEvent.change(timeOut, { target: { value: '2026-11-22T18:30' } })
+  expect(api.put).not.toHaveBeenCalled()
+  const edited = { ...session, effective_time_in: '2026-11-22T01:00:00.000Z',
+    effective_time_out: '2026-11-22T10:30:00.000Z', duration_minutes: 570 }
+  api.put.mockResolvedValueOnce({ ...simulated, record: edited, sessions: [edited], durationMinutes: 570, formattedHours: '9.50 hours' })
+  fireEvent.click(screen.getByRole('button', { name: 'Save simulation session 7' }))
+  await screen.findByText(/Confirmed hours.*9.50 hours \(570 minutes\)/)
+  expect(api.put).toHaveBeenCalledWith('/attendance/simulation/sessions/7', {
+    mode: wfh ? 'wfh' : 'regular', effective_time_in: '2026-11-22T09:00:00+08:00',
+    effective_time_out: '2026-11-22T18:30:00+08:00',
+  })
+  expect(screen.getByRole('button', { name: 'Save simulation session 7' }).disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText('Time In for simulation session 7'), { target: { value: '2026-11-22T20:00' } })
+  api.put.mockRejectedValueOnce(new Error('Effective time out must be at or after effective time in.'))
+  fireEvent.click(screen.getByRole('button', { name: 'Save simulation session 7' }))
+  await screen.findByText('Effective time out must be at or after effective time in.')
+  expect(screen.getByLabelText('Time In for simulation session 7').value).toBe('2026-11-22T20:00')
+  expect(screen.getByText(/Confirmed hours.*9.50 hours \(570 minutes\)/)).toBeTruthy()
 })

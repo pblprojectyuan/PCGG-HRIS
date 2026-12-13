@@ -143,8 +143,63 @@ function createAttendanceSimulationService(pool, now = () => new Date()) {
     }
   }
 
+  async function editSession(empId, sessionId, mode, timeIn, timeOut) {
+    validMode(mode);
+    const id = Number(sessionId);
+    if (!/^\d+$/.test(String(sessionId)) || !Number.isSafeInteger(id) || id < 1) {
+      throw simulationError('Invalid simulation session ID.');
+    }
+    const start = effectiveInstant(timeIn);
+    const end = timeOut === null ? null : effectiveInstant(timeOut);
+    if (end && end < start) throw simulationError('Effective time out must be at or after effective time in.');
+    const actual = now();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SET LOCAL lock_timeout = '5s'");
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`attendance-simulation|${empId}`]);
+      const existing = await client.query(`SELECT ${SESSION_COLUMNS} FROM attendance_simulation_sessions
+        WHERE id = $1 AND emp_id = $2 AND mode = $3 AND archived_at IS NULL FOR UPDATE`, [id, empId, mode]);
+      const previous = existing.rows[0];
+      if (!previous) throw simulationError('Simulation session not found in this clock.', 404);
+      if (previous.effective_time_out && !end) throw simulationError('A completed simulation session cannot be reopened.');
+      const overlap = await client.query(`SELECT id FROM attendance_simulation_sessions
+        WHERE emp_id = $1 AND id <> $2 AND archived_at IS NULL
+          AND effective_time_in < COALESCE($4::timestamptz, 'infinity'::timestamptz)
+          AND COALESCE(effective_time_out, 'infinity'::timestamptz) > $3::timestamptz LIMIT 1`,
+      [empId, id, start.toISOString(), end ? end.toISOString() : null]);
+      if (overlap.rows.length) throw simulationError('Edited times overlap another simulation session.', 409);
+      const result = await client.query(`UPDATE attendance_simulation_sessions
+        SET effective_time_in = $1, effective_time_out = $2,
+          actual_time_out = CASE WHEN $2::timestamptz IS NULL THEN NULL ELSE COALESCE(actual_time_out, $3::timestamptz) END
+        WHERE id = $4 AND emp_id = $5 AND mode = $6 AND archived_at IS NULL RETURNING id`,
+      [start.toISOString(), end ? end.toISOString() : null, actual.toISOString(), id, empId, mode]);
+      if (!result.rows[0]) throw simulationError('Simulation session changed. Refresh and try again.', 409);
+      await client.query(`INSERT INTO audit_trail
+        (emp_id, action, entity_type, entity_id, details, performed_by, created_at)
+        VALUES ($1, 'ATTENDANCE_SIMULATION_EDIT', 'attendance_simulation', $2, $3, $1, NOW())`,
+      [empId, String(id), JSON.stringify({
+        before: { effective_time_in: previous.effective_time_in, effective_time_out: previous.effective_time_out },
+        after: { effective_time_in: start.toISOString(), effective_time_out: end ? end.toISOString() : null },
+        actual_timestamp: actual.toISOString(), is_simulated: true,
+      })]);
+      const state = await getState(empId, mode, manilaDate(start), client);
+      await client.query('COMMIT');
+      return state;
+    } catch (error) {
+      try { await client.query('ROLLBACK'); }
+      catch (rollbackError) { console.error('Attendance simulation edit rollback failed:', rollbackError.message); }
+      if (error.code === '55P03') throw simulationError('Simulation clock is busy. Try again.', 503);
+      if (error.code === '23505') throw simulationError('You already have an open simulation session.', 409);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   return {
     getState,
+    editSession,
     clockIn: (empId, mode, timestamp) => punch(empId, mode, 'in', timestamp),
     clockOut: (empId, mode, timestamp) => punch(empId, mode, 'out', timestamp),
   };

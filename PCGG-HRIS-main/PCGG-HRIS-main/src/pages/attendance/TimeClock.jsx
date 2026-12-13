@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { apiGet, apiPost } from '../../utils/api'
+import { apiGet, apiPost, apiPut } from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
@@ -30,12 +30,20 @@ function formatTimestamp(value) {
   }).format(new Date(value)) : '—'
 }
 
+function timestampInput(value) {
+  return value ? new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(new Date(value)).replace(' ', 'T') : ''
+}
+
 export default function TimeClock({ wfh = false }) {
   const reconnectVersion = useReconnectVersion()
   const { user, isAdmin } = useAuth()
   const [simulationMode, setSimulationMode] = useState(false)
   const [simulationTimeIn, setSimulationTimeIn] = useState('')
   const [simulationTimeOut, setSimulationTimeOut] = useState('')
+  const [sessionEdits, setSessionEdits] = useState({})
   const simulationTimesInitialized = useRef(false)
   const simulationEnabled = isAdmin() && simulationMode
   const mode = wfh ? 'wfh' : 'regular'
@@ -111,6 +119,47 @@ export default function TimeClock({ wfh = false }) {
       const data = await apiPost(`${endpoint}/clock-out`, punchPayload(simulationTimeOut))
       statusRequest.current++
       setStatus(data)
+    } catch (err) {
+      showError(err.message)
+    } finally {
+      setClocking(false)
+    }
+  }
+
+  const editSessionField = (session, field, value) => {
+    setSessionEdits(edits => ({
+      ...edits,
+      [session.id]: {
+        timeIn: timestampInput(session.effective_time_in),
+        timeOut: timestampInput(session.effective_time_out),
+        ...edits[session.id],
+        [field]: value,
+      },
+    }))
+  }
+
+  const handleSaveSession = async session => {
+    const edit = sessionEdits[session.id]
+    if (!edit?.timeIn) {
+      showError('Select the simulation time in before saving.')
+      return
+    }
+    setClocking(true)
+    try {
+      const data = await apiPut(`/attendance/simulation/sessions/${session.id}`, {
+        mode,
+        effective_time_in: edit.timeIn === timestampInput(session.effective_time_in)
+          ? session.effective_time_in : `${edit.timeIn}:00+08:00`,
+        effective_time_out: edit.timeOut === timestampInput(session.effective_time_out)
+          ? session.effective_time_out : edit.timeOut ? `${edit.timeOut}:00+08:00` : null,
+      })
+      statusRequest.current++
+      setStatus(data)
+      setSessionEdits(edits => {
+        const next = { ...edits }
+        delete next[session.id]
+        return next
+      })
     } catch (err) {
       showError(err.message)
     } finally {
@@ -319,17 +368,31 @@ export default function TimeClock({ wfh = false }) {
                     <table className="table">
                       <thead><tr>
                         <th>Mode</th><th>Effective Time In</th><th>Effective Time Out</th>
-                        <th>Actual Time In</th><th>Actual Time Out</th><th>Status</th><th>Minutes</th>
+                        <th>Actual Time In</th><th>Actual Time Out</th><th>Status</th><th>Minutes</th><th>Actions</th>
                       </tr></thead>
                       <tbody>
                         {(status.sessions || []).map(session => (
                           <tr key={session.id}>
                             <td><span className="badge badge-warning">SIMULATED</span></td>
-                            <td>{formatTimestamp(session.effective_time_in)}</td>
-                            <td>{formatTimestamp(session.effective_time_out)}</td>
+                            <td>
+                              <input type="datetime-local" aria-label={`Time In for simulation session ${session.id}`}
+                                value={sessionEdits[session.id]?.timeIn ?? timestampInput(session.effective_time_in)}
+                                disabled={clocking} onChange={event => editSessionField(session, 'timeIn', event.target.value)} />
+                            </td>
+                            <td>
+                              <input type="datetime-local" aria-label={`Time Out for simulation session ${session.id}`}
+                                value={sessionEdits[session.id]?.timeOut ?? timestampInput(session.effective_time_out)}
+                                disabled={clocking} onChange={event => editSessionField(session, 'timeOut', event.target.value)} />
+                            </td>
                             <td>{formatTimestamp(session.actual_time_in)}</td>
                             <td>{formatTimestamp(session.actual_time_out)}</td>
                             <td>{session.status}</td><td>{session.duration_minutes ?? '—'}</td>
+                            <td>
+                              <button type="button" className="btn btn-secondary"
+                                aria-label={`Save simulation session ${session.id}`}
+                                disabled={clocking || Boolean(loadError) || !sessionEdits[session.id]?.timeIn}
+                                onClick={() => handleSaveSession(session)}>Save</button>
+                            </td>
                           </tr>
                         ))}
                       </tbody>

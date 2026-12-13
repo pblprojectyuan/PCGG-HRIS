@@ -563,6 +563,11 @@ The simulation log preserves effective and actual server timestamps, labels
 all entries `SIMULATED`, and splits confirmed duration across Manila dates.
 Test sessions are stored separately from live attendance and never feed payroll.
 Unchecking the checkbox returns to the normal server-timed clock immediately.
+Saved Simulation Log rows have editable Time In/Time Out fields and a **Save**
+button. Saving recalculates durations, retains original actual punch timestamps,
+and writes an audit entry. Time-out must not precede time-in, and edits cannot
+overlap other test sessions. Closed sessions cannot be reopened by clearing
+time-out; supplying time-out for an open test session closes it.
 
 HR can download the attendance CSV template, import records, and export the
 selected attendance view. The template columns are `emp_id,date,time_in,time_out,status,remarks`;
