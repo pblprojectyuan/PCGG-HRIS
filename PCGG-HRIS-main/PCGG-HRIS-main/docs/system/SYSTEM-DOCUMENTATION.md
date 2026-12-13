@@ -546,7 +546,7 @@ eligibility entries plus optional renewal metadata.
 
 1. Clock through the assigned biometric terminal on office days.
 2. On eligible WFH days, use **WFH Time Clock** for time in and out.
-3. Web time-in opens five minutes before the assigned shift, but never before 6:55 AM. Time-out is available after at least eight hours have elapsed from time-in; these limits apply to both regular and WFH web clocks.
+3. Web time-in opens five minutes before the assigned shift, but never before 6:55 AM. Time-out is available one minute after time-in; these limits apply to both regular and WFH web clocks.
 4. Open **Attendance**, select the relevant employee/month within your scope, and review entries.
 5. If a record is wrong or missing, file a **DTR Correction** with the required details/evidence.
 6. Track the request; an employee filing does not itself approve the correction.

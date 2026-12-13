@@ -104,7 +104,7 @@ test('time out requires a prior time in and a later server time', async () => {
   await expect(service.clockOut('EMP-1', 'regular', now)).rejects.toMatchObject({ status: 400, message: 'Time out must be after time in.' });
 });
 
-test.each(['regular', 'wfh'])('%s enforces the five-minute clock-in window and eight-hour minimum', async mode => {
+test.each(['regular', 'wfh'])('%s enforces the five-minute clock-in window and one-minute clock-out minimum', async mode => {
   const { state, service } = fixture();
   state.shift = { shift_type: 'FIXED', time_in: '07:00' };
   const early = new Date('2026-10-05T06:54:00+08:00');
@@ -120,15 +120,22 @@ test.each(['regular', 'wfh'])('%s enforces the five-minute clock-in window and e
   });
   await expect(service.clockIn('EMP-1', mode, earliest)).resolves.toMatchObject({
     canClockOut: false,
-    clockOutAvailableAt: '14:55',
+    clockOutAvailableAt: '06:56',
   });
-  await expect(service.clockOut('EMP-1', mode, new Date('2026-10-05T14:54:00+08:00'))).rejects.toMatchObject({
-    status: 400,
-    message: 'You can only time out after completing 8 hours. Time out is available at 14:55.',
-  });
-  await expect(service.clockOut('EMP-1', mode, new Date('2026-10-05T14:55:00+08:00'))).resolves.toMatchObject({
+  expect(await service.getTodayStatus('EMP-1', mode, new Date('2026-10-05T06:55:59+08:00'))).toMatchObject({
     canClockOut: false,
-    record: { time_out: '14:55' },
+    clockOutAvailableAt: '06:56',
+  });
+  await expect(service.clockOut('EMP-1', mode, new Date('2026-10-05T06:55:59+08:00'))).rejects.toMatchObject({
+    status: 400,
+    message: 'Time out must be after time in.',
+  });
+  expect(await service.getTodayStatus('EMP-1', mode, new Date('2026-10-05T06:56:00+08:00'))).toMatchObject({
+    canClockOut: true,
+  });
+  await expect(service.clockOut('EMP-1', mode, new Date('2026-10-05T06:56:00+08:00'))).resolves.toMatchObject({
+    canClockOut: false,
+    record: { time_out: '06:56' },
   });
 });
 

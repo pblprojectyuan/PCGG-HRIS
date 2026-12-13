@@ -27,7 +27,7 @@ test.each([false, true])('wfh=%s uses its own clock endpoints and displays saved
   const endpoint = wfh ? '/attendance/wfh' : '/attendance/clock'
   const source = wfh ? 'Web WFH (Friday)' : 'Web Time Clock'
   const record = { time_in: '09:30', time_out: null, status: 'Present', source }
-  api.post.mockResolvedValueOnce({ ...ready(), record, canClockIn: false, canClockOut: false, clockOutAvailableAt: '17:30' })
+  api.post.mockResolvedValueOnce({ ...ready(), record, canClockIn: false, canClockOut: false, clockOutAvailableAt: '09:31' })
   open(wfh)
   const timeIn = await screen.findByRole('button', { name: 'Time In', exact: true })
   const timeOut = screen.getByRole('button', { name: 'Time Out', exact: true })
@@ -40,7 +40,7 @@ test.each([false, true])('wfh=%s uses its own clock endpoints and displays saved
   await waitFor(() => expect(timeOut.disabled).toBe(true))
   expect(api.post).toHaveBeenCalledWith(`${endpoint}/clock-in`, {})
   expect(timeIn.disabled).toBe(true)
-  expect(screen.getByText('Time Out will be available at 17:30 (Manila time) after 8 hours.')).toBeTruthy()
+  expect(screen.getByText('Time Out will be available at 09:31 (Manila time) after 1 minute.')).toBeTruthy()
   expect(timeOut.disabled).toBe(true)
 })
 
@@ -49,16 +49,16 @@ test.each([false, true])('wfh=%s enables time out only when the server allows it
   const source = wfh ? 'Web WFH (Friday)' : 'Web Time Clock'
   const record = { time_in: '09:30', time_out: null, status: 'Present', source }
   api.get.mockResolvedValue({
-    ...ready(), record, canClockIn: false, canClockOut: true, clockOutAvailableAt: '17:30',
+    ...ready(), record, canClockIn: false, canClockOut: true, clockOutAvailableAt: '09:31',
   })
   api.post.mockResolvedValue({
-    ...ready(), record: { ...record, time_out: '18:30' }, canClockIn: false, canClockOut: false,
+    ...ready(), record: { ...record, time_out: '09:31' }, canClockIn: false, canClockOut: false,
   })
   open(wfh)
   const timeOut = await screen.findByRole('button', { name: 'Time Out', exact: true })
   expect(timeOut.disabled).toBe(false)
   fireEvent.click(timeOut)
-  await waitFor(() => expect(screen.getByText('18:30')).toBeTruthy())
+  await waitFor(() => expect(screen.getByText('09:31')).toBeTruthy())
   expect(api.post).toHaveBeenCalledWith(`${endpoint}/clock-out`, {})
   expect(timeOut.disabled).toBe(true)
   expect(screen.getByText(`You have completed today's ${wfh ? 'WFH ' : ''}attendance.`)).toBeTruthy()

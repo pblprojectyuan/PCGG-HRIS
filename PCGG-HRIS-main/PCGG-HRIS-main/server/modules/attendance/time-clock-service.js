@@ -3,7 +3,7 @@ const { randomBytes } = require('node:crypto');
 const REGULAR_SOURCE = 'Web Time Clock';
 const EARLIEST_CLOCK_IN_MINUTES = 6 * 60 + 55;
 const DEFAULT_SHIFT_START_MINUTES = 7 * 60;
-const REQUIRED_WORK_MINUTES = 8 * 60;
+const REQUIRED_WORK_MINUTES = 1;
 
 function formatTime(minutes) {
   const normalized = ((minutes % 1440) + 1440) % 1440;
@@ -108,7 +108,7 @@ function createTimeClockService(pool, clock) {
         const end = clock.timeToMinutes(status.manilaTime);
         if (start === null || end === null || end <= start) throw clockError('Time out must be after time in.');
         if (end - start < REQUIRED_WORK_MINUTES) {
-          throw clockError(`You can only time out after completing 8 hours. Time out is available at ${status.clockOutAvailableAt}.`);
+          throw clockError(`You can only time out after 1 minute. Time out is available at ${status.clockOutAvailableAt}.`);
         }
         if (!status.canClockOut) throw clockError('You have already timed out for today.');
       }

@@ -90,7 +90,7 @@ export default function TimeClock({ wfh = false }) {
       : status?.canClockOut
         ? 'Tap Time Out when you finish work for the day.'
         : record?.time_in && !record?.time_out && status?.clockOutAvailableAt
-          ? `Time Out will be available at ${status.clockOutAvailableAt} (Manila time) after 8 hours.`
+          ? `Time Out will be available at ${status.clockOutAvailableAt} (Manila time) after 1 minute.`
           : hasCompletedClock
             ? `You have completed today's ${wfh ? 'WFH ' : ''}attendance.`
             : !record && status?.clockInAvailableAt
