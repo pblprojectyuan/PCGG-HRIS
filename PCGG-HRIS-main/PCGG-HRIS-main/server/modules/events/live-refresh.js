@@ -3,7 +3,7 @@ const { createSessionSecurityService } = require('../identity/session-security-s
 const { integerSetting } = require('../../utils/resource-config');
 
 const HR = new Set(['Super Administrator', 'HR Administrator']);
-const TOPICS = new Set(['dtr', 'overtime', 'pass-slips', 'saln', 'compliance-review', 'internal-reports', 'announcements', 'announcement-reads', 'password-resets']);
+const TOPICS = new Set(['dtr', 'overtime', 'pass-slips', 'leave', 'saln', 'compliance-review', 'internal-reports', 'announcements', 'announcement-reads', 'password-resets']);
 
 function canReceive(user, event) {
   if (!event || event.version !== 1 || !TOPICS.has(event.topic)) return false;
@@ -22,7 +22,7 @@ function canReceive(user, event) {
     return !!event.employee && event.employee === user.emp_id;
   }
   return (!!event.employee && event.employee === user.emp_id) ||
-    (event.topic === 'dtr' && user.role === 'Payroll Officer') ||
+    (['dtr', 'leave'].includes(event.topic) && user.role === 'Payroll Officer') ||
     (user.role === 'Department Supervisor' && !!user.department && event.department === user.department);
 }
 
@@ -55,8 +55,8 @@ function createLiveRefresh({ pool, env = process.env, clientFactory = options =>
     if (!event || event.version !== 1 || !TOPICS.has(event.topic) || event.topic === 'saln') return;
     if (!HR.has(user.role) && event.employee !== user.emp_id &&
         !(event.topic === 'announcements' && event.published === true) &&
-        !(user.role === 'Department Supervisor' && ['dtr', 'overtime', 'pass-slips'].includes(event.topic)) &&
-        !(user.role === 'Payroll Officer' && event.topic === 'dtr')) return;
+        !(user.role === 'Department Supervisor' && ['dtr', 'overtime', 'pass-slips', 'leave'].includes(event.topic)) &&
+        !(user.role === 'Payroll Officer' && ['dtr', 'leave'].includes(event.topic))) return;
     connection.pending.push(event);
     if (connection.pending.length > 128) {
       connection.res.end();
@@ -140,11 +140,11 @@ function createLiveRefresh({ pool, env = process.env, clientFactory = options =>
         SELECT COUNT(*)::int AS count FROM pg_trigger
         WHERE tgname = 'hris_live_refresh' AND NOT tgisinternal
           AND tgrelid IN ('dtr_corrections'::regclass, 'overtime_requests'::regclass,
-            'pass_slips'::regclass, 'saln_records'::regclass,
+            'pass_slips'::regclass, 'leave_requests'::regclass, 'saln_records'::regclass,
             'announcements'::regclass, 'announcement_reads'::regclass, 'password_reset_requests'::regclass,
             'compliance_review_requests'::regclass, 'internal_reports'::regclass)
       `);
-      if (result.rows[0].count !== 9) throw new Error('Live refresh triggers are missing.');
+      if (result.rows[0].count !== 10) throw new Error('Live refresh triggers are missing.');
       await listener.query('LISTEN hris_live_refresh');
       if (client !== listener || !running) return;
       ready = true;

@@ -53,6 +53,20 @@ describe('payroll input calculation functions', () => {
     expect(result).toBe(2)
   })
 
+  test('HRIS leave counts only its own without-pay dates inside the period, holidays already excluded', () => {
+    const leave = {
+      status: 'Approved', start_date: '2026-10-14', end_date: '2026-10-19',
+      hr_action: {
+        approved_days_with_pay: 2, approved_days_without_pay: 2,
+        with_pay_dates: ['2026-10-14', '2026-10-15'], without_pay_dates: ['2026-10-16', '2026-10-19'],
+      },
+    }
+    const absent = ['2026-10-14', '2026-10-15', '2026-10-16'].map(date => ({ date, status: 'Absent' }))
+    // 1st half: only 10-16 falls in the period without pay; the with-pay absences are covered.
+    expect(calculateLWOPDays(absent, [leave], '2026-10-01', '2026-10-16')).toBe(1)
+    expect(calculateLWOPDays([{ date: '2026-10-19', status: 'Absent' }], [leave], '2026-10-17', '2026-10-31')).toBe(1)
+  })
+
   test('includes only approved Pay overtime within the payroll period', () => {
     const result = calculateOvertimePay(22000, [
       { status: 'Approved', compensation_type: 'Pay', overtime_date: '2026-10-05', actual_hours: 2 },

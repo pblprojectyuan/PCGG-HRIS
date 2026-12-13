@@ -214,6 +214,7 @@ app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/overtime', overtimeRoutes);
 app.use('/api/shift-changes', shiftChangesRoutes);
 app.use('/api/dtr-corrections', dtrCorrectionsRoutes);
+app.use('/api/leave', require('./routes/leave'));
 app.use('/api/announcements', announcementsRoutes);
 app.use('/api/employment-history', employmentHistoryRoutes);
 app.use('/api/employment-actions', require('./routes/employment-actions'));

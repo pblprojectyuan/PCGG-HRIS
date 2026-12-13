@@ -131,6 +131,7 @@ const navConfig = [
       { to: '/attendance', label: 'Attendance', icon: 'fingerprint', roles: 'all' },
       { to: '/attendance/wfh-clock', label: 'WFH Time Clock', icon: 'clock', roles: 'all' },
       { to: '/pass-slips', label: 'O.B. Slips', icon: 'ticket', roles: 'all' },
+      { to: '/leave', label: 'Leave', icon: 'umbrella', roles: 'all' },
       { to: '/overtime', label: 'Overtime Filing', icon: 'clockPlus', roles: 'all' },
       { to: '/dtr-corrections', label: 'DTR Corrections', icon: 'edit', roles: 'all' },
     ]

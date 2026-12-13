@@ -32,6 +32,16 @@ test('filters request and announcement signals by the existing list visibility r
   expect(canReceive(hr, compliance)).toBe(true);
 });
 
+test('leave signals reach the employee concerned, HR, payroll and the same-department supervisor only', () => {
+  const leave = { version: 1, topic: 'leave', employee: 'EMP-1', department: 'Office A' };
+  expect(canReceive(employee, leave)).toBe(true);
+  expect(canReceive({ emp_id: 'EMP-2', role: 'Regular Employee', department: 'Office A' }, leave)).toBe(false);
+  expect(canReceive(hr, leave)).toBe(true);
+  expect(canReceive({ emp_id: 'PAY-1', role: 'Payroll Officer' }, leave)).toBe(true);
+  expect(canReceive({ emp_id: 'SUP-1', role: 'Department Supervisor', department: 'Office A' }, leave)).toBe(true);
+  expect(canReceive({ emp_id: 'SUP-2', role: 'Department Supervisor', department: 'Office B' }, leave)).toBe(false);
+});
+
 test('internal-report signals go only to the reporter and non-conflicted reviewers', () => {
   const event = { version: 1, topic: 'internal-reports', employee: 'EMP-1', excluded: ['HR-1'] };
   expect(canReceive(employee, event)).toBe(true);
@@ -56,7 +66,7 @@ test('sends only authorized invalidations, bounds connections and closes on list
   const listener = new EventEmitter();
   listener.connect = jest.fn().mockResolvedValue();
   listener.query = jest.fn(sql => Promise.resolve(sql.includes('COUNT(*)')
-    ? { rows: [{ count: 9 }] } : { rows: [{ instance_id: 'same-db' }] }));
+    ? { rows: [{ count: 10 }] } : { rows: [{ instance_id: 'same-db' }] }));
   listener.end = jest.fn().mockResolvedValue();
   const pool = {
     options: { connectionString: 'postgresql://localhost/test' },
@@ -131,7 +141,7 @@ test('reserves HTTP connection capacity when the configured limit is small', asy
   const listener = new EventEmitter();
   listener.connect = jest.fn().mockResolvedValue();
   listener.query = jest.fn(sql => Promise.resolve(sql.includes('COUNT(*)')
-    ? { rows: [{ count: 9 }] } : { rows: [{ instance_id: 'same-db' }] }));
+    ? { rows: [{ count: 10 }] } : { rows: [{ instance_id: 'same-db' }] }));
   listener.end = jest.fn().mockResolvedValue();
   const pool = {
     options: { connectionString: 'postgresql://localhost/test' },

@@ -1,7 +1,7 @@
 import { apiStream, getToken } from './api'
 import { publishLiveRefresh, publishReconnected, setLiveRefreshConnected } from './live-refresh-events'
 
-const TOPICS = new Set(['dtr', 'overtime', 'pass-slips', 'compliance-review', 'internal-reports', 'announcements', 'password-resets'])
+const TOPICS = new Set(['dtr', 'overtime', 'pass-slips', 'leave', 'compliance-review', 'internal-reports', 'announcements', 'password-resets'])
 
 export function startLiveUpdates(onStatus) {
   let stopped = false

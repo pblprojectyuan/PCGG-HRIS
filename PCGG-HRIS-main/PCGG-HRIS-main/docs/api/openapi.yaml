@@ -2701,6 +2701,310 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
 
+  /leave/policy:
+    get:
+      operationId: getLeavePolicy
+      summary: CS Form No. 6 leave types, details, required documents and rules
+      description: |
+        Any signed-in user. Types follow section 6.A of CS Form No. 6 (Revised
+        2020); each lists its 6.B detail fields, day unit (working, calendar or
+        none), caps (per application, per year or in months), advance-notice
+        rule and supporting documents (`when`: always, optional,
+        sick_advance_or_long, monetize_half). Leave of 30 calendar days or more
+        and terminal leave also require the clearance document.
+      tags: [leave]
+      x-context: leave
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: '{ types[], clearance, forcedLeaveDays }' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /leave/summary:
+    get:
+      operationId: getLeaveSummary
+      summary: VL/SL balances, capped-leave usage and forced-leave compliance for a year
+      description: |
+        Own summary for everyone; another employee's for Super Administrator,
+        HR Administrator, Payroll Officer, or a Department Supervisor in the
+        same department. Usage counts Pending and Approved applications by the
+        year of their start date. Forced-leave compliance counts approved
+        Vacation and Mandatory/Forced Leave days toward the annual five days.
+      tags: [leave]
+      x-context: leave
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: emp_id, in: query, schema: { type: string } }
+        - { name: year, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: '{ emp_id, year, balances: { vacation_leave, sick_leave }, usage[], forced_leave }' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /leave/validate:
+    post:
+      operationId: validateLeaveApplication
+      summary: Dry-run a leave application without saving it
+      description: |
+        Same body and rules as `POST /leave`. Returns the computed days
+        (working days exclude weekends and non-archived holidays; calendar
+        leave counts every day), the default with/without-pay split against
+        current VL/SL credits, rule errors, advisory flags (late notice,
+        emergency filing, late rehabilitation filing, sick leave in advance)
+        and the supporting documents this application requires.
+      tags: [leave]
+      x-context: leave
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaveApplicationInput' }
+      responses:
+        '200': { description: '{ emp_id, filing_date, days, working_days, calendar_days, days_with_pay, days_without_pay, used_this_year, balances, errors[], flags[], documents[] }' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /leave/payroll-records:
+    get:
+      operationId: listLeavePayrollRecords
+      summary: Approved HRIS leave in the shape payroll's LWOP calculation reads
+      description: |
+        Super Administrator, HR Administrator and Payroll Officer. Approved,
+        dated, non-archived applications (monetization and terminal leave are
+        excluded). `hr_action.with_pay_dates` / `without_pay_dates` name the
+        exact working dates, so payroll counts LWOP only inside the period.
+      tags: [leave]
+      x-context: leave
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: '[{ emp_id, leave_id, leave_type, start_date, end_date, status, source: HRIS, hr_action }]' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /leave:
+    get:
+      operationId: listLeaveApplications
+      summary: List leave applications (scoped by role)
+      description: |
+        Super Administrator, HR Administrator and Payroll Officer see all;
+        Department Supervisors see their department plus their own; everyone
+        else sees applications for or filed by themselves. Each item carries
+        `can_review`, `can_cancel`, `can_upload`, `can_view_documents` and the
+        still-missing required documents. Stored file names are never returned.
+      tags: [leave]
+      x-context: leave
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [Pending, Approved, Rejected, Cancelled] } }
+        - { name: emp_id, in: query, schema: { type: string } }
+        - { name: year, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: Leave applications, newest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/LeaveApplication' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/Internal' }
+    post:
+      operationId: fileLeaveApplication
+      summary: File a CS Form No. 6 leave application
+      description: |
+        Employees file for themselves; Super Administrator and HR Administrator
+        may file for another employee (`emp_id`). Office, position and monthly
+        salary are snapshotted from the employee record (items 1–5). Rules
+        violations return 400 with `errors[]`. Overlapping pending/approved
+        dated leave, or a second pending monetization/terminal application,
+        returns 409. Supporting documents are attached afterwards with
+        `POST /leave/{id}/documents`.
+      tags: [leave]
+      x-context: leave
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaveApplicationInput' }
+      responses:
+        '201':
+          description: Filed application.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaveApplication' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Overlapping leave or a pending monetization/terminal application. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /leave/{id}:
+    get:
+      operationId: getLeaveApplication
+      summary: One leave application
+      tags: [leave]
+      x-context: leave
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Leave application.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaveApplication' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /leave/{id}/documents:
+    post:
+      operationId: attachLeaveDocument
+      summary: Attach a supporting document to a pending leave application
+      description: |
+        The employee concerned, the filer, Super Administrator or HR
+        Administrator, while the application is pending. Multipart `file`
+        (PDF, JPG, JPEG or PNG; at most 10 MB; content must match its
+        extension) and `kind` — one of the application's document kinds or
+        `other`. At most 20 documents.
+      tags: [leave]
+      x-context: leave
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, kind]
+              properties:
+                kind: { type: string }
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Updated application.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaveApplication' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Not pending, or the document limit was reached. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /leave/{id}/documents/{documentId}:
+    get:
+      operationId: downloadLeaveDocument
+      summary: Download a leave supporting document
+      description: The employee concerned, Super Administrator and HR Administrator only (medical and family documents).
+      tags: [leave]
+      x-context: leave
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: documentId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Supporting document.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /leave/{id}/review:
+    put:
+      operationId: reviewLeaveApplication
+      summary: HR approves (7.A–7.C) or disapproves (7.D) a pending leave application
+      description: |
+        Super Administrator and HR Administrator. Reviewers cannot act on
+        their own leave or one they filed; a Super Administrator's leave needs
+        an HR Administrator. Approval requires every required document and no
+        attendance on the leave dates. VL-charged (Vacation, Mandatory/Forced)
+        and SL-charged leave are with pay up to the whole available credits and
+        the rest without pay; `days_with_pay` may lower that for working-day
+        leave. Monetization deducts the requested credits; terminal leave
+        commutes all credits. Credits, the 7.A certification and a credit
+        ledger entry are written atomically. Disapproval requires
+        `disapproval_reason`.
+      tags: [leave]
+      x-context: leave
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [Approved, Rejected] }
+                days_with_pay: { type: integer, minimum: 0 }
+                others_specify: { type: string, maxLength: 200 }
+                disapproval_reason: { type: string, maxLength: 500 }
+                remarks: { type: string, maxLength: 1000 }
+      responses:
+        '200':
+          description: Reviewed application.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaveApplication' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Already acted on, documents missing, attendance on leave dates, or credits changed. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /leave/{id}/cancel:
+    put:
+      operationId: cancelLeaveApplication
+      summary: Cancel a pending application, or HR-cancel approved leave
+      description: |
+        Pending: the employee concerned, the filer or HR. Approved: Super
+        Administrator or HR Administrator other than the employee, with a
+        `reason` (e.g. recalled in the exigency of the service); VL/SL credits
+        deducted by HRIS are restored through the credit ledger.
+      tags: [leave]
+      x-context: leave
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Cancelled application.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaveApplication' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Not pending or approved. }
+        '500': { $ref: '#/components/responses/Internal' }
+
   /documents/upload:
     post:
       operationId: uploadDocument
@@ -2903,6 +3207,68 @@ components:
         the stored response instead of applying the write again.
 
   schemas:
+    LeaveApplicationInput:
+      type: object
+      required: [leave_code]
+      properties:
+        emp_id: { type: string, description: 'HR only: file for another employee.' }
+        leave_code:
+          type: string
+          enum: [VL, FL, SL, ML, PL, SPL, SOLO, STUDY, VAWC, RL, SLBW, SEL, AL, OTHERS, MONETIZATION, TERMINAL]
+        details: { type: object, description: '6.B details; keys per GET /leave/policy.' }
+        start_date: { type: string, format: date, description: 'Omitted for MONETIZATION and TERMINAL.' }
+        end_date: { type: string, format: date }
+        commutation: { type: string, enum: [Not Requested, Requested] }
+        reason: { type: string, maxLength: 1000 }
+    LeaveApplication:
+      type: object
+      required: [id, leave_id, emp_id, leave_type, status]
+      properties:
+        id: { type: integer }
+        leave_id: { type: string }
+        emp_id: { type: string }
+        employee_name: { type: string }
+        middle_name: { type: string, nullable: true }
+        office_department: { type: string, nullable: true }
+        position_at_filing: { type: string, nullable: true }
+        salary_at_filing: { type: number, nullable: true }
+        leave_code: { type: string, nullable: true }
+        leave_type: { type: string }
+        leave_details: { type: object, nullable: true }
+        start_date: { type: string, format: date, nullable: true }
+        end_date: { type: string, format: date, nullable: true }
+        days: { type: number, nullable: true }
+        working_dates: { type: array, items: { type: string, format: date } }
+        commutation: { type: string, nullable: true }
+        status: { type: string, enum: [Pending, Approved, Rejected, Cancelled] }
+        date_filed: { type: string, format: date, nullable: true }
+        filing_flags: { type: array, items: { type: object } }
+        required_documents: { type: array, items: { type: object } }
+        missing_documents: { type: array, items: { type: object } }
+        attachments:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              kind: { type: string }
+              original_name: { type: string }
+              size: { type: integer }
+              mime: { type: string }
+              uploaded_at: { type: string, format: date-time }
+        hr_action:
+          type: object
+          nullable: true
+          description: '7.A certification (vl/sl earned, less, balance, as_of_date), 7.B recommendation, 7.C approved days with/without pay and dates, 7.D disapproval_reason.'
+        approved_by: { type: string, nullable: true }
+        approver_name: { type: string, nullable: true }
+        approved_date: { type: string, format: date, nullable: true }
+        review_remarks: { type: string, nullable: true }
+        cancel_reason: { type: string, nullable: true }
+        can_review: { type: boolean }
+        can_cancel: { type: boolean }
+        can_upload: { type: boolean }
+        can_view_documents: { type: boolean }
     DtrCorrection:
       type: object
       required: [id, correction_id, emp_id, attendance_id, correction_date, field_to_correct, corrected_value, reason, status]

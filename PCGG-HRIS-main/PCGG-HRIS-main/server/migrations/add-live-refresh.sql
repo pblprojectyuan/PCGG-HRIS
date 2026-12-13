@@ -68,6 +68,7 @@ BEGIN
     ('dtr_corrections', 'dtr'),
     ('overtime_requests', 'overtime'),
     ('pass_slips', 'pass-slips'),
+    ('leave_requests', 'leave'),
     ('saln_records', 'saln'),
     ('compliance_review_requests', 'compliance-review'),
     ('internal_reports', 'internal-reports'),

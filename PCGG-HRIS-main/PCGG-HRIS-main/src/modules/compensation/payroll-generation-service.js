@@ -24,14 +24,15 @@ async function loadPeriodAttendance(getAttendance, periodStart, periodEnd) {
 }
 
 export async function loadPayrollInputs({ getEmployees, getAttendance, apiGet, periodStart, periodEnd }) {
-  const [employees, allAttendance, allLeaves, employeeDeductions, employeeEarnings, earningTypes, taxDistributions, shiftAssignments, holidays, overtimeRecords, deductionTypes] = await Promise.all([
+  const [employees, allAttendance, hrddLeaves, hrisLeaves, employeeDeductions, employeeEarnings, earningTypes, taxDistributions, shiftAssignments, holidays, overtimeRecords, deductionTypes] = await Promise.all([
     getEmployees(),
     loadPeriodAttendance(getAttendance, periodStart, periodEnd),
-    // Leave filing/approval now happens in HRDD's separate system; this
-    // reads the mirror HRIS keeps in sync via /api/integrations/hrdd so
-    // LWOP is still calculated correctly. Falls back to no LWOP records
-    // (i.e. absences always deducted in full) if the sync has no data yet.
+    // HRDD's mirror of leave decided outside HRIS. Falls back to no records
+    // (absences deducted in full) if the sync has no data yet.
     apiGet('/integrations/hrdd/leave-records').catch(() => []),
+    // Leave applied for and approved in HRIS (CS Form 6). Not defaulted: a
+    // failed read must stop the preview rather than over-deduct paid leave.
+    apiGet(`/leave/payroll-records?from=${periodStart}&to=${periodEnd}`),
     apiGet('/deductions/employee/all').catch(() => []),
     apiGet('/earnings/employee/all').catch(() => []),
     apiGet('/earnings/types?is_active=true').catch(() => []),
@@ -46,7 +47,7 @@ export async function loadPayrollInputs({ getEmployees, getAttendance, apiGet, p
   return {
     employees,
     allAttendance,
-    allLeaves,
+    allLeaves: [...(hrddLeaves || []), ...(hrisLeaves || [])],
     employeeDeductions,
     employeeEarnings,
     earningTypes,

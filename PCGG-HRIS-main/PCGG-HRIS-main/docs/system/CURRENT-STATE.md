@@ -49,6 +49,26 @@ describe only THIS checkout. Keep it updated as state changes.
   guard signature stay blank for hand completion. Use **Print / Save as PDF**
   for a paper or file copy. Layout lives in `src/utils/obSlipForm.js`.
 
+## Leave applications (CS Form No. 6, Revised 2020)
+
+- **Spec deviation (client requirement, approved by the project owner
+  2026-12-14):** `docs/setup/AGENTS.md` §6 still says leave/CTO balances are
+  owned by HRDD and "HRIS does not create leave applications", and `PRODUCT.md`
+  lists leave balances as HRDD-owned. This checkout makes HRIS the leave system of
+  record. The canonical spec must be updated in the 3.2 working tree and synced.
+- Module: `server/modules/leave/leave-rules.js` (form rules),
+  `leave-application-service.js`, `server/routes/leave.js` (`/api/leave/*`),
+  migration `add-leave-applications.sql`, UI `src/pages/leave/LeaveApplications.jsx`,
+  print `src/utils/leaveForm.js`. Details in SYSTEM-DOCUMENTATION §9.3.
+- The pre-existing `leave_requests` table is extended; its legacy rows remain and
+  are shown, printed and (when approved) fed to payroll like new ones.
+- HRDD balance pushes (`/api/integrations/hrdd/leave-balance`) still overwrite
+  `leave_balances`, including HRIS deductions; `leave_credit_ledger` only records
+  HRIS movements. Monthly 1.25-day accrual and year-end forced-leave forfeiture are
+  not automated; HR adjusts balances on the employee record.
+- Live refresh topic `leave` (trigger on `leave_requests`) updates the page for the
+  employee, HR, Payroll and same-department supervisors.
+
 ## Workforce analytics
 
 - Workforce Analytics includes demographics, the retirement forecast and the

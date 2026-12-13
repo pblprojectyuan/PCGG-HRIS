@@ -122,6 +122,7 @@ const STARTUP_MIGRATIONS = [
   'allow-international-pds-mobile.sql',
   'link-pds-records-to-employees.sql',
   'remove-obsolete-model-tables.sql',
+  'add-leave-applications.sql',       // CS Form 6 leave filing/approval + VL/SL credit ledger
 ];
 
 async function runStartupMigrations() {

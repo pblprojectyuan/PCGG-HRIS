@@ -116,6 +116,26 @@ describe('payroll generation service', () => {
     })
   })
 
+  test('HRIS-approved leave for the period is merged with the HRDD mirror; its failure is not hidden', async () => {
+    const hrddLeave = { emp_id: 'EMP-1', status: 'Approved', source: 'HRDD' }
+    const hrisLeave = { emp_id: 'EMP-2', status: 'Approved', source: 'HRIS' }
+    const apiGet = vi.fn(async path => {
+      if (path === '/integrations/hrdd/leave-records') return [hrddLeave]
+      if (path === '/leave/payroll-records?from=2026-10-01&to=2026-10-15') return [hrisLeave]
+      return []
+    })
+    const args = {
+      getEmployees: vi.fn().mockResolvedValue([]), getAttendance: vi.fn().mockResolvedValue([]),
+      apiGet, periodStart: '2026-10-01', periodEnd: '2026-10-15',
+    }
+    expect((await loadPayrollInputs(args)).allLeaves).toEqual([hrddLeave, hrisLeave])
+    apiGet.mockImplementation(async path => {
+      if (path.startsWith('/leave/payroll-records')) throw new Error('Leave unavailable')
+      return []
+    })
+    await expect(loadPayrollInputs(args)).rejects.toThrow('Leave unavailable')
+  })
+
   test('a failed deduction-type load yields null so default statutory rates still apply', async () => {
     const apiGet = vi.fn(async path => {
       if (path === '/deductions/types') throw new Error('offline')

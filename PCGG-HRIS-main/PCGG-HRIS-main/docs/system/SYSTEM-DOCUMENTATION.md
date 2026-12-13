@@ -67,7 +67,7 @@ Its main objectives are to:
 - Prepare payroll using salary grades, attendance, earnings, and deductions.
 - Organize private employee documents and compliance information.
 - Provide role-scoped reports, announcements, and an audit history.
-- Receive leave and CTO information from HRDD without duplicating its leave system.
+- File and approve leave on CS Form No. 6 (Revised 2020) with VL/SL credit deduction; receive CTO and legacy leave information from HRDD.
 
 ### 1.2 Scope boundaries
 
@@ -76,7 +76,7 @@ Its main objectives are to:
 | Personnel records, PDS, organizational structure, plantilla, employment history | Recruitment portal or applicant tracking |
 | Attendance, DTR, WFH clocking, time-related requests | Face recognition performed by the HRIS itself |
 | Payroll preparation, stored payroll records, adjustments, payslips | Bank payment execution or a complete general ledger |
-| Leave/CTO balance display and HRDD integration | A replacement for HRDD leave filing and approval |
+| Leave filing/approval (CS Form No. 6), VL/SL credits, CTO balance display and HRDD integration | CTO filing and approval |
 | Documents, administrative cases, licenses, PDS-based training overview | Fully automated compliance certification or legal determination; SALN records module is retired |
 | Reporting, audit, and announcements | A complete NAP-authorized records-disposal system |
 | CrossChex push/pull integration code | A complete CrossChex monitoring and unmatched-punch user interface |
@@ -92,7 +92,7 @@ HR establishes organization, plantilla, employment types, and salary grades
   -> Employee maintains permitted PDS information
   -> Devices / WFH / HR corrections produce attendance
   -> Supervisors and HR review time-related requests
-  -> Payroll reviews attendance, HRDD leave, earnings, and deductions
+  -> Payroll reviews attendance, HRIS-approved and HRDD leave, earnings, and deductions
   -> Payroll generates, checks, adjusts, and releases payroll records
   -> Authorized users print forms and review reports and audit history
   -> Records are preserved, archived, backed up, and reviewed for retention
@@ -140,7 +140,7 @@ opening a URL does not grant authorization.
 
 | Stakeholder | Responsibility |
 |---|---|
-| HRDD | Owns leave/CTO balances and approved leave information supplied to HRIS |
+| HRDD | Owns CTO balances; may still push leave balances and externally decided leave records |
 | Records Officer | Confirms retention schedules and disposal authority; not a separate implemented application role |
 | ICT / infrastructure administrator | Hosting, TLS, databases, Redis, SMTP, device integration, backup, recovery, monitoring, and incident response |
 | Accounting / Payroll policy owner | Confirms salary, contribution, tax, overtime, holiday, and payroll-release rules |
@@ -165,7 +165,7 @@ canonical product requirements.
 | FR-07 | Show attendance and print monthly DTR | Implemented; official-template acceptance still required |
 | FR-08 | Submit and review O.B. slips, overtime, and DTR corrections | Implemented; Super Administrator filings require another HR Administrator's review. Shift changes are retired. |
 | FR-09 | Maintain shifts, holiday calendars, and work suspensions | Implemented; generated holidays require official-calendar review |
-| FR-10 | Receive HRDD leave/CTO updates and use mirrored leave in payroll preparation | Implemented integration; not a local leave-approval replacement |
+| FR-10 | File, certify and approve leave (CS Form No. 6) and use approved leave in attendance and payroll | Implemented; HR Administrator/Super Administrator approve; HRDD leave records are still merged into payroll |
 | FR-11 | Prepare payroll from salary and period inputs, save drafts, apply adjustments, release, and print payslips | Implemented workflow; computation and input-completeness caveats below |
 | FR-12 | Configure earnings, deductions, and tax distribution records | Implemented |
 | FR-13 | Organize employee document folders with authenticated access and action logging | Implemented; no general restore UI or antivirus scanning |
@@ -185,7 +185,7 @@ canonical product requirements.
 - Payroll eligibility depends on usable salary-grade data; a position title alone
   does not guarantee a computable salary.
 - Approved DTR corrections must survive attendance reconstruction.
-- HRDD is authoritative for leave/CTO; HRIS stores a mirror.
+- HRIS is the system of record for leave applications and VL/SL deductions (client requirement, 2026-12); HRDD remains authoritative for CTO.
 - Uploaded personnel files are private and require durable storage.
 - Historical HR records must be retained under the approved records policy.
 - A demo database and a real-employee production database must remain separate.
@@ -347,7 +347,7 @@ React page -> src/utils/api.js -> /api/resource
 | Core HR | Employees, PDS, employee lifecycle, deployment, organization, plantilla, and employment history |
 | Attendance | Daily records, punches, shifts, time-related requests, holidays, and corrections |
 | Compensation | Payroll records/adjustments, salary grades, earnings, deductions, and tax distribution |
-| Leave | Employee balances mirrored from HRDD |
+| Leave | CS Form No. 6 applications, rules, documents, HR approval, VL/SL credits and credit ledger |
 | Learning and development | Read-only overview of PDS learning/development entries |
 | Compliance and records | Employee documents/folders, licenses, and administrative cases; SALN records retained but module retired |
 | Communications | Announcements |
@@ -368,7 +368,7 @@ all existing legacy implementation.
 | Original terminal attendance punches | CrossChex Cloud, with a durable HRIS copy | Cloud re-pull is only an attendance recovery option while vendor records remain available |
 | Daily attendance | Derived HRIS records | Rebuild must respect shifts/WFH and preserve approved DTR corrections |
 | Approved DTR corrections | PostgreSQL | They do not exist in CrossChex |
-| Leave/CTO balances and external leave decisions | HRDD system | HRIS is a mirror, not the leave decision-maker |
+| Leave applications and VL/SL credits | HRIS leave module | HRDD leave pushes still upsert balances and external records |
 | Uploaded file bytes | Private server storage | SQL metadata alone is not a file backup |
 | Rate counters | Redis | Redis is an operational dependency, not an employee record repository |
 
@@ -848,7 +848,7 @@ does not imply an active page or maintained workflow.
 | Core personnel and organization | `employees`, `departments`, `divisions`, `sub_units`, `plantilla_positions`, `positions`, `employment_types`, `employment_history` |
 | Attendance and schedules | `attendance`, `attendance_flags`, `shift_templates`, `employee_shifts`, `shift_change_requests`, `dtr_corrections`, `overtime_requests`, `pass_slips`, `holidays`, `work_suspensions` |
 | Biometric integration additions | `biometric_punches_raw` (renamed from `biometric_punches`), `integration_sync_state`, `crosschex_webhook_log` |
-| Leave / CTO and legacy requests | `leave_balances`, `cto_balances`, `external_leave_records`, `leave_requests`, `cto_requests` |
+| Leave / CTO | `leave_requests` (CS Form 6 applications), `leave_credit_ledger`, `leave_balances`, `cto_balances`, `external_leave_records`, `cto_requests` |
 | Payroll and compensation | `payroll_records`, `payroll_adjustments`, `payroll_schedules`, `salary_grades`, `earning_types`, `employee_earnings`, `deduction_types`, `employee_deductions`, `tax_distribution_settings`, `tax_distributions`, `recalculation_queue` |
 | Documents and compliance | `employee_documents`, `document_access_log`, `employee_licenses`, `license_types`, `issuing_authorities`, `saln_records`, `administrative_cases` |
 | Document/case migration additions | `document_subfolders`, `employee_document_folders`, `administrative_case_types` |
@@ -857,8 +857,8 @@ does not imply an active page or maintained workflow.
 | Event infrastructure addition | `domain_outbox` |
 
 Legacy training and promotion tables remain for preservation/compatibility.
-Active training reads PDS. Leave-request tables do not establish that local leave
-filing remains a supported product workflow.
+Active training reads PDS. `leave_requests` again holds live CS Form No. 6
+applications; rows filed before 2026-12 are retained legacy records.
 
 ### 8.5 Integrity and interpretation
 
@@ -957,12 +957,42 @@ HRDD pushes information using `X-HRDD-Api-Key`:
 | `POST /api/integrations/hrdd/leave-record` | `external_id`, `emp_id`, date range, leave type, paid/unpaid days, status |
 
 Balances are upserted by employee. Leave records are upserted by external ID, and
-approved records are reshaped for payroll's leave-without-pay inputs. HRDD remains
-the authority for filing and approval.
+approved records are reshaped for payroll's leave-without-pay inputs. Leave filed in
+HRIS (section 9.3) is merged with these records for payroll. A leave-balance push
+overwrites the current VL/SL figures, including deductions HRIS made; coordinate
+which system sends balances.
 
 Without a configured HRDD key, inbound writes reject. Coordinate identifier
 mapping, retries, corrections/cancellations, freshness checks, and ownership with HRDD.
 Source: [HRDD service](../../server/modules/integrations/hrdd-integration-service.js).
+
+### 9.3 Leave applications (CS Form No. 6, Revised 2020)
+
+Employees file leave at **Leave** (`/leave`); HR may file on an employee's behalf.
+The form follows CS Form No. 6 items 1–7.D. Rules from the form's Instructions and
+Requirements are enforced by `server/modules/leave/leave-rules.js`:
+
+| Rule | Enforcement |
+|---|---|
+| Working days | Weekdays minus non-archived holidays; maternity, study, rehabilitation, special leave for women and adoption count calendar days |
+| Caps | Maternity 105 days, paternity 7, study/rehabilitation 6 months, special leave for women 2 months per application; SPL 3, solo parent 7, VAWC 10, calamity 5 and forced leave 5 per year |
+| Notice | SPL needs one week unless an emergency is described (blocking); VL/solo parent/special leave for women short notice and rehabilitation filed over a week after the accident are flagged for HR |
+| Calamity | Dates within 30 days of the calamity |
+| Documents | Medical certificate/affidavit (sick leave in advance or over 5 days), proof of pregnancy, proof of delivery + marriage contract, solo parent ID, study contract, VAWC proof, rehabilitation letter + medical certificate, special-leave medical certificate, DSWD placement authority, monetization letter (50% or more), proof of separation, and a clearance for 30+ calendar days or terminal leave |
+
+Supporting documents (PDF/JPG/PNG, 10 MB) are viewable only by the employee and HR.
+HR Administrators and Super Administrators approve or disapprove; reviewers cannot act
+on their own or self-filed leave, and a Super Administrator's leave needs an HR
+Administrator. Approval needs every required document and no attendance on the leave
+dates. VL-charged (Vacation, Forced) and SL-charged leave are with pay up to whole
+available credits and the rest without pay (HR may lower the paid days); monetization
+deducts requested credits and terminal leave commutes all credits. Each deduction and
+its 7.A certification are written with a `leave_credit_ledger` entry in one
+transaction. HR can cancel approved leave (e.g. recalled in the exigency of the
+service), restoring HRIS-deducted credits. Approved dated leave blocks web clock-in
+and feeds payroll through `GET /api/leave/payroll-records` with exact with-pay and
+without-pay dates. **Print form** produces the two-page A4 CS Form No. 6.
+Forced-leave forfeiture at year end and monthly credit accrual are not automated.
 
 ### 9.3 Email
 

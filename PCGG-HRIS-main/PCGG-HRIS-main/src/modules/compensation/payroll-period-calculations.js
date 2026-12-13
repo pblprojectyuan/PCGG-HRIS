@@ -56,35 +56,48 @@ export function calculateLWOPDays(attendanceRecords, leaveRecords, periodStart, 
   const approvedWithoutPayDates = new Set()
 
   leaveRecords.forEach(leave => {
-    if (leave.status === 'Approved' && leave.hr_action) {
-      const lwopFromHR = parseFloat(leave.hr_action.approved_days_without_pay) || 0
-      const paidDays = parseFloat(leave.hr_action.approved_days_with_pay) || 0
+    if (leave.status !== 'Approved' || !leave.hr_action) return
 
-      // Add the explicit LWOP days recorded by HR
-      lwopDays += lwopFromHR
+    // HRIS leave names its exact with/without-pay working dates (holidays
+    // already excluded), so only dates inside this period count.
+    const { with_pay_dates: withPayList, without_pay_dates: withoutPayList } = leave.hr_action
+    if (Array.isArray(withPayList) || Array.isArray(withoutPayList)) {
+      const inPeriod = date => date >= periodStart && date <= periodEnd
+      ;(withPayList || []).filter(inPeriod).forEach(date => approvedWithPayDates.add(date))
+      ;(withoutPayList || []).filter(inPeriod).forEach(date => {
+        if (!approvedWithoutPayDates.has(date)) lwopDays++
+        approvedWithoutPayDates.add(date)
+      })
+      return
+    }
 
-      if ((paidDays > 0 || lwopFromHR > 0) && leave.start_date && leave.end_date) {
-        // Walk through each working day in the leave range and mark it as covered.
-        // We mark the first `paidDays` working days as "with pay" and the rest as
-        // "without pay" so the attendance loop doesn't double-count either bucket.
-        const start = new Date(leave.start_date)
-        const end = new Date(leave.end_date)
-        let paidCount = 0
-        let lwopCount = 0
+    const lwopFromHR = parseFloat(leave.hr_action.approved_days_without_pay) || 0
+    const paidDays = parseFloat(leave.hr_action.approved_days_with_pay) || 0
 
-        for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-          const dow = d.getDay()
-          if (dow === 0 || dow === 6) continue
-          const dateStr = d.toISOString().split('T')[0]
-          if (dateStr < periodStart || dateStr > periodEnd) continue
+    // Add the explicit LWOP days recorded by HR
+    lwopDays += lwopFromHR
 
-          if (paidCount < paidDays) {
-            approvedWithPayDates.add(dateStr)
-            paidCount++
-          } else if (lwopCount < lwopFromHR) {
-            approvedWithoutPayDates.add(dateStr)
-            lwopCount++
-          }
+    if ((paidDays > 0 || lwopFromHR > 0) && leave.start_date && leave.end_date) {
+      // Walk through each working day in the leave range and mark it as covered.
+      // We mark the first `paidDays` working days as "with pay" and the rest as
+      // "without pay" so the attendance loop doesn't double-count either bucket.
+      const start = new Date(leave.start_date)
+      const end = new Date(leave.end_date)
+      let paidCount = 0
+      let lwopCount = 0
+
+      for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+        const dow = d.getDay()
+        if (dow === 0 || dow === 6) continue
+        const dateStr = d.toISOString().split('T')[0]
+        if (dateStr < periodStart || dateStr > periodEnd) continue
+
+        if (paidCount < paidDays) {
+          approvedWithPayDates.add(dateStr)
+          paidCount++
+        } else if (lwopCount < lwopFromHR) {
+          approvedWithoutPayDates.add(dateStr)
+          lwopCount++
         }
       }
     }

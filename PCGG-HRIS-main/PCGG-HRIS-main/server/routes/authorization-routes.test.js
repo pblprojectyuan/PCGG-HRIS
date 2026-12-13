@@ -20,6 +20,14 @@ const mockSimulation = { getState: jest.fn(), clockIn: jest.fn(), clockOut: jest
 jest.mock('../modules/attendance/attendance-simulation-service', () => ({
   createAttendanceSimulationService: () => mockSimulation,
 }));
+const mockLeave = {
+  policy: jest.fn(), validate: jest.fn(), listApplications: jest.fn(), getApplication: jest.fn(),
+  fileApplication: jest.fn(), attachDocument: jest.fn(), getDocument: jest.fn(), reviewApplication: jest.fn(),
+  cancelApplication: jest.fn(), getSummary: jest.fn(), listPayrollRecords: jest.fn(),
+};
+jest.mock('../modules/leave/leave-application-service', () => ({
+  createLeaveApplicationService: () => mockLeave,
+}));
 
 const express = require('express');
 const request = require('supertest');
@@ -29,7 +37,7 @@ const pool = require('../db');
 const app = express();
 app.use(express.json());
 app.use('/api/attendance/simulation', require('./attendance-simulation'));
-for (const route of ['deductions', 'earnings', 'licenses', 'administrative-cases', 'internal-reports', 'reports', 'attendance', 'employment-actions', 'overtime', 'shift-changes', 'saln', 'payroll', 'audit-trail']) {
+for (const route of ['deductions', 'earnings', 'licenses', 'administrative-cases', 'internal-reports', 'reports', 'attendance', 'employment-actions', 'overtime', 'shift-changes', 'saln', 'payroll', 'audit-trail', 'leave']) {
   app.use(`/api/${route}`, require(`./${route}`));
 }
 
@@ -50,8 +58,59 @@ beforeEach(() => {
   pool.query.mockReset().mockResolvedValue({ rows: [] });
   for (const method of Object.values(mockTimeClock)) method.mockReset().mockResolvedValue({ record: null, canClockIn: true });
   for (const method of Object.values(mockSimulation)) method.mockReset().mockResolvedValue({ record: null, canClockIn: true });
+  for (const method of Object.values(mockLeave)) method.mockReset().mockResolvedValue([]);
 });
 afterEach(() => jest.restoreAllMocks());
+
+describe('Leave applications (CS Form 6)', () => {
+  test('every leave endpoint requires authentication', async () => {
+    for (const [method, path] of [['get', '/api/leave'], ['post', '/api/leave'], ['get', '/api/leave/summary'],
+      ['post', '/api/leave/validate'], ['get', '/api/leave/payroll-records'], ['put', '/api/leave/1/review'],
+      ['put', '/api/leave/1/cancel'], ['get', '/api/leave/1/documents/x'], ['post', '/api/leave/1/documents']]) {
+      expect((await request(app)[method](path)).status).toBe(401);
+    }
+    expect(Object.values(mockLeave).every(method => !method.mock.calls.length)).toBe(true);
+  });
+
+  test.each(['Regular Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor'])(
+    '%s cannot approve or disapprove leave', async role => {
+      const response = await request(app).put('/api/leave/1/review').set('Authorization', bearer(role)).send({ decision: 'Approved' });
+      expect(response.status).toBe(403);
+      expect(mockLeave.reviewApplication).not.toHaveBeenCalled();
+    }
+  );
+
+  test('HR review and employee filing act as the signed-in user, not the request body', async () => {
+    await request(app).put('/api/leave/7/review').set('Authorization', bearer('HR Administrator', 'HR-9'))
+      .send({ decision: 'Approved', emp_id: 'SOMEONE-ELSE', role: 'Super Administrator' });
+    expect(mockLeave.reviewApplication).toHaveBeenCalledWith(
+      expect.objectContaining({ emp_id: 'HR-9', role: 'HR Administrator' }), '7', expect.any(Object));
+    mockLeave.fileApplication.mockResolvedValue({ id: 1 });
+    const filed = await request(app).post('/api/leave').set('Authorization', bearer('Regular Employee', 'EMP-5'))
+      .send({ leave_code: 'VL', role: 'HR Administrator' });
+    expect(filed.status).toBe(201);
+    expect(mockLeave.fileApplication.mock.calls[0][0]).toMatchObject({ emp_id: 'EMP-5', role: 'Regular Employee' });
+  });
+
+  test('only payroll-capable roles read the approved-leave payroll feed', async () => {
+    for (const role of ['Regular Employee', 'Department Supervisor', 'Finance / Auditor']) {
+      expect((await get('/api/leave/payroll-records', role)).status).toBe(403);
+    }
+    expect(mockLeave.listPayrollRecords).not.toHaveBeenCalled();
+    expect((await get('/api/leave/payroll-records', 'Payroll Officer')).status).toBe(200);
+  });
+
+  test('rule violations return 400 with every error; unexpected failures stay generic', async () => {
+    mockLeave.fileApplication.mockRejectedValue(Object.assign(new Error('First problem'), { status: 400, errors: ['First problem', 'Second'] }));
+    const invalid = await request(app).post('/api/leave').set('Authorization', bearer('Regular Employee')).send({});
+    expect(invalid.status).toBe(400);
+    expect(invalid.body).toEqual({ error: 'First problem', errors: ['First problem', 'Second'] });
+    mockLeave.listApplications.mockRejectedValue(new Error('relation "secret" does not exist'));
+    const failed = await get('/api/leave', 'HR Administrator');
+    expect(failed.status).toBe(500);
+    expect(failed.body).toEqual({ error: 'An internal server error occurred.' });
+  });
+});
 
 test.each(['Regular Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor', 'HR Administrator'])(
   '%s cannot read or write attendance simulations', async role => {

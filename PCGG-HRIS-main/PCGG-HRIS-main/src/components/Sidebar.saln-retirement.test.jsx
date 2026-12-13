@@ -28,7 +28,7 @@ test.each([
 // Profile Management, Account Security and Appearance live in the header profile menu.
 const common = [
   '/dashboard', '/announcements', '/internal-reports', '/my-profile', '/attendance',
-  '/attendance/wfh-clock', '/pass-slips', '/overtime', '/dtr-corrections', '/training',
+  '/attendance/wfh-clock', '/pass-slips', '/leave', '/overtime', '/dtr-corrections', '/training',
   '/my-payslips',
 ]
 const hr = [
