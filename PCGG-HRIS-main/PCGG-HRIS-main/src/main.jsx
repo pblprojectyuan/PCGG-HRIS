@@ -1,5 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
+import { MotionConfig } from 'framer-motion'
 import App from './App.jsx'
 import { initializeTheme, ThemeProvider } from './context/ThemeContext'
 import '@fontsource-variable/mulish'
@@ -24,6 +25,8 @@ initializeTheme()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <ThemeProvider><App /></ThemeProvider>
+    <MotionConfig reducedMotion="user">
+      <ThemeProvider><App /></ThemeProvider>
+    </MotionConfig>
   </React.StrictMode>,
 )

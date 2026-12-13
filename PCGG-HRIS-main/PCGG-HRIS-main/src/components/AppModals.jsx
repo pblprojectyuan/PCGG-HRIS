@@ -11,19 +11,29 @@
  * Or use the components directly with local state.
  */
 import { useState } from 'react'
+import { motion } from 'framer-motion'
 
 // ── Shared overlay / modal shell ──────────────────────────────────────────
 function ModalShell({ maxWidth = 420, onClose, children }) {
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div
+    <motion.div
+      className="modal-overlay"
+      onClick={onClose}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.15 }}
+    >
+      <motion.div
         className="modal"
         style={{ maxWidth }}
         onClick={e => e.stopPropagation()}
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.2, ease: 'easeOut' }}
       >
         {children}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   )
 }
 

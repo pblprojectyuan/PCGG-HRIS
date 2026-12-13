@@ -6,7 +6,8 @@ import { useProfilePhoto } from '../context/ProfilePhotoContext'
 import ProfileMenu from './ProfileMenu'
 import { MenuIcon } from './Icons'
 import { startLiveUpdates } from '../utils/live-updates'
-import { usePagePhase } from './PageTransition'
+import { motion } from 'framer-motion'
+import { PAGE_FADE_MS, usePagePhase } from './PageTransition'
 
 export default function Layout() {
   const { user } = useAuth()
@@ -85,11 +86,16 @@ export default function Layout() {
             <button type="button" className="btn btn-secondary" onClick={reloadPhoto}>Retry profile photo</button>
           </div>}
           {/* Pages are lazy chunks (App.jsx); the shell stays rendered while one loads. */}
-          <div className="page-transition" data-phase={pagePhase}>
+          <motion.div
+            className="page-transition"
+            data-phase={pagePhase}
+            animate={pagePhase === 'out' ? { opacity: 0, y: -6 } : { opacity: 1, y: 0 }}
+            transition={{ duration: PAGE_FADE_MS / 1000, ease: [0.4, 0, 0.2, 1] }}
+          >
             <Suspense fallback={<div className="page-loading" role="status" aria-live="polite">Loading…</div>}>
               <Outlet />
             </Suspense>
-          </div>
+          </motion.div>
         </main>
       </div>
     </div>
