@@ -72,10 +72,13 @@ test('shows credits and files a paternity leave with its required document', asy
   fireEvent.change(within(dialog).getByLabelText('To *'), { target: { value: '2027-03-02' } })
   const proof = await within(dialog).findByLabelText("Proof of child's delivery *")
   const submit = within(dialog).getByRole('button', { name: 'Submit Application' })
-  expect(submit.disabled).toBe(true)
+  expect(within(dialog).queryByRole('alert')).toBeNull()
+  fireEvent.click(submit)
+  expect((await within(dialog).findByRole('alert')).textContent).toContain("Attach: Proof of child's delivery")
+  expect(apiPost).not.toHaveBeenCalledWith('/leave', expect.anything())
   const file = new File(['%PDF-1.4'], 'birth.pdf', { type: 'application/pdf' })
   fireEvent.change(proof, { target: { files: [file] } })
-  await waitFor(() => expect(submit.disabled).toBe(false))
+  await waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull())
   fireEvent.click(submit)
 
   await waitFor(() => expect(showSuccess).toHaveBeenCalledWith('Leave application LV5 was filed and is pending HR action.'))
@@ -85,14 +88,35 @@ test('shows credits and files a paternity leave with its required document', asy
   expect(upload.get('file').name).toBe('birth.pdf')
 })
 
-test('rule errors from the server keep the application from being submitted', async () => {
-  apiPost.mockResolvedValue({ days: 0, errors: ['Specify place is required.'], flags: [], documents: [] })
+test('"required" messages wait for a submit attempt; real rule violations show immediately', async () => {
+  apiPost.mockImplementation(async (path, body) => ({
+    days: 0, flags: [], documents: [],
+    errors: body.start_date === '2027-03-01'
+      ? ['Special Privilege Leave must be filed at least one (1) week before availment unless it is an emergency.']
+      : ['Where the leave will be spent is required.', 'Specify place is required.'],
+  }))
   render(<LeaveApplications />)
   fireEvent.click(await screen.findByRole('button', { name: '+ File Leave Application' }))
   const dialog = screen.getByRole('dialog', { name: 'File leave application' })
   fireEvent.change(within(dialog).getByLabelText('6.A Type of leave *'), { target: { value: 'VL' } })
+  await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/leave/validate', expect.anything()))
+  expect(within(dialog).queryByRole('alert')).toBeNull()
+
+  // Radio options render as full, readable choices.
+  expect(within(dialog).getByRole('radio', { name: 'Within the Philippines' })).toBeTruthy()
+  expect(within(dialog).getByRole('radio', { name: 'Abroad' })).toBeTruthy()
+  expect(within(dialog).getByRole('radio', { name: 'Not Requested' }).checked).toBe(true)
+
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Submit Application' }))
   expect((await within(dialog).findByRole('alert')).textContent).toContain('Specify place is required.')
-  expect(within(dialog).getByRole('button', { name: 'Submit Application' }).disabled).toBe(true)
+  expect(apiPost).not.toHaveBeenCalledWith('/leave', expect.anything())
+
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(screen.getByRole('button', { name: '+ File Leave Application' }))
+  const fresh = screen.getByRole('dialog', { name: 'File leave application' })
+  fireEvent.change(within(fresh).getByLabelText('6.A Type of leave *'), { target: { value: 'VL' } })
+  fireEvent.change(within(fresh).getByLabelText('From *'), { target: { value: '2027-03-01' } })
+  expect((await within(fresh).findByRole('alert')).textContent).toContain('at least one (1) week')
 })
 
 test('HR sees the 7.A certification preview and can approve with fewer paid days', async () => {
@@ -113,7 +137,8 @@ test('HR sees the 7.A certification preview and can approve with fewer paid days
   const rows = [...within(dialog).getAllByRole('row')].slice(1).map(row => row.textContent)
   expect(rows).toEqual(['Total Earned3.510', 'Less this application30', 'Balance0.510'])
   fireEvent.change(within(dialog).getByLabelText('Days with pay (0–3)'), { target: { value: '2' } })
-  expect(within(dialog).getByText(/day\(s\) with pay/).textContent).toBe('2 day(s) with pay · 3 day(s) without pay')
+  const split = dialog.querySelector('.leave-summary')
+  expect([...split.children].map(chip => chip.textContent)).toEqual(['2 day(s) with pay', '3 day(s) without pay'])
   fireEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
   await waitFor(() => expect(apiPut).toHaveBeenCalledWith('/leave/9/review', expect.objectContaining({ decision: 'Approved', days_with_pay: 2 })))
 })

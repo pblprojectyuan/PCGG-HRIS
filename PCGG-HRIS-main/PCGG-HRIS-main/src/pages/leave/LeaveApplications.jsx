@@ -9,6 +9,7 @@ import RequestEmployeeSelect from '../../components/RequestEmployeeSelect'
 import useVisibleRefresh from '../../hooks/useVisibleRefresh'
 import { formatInclusiveDates, generateLeaveApplicationForm } from '../../utils/leaveForm'
 import { previewApproval } from '../../modules/leave/leave-review'
+import './LeaveApplications.css'
 
 const STATUS_BADGE = { Pending: 'badge-warning', Approved: 'badge-success', Rejected: 'badge-danger', Cancelled: 'badge-default' }
 const FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png'
@@ -216,17 +217,20 @@ export default function LeaveApplications() {
   )
 }
 
+// Messages that only mean "you haven't filled this in yet" wait for a submit attempt.
+const isIncompleteMessage = message => /(is|are) required\.$|must be a valid date\.$/.test(message)
+
 function DetailField({ field, value, onChange }) {
   const id = `leave-detail-${field.key}`
   if (field.type === 'choice') {
     return (
-      <fieldset className="form-group" style={{ border: 0, padding: 0 }}>
-        <legend style={{ fontSize: 13, fontWeight: 500 }}>{field.label}{field.required ? ' *' : ''}</legend>
-        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+      <fieldset className="leave-fieldset">
+        <legend>{field.label}{field.required ? ' *' : ''}</legend>
+        <div className="leave-choices">
           {field.options.map(option => (
-            <label key={option.value} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <label key={option.value} className="leave-choice">
               <input type="radio" name={id} value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} />
-              {option.label}
+              <span>{option.label}</span>
             </label>
           ))}
         </div>
@@ -235,9 +239,9 @@ function DetailField({ field, value, onChange }) {
   }
   if (field.type === 'boolean') {
     return (
-      <label className="form-group" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      <label className="leave-choice">
         <input type="checkbox" checked={value === true} onChange={event => onChange(event.target.checked)} />
-        {field.label}
+        <span>{field.label}</span>
       </label>
     )
   }
@@ -260,6 +264,7 @@ function FileLeaveModal({ policy, user, canFileForOthers, onClose, onFiled }) {
   const [commutation, setCommutation] = useState('Not Requested')
   const [files, setFiles] = useState({})
   const [preview, setPreview] = useState(null)
+  const [attempted, setAttempted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const check = useRef(0)
   const { modal, showError } = useModal()
@@ -287,10 +292,15 @@ function FileLeaveModal({ policy, user, canFileForOthers, onClose, onFiled }) {
   const visibleFields = (type?.fields || []).filter(field =>
     field.key !== 'emergency_reason' || details.emergency === true)
   const missingFiles = (preview?.documents || []).filter(document => document.required && !files[document.kind])
-  const blocked = !code || !preview || preview.errors?.length > 0 || missingFiles.length > 0
+  const errors = preview?.errors || []
+  const shownErrors = attempted ? errors : errors.filter(message => !isIncompleteMessage(message))
+  const shownMissing = attempted ? missingFiles : []
+  const blocked = !code || !preview || errors.length > 0 || missingFiles.length > 0
+  const unitLabel = type?.unit === 'calendar' ? 'calendar day(s)' : type?.unit === 'none' ? 'day(s) of credits' : 'working day(s)'
 
   const submit = async event => {
     event.preventDefault()
+    setAttempted(true)
     if (blocked) return
     setSubmitting(true)
     try {
@@ -319,90 +329,74 @@ function FileLeaveModal({ policy, user, canFileForOthers, onClose, onFiled }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       {modal}
-      <div className="modal" role="dialog" aria-label="File leave application" style={{ maxWidth: 680 }} onClick={event => event.stopPropagation()}>
+      <div className="modal leave-form" role="dialog" aria-label="File leave application" style={{ maxWidth: 680 }} onClick={event => event.stopPropagation()}>
         <div className="modal-header">
           <h3>Application for Leave (CS Form No. 6)</h3>
           <button className="close-btn" onClick={onClose} aria-label="Close">×</button>
         </div>
-        <form onSubmit={submit}>
+        <form onSubmit={submit} noValidate>
           <div className="modal-body">
-            {canFileForOthers && <RequestEmployeeSelect value={empId} onChange={value => setEmpId(value || user.emp_id)} showError={showError} />}
+            <section className="leave-section">
+              {canFileForOthers && <RequestEmployeeSelect value={empId} onChange={value => setEmpId(value || user.emp_id)} showError={showError} />}
+              <div className="form-group">
+                <label htmlFor="leave-type">6.A Type of leave *</label>
+                <select id="leave-type" value={code} onChange={event => {
+                  setCode(event.target.value); setDetails({}); setFiles({}); setPreview(null); setAttempted(false)
+                }}>
+                  <option value="">Select type of leave…</option>
+                  {policy.types.map(item => <option key={item.code} value={item.code}>{item.label}</option>)}
+                </select>
+              </div>
+              {type && <p className="leave-rule">{type.basis && <em>{type.basis}</em>}{type.rule}</p>}
+            </section>
 
-            <div className="form-group">
-              <label htmlFor="leave-type">6.A Type of leave *</label>
-              <select id="leave-type" value={code} required onChange={event => {
-                setCode(event.target.value); setDetails({}); setFiles({}); setPreview(null)
-              }}>
-                <option value="">Select type of leave…</option>
-                {policy.types.map(item => <option key={item.code} value={item.code}>{item.label}</option>)}
-              </select>
-              {type && (
-                <p className="text-muted" style={{ fontSize: 12, margin: '6px 0 0' }}>
-                  {type.basis && <><em>{type.basis}</em><br /></>}{type.rule}
-                </p>
-              )}
-            </div>
-
-            {visibleFields.length > 0 && <h4 style={{ margin: '12px 0 4px', fontSize: 14 }}>6.B Details of leave</h4>}
-            {visibleFields.map(field => (
-              <DetailField key={field.key} field={field} value={details[field.key]}
-                onChange={value => setDetails(current => ({ ...current, [field.key]: value }))} />
-            ))}
+            {visibleFields.length > 0 && (
+              <section className="leave-section">
+                <h4 className="leave-section-title">6.B Details of leave</h4>
+                {visibleFields.map(field => (
+                  <DetailField key={field.key} field={field} value={details[field.key]}
+                    onChange={value => setDetails(current => ({ ...current, [field.key]: value }))} />
+                ))}
+              </section>
+            )}
 
             {type && type.unit !== 'none' && (
-              <>
-                <h4 style={{ margin: '12px 0 4px', fontSize: 14 }}>6.C Inclusive dates</h4>
-                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                  <div className="form-group" style={{ flex: 1, minWidth: 180 }}>
+              <section className="leave-section">
+                <h4 className="leave-section-title">6.C Inclusive dates</h4>
+                <div className="leave-dates">
+                  <div className="form-group">
                     <label htmlFor="leave-start">From *</label>
-                    <input id="leave-start" type="date" required value={dates.start_date}
+                    <input id="leave-start" type="date" value={dates.start_date}
                       onChange={event => setDates(current => ({ start_date: event.target.value, end_date: current.end_date || event.target.value }))} />
                   </div>
-                  <div className="form-group" style={{ flex: 1, minWidth: 180 }}>
+                  <div className="form-group">
                     <label htmlFor="leave-end">To *</label>
-                    <input id="leave-end" type="date" required min={dates.start_date || undefined} value={dates.end_date}
+                    <input id="leave-end" type="date" min={dates.start_date || undefined} value={dates.end_date}
                       onChange={event => setDates(current => ({ ...current, end_date: event.target.value }))} />
                   </div>
                 </div>
-              </>
+              </section>
             )}
 
             {type && (
-              <fieldset className="form-group" style={{ border: 0, padding: 0 }}>
-                <legend style={{ fontSize: 14, fontWeight: 600 }}>6.D Commutation</legend>
-                {['Not Requested', 'Requested'].map(value => (
-                  <label key={value} style={{ marginRight: 16 }}>
-                    <input type="radio" name="leave-commutation" checked={commutation === value} onChange={() => setCommutation(value)} /> {value}
-                  </label>
-                ))}
-              </fieldset>
-            )}
-
-            {preview && (
-              <div aria-live="polite" style={{ background: 'var(--surface2)', borderRadius: 8, padding: '10px 14px', fontSize: 13 }}>
-                {preview.days > 0 && (
-                  <div><strong>{number(preview.days)}</strong> {type?.unit === 'calendar' ? 'calendar' : type?.unit === 'none' ? '' : 'working'} day(s)
-                    {type?.credit && <> · <strong>{number(preview.days_with_pay)}</strong> with pay
-                      {preview.days_without_pay > 0 && <span style={{ color: 'var(--danger)' }}> · {number(preview.days_without_pay)} without pay (insufficient {type.credit} credits)</span>}</>}
-                    {preview.balances && <span className="text-muted"> · Credits: VL {number(preview.balances.vacation_leave)}, SL {number(preview.balances.sick_leave)}</span>}
+              <section className="leave-section">
+                <fieldset className="leave-fieldset">
+                  <legend className="leave-section-title">6.D Commutation</legend>
+                  <div className="leave-choices">
+                    {['Not Requested', 'Requested'].map(value => (
+                      <label key={value} className="leave-choice">
+                        <input type="radio" name="leave-commutation" checked={commutation === value} onChange={() => setCommutation(value)} />
+                        <span>{value}</span>
+                      </label>
+                    ))}
                   </div>
-                )}
-                {preview.errors?.length > 0 && (
-                  <ul role="alert" style={{ color: 'var(--danger)', margin: '6px 0 0', paddingLeft: 18 }}>
-                    {preview.errors.map(message => <li key={message}>{message}</li>)}
-                  </ul>
-                )}
-                {preview.flags?.length > 0 && (
-                  <ul style={{ color: 'var(--warning, #b45309)', margin: '6px 0 0', paddingLeft: 18 }}>
-                    {preview.flags.map(flag => <li key={flag.code}>{flag.message}</li>)}
-                  </ul>
-                )}
-              </div>
+                </fieldset>
+              </section>
             )}
 
             {preview?.documents?.length > 0 && (
-              <div style={{ marginTop: 12 }}>
-                <h4 style={{ margin: '0 0 6px', fontSize: 14 }}>Supporting documents</h4>
+              <section className="leave-section">
+                <h4 className="leave-section-title">Supporting documents</h4>
                 {preview.documents.map(document => (
                   <div className="form-group" key={document.kind}>
                     <label htmlFor={`leave-file-${document.kind}`}>{document.label}{document.required ? ' *' : ' (optional)'}</label>
@@ -418,13 +412,41 @@ function FileLeaveModal({ policy, user, canFileForOthers, onClose, onFiled }) {
                       }} />
                   </div>
                 ))}
-                <p className="text-muted" style={{ fontSize: 12, margin: 0 }}>PDF, JPG or PNG, up to 10 MB each.</p>
-              </div>
+                <p className="leave-hint">PDF, JPG or PNG, up to 10 MB each.</p>
+              </section>
+            )}
+
+            {preview && (preview.days > 0 || shownErrors.length > 0 || shownMissing.length > 0 || preview.flags?.length > 0) && (
+              <section className="leave-section" aria-live="polite">
+                {preview.days > 0 && (
+                  <div className="leave-summary">
+                    <span><strong>{number(preview.days)}</strong> {unitLabel}</span>
+                    {type?.credit && <span><strong>{number(preview.days_with_pay)}</strong> with pay</span>}
+                    {preview.days_without_pay > 0 && (
+                      <span className="unpaid"><strong>{number(preview.days_without_pay)}</strong> without pay (insufficient {type.credit} credits)</span>
+                    )}
+                    {preview.balances && (
+                      <span className="text-muted">Credits: VL {number(preview.balances.vacation_leave)} · SL {number(preview.balances.sick_leave)}</span>
+                    )}
+                  </div>
+                )}
+                {(shownErrors.length > 0 || shownMissing.length > 0) && (
+                  <ul role="alert" className="leave-messages is-error">
+                    {shownErrors.map(message => <li key={message}>{message}</li>)}
+                    {shownMissing.map(document => <li key={document.kind}>Attach: {document.label}</li>)}
+                  </ul>
+                )}
+                {preview.flags?.length > 0 && (
+                  <ul className="leave-messages is-warning">
+                    {preview.flags.map(flag => <li key={flag.code}>{flag.message}</li>)}
+                  </ul>
+                )}
+              </section>
             )}
           </div>
           <div className="modal-footer">
             <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={blocked || submitting}>
+            <button type="submit" className="btn btn-primary" disabled={!code || submitting}>
               {submitting ? 'Submitting…' : 'Submit Application'}
             </button>
           </div>
@@ -475,85 +497,101 @@ function ReviewModal({ app, policy, onClose, onDone }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       {modal}
-      <div className="modal" role="dialog" aria-label="Review leave application" style={{ maxWidth: 640 }} onClick={event => event.stopPropagation()}>
+      <div className="modal leave-form" role="dialog" aria-label="Review leave application" style={{ maxWidth: 640 }} onClick={event => event.stopPropagation()}>
         <div className="modal-header">
           <h3>Act on Leave Application</h3>
           <button className="close-btn" onClick={onClose} aria-label="Close">×</button>
         </div>
         <form onSubmit={submit}>
           <div className="modal-body">
-            <div style={{ background: 'var(--surface2)', borderRadius: 6, padding: '10px 14px', marginBottom: 12, fontSize: 13 }}>
-              <div><strong>{app.leave_id}</strong> · {app.employee_name} ({app.emp_id})</div>
-              <div>{app.leave_type} · {formatInclusiveDates(app.start_date, app.end_date) || 'No inclusive dates'} · {daysLabel(app, policy)}</div>
-              <div>Filed {app.date_filed} · Commutation: {app.commutation || 'Not Requested'}</div>
-              {(app.filing_flags || []).map(flag => <div key={flag.code} style={{ color: 'var(--warning, #b45309)' }}>⚠ {flag.message}</div>)}
-            </div>
-
-            {missing.length > 0 && (
-              <div role="alert" className="alert alert-warning" style={{ fontSize: 13 }}>
-                Missing required documents — approval is blocked until they are attached:
-                <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{missing.map(item => <li key={item.kind}>{item.label}</li>)}</ul>
+            <section className="leave-section">
+              <div className="leave-rule" style={{ borderLeftColor: 'var(--accent)' }}>
+                <div><strong>{app.leave_id}</strong> · {app.employee_name} ({app.emp_id})</div>
+                <div>{app.leave_type} · {formatInclusiveDates(app.start_date, app.end_date) || 'No inclusive dates'} · {daysLabel(app, policy)}</div>
+                <div>Filed {app.date_filed} · Commutation: {app.commutation || 'Not Requested'}</div>
               </div>
-            )}
+              {app.filing_flags?.length > 0 && (
+                <ul className="leave-messages is-warning">{app.filing_flags.map(flag => <li key={flag.code}>{flag.message}</li>)}</ul>
+              )}
+              {missing.length > 0 && (
+                <div role="alert" className="leave-messages is-error" style={{ paddingLeft: 12 }}>
+                  Missing required documents — approval is blocked until they are attached:
+                  <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{missing.map(item => <li key={item.kind}>{item.label}</li>)}</ul>
+                </div>
+              )}
+            </section>
 
             {app.attachments?.length > 0 && (
-              <div style={{ marginBottom: 12, fontSize: 13 }}>
-                <strong>Supporting documents</strong>
+              <section className="leave-section">
+                <h4 className="leave-section-title">Supporting documents</h4>
                 {app.attachments.map(document => (
-                  <div key={document.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 4 }}>
+                  <div key={document.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 13 }}>
                     <span>{document.original_name} <span className="text-muted">({document.kind.replaceAll('_', ' ')})</span></span>
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => downloadDocument(app, document, showError)}>Download</button>
                   </div>
                 ))}
-              </div>
+              </section>
             )}
 
-            <fieldset className="form-group" style={{ border: 0, padding: 0 }}>
-              <legend style={{ fontWeight: 600, fontSize: 14 }}>7.B Recommendation</legend>
-              <label style={{ marginRight: 16 }}><input type="radio" name="leave-decision" checked={decision === 'Approved'} onChange={() => setDecision('Approved')} /> For approval</label>
-              <label><input type="radio" name="leave-decision" checked={decision === 'Rejected'} onChange={() => setDecision('Rejected')} /> For disapproval</label>
-            </fieldset>
+            <section className="leave-section">
+              <fieldset className="leave-fieldset">
+                <legend className="leave-section-title">7.B Recommendation</legend>
+                <div className="leave-choices">
+                  <label className="leave-choice"><input type="radio" name="leave-decision" checked={decision === 'Approved'} onChange={() => setDecision('Approved')} /><span>For approval</span></label>
+                  <label className="leave-choice"><input type="radio" name="leave-decision" checked={decision === 'Rejected'} onChange={() => setDecision('Rejected')} /><span>For disapproval</span></label>
+                </div>
+              </fieldset>
+            </section>
 
             {decision === 'Approved' && preview && (
               <>
-                <h4 style={{ margin: '8px 0 4px', fontSize: 14 }}>7.A Certification of leave credits (as of today)</h4>
-                <table style={{ fontSize: 13, marginBottom: 12 }}>
-                  <thead><tr><th></th><th>Vacation Leave</th><th>Sick Leave</th></tr></thead>
-                  <tbody>
-                    <tr><td>Total Earned</td><td>{number(preview.certification.vl.earned)}</td><td>{number(preview.certification.sl.earned)}</td></tr>
-                    <tr><td>Less this application</td><td>{number(preview.certification.vl.less)}</td><td>{number(preview.certification.sl.less)}</td></tr>
-                    <tr><td>Balance</td><td>{number(preview.certification.vl.balance)}</td><td>{number(preview.certification.sl.balance)}</td></tr>
-                  </tbody>
-                </table>
-                <h4 style={{ margin: '8px 0 4px', fontSize: 14 }}>7.C Approved for</h4>
-                {preview.adjustable ? (
-                  <div className="form-group">
-                    <label htmlFor="leave-with-pay">Days with pay (0–{preview.maxWithPay})</label>
-                    <input id="leave-with-pay" type="number" min="0" max={preview.maxWithPay} step="1"
-                      placeholder={String(preview.maxWithPay)} value={daysWithPay} onChange={event => setDaysWithPay(event.target.value)} />
+                <section className="leave-section">
+                  <h4 className="leave-section-title">7.A Certification of leave credits (as of today)</h4>
+                  <table className="leave-credits">
+                    <thead><tr><th></th><th>Vacation Leave</th><th>Sick Leave</th></tr></thead>
+                    <tbody>
+                      <tr><td>Total Earned</td><td>{number(preview.certification.vl.earned)}</td><td>{number(preview.certification.sl.earned)}</td></tr>
+                      <tr><td>Less this application</td><td>{number(preview.certification.vl.less)}</td><td>{number(preview.certification.sl.less)}</td></tr>
+                      <tr><td>Balance</td><td>{number(preview.certification.vl.balance)}</td><td>{number(preview.certification.sl.balance)}</td></tr>
+                    </tbody>
+                  </table>
+                </section>
+                <section className="leave-section">
+                  <h4 className="leave-section-title">7.C Approved for</h4>
+                  {preview.adjustable ? (
+                    <div className="form-group">
+                      <label htmlFor="leave-with-pay">Days with pay (0–{preview.maxWithPay})</label>
+                      <input id="leave-with-pay" type="number" min="0" max={preview.maxWithPay} step="1"
+                        placeholder={String(preview.maxWithPay)} value={daysWithPay} onChange={event => setDaysWithPay(event.target.value)} />
+                    </div>
+                  ) : null}
+                  <div className="leave-summary">
+                    <span><strong>{number(preview.withPay)}</strong> day(s) with pay</span>
+                    <span className={preview.withoutPay > 0 ? 'unpaid' : undefined}><strong>{number(preview.withoutPay)}</strong> day(s) without pay</span>
                   </div>
-                ) : null}
-                <p style={{ fontSize: 13, margin: '0 0 8px' }}>
-                  <strong>{number(preview.withPay)}</strong> day(s) with pay · <strong>{number(preview.withoutPay)}</strong> day(s) without pay
-                </p>
-                <div className="form-group">
-                  <label htmlFor="leave-others">Others (specify, optional)</label>
-                  <input id="leave-others" maxLength={200} value={othersSpecify} onChange={event => setOthersSpecify(event.target.value)} />
-                </div>
+                  <div className="form-group">
+                    <label htmlFor="leave-others">Others (specify, optional)</label>
+                    <input id="leave-others" maxLength={200} value={othersSpecify} onChange={event => setOthersSpecify(event.target.value)} />
+                  </div>
+                </section>
               </>
             )}
 
             {decision === 'Rejected' && (
-              <div className="form-group">
-                <label htmlFor="leave-disapproval">7.D Disapproved due to *</label>
-                <textarea id="leave-disapproval" rows="3" maxLength={500} required value={reason} onChange={event => setReason(event.target.value)} />
-              </div>
+              <section className="leave-section">
+                <div className="form-group">
+                  <label htmlFor="leave-disapproval">7.D Disapproved due to *</label>
+                  <textarea id="leave-disapproval" rows="3" maxLength={500} required value={reason} onChange={event => setReason(event.target.value)} />
+                </div>
+              </section>
             )}
 
-            <div className="form-group">
-              <label htmlFor="leave-remarks">Internal remarks (optional)</label>
-              <textarea id="leave-remarks" rows="2" maxLength={1000} value={remarks} onChange={event => setRemarks(event.target.value)} />
-            </div>
+            <section className="leave-section">
+              <div className="form-group">
+                <label htmlFor="leave-remarks">Internal remarks (optional)</label>
+                <textarea id="leave-remarks" rows="2" maxLength={1000} value={remarks} onChange={event => setRemarks(event.target.value)} />
+              </div>
+            </section>
           </div>
           <div className="modal-footer">
             <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
@@ -596,7 +634,7 @@ function DocumentsModal({ app, onClose, onChanged }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       {modal}
-      <div className="modal" role="dialog" aria-label="Leave documents" style={{ maxWidth: 560 }} onClick={event => event.stopPropagation()}>
+      <div className="modal leave-form" role="dialog" aria-label="Leave documents" style={{ maxWidth: 560 }} onClick={event => event.stopPropagation()}>
         <div className="modal-header">
           <h3>Supporting Documents — {app.leave_id}</h3>
           <button className="close-btn" onClick={onClose} aria-label="Close">×</button>
@@ -662,7 +700,7 @@ function CancelModal({ app, onClose, onDone }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       {modal}
-      <div className="modal" role="dialog" aria-label="Cancel leave application" style={{ maxWidth: 460 }} onClick={event => event.stopPropagation()}>
+      <div className="modal leave-form" role="dialog" aria-label="Cancel leave application" style={{ maxWidth: 460 }} onClick={event => event.stopPropagation()}>
         <div className="modal-header">
           <h3>Cancel {app.leave_id}</h3>
           <button className="close-btn" onClick={onClose} aria-label="Close">×</button>
