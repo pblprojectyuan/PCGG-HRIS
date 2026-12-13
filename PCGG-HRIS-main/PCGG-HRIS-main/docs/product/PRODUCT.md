@@ -23,12 +23,13 @@ tasks for their own record.
 | See own attendance and print own DTR (CS Form No. 48) for a month | Attendance → DTR | [exists] |
 | Clock in/out on approved WFH days | WFH Time Clock | [exists] |
 | File O.B. slips, overtime, shift-change requests and DTR corrections, and track their status | Sidebar → each module | [exists] |
+| Apply for leave on CS Form No. 6 (all 16 leave types), attach the required documents, track HR action and print the form | Leave | [exists] |
 | Submit an identified internal report and track its status without access to confidential case details | Internal Reports | [exists] |
 | Know when a FaceDeep 3 punch is missing or unmatched, and how to fix it | Attendance | [not built] — nothing is shown to employees; server-side sync varies by checkout (docs/system/CURRENT-STATE.md, AGENTS.md §7.1) |
 | View own payslip | Payroll → Payslip | [partial] — Payroll menu is not visible to Regular Employees today [to confirm] |
 | View own training (Learning & Development from own PDS) | Training & Development | [exists] |
 | Access SALN records | — | Retired and hidden from all users; existing records are preserved. |
-| See leave/CTO balances (owned by HRDD) | My Profile | [partial] |
+| See VL/SL leave credits, yearly usage and forced-leave progress (HRIS) and the CTO balance (owned by HRDD) | Leave, Dashboard, My Profile | [exists] for VL/SL; CTO [partial] |
 | Read announcements | Announcements | [exists] |
 | Manage password and MFA | Account Security | [exists] |
 
@@ -37,6 +38,7 @@ tasks for their own record.
 |------|--------|
 | View the employees of own department (not other departments) | [exists] |
 | Approve or reject overtime, O.B. slips and shift changes for own staff | [exists] [to confirm which approvals are the supervisor's vs HR's] |
+| See leave applications of own department (read-only; HR approves leave) | [exists] |
 | See who is present / late / absent today in own department | [not built] |
 | Run department reports | [exists] |
 
@@ -47,6 +49,7 @@ tasks for their own record.
 | Maintain PDS identity fields, employment type, status, separation | [exists] |
 | Maintain org structure: departments, divisions, sub units, plantilla, positions, salary grades | [exists] |
 | Manage shifts, holidays and work suspensions | [exists] |
+| Certify leave credits, then approve or disapprove leave applications (CS Form No. 6 items 7.A–7.D) with required documents checked, adjust days with pay, cancel approved leave and restore credits; not their own leave | [exists] — monthly credit accrual and year-end forced-leave forfeiture [not built] |
 | Approve or reject other users' DTR corrections, except requests filed by HR or Payroll; resolve unmatched biometric punches | [partial] — unmatched queue is API-only where implemented, no screen (docs/system/CURRENT-STATE.md) |
 | Monitor CrossChex sync | [partial] — status API only where implemented, no screen (docs/system/CURRENT-STATE.md) |
 | Monitor the CrossChex 5-year notice / 6-year expiry and archive reconciliation | [not built] |
@@ -202,6 +205,7 @@ General rules for every printable form:
 |------|----------|------------|----------------|
 | **CS Form No. 212 (Revised 2025)** — Personal Data Sheet, with Work Experience Sheet attachment | Appointments, promotions, 201 file | Employee (own), HR (any) | [exists] `printTemplates.generatePDSForm`. Verify page breaks, all 4 pages, Work Experience Sheet [to confirm]. |
 | **CS Form No. 48** — Daily Time Record | Monthly attendance, payroll basis, COA audit | Employee (own), HR, Supervisor (own dept) | [exists] `DTRView.jsx`. Must show both halves (1st–15th / 16th–end) as on the official form, the certification and verification signature blocks, undertime totals, and use FaceDeep 3 punches once §7.1 ships. |
+| **CS Form No. 6 (Revised 2020)** — Application for Leave, with Instructions and Requirements | Leave filing and approval | Employee (own), HR, Supervisor (own dept) | [exists] `leaveForm.js` (A4, 2 pages; items 1–7.D, with 7.A–7.D filled once HR acts). |
 | **Payslip** | Per pay period | Employee (own) [to confirm], Payroll | [exists] `Payslip.jsx`. Layout per PCGG Accounting's current payslip [to confirm]. |
 | **SALN** — CSC-prescribed form (as revised) | Annual filing | — | Retired; existing records are preserved but inaccessible through the application. Official print form not built. |
 | **Authority to Travel / O.B. Slip** (PCGG internal format) | Official business outside office | Employee, approver | [partial] — confirm PCGG's current template [to confirm]. |

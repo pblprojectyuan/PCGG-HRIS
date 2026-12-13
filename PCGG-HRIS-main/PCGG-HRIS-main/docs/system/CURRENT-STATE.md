@@ -51,11 +51,16 @@ describe only THIS checkout. Keep it updated as state changes.
 
 ## Leave applications (CS Form No. 6, Revised 2020)
 
-- **Spec deviation (client requirement, approved by the project owner
-  2026-12-14):** `docs/setup/AGENTS.md` §6 still says leave/CTO balances are
-  owned by HRDD and "HRIS does not create leave applications", and `PRODUCT.md`
-  lists leave balances as HRDD-owned. This checkout makes HRIS the leave system of
-  record. The canonical spec must be updated in the 3.2 working tree and synced.
+- **Spec change (client requirement, approved by the project owner
+  2026-12-14):** HRIS is now the leave system of record. `docs/setup/AGENTS.md`
+  (§1 systems of record, §3 contexts, §6 schema invariants), `docs/product/PRODUCT.md`
+  (roles and forms table) and `docs/api/openapi.yaml` (`/leave/*`) were changed in
+  this checkout to say so. **Action needed:** make the same edits in the canonical
+  3.2 working tree. Until then, do not run `scripts/sync-spec.sh` here (it would
+  restore "HRIS does not create leave applications"), and conformance check 12 will
+  report drift once the canonical checkout is reachable. The same change also fixed
+  three unquoted `description: Roles: …` lines that made `openapi.yaml` invalid YAML
+  and added the missing `RateLimited` response component.
 - Module: `server/modules/leave/leave-rules.js` (form rules),
   `leave-application-service.js`, `server/routes/leave.js` (`/api/leave/*`),
   migration `add-leave-applications.sql`, UI `src/pages/leave/LeaveApplications.jsx`,

@@ -2036,7 +2036,7 @@ paths:
     get:
       operationId: listEmploymentActions
       summary: List offboarding and promotion actions
-      description: Roles: HR_ROLES (Super Administrator and HR Administrator).
+      description: 'Roles: HR_ROLES (Super Administrator and HR Administrator).'
       tags: [core-hr]
       x-context: core-hr
       security: [{ bearerAuth: [] }]
@@ -2082,7 +2082,7 @@ paths:
     put:
       operationId: updateOffboardingChecklist
       summary: Update offboarding checklist items
-      description: Roles: HR_ROLES.
+      description: 'Roles: HR_ROLES.'
       tags: [core-hr]
       x-context: core-hr
       security: [{ bearerAuth: [] }]
@@ -2107,7 +2107,7 @@ paths:
     post:
       operationId: cancelEmploymentAction
       summary: Cancel a scheduled action
-      description: Roles: HR_ROLES; completed actions cannot be cancelled.
+      description: 'Roles: HR_ROLES; completed actions cannot be cancelled.'
       tags: [core-hr]
       x-context: core-hr
       security: [{ bearerAuth: [] }]
@@ -3399,3 +3399,13 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
           example: { error: 'An internal server error occurred.', code: INTERNAL }
+    RateLimited:
+      description: Shared client/resource request budget exceeded (code RATE_LIMITED); includes Retry-After.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: 'Too many requests. Please try again later.', code: RATE_LIMITED }

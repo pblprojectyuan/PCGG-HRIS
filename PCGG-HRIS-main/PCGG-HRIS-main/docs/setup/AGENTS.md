@@ -177,7 +177,8 @@ Browser  ->  src/utils/api.js (fetch wrapper, token, 401 handling)
 | **Attendance punches** (FaceDeep 3 face/card/PIN check-ins) | **Anviz CrossChex Cloud** — devices upload there first | A **copy**, pulled/pushed in via §7.1. If HRIS attendance data is lost or disputed, it is rebuilt by re-pulling from CrossChex for the affected window. CrossChex keeps records for **6 years** (notice at 5 years); after that the HRIS copy is the only copy and must be kept until NAP authorises disposal (§5 "Records retention & disposal"). |
 | Daily attendance rows (time in/out, status) | Derived in HRIS from the CrossChex punches + shifts/WFH rules | Stored in `attendance`; can be recomputed from punches. **Approved DTR corrections are not in CrossChex** — they exist only in PostgreSQL and must be preserved on any rebuild. |
 | Everything else — employees + PDS, users/roles/MFA, org structure, plantilla, salary grades, payroll, deductions/earnings, overtime, pass slips, shift changes, DTR corrections, SALN, licenses, documents, cases, training, announcements, audit trail | **PostgreSQL** | The **only** copy. CrossChex Cloud holds none of this (its API exposes only authentication and attendance records). Losing it means losing the data. |
-| Leave/CTO balances | HRDD system | Copy, written by the HRDD webhook (§6). |
+| Leave applications (CS Form No. 6), VL/SL leave credits and the credit ledger | **PostgreSQL (HRIS)** | The **only** copy and the system of record. HRIS creates, certifies, approves and cancels leave and deducts VL/SL credits (§6 "Schema invariants"). HRDD may still push balances and externally decided leave records (§6); a balance push overwrites the current VL/SL figures. |
+| CTO balances | HRDD system | Copy, written by the HRDD webhook (§6). |
 
 Consequences:
 
@@ -258,7 +259,7 @@ The backend is organised by HR domain, not by technical layer. Each folder under
 | Core HR | `modules/core-hr` | `employees` (+ `pds` JSONB), `departments`, `divisions`, `sub_units`, `plantilla_positions`, `employment_types`, `employment_history`, employment actions, `positions` | `/api/employees`, `/api/departments`, `/api/divisions`, `/api/sub-units`, `/api/plantilla`, `/api/organization`, `/api/positions` (read-only legacy lookup), `/api/employment-types`, `/api/employment-history`, `/api/employment-actions` |
 | Attendance & Time | `modules/attendance` | attendance logs, shifts/templates/assignments, shift changes, overtime, pass slips, DTR corrections, holidays (Philippine calendar auto-generated for the current + next two years), biometric imports | `/api/attendance`, `/api/shifts`, `/api/shift-changes`, `/api/overtime`, `/api/pass-slips`, `/api/dtr-corrections`, `/api/holidays`, `/api/biometric-import` |
 | Compensation & Payroll | `modules/compensation` + `src/modules/compensation` | payroll records/archives, adjustments, salary grades, deductions, earnings, tax distributions | `/api/payroll`, `/api/payroll-adjustments`, `/api/salary-grades`, `/api/deductions`, `/api/earnings`, `/api/tax-distributions` |
-| Leave (balances only) | `modules/leave` | leave/CTO balances synced from HRDD | consumed via `/api/employees`, written by `/api/integrations/hrdd/*` |
+| Leave | `modules/leave` | `leave_requests` (CS Form No. 6 applications, supporting documents, HR action), `leave_credit_ledger`, VL/SL `leave_balances`; CTO balances remain synced from HRDD | `/api/leave`; balances also consumed via `/api/employees`; HRDD pushes via `/api/integrations/hrdd/*` |
 | Learning & Development | `modules/learning-development` | read-only overview of `employees.pds` L&D entries (legacy `training_records` retained, unused) | `/api/training` |
 | Compliance & Records | (routes only today) | `documents`, `saln`, `licenses` + lookups, `administrative_cases` | `/api/documents`, `/api/saln`, `/api/licenses`, `/api/license-types`, `/api/issuing-authorities`, `/api/administrative-cases` |
 | Communications | (routes only today) | `announcements` | `/api/announcements` |
@@ -709,8 +710,19 @@ Rules for the system:
   `Sub Unit N - Description`.
 - The legacy free-text `employees.department` is kept in sync on department rename
   for reports; new code should join on the id columns, not the text.
-- Leave/CTO balances are **owned by HRDD** and only written by the HRDD webhook
-  handlers; HRIS does not create leave applications.
+- **HRIS creates leave applications** (CS Form No. 6, Revised 2020) and is the system of
+  record for them. Rules live in `modules/leave/leave-rules.js`; filing, documents,
+  review (`HR_ROLES`; no self-review, and a Super Administrator's leave needs an HR
+  Administrator), cancellation and the VL/SL deduction run in
+  `leave-application-service` — every credit change in one transaction with a
+  `leave_credit_ledger` entry and an audit entry. Approved dated leave feeds the
+  attendance clock-in block and payroll LWOP (`GET /api/leave/payroll-records`).
+  Leave documents are visible only to the employee concerned and HR. Leave is archived
+  or cancelled, never deleted. CTO balances remain **owned by HRDD** and are written
+  only by the HRDD webhook handlers; HRDD may also still push VL/SL balances and
+  externally decided leave records (`external_leave_records`, merged into payroll
+  alongside HRIS leave) — agree with HRDD which system sends VL/SL balances, because
+  a push overwrites HRIS deductions.
 
 ### Data environments: dummy now, real employees later
 
