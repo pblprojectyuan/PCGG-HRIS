@@ -106,6 +106,7 @@ const STARTUP_MIGRATIONS = [
   'add-attendance-date-index.sql',    // date-window reads; must run AFTER add-archive-columns.sql
   'add-attendance-remarks.sql',
   'add-attendance-simulation.sql',
+  'publish-attendance-simulation.sql',
   'add-holiday-auto-calendar.sql',    // calendar_key / is_auto_generated for the generated PH holiday calendar
   'add-administrative-case-types.sql', // administrative_case_types lookup + administrative_cases.case_type_id
   'link-licenses-to-pds-eligibility.sql', // stable PDS eligibility IDs and renewal metadata link

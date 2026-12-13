@@ -1,6 +1,8 @@
+const { randomBytes } = require('node:crypto');
+const { determineStatus } = require('./time-clock-policy');
 const DAY_MS = 86_400_000;
 const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
-const SESSION_COLUMNS = `id, emp_id, mode, is_simulated, duration_minutes,
+const SESSION_COLUMNS = `id, emp_id, mode, is_simulated, affects_attendance, duration_minutes,
   to_char(effective_time_in AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS effective_time_in,
   to_char(effective_time_out AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS effective_time_out,
   to_char(actual_time_in AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS actual_time_in,
@@ -38,6 +40,16 @@ function manilaDate(value) {
   return new Date(value.getTime() + MANILA_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+function attendanceDates(timeIn, timeOut) {
+  const first = dateStart(manilaDate(new Date(timeIn)));
+  const lastInstant = timeOut ? Math.max(Date.parse(timeIn), Date.parse(timeOut) - 1) : Date.parse(timeIn);
+  const last = dateStart(manilaDate(new Date(lastInstant)));
+  if ((last - first) / DAY_MS >= 31) throw simulationError('A published simulation session may span at most 31 Manila dates.', 413);
+  const dates = [];
+  for (let day = first; day <= last; day += DAY_MS) dates.push(manilaDate(new Date(day)));
+  return dates;
+}
+
 function sessionView(row, today) {
   const start = new Date(row.effective_time_in);
   const end = row.effective_time_out ? new Date(row.effective_time_out) : null;
@@ -53,6 +65,69 @@ function sessionView(row, today) {
 }
 
 function createAttendanceSimulationService(pool, now = () => new Date()) {
+  async function syncAttendance(empId, dates, client) {
+    const days = [...new Set(dates)].sort();
+    for (const date of days) {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`crosschex|${empId}|${date}`]);
+    }
+    for (const date of days) {
+      const start = dateStart(date);
+      const end = start + DAY_MS;
+      const result = await client.query(`SELECT ${SESSION_COLUMNS} FROM attendance_simulation_sessions
+        WHERE emp_id = $1 AND affects_attendance AND archived_at IS NULL
+          AND effective_time_in < $3::timestamptz
+          AND (effective_time_out IS NULL OR effective_time_out > $2::timestamptz
+            OR (effective_time_out = effective_time_in AND effective_time_in >= $2::timestamptz))
+        ORDER BY effective_time_in, id LIMIT 101`,
+      [empId, new Date(start).toISOString(), new Date(end).toISOString()]);
+      if (result.rows.length > 100) throw simulationError('More than 100 published simulation sessions on a date. Reset simulation first.', 413);
+      const existing = await client.query(`SELECT id, is_simulated FROM attendance
+        WHERE emp_id = $1 AND date = $2::date AND archived_at IS NULL ORDER BY id LIMIT 2 FOR UPDATE`, [empId, date]);
+      const record = existing.rows[0];
+      if (result.rows.length && (existing.rows.length > 1 || (record && !record.is_simulated))) {
+        throw simulationError(`Real attendance already exists for ${date}. Simulation cannot overwrite it; choose another date or ask HR to review it.`, 409);
+      }
+      const simulated = existing.rows.find(row => row.is_simulated);
+      if (simulated) {
+        const corrections = await client.query(`SELECT id FROM dtr_corrections
+          WHERE attendance_id = $1 AND archived_at IS NULL LIMIT 1`, [simulated.id]);
+        if (corrections.rows.length) throw simulationError(`Attendance for ${date} has DTR corrections. Ask HR to review them before changing simulation.`, 409);
+      }
+      if (!result.rows.length) {
+        if (simulated) {
+          await client.query(`UPDATE attendance SET archived_at = NOW(), archived_by = $2
+            WHERE id = $1 AND emp_id = $2 AND is_simulated AND archived_at IS NULL`, [simulated.id, empId]);
+        }
+        continue;
+      }
+      const sessions = result.rows;
+      const first = Math.min(...sessions.map(row => Math.max(Date.parse(row.effective_time_in), start)));
+      const last = sessions.some(row => !row.effective_time_out) ? null :
+        Math.max(...sessions.map(row => Math.min(Date.parse(row.effective_time_out), end)));
+      const timeIn = new Date(first + MANILA_OFFSET_MS).toISOString().slice(11, 19);
+      const timeOut = last === null ? null : last === end ? '24:00:00' :
+        new Date(last + MANILA_OFFSET_MS).toISOString().slice(11, 19);
+      const minutes = sessions.reduce((total, row) => total + (row.effective_time_out ?
+        Math.max(0, Math.min(Date.parse(row.effective_time_out), end) -
+          Math.max(Date.parse(row.effective_time_in), start)) / 60_000 : 0), 0);
+      const shift = await client.query(`SELECT st.time_in, st.shift_type FROM employee_shifts es
+        JOIN shift_templates st ON st.id = es.shift_id
+        WHERE es.emp_id = $1 AND es.archived_at IS NULL AND st.archived_at IS NULL AND st.is_active
+          AND es.effective_date <= $2::date AND (es.end_date IS NULL OR es.end_date >= $2::date)
+        ORDER BY es.effective_date DESC, es.id DESC LIMIT 1`, [empId, date]);
+      const status = determineStatus(timeIn, shift.rows[0]);
+      const written = record ? await client.query(`UPDATE attendance
+        SET time_in = $1, time_out = $2, status = $3, simulation_minutes = $4
+        WHERE id = $5 AND emp_id = $6 AND is_simulated AND archived_at IS NULL RETURNING id`,
+      [timeIn, timeOut, status, minutes, record.id, empId]) :
+        await client.query(`INSERT INTO attendance
+          (log_id, emp_id, date, time_in, time_out, status, source, is_simulated, simulation_minutes)
+          VALUES ($1, $2, $3::date, $4, $5, $6, 'Admin Simulation', TRUE, $7) RETURNING id`,
+        [`SIM${randomBytes(8).toString('hex')}`, empId, date, timeIn, timeOut, status, minutes]);
+      if (!written.rows.length) throw simulationError('Attendance changed. Refresh and try again.', 409);
+    }
+  }
+
   async function getState(empId, mode = 'regular', selectedDate, db = pool) {
     validMode(mode);
     const actual = now();
@@ -101,6 +176,7 @@ function createAttendanceSimulationService(pool, now = () => new Date()) {
         FROM attendance_simulation_sessions
         WHERE emp_id = $1 AND effective_time_out IS NULL AND archived_at IS NULL FOR UPDATE`, [empId]);
       let result;
+      let dates;
       if (action === 'in') {
         if (active.rows.length) throw simulationError('You already have an open simulation session.', 409);
         const overlap = await client.query(`SELECT id FROM attendance_simulation_sessions
@@ -108,9 +184,10 @@ function createAttendanceSimulationService(pool, now = () => new Date()) {
         [empId, effective.toISOString()]);
         if (overlap.rows.length) throw simulationError('Simulation clock-in must be at or after the previous clock-out.');
         result = await client.query(`INSERT INTO attendance_simulation_sessions
-          (emp_id, mode, effective_time_in, actual_time_in)
-          VALUES ($1, $2, $3, $4) RETURNING id`,
+          (emp_id, mode, effective_time_in, actual_time_in, affects_attendance)
+          VALUES ($1, $2, $3, $4, TRUE) RETURNING id`,
         [empId, mode, effective.toISOString(), actual.toISOString()]);
+        dates = attendanceDates(effective.toISOString(), null);
       } else {
         const open = active.rows[0];
         if (!open) throw simulationError('Time in before timing out of simulation.');
@@ -119,16 +196,19 @@ function createAttendanceSimulationService(pool, now = () => new Date()) {
           throw simulationError('Effective time out must be at or after effective time in.');
         }
         result = await client.query(`UPDATE attendance_simulation_sessions
-          SET effective_time_out = $1, actual_time_out = $2
+          SET effective_time_out = $1, actual_time_out = $2, affects_attendance = TRUE
           WHERE id = $3 AND emp_id = $4 AND effective_time_out IS NULL AND archived_at IS NULL RETURNING id`,
         [effective.toISOString(), actual.toISOString(), open.id, empId]);
+        dates = attendanceDates(open.effective_time_in, effective.toISOString());
       }
       if (!result.rows[0]) throw simulationError('Simulation session changed. Refresh and try again.', 409);
+      await syncAttendance(empId, dates, client);
       await client.query(`INSERT INTO audit_trail
         (emp_id, action, entity_type, entity_id, details, performed_by, created_at)
         VALUES ($1, $2, 'attendance_simulation', $3, $4, $1, NOW())`,
       [empId, `ATTENDANCE_SIMULATION_${action.toUpperCase()}`, String(result.rows[0].id),
-        JSON.stringify({ mode, effective_timestamp: effective.toISOString(), actual_timestamp: actual.toISOString(), is_simulated: true })]);
+        JSON.stringify({ mode, effective_timestamp: effective.toISOString(), actual_timestamp: actual.toISOString(),
+          is_simulated: true, attendance_dates: dates })]);
       const state = await getState(empId, mode, manilaDate(effective), client);
       await client.query('COMMIT');
       return state;
@@ -163,6 +243,8 @@ function createAttendanceSimulationService(pool, now = () => new Date()) {
       const previous = existing.rows[0];
       if (!previous) throw simulationError('Simulation session not found in this clock.', 404);
       if (previous.effective_time_out && !end) throw simulationError('A completed simulation session cannot be reopened.');
+      const dates = [...attendanceDates(start.toISOString(), end?.toISOString()),
+        ...(previous.affects_attendance ? attendanceDates(previous.effective_time_in, previous.effective_time_out) : [])];
       const overlap = await client.query(`SELECT id FROM attendance_simulation_sessions
         WHERE emp_id = $1 AND id <> $2 AND archived_at IS NULL
           AND effective_time_in < COALESCE($4::timestamptz, 'infinity'::timestamptz)
@@ -170,18 +252,19 @@ function createAttendanceSimulationService(pool, now = () => new Date()) {
       [empId, id, start.toISOString(), end ? end.toISOString() : null]);
       if (overlap.rows.length) throw simulationError('Edited times overlap another simulation session.', 409);
       const result = await client.query(`UPDATE attendance_simulation_sessions
-        SET effective_time_in = $1, effective_time_out = $2,
+        SET effective_time_in = $1, effective_time_out = $2, affects_attendance = TRUE,
           actual_time_out = CASE WHEN $2::timestamptz IS NULL THEN NULL ELSE COALESCE(actual_time_out, $3::timestamptz) END
         WHERE id = $4 AND emp_id = $5 AND mode = $6 AND archived_at IS NULL RETURNING id`,
       [start.toISOString(), end ? end.toISOString() : null, actual.toISOString(), id, empId, mode]);
       if (!result.rows[0]) throw simulationError('Simulation session changed. Refresh and try again.', 409);
+      await syncAttendance(empId, dates, client);
       await client.query(`INSERT INTO audit_trail
         (emp_id, action, entity_type, entity_id, details, performed_by, created_at)
         VALUES ($1, 'ATTENDANCE_SIMULATION_EDIT', 'attendance_simulation', $2, $3, $1, NOW())`,
       [empId, String(id), JSON.stringify({
         before: { effective_time_in: previous.effective_time_in, effective_time_out: previous.effective_time_out },
         after: { effective_time_in: start.toISOString(), effective_time_out: end ? end.toISOString() : null },
-        actual_timestamp: actual.toISOString(), is_simulated: true,
+        actual_timestamp: actual.toISOString(), is_simulated: true, attendance_dates: [...new Set(dates)],
       })]);
       const state = await getState(empId, mode, manilaDate(start), client);
       await client.query('COMMIT');
@@ -207,16 +290,21 @@ function createAttendanceSimulationService(pool, now = () => new Date()) {
       await client.query('BEGIN');
       await client.query("SET LOCAL lock_timeout = '5s'");
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`attendance-simulation|${empId}`]);
+      const linked = await client.query(`SELECT date::text AS date FROM attendance
+        WHERE emp_id = $1 AND is_simulated AND archived_at IS NULL ORDER BY date LIMIT 5001`, [empId]);
+      if (linked.rows.length > 5000) throw simulationError('More than 5000 linked attendance dates. Ask HR to archive a smaller date range.', 413);
       const result = await client.query(`WITH archived AS (
         UPDATE attendance_simulation_sessions SET archived_at = NOW(), archived_by = $1
         WHERE emp_id = $1 AND archived_at IS NULL RETURNING id
       ) SELECT COUNT(*)::int AS count FROM archived`, [empId]);
       const resetCount = result.rows[0].count;
+      await syncAttendance(empId, linked.rows.map(row => row.date), client);
       await client.query(`INSERT INTO audit_trail
         (emp_id, action, entity_type, entity_id, details, performed_by, created_at)
         VALUES ($1, 'ATTENDANCE_SIMULATION_RESET', 'attendance_simulation', $1, $2, $1, NOW())`,
       [empId, JSON.stringify({ reset_count: resetCount, modes: ['regular', 'wfh'],
-        actual_timestamp: actual.toISOString(), is_simulated: true })]);
+        actual_timestamp: actual.toISOString(), is_simulated: true,
+        attendance_dates: linked.rows.map(row => row.date) })]);
       const state = await getState(empId, mode, date, client);
       await client.query('COMMIT');
       return { ...state, resetCount };

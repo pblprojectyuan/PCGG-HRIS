@@ -128,7 +128,7 @@ export default function TimeClock({ wfh = false }) {
 
   const handleResetSimulation = () => showConfirm({
     title: 'Reset Simulation',
-    message: 'Archive all your Regular and WFH simulation sessions, including open sessions? Live attendance and payroll will not change.',
+    message: 'Archive all your Regular and WFH simulation sessions and their linked real attendance rows, including open sessions? Future payroll previews will change. Ordinary attendance and existing payroll records are not changed.',
     confirmLabel: 'Reset Test Logs',
     onConfirm: async () => {
       setClocking(true)
@@ -159,7 +159,10 @@ export default function TimeClock({ wfh = false }) {
   }
 
   const handleSaveSession = async session => {
-    const edit = sessionEdits[session.id]
+    const edit = sessionEdits[session.id] || {
+      timeIn: timestampInput(session.effective_time_in),
+      timeOut: timestampInput(session.effective_time_out),
+    }
     if (!edit?.timeIn) {
       showError('Select the simulation time in before saving.')
       return
@@ -224,7 +227,9 @@ export default function TimeClock({ wfh = false }) {
             ? status?.dailyDebug ? 'WFH day restriction is temporarily disabled' : 'Time in and time out on Fridays when working from home'
             : 'Record time in and time out for your regular attendance'} (Asia/Manila)</p>
         </div>
-        <Link to="/attendance" className="btn btn-secondary">
+        <Link to={simulationEnabled && (status?.record?.date || simulationDate)
+          ? `/attendance?month=${(status?.record?.date || simulationDate).slice(0, 7)}&emp_id=${encodeURIComponent(user.emp_id)}`
+          : '/attendance'} className="btn btn-secondary">
           View Attendance Log
         </Link>
       </div>
@@ -255,8 +260,9 @@ export default function TimeClock({ wfh = false }) {
                   </label>
                 </div>
                 <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
-                  Test sessions are stored separately and never affect live attendance or payroll.
-                  Actual action timestamps are retained. Uncheck to return to live clocking.
+                  Admin simulation writes real attendance used by Attendance Log, reports and future payroll previews.
+                  Actual action timestamps are retained. Existing payroll records are not recalculated.
+                  Older isolated logs are published when you save or clock them out.
                 </p>
                 <button type="button" className="btn btn-secondary" disabled={clocking}
                   onClick={handleResetSimulation}>Reset Simulation</button>
@@ -398,7 +404,8 @@ export default function TimeClock({ wfh = false }) {
                       <tbody>
                         {(status.sessions || []).map(session => (
                           <tr key={session.id}>
-                            <td><span className="badge badge-warning">SIMULATED</span></td>
+                            <td><span className="badge badge-warning">SIMULATED</span>
+                              <div>{session.affects_attendance ? 'REAL ATTENDANCE' : 'Save to publish'}</div></td>
                             <td>
                               <input type="datetime-local" aria-label={`Time In for simulation session ${session.id}`}
                                 value={sessionEdits[session.id]?.timeIn ?? timestampInput(session.effective_time_in)}
@@ -415,7 +422,7 @@ export default function TimeClock({ wfh = false }) {
                             <td>
                               <button type="button" className="btn btn-secondary"
                                 aria-label={`Save simulation session ${session.id}`}
-                                disabled={clocking || Boolean(loadError) || !sessionEdits[session.id]?.timeIn}
+                                disabled={clocking || Boolean(loadError) || (session.affects_attendance && !sessionEdits[session.id]?.timeIn)}
                                 onClick={() => handleSaveSession(session)}>Save</button>
                             </td>
                           </tr>

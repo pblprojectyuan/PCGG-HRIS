@@ -66,7 +66,12 @@ export function analyzeAttendance(attendanceRecord, shift = null) {
 
     // Undertime: total net hours worked is less than required
     if (timeIn != null && timeOut != null) {
-      const workedMinutes = timeOut - timeIn - BREAK_MINS
+      const workedMinutes = attendanceRecord.is_simulated
+        ? Number(attendanceRecord.simulation_minutes)
+        : timeOut - timeIn - BREAK_MINS
+      if (!Number.isFinite(workedMinutes) || (attendanceRecord.is_simulated && attendanceRecord.simulation_minutes == null)) {
+        throw new Error('Published simulation attendance must include confirmed duration minutes.')
+      }
       if (workedMinutes < REQUIRED_MINS) {
         undertimeMinutes = REQUIRED_MINS - workedMinutes
       }

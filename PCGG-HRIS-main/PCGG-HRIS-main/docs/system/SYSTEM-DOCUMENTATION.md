@@ -561,17 +561,29 @@ and overnight clock-out. Only one test session can remain open across both
 clocks. Older open test sessions display `INCOMPLETE` until closed.
 The simulation log preserves effective and actual server timestamps, labels
 all entries `SIMULATED`, and splits confirmed duration across Manila dates.
-Test sessions are stored separately from live attendance and never feed payroll.
+Admin simulation punches now also write one real attendance row per employee/day,
+tagged `SIMULATED`, visible in Attendance Log, reports and subsequent payroll
+previews. Split sessions are aggregated without counting break gaps; overnight
+work is split at Manila midnight (a daily end at midnight displays `24:00:00`).
+Existing ordinary attendance and active DTR corrections block publication, rather
+than being overwritten. Existing payroll records are not recalculated.
 Unchecking the checkbox returns to the normal server-timed clock immediately.
+Earlier isolated simulation sessions remain unpublished until saved or clocked out.
 Saved Simulation Log rows have editable Time In/Time Out fields and a **Save**
 button. Saving recalculates durations, retains original actual punch timestamps,
 and writes an audit entry. Time-out must not precede time-in, and edits cannot
 overlap other test sessions. Closed sessions cannot be reopened by clearing
-time-out; supplying time-out for an open test session closes it.
+time-out; supplying time-out for an open test session closes it. Saving also
+synchronizes real daily attendance and cleans up the previous date when moving a
+session. A published session may span at most 31 Manila dates, with at most 100
+sessions across both modes per date.
 To rerun an earlier test date/time, select **Reset Simulation** and confirm
 **Reset Test Logs**. This archives all your Regular and WFH test sessions,
-including open sessions, and resets simulation totals. Original timestamps
-remain stored and the reset is audited. Live attendance and payroll are unchanged.
+including open sessions, and resets simulation totals. Linked real simulation
+attendance rows are archived too, changing subsequent payroll previews.
+Original timestamps remain stored and the reset is audited. Ordinary attendance
+and existing payroll records are unchanged. Attendance with active DTR corrections
+must be reviewed before resetting; at most 5000 linked daily rows can be reset.
 
 HR can download the attendance CSV template, import records, and export the
 selected attendance view. The template columns are `emp_id,date,time_in,time_out,status,remarks`;

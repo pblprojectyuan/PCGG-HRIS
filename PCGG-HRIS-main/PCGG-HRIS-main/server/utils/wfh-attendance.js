@@ -2,6 +2,7 @@
  * WFH web time clock helpers (Asia/Manila).
  */
 const pool = require('../db');
+const { timeToMinutes, determineStatus } = require('../modules/attendance/time-clock-policy');
 
 const MANILA_TZ = 'Asia/Manila';
 const WFH_SOURCE = 'Web WFH (Friday)';
@@ -34,31 +35,6 @@ function getManilaTimeString(date = new Date()) {
 
 function isFridayManila(date = new Date()) {
   return getManilaParts(date).dayOfWeek === 5;
-}
-
-function timeToMinutes(timeStr) {
-  if (!timeStr) return null;
-  const [hours, minutes] = String(timeStr).substring(0, 5).split(':').map(Number);
-  if (Number.isNaN(hours) || Number.isNaN(minutes)) return null;
-  return hours * 60 + minutes;
-}
-
-function determineStatus(timeIn, shift) {
-  const inMins = timeToMinutes(timeIn);
-  if (inMins == null) return 'Present';
-
-  const isFlexi = shift?.shift_type === 'FLEXI';
-
-  if (isFlexi) {
-    const cutoffStr = shift?.time_in || '10:00';
-    const cutoff = timeToMinutes(cutoffStr);
-    return inMins > cutoff ? 'Late' : 'Present';
-  }
-
-  const officialStr = shift?.time_in || '08:00';
-  const official = timeToMinutes(officialStr);
-  const GRACE = 10;
-  return inMins > official + GRACE ? 'Late' : 'Present';
 }
 
 async function getCurrentShift(empId) {

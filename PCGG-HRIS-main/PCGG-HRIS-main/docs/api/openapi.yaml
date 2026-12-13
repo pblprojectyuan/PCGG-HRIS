@@ -80,7 +80,9 @@ paths:
         Super Administrator and HR Administrator only. Archives all non-archived
         test sessions belonging to the signed-in administrator, across Regular
         and WFH, including open sessions. Retains timestamps and writes an audit
-        entry. Does not delete records or change live attendance or payroll.
+        entry. Also archives linked Admin Simulation daily attendance rows.
+        Ordinary attendance is never overwritten or archived. Future payroll
+        previews reflect the reset; existing payroll records are not recalculated.
         Returns refreshed simulation state with resetCount (number archived).
       security:
         - bearerAuth: []
@@ -98,6 +100,8 @@ paths:
         '400': { description: Invalid mode or date }
         '401': { description: Authentication required }
         '403': { description: Administrator role required }
+        '409': { description: Linked attendance has active DTR corrections }
+        '413': { description: More than 5000 linked daily attendance rows }
         '503': { description: Temporary database capacity exhaustion }
         '500': { description: Internal server error }
   /attendance/simulation/sessions/{id}:
@@ -112,7 +116,11 @@ paths:
         test sessions. Closed sessions cannot be reopened by clearing time-out.
         Original actual punch timestamps are preserved. Adding time-out to an
         open session records the current server time as its actual time-out.
-        Every edit is audited; live attendance and payroll remain unchanged.
+        Every edit is audited and synchronizes daily real attendance. These rows
+        appear in Attendance Log, reports and subsequent payroll previews.
+        Existing ordinary attendance and active DTR corrections block publication.
+        One session may span at most 31 Manila dates; daily totals include at
+        most 100 published sessions across both clock modes.
       security:
         - bearerAuth: []
       parameters:
@@ -138,17 +146,18 @@ paths:
         '403': { description: Administrator role required }
         '404': { description: Own session not found in this clock mode }
         '409': { description: Overlapping test sessions or concurrent change }
-        '413': { description: More than 100 sessions on the selected date }
+        '413': { description: Session spans over 31 dates or daily session limit exceeded }
         '503': { description: Temporary database capacity exhaustion }
         '500': { description: Internal server error }
   /attendance/simulation/today:
     get:
       operationId: getAttendanceSimulation
-      summary: Read the signed-in administrator's isolated test attendance
+      summary: Read the signed-in administrator's simulation attendance
       x-context: attendance
       description: |
-        Super Administrator and HR Administrator only. Simulation records are
-        separate from live attendance and payroll. Returns at most 100 sessions
+        Super Administrator and HR Administrator only. New punches and saved-time
+        edits also publish daily real attendance; earlier isolated sessions remain
+        unpublished until punched out or edited. Returns at most 100 sessions
         overlapping a Manila calendar date, the open session (if any), and
         confirmed duration for that date. Older open sessions show INCOMPLETE.
       security:
@@ -171,14 +180,17 @@ paths:
   /attendance/simulation/clock-in:
     post:
       operationId: simulateAttendanceClockIn
-      summary: Open an isolated simulated session
+      summary: Open a simulated session and publish real attendance
       x-context: attendance
       description: |
         Super Administrator and HR Administrator only. Employee identity comes
         from the authenticated principal. Requires effective_timestamp with an
         explicit UTC offset; actual_time_in is always server-generated.
         No shift-hour or weekday restrictions. Only one open test session per
-        employee across both modes; live attendance is unaffected.
+        employee across both modes. Atomically publishes one daily attendance row
+        tagged Admin Simulation (is_simulated=true, simulation_minutes=confirmed
+        minutes). Status uses the normal assigned-shift policy. Cannot overwrite
+        ordinary attendance or attendance with active DTR corrections.
       security:
         - bearerAuth: []
       requestBody:
@@ -196,18 +208,25 @@ paths:
         '400': { description: Invalid timestamp or overlapping session }
         '401': { description: Authentication required }
         '403': { description: Administrator role required }
-        '409': { description: Open session already exists }
+        '409': { description: Open session exists or real attendance conflicts }
+        '413': { description: More than 100 published sessions on the date }
+        '503': { description: Temporary database capacity exhaustion }
         '500': { description: Internal server error }
   /attendance/simulation/clock-out:
     post:
       operationId: simulateAttendanceClockOut
-      summary: Close an isolated simulated session
+      summary: Close a simulated session and update real attendance
       x-context: attendance
       description: |
         Super Administrator and HR Administrator only. Uses the same request
         shape as simulated clock-in. Effective clock-out must be at or after
         effective clock-in; equal timestamps and overnight sessions are valid.
         Actual clock-out is server-generated. Repeated clock-out is rejected.
+        Aggregates split sessions into one daily real attendance row and splits
+        overnight work at Manila midnight. Session duration is capped at 31 dates.
+        The daily clock envelope displays 24:00:00 for an end at midnight;
+        simulation_minutes records confirmed minutes without counting break gaps.
+        Rows feed Attendance Log, reports and subsequent payroll previews.
       security:
         - bearerAuth: []
       requestBody:
@@ -225,7 +244,9 @@ paths:
         '400': { description: Missing clock-in or invalid timestamp ordering }
         '401': { description: Authentication required }
         '403': { description: Administrator role required }
-        '409': { description: Session changed or belongs to another mode }
+        '409': { description: Session changed, mode mismatch or real attendance conflict }
+        '413': { description: Session spans over 31 dates or daily session limit exceeded }
+        '503': { description: Temporary database capacity exhaustion }
         '500': { description: Internal server error }
   /live-updates:
     get:

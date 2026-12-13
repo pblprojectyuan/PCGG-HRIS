@@ -36,7 +36,7 @@ beforeEach(() => {
   ])
 })
 afterEach(cleanup)
-const open = () => render(<ThemeProvider><MemoryRouter><AttendanceLog /></MemoryRouter></ThemeProvider>)
+const open = (initialEntries = ['/attendance']) => render(<ThemeProvider><MemoryRouter initialEntries={initialEntries}><AttendanceLog /></MemoryRouter></ThemeProvider>)
 
 test.each(['Super Administrator', 'Employee'])('%s sees attendance without source or synthetic labels', async role => {
   auth.user.role = role
@@ -119,4 +119,19 @@ test('empty attendance leaves both period filters disabled without fetching all 
     expect(within(filter).getByRole('option').textContent).toBe('No attendance data')
   }
   expect(data.getAttendance).not.toHaveBeenCalled()
+})
+
+test('simulation attendance link selects its employee/month and displays real clock times and confirmed hours', async () => {
+  data.getAttendanceMonths.mockResolvedValue(['2026-12', '2026-11'])
+  data.getAttendance.mockResolvedValue([{ log_id: 'SIM-1', emp_id: 'SELF', date: '2026-11-22',
+    time_in: '08:00:00', time_out: '17:00:00', status: 'Present', source: 'Admin Simulation',
+    is_simulated: true, simulation_minutes: '360' }])
+  open(['/attendance?month=2026-11&emp_id=SELF'])
+  const row = (await screen.findByText('2026-11-22')).closest('tr')
+  expect(within(row).getByText('08:00:00')).toBeTruthy()
+  expect(within(row).getByText('17:00:00')).toBeTruthy()
+  expect(within(row).getByText('SIMULATED')).toBeTruthy()
+  expect(within(row).getByText('6.00 hours')).toBeTruthy()
+  expect(screen.getByRole('combobox', { name: 'Month' }).value).toBe('2026-11')
+  expect(data.getAttendance).toHaveBeenCalledWith({ emp_id: 'SELF', month: '2026-11' })
 })

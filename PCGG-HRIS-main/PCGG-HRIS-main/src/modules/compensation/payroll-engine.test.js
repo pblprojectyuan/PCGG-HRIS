@@ -18,6 +18,14 @@ describe('payroll calculation modules', () => {
     })).toEqual({ lateMinutes: 15, undertimeMinutes: 75 })
   })
 
+  test('flexi payroll uses confirmed simulation session minutes instead of the clock envelope or a second break deduction', () => {
+    const shift = { shift_type: 'FLEXI', time_in: '10:00', required_hours: 8, break_duration: 60 }
+    expect(analyzeAttendance({ time_in: '08:00', time_out: '17:00', is_simulated: true, simulation_minutes: '360' }, shift))
+      .toEqual({ lateMinutes: 0, undertimeMinutes: 120 })
+    expect(analyzeAttendance({ time_in: '08:00', time_out: '17:00', is_simulated: true, simulation_minutes: 540 }, shift))
+      .toEqual({ lateMinutes: 0, undertimeMinutes: 0 })
+  })
+
   test('computes casual daily-rate pay independently', () => {
     const result = computeCasualPayroll({
       emp_id: 'EMP-1',

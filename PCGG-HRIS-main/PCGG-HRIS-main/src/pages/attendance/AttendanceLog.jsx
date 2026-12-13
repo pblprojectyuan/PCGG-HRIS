@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
 import { CheckCircleIcon, ClockIcon, CalendarIcon } from '../../components/Icons'
@@ -28,13 +28,17 @@ export default function AttendanceLog() {
   const { getEmployees, getAttendance, getAttendanceMonths } = useData()
   const { user, isHR } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { modal, showAlert, showError } = useModal()
 
   const [employees, setEmployees] = useState([])
   const [records, setRecords] = useState([])
   const [availableMonths, setAvailableMonths] = useState([])
-  const [selectedEmpId, setSelectedEmpId] = useState(isHR() ? '' : user.emp_id)
-  const [selectedMonth, setSelectedMonth] = useState('')
+  const [selectedEmpId, setSelectedEmpId] = useState(isHR() ? searchParams.get('emp_id') || '' : user.emp_id)
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const month = searchParams.get('month') || ''
+    return /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : ''
+  })
   const [empSearch, setEmpSearch] = useState('')
   const [showSuggestions, setShowSuggestions] = useState(false)
   const searchRef = useRef(null)
@@ -57,7 +61,7 @@ export default function AttendanceLog() {
         setAvailableMonths(months)
         
         // Set default to most recent month
-        if (months.length > 0 && !selectedMonth) {
+        if (months.length > 0 && !months.includes(selectedMonth)) {
           setSelectedMonth(months[0])
         }
       } catch (err) { if (active) console.error('Load attendance error:', err) }
@@ -169,6 +173,7 @@ export default function AttendanceLog() {
   const present = records.filter(r => r.status === 'Present').length
   const late = records.filter(r => r.status === 'Late').length
   const absent = records.filter(r => r.status === 'Absent').length
+  const hasSimulationRecords = records.some(record => record.is_simulated)
   const selectedYear = selectedMonth.slice(0, 4)
   const availableYears = [...new Set(availableMonths.map(month => month.slice(0, 4)))].sort().reverse()
   const monthsInSelectedYear = availableMonths.filter(month => month.startsWith(`${selectedYear}-`)).sort()
@@ -356,6 +361,7 @@ export default function AttendanceLog() {
               <tr>
                 {isHR() && <th>Employee</th>}
                 <th>Date</th><th>Time In</th><th>Time Out</th><th>Status</th>
+                {hasSimulationRecords && <th>Confirmed Hours</th>}
               </tr>
             </thead>
             <tbody>
@@ -365,11 +371,13 @@ export default function AttendanceLog() {
                   <td>{r.date}</td>
                   <td>{r.time_in || <span className="text-muted">—</span>}</td>
                   <td>{r.time_out || <span className="text-muted">—</span>}</td>
-                  <td><span className={`badge badge-${r.status === 'Present' ? 'success' : r.status === 'Late' ? 'warning' : 'danger'}`}>{r.status}</span></td>
+                  <td><span className={`badge badge-${r.status === 'Present' ? 'success' : r.status === 'Late' ? 'warning' : 'danger'}`}>{r.status}</span>
+                    {r.is_simulated && <span className="badge badge-warning">SIMULATED</span>}</td>
+                  {hasSimulationRecords && <td>{r.is_simulated ? `${(Number(r.simulation_minutes) / 60).toFixed(2)} hours` : '—'}</td>}
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan={isHR() ? 5 : 4} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+                <tr><td colSpan={(isHR() ? 5 : 4) + Number(hasSimulationRecords)} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
                   No attendance records for this selection.
                 </td></tr>
               )}

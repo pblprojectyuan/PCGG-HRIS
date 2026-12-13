@@ -156,7 +156,7 @@ test('ordinary employees cannot see the simulation controls', async () => {
 test.each([false, true])('wfh=%s edits saved simulation log times and refreshes confirmed hours after Save', async wfh => {
   api.role = 'HR Administrator'
   const session = {
-    id: 7, mode: wfh ? 'wfh' : 'regular', is_simulated: true, status: 'CLOCKED_OUT', duration_minutes: 540,
+    id: 7, mode: wfh ? 'wfh' : 'regular', is_simulated: true, affects_attendance: true, status: 'CLOCKED_OUT', duration_minutes: 540,
     effective_time_in: '2026-11-22T00:00:00.000Z', effective_time_out: '2026-11-22T09:00:00.000Z',
     actual_time_in: '2026-11-22T03:45:00.000Z', actual_time_out: '2026-11-22T03:46:00.000Z',
   }
@@ -191,7 +191,7 @@ test.each([false, true])('wfh=%s edits saved simulation log times and refreshes 
 
 test.each([false, true])('wfh=%s confirms reset, clears old test logs and enables a fresh simulation', async wfh => {
   api.role = 'HR Administrator'
-  const session = { id: 7, status: 'CLOCKED_IN', is_simulated: true,
+  const session = { id: 7, status: 'CLOCKED_IN', is_simulated: true, affects_attendance: true,
     effective_time_in: '2026-11-22T00:00:00.000Z', effective_time_out: null,
     actual_time_in: '2026-11-22T03:45:00.000Z', actual_time_out: null }
   api.get.mockImplementation(async path => path.includes('/simulation/') ?
@@ -224,4 +224,26 @@ test.each([false, true])('wfh=%s confirms reset, clears old test logs and enable
   fireEvent.click(screen.getByRole('button', { name: 'Reset Test Logs' }))
   await screen.findByText('Simulation reset failed.')
   expect(screen.getByLabelText('Time In for simulation session 7').value).toBe('2026-11-22T08:00')
+})
+
+test('old isolated logs can be saved unchanged to publish real attendance', async () => {
+  api.role = 'HR Administrator'
+  const session = { id: 7, status: 'CLOCKED_OUT', is_simulated: true, affects_attendance: false,
+    date: '2026-11-22', effective_time_in: '2026-11-22T00:00:00.000Z',
+    effective_time_out: '2026-11-22T09:00:00.000Z' }
+  api.get.mockImplementation(async path => path.includes('/simulation/') ?
+    { ...ready(), record: session, sessions: [session] } : ready())
+  open(false)
+  fireEvent.click(await screen.findByRole('checkbox', { name: /Enable Simulation Mode/ }))
+  await screen.findByLabelText('Time In for simulation session 7')
+  expect(screen.getByRole('link', { name: 'View Attendance Log' }).getAttribute('href'))
+    .toBe('/attendance?month=2026-11&emp_id=SELF')
+  expect(screen.getByText(/Admin simulation writes real attendance/)).toBeTruthy()
+  api.put.mockResolvedValueOnce({ ...ready(), record: { ...session, affects_attendance: true },
+    sessions: [{ ...session, affects_attendance: true }] })
+  fireEvent.click(screen.getByRole('button', { name: 'Save simulation session 7' }))
+  await screen.findByText('REAL ATTENDANCE')
+  expect(api.put).toHaveBeenCalledWith('/attendance/simulation/sessions/7', {
+    mode: 'regular', effective_time_in: session.effective_time_in, effective_time_out: session.effective_time_out,
+  })
 })
