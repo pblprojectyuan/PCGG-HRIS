@@ -11,15 +11,16 @@ import { saveBlob } from '../../utils/download'
 import { useModal } from '../../components/AppModals'
 import useReconnectVersion from '../../hooks/useReconnectVersion'
 
-const csvColumns = ['emp_id', 'date', 'time_in', 'time_out', 'status', 'remarks']
+const csvTemplateColumns = ['emp_id', 'date', 'time_in', 'time_out']
+const csvExportColumns = [...csvTemplateColumns, 'status', 'remarks']
 
-function downloadCsv(filename, rows) {
+function downloadCsv(filename, rows, columns) {
   const cell = value => {
     let text = String(value ?? '')
     if (/^[\s]*[=+\-@\t\r]/.test(text)) text = `'${text}`
     return `"${text.replace(/"/g, '""')}"`
   }
-  const csv = [csvColumns.join(','), ...rows.map(row => csvColumns.map(key => cell(row[key])).join(','))].join('\r\n')
+  const csv = [columns.join(','), ...rows.map(row => columns.map(key => cell(row[key])).join(','))].join('\r\n')
   saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), filename)
 }
 
@@ -199,8 +200,8 @@ export default function AttendanceLog() {
           </Link>
           {isHR() && (
             <>
-              <button className="btn btn-secondary" onClick={() => downloadCsv('attendance-template.csv', [])}>CSV Template</button>
-              <button className="btn btn-secondary" onClick={() => downloadCsv(`attendance-${selectedMonth}.csv`, records)} disabled={!selectedMonth || loadedFilter !== `${selectedMonth}|${selectedEmpId}` || importingCsv}>Export CSV</button>
+              <button className="btn btn-secondary" onClick={() => downloadCsv('attendance-template.csv', [], csvTemplateColumns)}>CSV Template</button>
+              <button className="btn btn-secondary" onClick={() => downloadCsv(`attendance-${selectedMonth}.csv`, records, csvExportColumns)} disabled={!selectedMonth || loadedFilter !== `${selectedMonth}|${selectedEmpId}` || importingCsv}>Export CSV</button>
               <button className="btn btn-secondary" onClick={() => csvInputRef.current?.click()} disabled={importingCsv}>{importingCsv ? 'Importing...' : 'Import CSV'}</button>
               <input ref={csvInputRef} type="file" accept=".csv,text/csv" onChange={handleCsvImport} style={{ display: 'none' }} aria-label="Select attendance CSV" />
               <Link to="/attendance/simulator" className="btn btn-secondary">

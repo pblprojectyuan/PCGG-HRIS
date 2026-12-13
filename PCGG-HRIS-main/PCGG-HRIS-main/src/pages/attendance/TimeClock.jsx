@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { apiGet, apiPost, apiPut } from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
+import BackButton from '../../components/BackButton'
 import { useModal } from '../../components/AppModals'
 import { CalendarIcon, CheckCircleIcon, ClockIcon, UserIcon } from '../../components/Icons'
 import useReconnectVersion from '../../hooks/useReconnectVersion'
@@ -252,6 +253,7 @@ export default function TimeClock({ wfh = false }) {
     <>
       {modal}
       <PageGuide pageId={wfh ? 'wfh-time-clock' : 'regular-time-clock'} />
+      <BackButton fallback="/attendance" />
 
       <div className="page-header">
         <div className="page-header-left">

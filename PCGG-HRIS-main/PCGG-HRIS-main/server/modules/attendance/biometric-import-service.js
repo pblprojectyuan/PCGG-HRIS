@@ -3,6 +3,8 @@
  * Also handles YYYY-MM-DD passthrough and Excel serial numbers.
  */
 // ── Helpers ──────────────────────────────────────────────────────────────────
+const { determineStatus } = require('./attendance-status');
+
 /**
  * Parse a ZKTeco date string (DD/MM/YYYY) to YYYY-MM-DD.
  * Also handles YYYY-MM-DD passthrough and Excel serial numbers.
@@ -72,14 +74,6 @@ function parseTime(raw) {
  *
  * The cutoff is configurable; defaults to 10:00 (PCGG flexi rule).
  */
-function determineStatus(timeIn, cutoffHour = 10, cutoffMinute = 0) {
-  if (!timeIn) return 'Absent';
-  const [h, m] = timeIn.split(':').map(Number);
-  const inMins = h * 60 + m;
-  const cutoff = cutoffHour * 60 + cutoffMinute;
-  return inMins > cutoff ? 'Late' : 'Present';
-}
-
 function createImportError(message, payload = {}) {
   const error = new Error(message);
   error.status = 400;

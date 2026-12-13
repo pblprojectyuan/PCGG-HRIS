@@ -13,6 +13,11 @@ export default function BiometricSimulator() {
   const [success, setSuccess] = useState('')
   const [employees, setEmployees] = useState([])
   const [shiftMap, setShiftMap] = useState({}) // emp_id → shift template
+  const [flexible, setFlexible] = useState(true)
+  const [inFrom, setInFrom] = useState('07:00')
+  const [inTo, setInTo] = useState('10:00')
+  const [outFrom, setOutFrom] = useState('16:00')
+  const [outTo, setOutTo] = useState('19:00')
   const { modal, showAlert, showError, showConfirm } = useModal()
 
   useEffect(() => {
@@ -164,7 +169,41 @@ export default function BiometricSimulator() {
     }
   }
 
+  const toMinutes = (value) => {
+    const [h, m] = value.split(':').map(Number)
+    return h * 60 + m
+  }
+  const fromMinutes = (total) => `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+  const randomBetween = (from, to) => from + Math.floor(Math.random() * (to - from + 1))
+
+  const flexibleRangeError = () => {
+    if (!flexible) return ''
+    if (!inFrom || !inTo || !outFrom || !outTo) return 'Enter every time-in and time-out limit.'
+    if (toMinutes(inFrom) > toMinutes(inTo)) return 'Earliest time-in must not be after latest time-in.'
+    if (toMinutes(outFrom) > toMinutes(outTo)) return 'Earliest time-out must not be after latest time-out.'
+    if (toMinutes(outFrom) <= toMinutes(inTo)) return 'Earliest time-out must be after the latest time-in.'
+    return ''
+  }
+
+  // Flexible mode ignores shift and late rules; every present record is simply Present.
+  const generateDay = (shift) => {
+    if (flexible) {
+      return {
+        timeIn: fromMinutes(randomBetween(toMinutes(inFrom), toMinutes(inTo))),
+        timeOut: fromMinutes(randomBetween(toMinutes(outFrom), toMinutes(outTo))),
+        status: 'Present',
+      }
+    }
+    const timeIn = generateTimeIn(shift)
+    return { timeIn, timeOut: generateTimeOut(timeIn, shift), status: determineStatus(timeIn, shift) }
+  }
+
   const handleGenerate = async () => {
+    const rangeError = flexibleRangeError()
+    if (rangeError) {
+      showError(rangeError, 'Invalid Time Range')
+      return
+    }
     setGenerating(true)
     setSuccess('')
     try {
@@ -180,9 +219,10 @@ export default function BiometricSimulator() {
       for (const emp of activeEmps) {
         const shift    = shiftMap[emp.emp_id] || null
         const isPresent = Math.random() > 0.1
-        const timeIn   = isPresent ? generateTimeIn(shift) : null
-        const timeOut  = isPresent ? generateTimeOut(timeIn, shift) : null
-        const status   = isPresent ? determineStatus(timeIn, shift) : 'Absent'
+        const generated = isPresent ? generateDay(shift) : null
+        const timeIn   = generated?.timeIn ?? null
+        const timeOut  = generated?.timeOut ?? null
+        const status   = generated?.status ?? 'Absent'
         await apiPost('/attendance', {
           emp_id: emp.emp_id, date: selectedDate,
           time_in: timeIn, time_out: timeOut, status,
@@ -198,6 +238,11 @@ export default function BiometricSimulator() {
   }
 
   const handleBulkGenerate = () => {
+    const rangeError = flexibleRangeError()
+    if (rangeError) {
+      showError(rangeError, 'Invalid Time Range')
+      return
+    }
     showConfirm({
       title: 'Generate Entire Month',
       message: 'Generate attendance data for the entire month? This will create records for all working days.',
@@ -220,9 +265,10 @@ export default function BiometricSimulator() {
             for (const emp of activeEmps) {
               const shift     = shiftMap[emp.emp_id] || null
               const isPresent = Math.random() > 0.05
-              const timeIn    = isPresent ? generateTimeIn(shift) : null
-              const timeOut   = isPresent ? generateTimeOut(timeIn, shift) : null
-              const status    = isPresent ? determineStatus(timeIn, shift) : 'Absent'
+              const generated = isPresent ? generateDay(shift) : null
+              const timeIn    = generated?.timeIn ?? null
+              const timeOut   = generated?.timeOut ?? null
+              const status    = generated?.status ?? 'Absent'
               await apiPost('/attendance', {
                 emp_id: emp.emp_id, date,
                 time_in: timeIn, time_out: timeOut, status,
@@ -316,7 +362,34 @@ export default function BiometricSimulator() {
           </div>
 
           <div style={{ marginTop: 20, padding: 16, background: 'var(--surface2)', borderRadius: 8 }}>
-            <h4 style={{ fontSize: 14, fontWeight: 600, marginBottom: 12 }}>Simulation Parameters (shift-aware):</h4>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+              <input type="checkbox" checked={flexible} onChange={e => setFlexible(e.target.checked)} />
+              Flexible time in/out (ignore shift and late rules)
+            </label>
+            {flexible && (
+              <div className="form-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginTop: 12 }}>
+                <div className="form-group">
+                  <label htmlFor="sim-in-from">Earliest time in</label>
+                  <input id="sim-in-from" type="time" value={inFrom} onChange={e => setInFrom(e.target.value)} />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="sim-in-to">Latest time in</label>
+                  <input id="sim-in-to" type="time" value={inTo} onChange={e => setInTo(e.target.value)} />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="sim-out-from">Earliest time out</label>
+                  <input id="sim-out-from" type="time" value={outFrom} onChange={e => setOutFrom(e.target.value)} />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="sim-out-to">Latest time out</label>
+                  <input id="sim-out-to" type="time" value={outTo} onChange={e => setOutTo(e.target.value)} />
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div style={{ marginTop: 20, padding: 16, background: 'var(--surface2)', borderRadius: 8, opacity: flexible ? 0.6 : 1 }}>
+            <h4 style={{ fontSize: 14, fontWeight: 600, marginBottom: 12 }}>Simulation Parameters (shift-aware{flexible ? ', used only when flexible times are off' : ''}):</h4>
             <ul style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0, paddingLeft: 20, lineHeight: 1.8 }}>
               <li>
                 <strong>Flexi employees ({flexiCount}):</strong> Clock-in spread across the flexi window.

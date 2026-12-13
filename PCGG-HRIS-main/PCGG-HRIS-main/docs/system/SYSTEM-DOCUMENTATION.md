@@ -596,10 +596,12 @@ and existing payroll records are unchanged. Attendance with active DTR correctio
 must be reviewed before resetting; at most 5000 linked daily rows can be reset.
 
 HR can download the attendance CSV template, import records, and export the
-selected attendance view. The template columns are `emp_id,date,time_in,time_out,status,remarks`;
-dates use `YYYY-MM-DD`, times use `HH:MM` or `HH:MM:SS`, and status is
-`Present`, `Late`, or `Absent`. Absent rows have no clock times. Imports reject
-duplicate employee/date entries rather than overwrite existing attendance.
+selected attendance view. The template columns are
+`emp_id,date,time_in,time_out`; dates use `YYYY-MM-DD` and times use `HH:MM` or
+`HH:MM:SS`. The system derives status from the clock-in time: no punches means
+`Absent`, clock-in after 10:00 means `Late`, and clock-in at or before 10:00
+means `Present`. Present/late rows require both clock-in and clock-out times.
+Imports reject duplicate employee/date entries rather than overwrite existing attendance.
 Imported entries are included in subsequent payroll previews for their period;
 existing payroll records are not automatically recalculated.
 

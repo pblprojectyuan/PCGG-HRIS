@@ -5,9 +5,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ThemeProvider } from '../../context/ThemeContext'
 import AttendanceLog from './AttendanceLog'
 
-const { auth, data } = vi.hoisted(() => ({
+const { auth, data, download } = vi.hoisted(() => ({
   auth: { user: null },
   data: { getEmployees: vi.fn(), getAttendance: vi.fn(), getAttendanceMonths: vi.fn() },
+  download: { saveBlob: vi.fn() },
 }))
 vi.mock('../../context/AuthContext', () => ({
   useAuth: () => ({
@@ -16,6 +17,7 @@ vi.mock('../../context/AuthContext', () => ({
   }),
 }))
 vi.mock('../../context/DataContext', () => ({ useData: () => data }))
+vi.mock('../../utils/download', () => ({ saveBlob: download.saveBlob }))
 vi.mock('../../components/PageGuide', () => ({ default: () => null }))
 vi.mock('../../modules/core-hr/attendance-analytics', async original => ({
   ...await original(), philippineToday: () => '2026-11-11',
@@ -66,6 +68,16 @@ test.each(['HR Administrator', 'Super Administrator'])('%s sees recorded Attenda
   expect(screen.getByText('RECORDED DATA')).toBeTruthy()
   expect(screen.queryByText(/Demo preview|DEMO DATA/)).toBeNull()
   expect(data.getAttendance).toHaveBeenCalledWith({ month: '2026-11' })
+})
+
+test('downloads a CSV template containing only the attendance punch input columns', async () => {
+  auth.user.role = 'HR Administrator'
+  open()
+  fireEvent.click(screen.getByRole('button', { name: 'CSV Template' }))
+
+  const [blob, filename] = download.saveBlob.mock.calls[0]
+  expect(filename).toBe('attendance-template.csv')
+  await expect(blob.text()).resolves.toBe('emp_id,date,time_in,time_out')
 })
 
 test.each(['Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor'])('%s retains the personal log without the organization-wide chart', async role => {

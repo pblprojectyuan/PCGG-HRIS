@@ -1,8 +1,9 @@
 const { parse } = require('csv-parse/sync');
 const { randomBytes } = require('crypto');
+const { determineStatus } = require('./attendance-status');
 
-const COLUMNS = ['emp_id', 'date', 'time_in', 'time_out', 'status', 'remarks'];
-const STATUSES = ['Present', 'Late', 'Absent'];
+const COLUMNS = ['emp_id', 'date', 'time_in', 'time_out'];
+const LEGACY_COLUMNS = [...COLUMNS, 'status', 'remarks'];
 
 function invalid(message) {
   const error = new Error(message);
@@ -22,26 +23,31 @@ function parseAttendanceCsv(input) {
   } catch (error) {
     throw invalid(`Invalid CSV: ${error.message}`);
   }
-  if (!rows.length || rows[0].length !== COLUMNS.length ||
-      rows[0].some((value, index) => value !== COLUMNS[index])) {
+  const legacyFormat = rows[0]?.length === LEGACY_COLUMNS.length &&
+    rows[0].every((value, index) => value === LEGACY_COLUMNS[index]);
+  const currentFormat = rows[0]?.length === COLUMNS.length &&
+    rows[0].every((value, index) => value === COLUMNS[index]);
+  if (!rows.length || (!currentFormat && !legacyFormat)) {
     throw invalid(`CSV header must be: ${COLUMNS.join(',')}`);
   }
   if (rows.length === 1 || rows.length > 5001) throw invalid('CSV must contain between 1 and 5000 data rows.');
   const seen = new Set();
   return rows.slice(1).map((row, index) => {
     const line = index + 2;
-    if (row.length !== COLUMNS.length) throw invalid(`Row ${line} must have ${COLUMNS.length} columns.`);
-    const [emp_id, date, time_in, time_out, status, remarks] = row;
+    const columnCount = legacyFormat ? LEGACY_COLUMNS.length : COLUMNS.length;
+    if (row.length !== columnCount) throw invalid(`Row ${line} must have ${columnCount} columns.`);
+    const [emp_id, date, time_in, time_out] = row;
+    const remarks = legacyFormat ? row[5] : '';
     if (!emp_id || emp_id.length > 20) throw invalid(`Row ${line}: invalid employee ID.`);
     const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : null;
     if (!parsedDate || date.startsWith('0000-') || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
       throw invalid(`Row ${line}: date must be a valid YYYY-MM-DD date.`);
     }
-    if (!STATUSES.includes(status)) throw invalid(`Row ${line}: status must be Present, Late, or Absent.`);
     const timePattern = /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
     if ((time_in && !timePattern.test(time_in)) || (time_out && !timePattern.test(time_out))) {
       throw invalid(`Row ${line}: times must be HH:MM or HH:MM:SS.`);
     }
+    const status = determineStatus(time_in);
     if (status === 'Absent' && (time_in || time_out)) throw invalid(`Row ${line}: absent records cannot have clock times.`);
     const seconds = value => value.split(':').reduce((total, part) => total * 60 + Number(part), 0) * (value.length === 5 ? 60 : 1);
     if (status !== 'Absent' && (!time_in || !time_out || seconds(time_out) <= seconds(time_in))) {
