@@ -568,6 +568,10 @@ button. Saving recalculates durations, retains original actual punch timestamps,
 and writes an audit entry. Time-out must not precede time-in, and edits cannot
 overlap other test sessions. Closed sessions cannot be reopened by clearing
 time-out; supplying time-out for an open test session closes it.
+To rerun an earlier test date/time, select **Reset Simulation** and confirm
+**Reset Test Logs**. This archives all your Regular and WFH test sessions,
+including open sessions, and resets simulation totals. Original timestamps
+remain stored and the reset is audited. Live attendance and payroll are unchanged.
 
 HR can download the attendance CSV template, import records, and export the
 selected attendance view. The template columns are `emp_id,date,time_in,time_out,status,remarks`;

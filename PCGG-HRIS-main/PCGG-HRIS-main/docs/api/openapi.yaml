@@ -71,6 +71,35 @@ tags:
   - name: reporting
 
 paths:
+  /attendance/simulation/reset:
+    post:
+      operationId: resetAttendanceSimulation
+      summary: Archive own simulation logs and start a fresh test
+      x-context: attendance
+      description: |
+        Super Administrator and HR Administrator only. Archives all non-archived
+        test sessions belonging to the signed-in administrator, across Regular
+        and WFH, including open sessions. Retains timestamps and writes an audit
+        entry. Does not delete records or change live attendance or payroll.
+        Returns refreshed simulation state with resetCount (number archived).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode: { type: string, enum: [regular, wfh], default: regular }
+                date: { type: string, format: date }
+      responses:
+        '200': { description: Fresh simulation state and resetCount }
+        '400': { description: Invalid mode or date }
+        '401': { description: Authentication required }
+        '403': { description: Administrator role required }
+        '503': { description: Temporary database capacity exhaustion }
+        '500': { description: Internal server error }
   /attendance/simulation/sessions/{id}:
     put:
       operationId: editAttendanceSimulation

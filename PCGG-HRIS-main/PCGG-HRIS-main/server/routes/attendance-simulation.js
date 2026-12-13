@@ -41,6 +41,12 @@ router.post('/clock-out', authenticate, requireRole(...HR_ROLES), async (req, re
   } catch (error) { sendError(res, error); }
 });
 
+router.post('/reset', authenticate, requireRole(...HR_ROLES), async (req, res) => {
+  try {
+    res.json(await simulation.reset(req.user.emp_id, req.body.mode || 'regular', req.body.date));
+  } catch (error) { sendError(res, error); }
+});
+
 router.put('/sessions/:id', authenticate, requireRole(...HR_ROLES), async (req, res) => {
   try {
     res.json(await simulation.editSession(

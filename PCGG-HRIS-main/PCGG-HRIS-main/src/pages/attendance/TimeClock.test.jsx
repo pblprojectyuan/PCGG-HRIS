@@ -188,3 +188,40 @@ test.each([false, true])('wfh=%s edits saved simulation log times and refreshes 
   expect(screen.getByLabelText('Time In for simulation session 7').value).toBe('2026-11-22T20:00')
   expect(screen.getByText(/Confirmed hours.*9.50 hours \(570 minutes\)/)).toBeTruthy()
 })
+
+test.each([false, true])('wfh=%s confirms reset, clears old test logs and enables a fresh simulation', async wfh => {
+  api.role = 'HR Administrator'
+  const session = { id: 7, status: 'CLOCKED_IN', is_simulated: true,
+    effective_time_in: '2026-11-22T00:00:00.000Z', effective_time_out: null,
+    actual_time_in: '2026-11-22T03:45:00.000Z', actual_time_out: null }
+  api.get.mockImplementation(async path => path.includes('/simulation/') ?
+    { ...ready(), record: session, sessions: [session], canClockIn: false, canClockOut: true } : ready())
+  open(wfh)
+  expect(screen.queryByRole('button', { name: 'Reset Simulation' })).toBeNull()
+  fireEvent.click(await screen.findByRole('checkbox', { name: /Enable Simulation Mode/ }))
+  await screen.findByLabelText('Time In for simulation session 7')
+  fireEvent.click(screen.getByRole('button', { name: 'Reset Simulation' }))
+  expect(api.post).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(api.post).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText('Time In for simulation session 7'), { target: { value: '2026-11-22T09:00' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Reset Simulation' }))
+  api.post.mockResolvedValueOnce({ ...ready(), sessions: [], resetCount: 1, durationMinutes: 0, formattedHours: '0.00 hours' })
+  fireEvent.click(screen.getByRole('button', { name: 'Reset Test Logs' }))
+  await screen.findByText(/Simulation reset: 1 test sessions archived/)
+  expect(api.post).toHaveBeenCalledWith('/attendance/simulation/reset', { mode: wfh ? 'wfh' : 'regular', date: '2026-11-22' })
+  expect(screen.queryByLabelText('Time In for simulation session 7')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Time In', exact: true }).disabled).toBe(false)
+  api.post.mockResolvedValueOnce({ ...ready(), record: session, sessions: [session], canClockIn: false, canClockOut: true })
+  fireEvent.click(screen.getByRole('button', { name: 'Time In', exact: true }))
+  const freshTimeIn = await screen.findByLabelText('Time In for simulation session 7')
+  expect(freshTimeIn.value).toBe('2026-11-22T08:00')
+  expect(api.post).toHaveBeenLastCalledWith('/attendance/simulation/clock-in', {
+    mode: wfh ? 'wfh' : 'regular', effective_timestamp: '2026-11-22T08:00:00+08:00',
+  })
+  api.post.mockRejectedValueOnce(new Error('Simulation reset failed.'))
+  fireEvent.click(screen.getByRole('button', { name: 'Reset Simulation' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Reset Test Logs' }))
+  await screen.findByText('Simulation reset failed.')
+  expect(screen.getByLabelText('Time In for simulation session 7').value).toBe('2026-11-22T08:00')
+})

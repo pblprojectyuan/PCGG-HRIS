@@ -18,6 +18,11 @@ function fixture() {
       state.sessions.push(row);
       return { rows: [{ id: row.id }] };
     }
+    if (/SET archived_at/.test(sql)) {
+      const rows = state.sessions.filter(row => row.emp_id === params[0] && !row.archived_at);
+      rows.forEach(row => { row.archived_at = state.actual.toISOString(); row.archived_by = params[0]; });
+      return { rows: [{ count: rows.length }] };
+    }
     if (/SET effective_time_in/.test(sql)) {
       const row = state.sessions.find(session => session.id === params[3] && session.emp_id === params[4]);
       row.effective_time_in = params[0];
@@ -33,9 +38,9 @@ function fixture() {
     }
     if (/FROM attendance_simulation_sessions/.test(sql)) {
       if (/WHERE id = \$1 AND emp_id/.test(sql)) {
-        return { rows: state.sessions.filter(row => row.id === params[0] && row.emp_id === params[1] && row.mode === params[2]).map(row => ({ ...row })) };
+        return { rows: state.sessions.filter(row => row.id === params[0] && row.emp_id === params[1] && row.mode === params[2] && !row.archived_at).map(row => ({ ...row })) };
       }
-      let rows = state.sessions.filter(row => row.emp_id === params[0]);
+      let rows = state.sessions.filter(row => row.emp_id === params[0] && !row.archived_at);
       if (/id <> \$2/.test(sql)) {
         rows = rows.filter(row => row.id !== params[1] &&
           Date.parse(row.effective_time_in) < (params[3] ? Date.parse(params[3]) : Infinity) &&
@@ -159,4 +164,34 @@ test('saves open-session edits and closes them only when time-out is supplied', 
   state.actual = new Date('2026-12-13T12:00:00+08:00');
   await service.editSession('EMP-1', 1, 'wfh', '2026-12-13T22:00:00+08:00', '2026-12-14T06:00:00+08:00');
   expect((await service.getState('EMP-1', 'wfh', '2026-12-14')).durationMinutes).toBe(360);
+});
+
+test('reset archives own logs across both modes and allows the same test date and times again', async () => {
+  const { service, state, client } = fixture();
+  await service.clockIn('EMP-1', 'regular', '2026-12-13T08:00:00+08:00');
+  await service.clockOut('EMP-1', 'regular', '2026-12-13T17:00:00+08:00');
+  await expect(service.clockIn('EMP-1', 'regular', '2026-12-13T08:00:00+08:00'))
+    .rejects.toThrow('Simulation clock-in must be at or after the previous clock-out.');
+  await service.clockIn('EMP-1', 'wfh', '2026-12-13T22:00:00+08:00');
+  await service.clockIn('OTHER', 'regular', '2026-12-13T08:00:00+08:00');
+  const original = state.sessions.map(row => ({ ...row }));
+  expect(await service.reset('EMP-1', 'regular', '2026-12-13')).toMatchObject({
+    record: null, sessions: [], durationMinutes: 0, canClockIn: true, canClockOut: false, resetCount: 2,
+  });
+  expect(state.sessions[0]).toEqual({ ...original[0], archived_at: state.actual.toISOString(), archived_by: 'EMP-1' });
+  expect(state.sessions[1]).toEqual({ ...original[1], archived_at: state.actual.toISOString(), archived_by: 'EMP-1' });
+  expect(state.sessions[2]).toEqual(original[2]);
+  const audit = client.query.mock.calls.find(([sql]) => sql.includes("'ATTENDANCE_SIMULATION_RESET'"));
+  expect(JSON.parse(audit[1][1])).toMatchObject({ reset_count: 2, modes: ['regular', 'wfh'] });
+  await service.clockIn('EMP-1', 'regular', '2026-12-13T08:00:00+08:00');
+  expect(await service.clockOut('EMP-1', 'regular', '2026-12-13T17:00:00+08:00')).toMatchObject({ durationMinutes: 540 });
+});
+
+test('reset rolls back archives if auditing fails', async () => {
+  const { service, state } = fixture();
+  await service.clockIn('EMP-1', 'regular', '2026-12-13T08:00:00+08:00');
+  state.failAudit = true;
+  await expect(service.reset('EMP-1', 'regular', '2026-12-13')).rejects.toThrow('Audit failed');
+  expect(state.sessions[0].archived_at).toBeUndefined();
+  expect((await service.getState('EMP-1', 'regular', '2026-12-13')).canClockOut).toBe(true);
 });

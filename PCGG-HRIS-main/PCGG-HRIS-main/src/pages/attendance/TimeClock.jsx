@@ -49,7 +49,7 @@ export default function TimeClock({ wfh = false }) {
   const mode = wfh ? 'wfh' : 'regular'
   const endpoint = simulationEnabled ? '/attendance/simulation' : wfh ? '/attendance/wfh' : '/attendance/clock'
   const simulationDate = simulationEnabled ? simulationTimeIn.slice(0, 10) : ''
-  const { modal, showError } = useModal()
+  const { modal, showError, showConfirm } = useModal()
   const [status, setStatus] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
@@ -125,6 +125,26 @@ export default function TimeClock({ wfh = false }) {
       setClocking(false)
     }
   }
+
+  const handleResetSimulation = () => showConfirm({
+    title: 'Reset Simulation',
+    message: 'Archive all your Regular and WFH simulation sessions, including open sessions? Live attendance and payroll will not change.',
+    confirmLabel: 'Reset Test Logs',
+    onConfirm: async () => {
+      setClocking(true)
+      try {
+        const data = await apiPost('/attendance/simulation/reset', { mode, date: simulationDate || undefined })
+        statusRequest.current++
+        setStatus(data)
+        setSessionEdits({})
+        setLoadError(null)
+      } catch (err) {
+        showError(err.message)
+      } finally {
+        setClocking(false)
+      }
+    },
+  })
 
   const editSessionField = (session, field, value) => {
     setSessionEdits(edits => ({
@@ -238,6 +258,11 @@ export default function TimeClock({ wfh = false }) {
                   Test sessions are stored separately and never affect live attendance or payroll.
                   Actual action timestamps are retained. Uncheck to return to live clocking.
                 </p>
+                <button type="button" className="btn btn-secondary" disabled={clocking}
+                  onClick={handleResetSimulation}>Reset Simulation</button>
+                {status?.resetCount !== undefined && (
+                  <p role="status">Simulation reset: {status.resetCount} test sessions archived. You can start a new test.</p>
+                )}
               </>
             )}
           </div>

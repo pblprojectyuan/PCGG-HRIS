@@ -197,8 +197,42 @@ function createAttendanceSimulationService(pool, now = () => new Date()) {
     }
   }
 
+  async function reset(empId, mode, selectedDate) {
+    validMode(mode);
+    const actual = now();
+    const date = selectedDate === undefined ? manilaDate(actual) : selectedDate;
+    dateStart(date);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SET LOCAL lock_timeout = '5s'");
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`attendance-simulation|${empId}`]);
+      const result = await client.query(`WITH archived AS (
+        UPDATE attendance_simulation_sessions SET archived_at = NOW(), archived_by = $1
+        WHERE emp_id = $1 AND archived_at IS NULL RETURNING id
+      ) SELECT COUNT(*)::int AS count FROM archived`, [empId]);
+      const resetCount = result.rows[0].count;
+      await client.query(`INSERT INTO audit_trail
+        (emp_id, action, entity_type, entity_id, details, performed_by, created_at)
+        VALUES ($1, 'ATTENDANCE_SIMULATION_RESET', 'attendance_simulation', $1, $2, $1, NOW())`,
+      [empId, JSON.stringify({ reset_count: resetCount, modes: ['regular', 'wfh'],
+        actual_timestamp: actual.toISOString(), is_simulated: true })]);
+      const state = await getState(empId, mode, date, client);
+      await client.query('COMMIT');
+      return { ...state, resetCount };
+    } catch (error) {
+      try { await client.query('ROLLBACK'); }
+      catch (rollbackError) { console.error('Attendance simulation reset rollback failed:', rollbackError.message); }
+      if (error.code === '55P03') throw simulationError('Simulation clock is busy. Try again.', 503);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   return {
     getState,
+    reset,
     editSession,
     clockIn: (empId, mode, timestamp) => punch(empId, mode, 'in', timestamp),
     clockOut: (empId, mode, timestamp) => punch(empId, mode, 'out', timestamp),
