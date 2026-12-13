@@ -14,48 +14,83 @@ function formatTime(timeStr) {
 
 function getStatusBadgeClass(status) {
   switch (status) {
+    case 'CLOCKED_OUT':
     case 'Present': return 'badge badge-success'
+    case 'CLOCKED_IN':
     case 'Late':    return 'badge badge-warning'
+    case 'INCOMPLETE':
     case 'Absent':  return 'badge badge-danger'
     default:        return 'badge badge-warning'
   }
 }
 
+function formatTimestamp(value) {
+  return value ? new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Manila', dateStyle: 'short', timeStyle: 'short',
+  }).format(new Date(value)) : '—'
+}
+
 export default function TimeClock({ wfh = false }) {
   const reconnectVersion = useReconnectVersion()
-  const endpoint = wfh ? '/attendance/wfh' : '/attendance/clock'
-  const { user } = useAuth()
+  const { user, isAdmin } = useAuth()
+  const [simulationMode, setSimulationMode] = useState(false)
+  const [simulationTimestamp, setSimulationTimestamp] = useState('')
+  const simulationEnabled = isAdmin() && simulationMode
+  const mode = wfh ? 'wfh' : 'regular'
+  const endpoint = simulationEnabled ? '/attendance/simulation' : wfh ? '/attendance/wfh' : '/attendance/clock'
+  const simulationDate = simulationEnabled ? simulationTimestamp.slice(0, 10) : ''
   const { modal, showError } = useModal()
   const [status, setStatus] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [clocking, setClocking] = useState(false)
   const showErrorRef = useRef(showError)
+  const statusRequest = useRef(0)
   showErrorRef.current = showError
 
   const loadStatus = useCallback(async () => {
+    const request = ++statusRequest.current
     try {
-      const data = await apiGet(`${endpoint}/today`)
+      const query = simulationEnabled ? `?mode=${mode}${simulationDate ? `&date=${simulationDate}` : ''}` : ''
+      const data = await apiGet(`${endpoint}/today${query}`)
+      if (request !== statusRequest.current) return
       setStatus(data)
       setLoadError(null)
     } catch (err) {
+      if (request !== statusRequest.current) return
       setLoadError(err.message)
       showErrorRef.current(err.message)
     } finally {
-      setLoading(false)
+      if (request === statusRequest.current) setLoading(false)
     }
-  }, [endpoint])
+  }, [endpoint, simulationEnabled, simulationDate, mode])
 
   useEffect(() => {
+    setLoading(true)
+    setStatus(null)
     loadStatus()
     const interval = setInterval(loadStatus, 60000)
-    return () => clearInterval(interval)
+    return () => {
+      clearInterval(interval)
+      statusRequest.current++
+    }
   }, [loadStatus, reconnectVersion])
+
+  useEffect(() => {
+    if (!simulationTimestamp && status?.date) setSimulationTimestamp(`${status.date}T08:00`)
+  }, [status?.date, simulationTimestamp])
+
+  const punchPayload = () => {
+    if (!simulationEnabled) return {}
+    if (!simulationTimestamp) throw new Error('Select the simulated date and time.')
+    return { mode, effective_timestamp: `${simulationTimestamp}:00+08:00` }
+  }
 
   const handleClockIn = async () => {
     setClocking(true)
     try {
-      const data = await apiPost(`${endpoint}/clock-in`, {})
+      const data = await apiPost(`${endpoint}/clock-in`, punchPayload())
+      statusRequest.current++
       setStatus(data)
     } catch (err) {
       showError(err.message)
@@ -67,7 +102,8 @@ export default function TimeClock({ wfh = false }) {
   const handleClockOut = async () => {
     setClocking(true)
     try {
-      const data = await apiPost(`${endpoint}/clock-out`, {})
+      const data = await apiPost(`${endpoint}/clock-out`, punchPayload())
+      statusRequest.current++
       setStatus(data)
     } catch (err) {
       showError(err.message)
@@ -83,7 +119,11 @@ export default function TimeClock({ wfh = false }) {
   const blocked = Boolean(status?.blockedReason)
   const isClockRecord = record?.source === (wfh ? 'Web WFH (Friday)' : 'Web Time Clock')
   const hasCompletedClock = isClockRecord && record?.time_in && record?.time_out
-  const actionHint = status?.canClockIn
+  const actionHint = simulationEnabled
+    ? blocked ? status.blockedReason : status?.canClockOut
+      ? 'Set the effective clock-out date and time, then tap Time Out.'
+      : 'Set the effective clock-in date and time, then tap Time In. No shift-hour restrictions apply.'
+    : status?.canClockIn
     ? `Tap Time In when you start work today. Available from ${status.clockInAvailableAt} (Manila time).`
     : blocked
       ? status.blockedReason
@@ -105,7 +145,7 @@ export default function TimeClock({ wfh = false }) {
       <div className="page-header">
         <div className="page-header-left">
           <h2>{wfh ? 'WFH Time Clock' : 'Regular Time Clock'}</h2>
-          <p>{wfh
+          <p>{simulationEnabled ? 'Test flexible attendance using effective timestamps' : wfh
             ? status?.dailyDebug ? 'WFH day restriction is temporarily disabled' : 'Time in and time out on Fridays when working from home'
             : 'Record time in and time out for your regular attendance'} (Asia/Manila)</p>
         </div>
@@ -113,6 +153,34 @@ export default function TimeClock({ wfh = false }) {
           View Attendance Log
         </Link>
       </div>
+
+      {isAdmin() && (
+        <div className="card" style={{ marginBottom: 'var(--space-md)' }}>
+          <div className="card-body">
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <input type="checkbox" checked={simulationEnabled} disabled={clocking}
+                onChange={event => setSimulationMode(event.target.checked)} />
+              Enable Simulation Mode
+              <span className={simulationEnabled ? 'badge badge-warning' : 'badge badge-success'}>
+                {simulationEnabled ? 'SIMULATED' : 'LIVE'}
+              </span>
+            </label>
+            {simulationEnabled && (
+              <>
+                <label style={{ display: 'block', marginTop: 12 }}>
+                  Effective date and time (Asia/Manila)
+                  <input type="datetime-local" className="form-control" value={simulationTimestamp}
+                    disabled={clocking} onChange={event => setSimulationTimestamp(event.target.value)} />
+                </label>
+                <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                  Test sessions are stored separately and never affect live attendance or payroll.
+                  Actual action timestamps are retained. Uncheck to return to live clocking.
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
         <div className="stat-card">
@@ -156,19 +224,19 @@ export default function TimeClock({ wfh = false }) {
         </div>
       )}
 
-      {wfh && status && !isFriday && !status.dailyDebug && (
+      {!simulationEnabled && wfh && status && !isFriday && !status.dailyDebug && (
         <div className="alert alert-info" style={{ marginTop: 'var(--space-md)' }}>
           WFH time clock is only available on Fridays. On other weekdays, use office biometric devices.
         </div>
       )}
 
-      {blocked && (!wfh || isFriday || status?.dailyDebug) && (
+      {blocked && (simulationEnabled || !wfh || isFriday || status?.dailyDebug) && (
         <div className="alert alert-warning" style={{ marginTop: 'var(--space-md)' }}>
           {status.blockedReason}
         </div>
       )}
 
-      <div className="card" style={{ marginTop: 'var(--space-md)' }}>
+      <div className="card" style={{ marginTop: 'var(--space-md)', width: '100%' }}>
         <div className="card-body">
           <div style={{ display: 'flex', gap: 'var(--space-md)', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -213,7 +281,7 @@ export default function TimeClock({ wfh = false }) {
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={!status?.canClockIn || clocking || Boolean(loadError)}
+                disabled={!status?.canClockIn || clocking || Boolean(loadError) || (simulationEnabled && !simulationTimestamp)}
                 onClick={handleClockIn}
                 style={{ minWidth: 130 }}
               >
@@ -222,13 +290,41 @@ export default function TimeClock({ wfh = false }) {
               <button
                 type="button"
                 className="btn btn-secondary"
-                disabled={!status?.canClockOut || clocking || Boolean(loadError)}
+                disabled={!status?.canClockOut || clocking || Boolean(loadError) || (simulationEnabled && !simulationTimestamp)}
                 onClick={handleClockOut}
                 style={{ minWidth: 130 }}
               >
                 Time Out
               </button>
             </div>
+            {simulationEnabled && status && (
+              <div className="card" style={{ marginTop: 'var(--space-md)' }}>
+                <div className="card-body">
+                  <h3>Simulation log</h3>
+                  <p>Confirmed hours for {status.date}: {status.formattedHours} ({status.durationMinutes} minutes)</p>
+                  <div style={{ overflowX: 'auto' }}>
+                    <table className="table">
+                      <thead><tr>
+                        <th>Mode</th><th>Effective Time In</th><th>Effective Time Out</th>
+                        <th>Actual Time In</th><th>Actual Time Out</th><th>Status</th><th>Minutes</th>
+                      </tr></thead>
+                      <tbody>
+                        {(status.sessions || []).map(session => (
+                          <tr key={session.id}>
+                            <td><span className="badge badge-warning">SIMULATED</span></td>
+                            <td>{formatTimestamp(session.effective_time_in)}</td>
+                            <td>{formatTimestamp(session.effective_time_out)}</td>
+                            <td>{formatTimestamp(session.actual_time_in)}</td>
+                            <td>{formatTimestamp(session.actual_time_out)}</td>
+                            <td>{session.status}</td><td>{session.duration_minutes ?? '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

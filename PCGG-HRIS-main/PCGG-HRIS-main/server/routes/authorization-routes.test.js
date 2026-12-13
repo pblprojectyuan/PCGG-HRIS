@@ -16,6 +16,10 @@ const mockTimeClock = { getTodayStatus: jest.fn(), clockIn: jest.fn(), clockOut:
 jest.mock('../modules/attendance/time-clock-service', () => ({
   createTimeClockService: () => mockTimeClock,
 }));
+const mockSimulation = { getState: jest.fn(), clockIn: jest.fn(), clockOut: jest.fn() };
+jest.mock('../modules/attendance/attendance-simulation-service', () => ({
+  createAttendanceSimulationService: () => mockSimulation,
+}));
 
 const express = require('express');
 const request = require('supertest');
@@ -24,6 +28,7 @@ const pool = require('../db');
 
 const app = express();
 app.use(express.json());
+app.use('/api/attendance/simulation', require('./attendance-simulation'));
 for (const route of ['deductions', 'earnings', 'licenses', 'administrative-cases', 'internal-reports', 'reports', 'attendance', 'employment-actions', 'overtime', 'shift-changes', 'saln', 'payroll', 'audit-trail']) {
   app.use(`/api/${route}`, require(`./${route}`));
 }
@@ -44,8 +49,31 @@ beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   pool.query.mockReset().mockResolvedValue({ rows: [] });
   for (const method of Object.values(mockTimeClock)) method.mockReset().mockResolvedValue({ record: null, canClockIn: true });
+  for (const method of Object.values(mockSimulation)) method.mockReset().mockResolvedValue({ record: null, canClockIn: true });
 });
 afterEach(() => jest.restoreAllMocks());
+
+test.each(['Regular Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor'])(
+  '%s cannot read or write attendance simulations', async role => {
+    expect((await get('/api/attendance/simulation/today', role)).status).toBe(403);
+    for (const action of ['clock-in', 'clock-out']) {
+      expect((await request(app).post(`/api/attendance/simulation/${action}`)
+        .set('Authorization', bearer(role)).send({ effective_timestamp: '2026-12-13T08:00:00+08:00' })).status).toBe(403);
+    }
+    expect(mockSimulation.getState).not.toHaveBeenCalled();
+    expect(mockSimulation.clockIn).not.toHaveBeenCalled();
+    expect(mockSimulation.clockOut).not.toHaveBeenCalled();
+  }
+);
+
+test.each(['Super Administrator', 'HR Administrator'])('%s simulation uses authenticated identity, not request identity or actual time', async role => {
+  const response = await request(app).post('/api/attendance/simulation/clock-in')
+    .set('Authorization', bearer(role, 'ADMIN-SELF'))
+    .send({ emp_id: 'OTHER', mode: 'regular', effective_timestamp: '2026-12-13T08:00:00+08:00', actual_timestamp: '2000-01-01T00:00:00Z' });
+  expect(response.status).toBe(201);
+  expect(mockSimulation.clockIn).toHaveBeenCalledWith('ADMIN-SELF', 'regular', '2026-12-13T08:00:00+08:00');
+  expect((await request(app).get('/api/attendance/simulation/today')).status).toBe(401);
+});
 
 test.each(['Regular Employee', 'Department Supervisor', 'Payroll Officer', 'Finance / Auditor', 'HR Administrator', 'Super Administrator'])(
   '%s can list only their own released payslips', async role => {

@@ -552,6 +552,16 @@ eligibility entries plus optional renewal metadata.
 6. Track the request; an employee filing does not itself approve the correction.
 7. After review, open the monthly **DTR** and print only after checking completeness.
 
+HR and Super Administrators can check **Enable Simulation Mode** on either web
+time-clock page. Select an effective date/time in Asia/Manila before clocking.
+Simulation permits split sessions, weekends, early hours, equal-time punches,
+and overnight clock-out. Only one test session can remain open across both
+clocks. Older open test sessions display `INCOMPLETE` until closed.
+The simulation log preserves effective and actual server timestamps, labels
+all entries `SIMULATED`, and splits confirmed duration across Manila dates.
+Test sessions are stored separately from live attendance and never feed payroll.
+Unchecking the checkbox returns to the normal server-timed clock immediately.
+
 HR can download the attendance CSV template, import records, and export the
 selected attendance view. The template columns are `emp_id,date,time_in,time_out,status,remarks`;
 dates use `YYYY-MM-DD`, times use `HH:MM` or `HH:MM:SS`, and status is

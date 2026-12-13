@@ -187,6 +187,7 @@ const { divisionsRouter, plantillaRouter, subUnitsRouter, organizationRouter } =
 app.use('/api/employees', employeeRoutes);
 app.use('/api/pds-records', pdsRecordRoutes);
 app.use('/api/profile-photo', require('./routes/profile-photo'));
+app.use('/api/attendance/simulation', require('./routes/attendance-simulation'));
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/payroll', payrollRoutes);
 app.use('/api/audit', auditRoutes);

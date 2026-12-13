@@ -5,10 +5,13 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ThemeProvider } from '../../context/ThemeContext'
 import TimeClock from './TimeClock'
 
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), role: 'Regular Employee' }))
 vi.mock('../../utils/api', () => ({ apiGet: api.get, apiPost: api.post }))
 vi.mock('../../context/AuthContext', () => ({
-  useAuth: () => ({ user: { emp_id: 'SELF', first_name: 'Sample', last_name: 'Employee' } }),
+  useAuth: () => ({
+    user: { emp_id: 'SELF', first_name: 'Sample', last_name: 'Employee' },
+    isAdmin: () => ['Super Administrator', 'HR Administrator'].includes(api.role),
+  }),
 }))
 vi.mock('../../components/PageGuide', () => ({ default: () => null }))
 
@@ -18,6 +21,7 @@ const ready = () => ({
 })
 const open = wfh => render(<ThemeProvider><MemoryRouter><TimeClock wfh={wfh} /></MemoryRouter></ThemeProvider>)
 beforeEach(() => {
+  api.role = 'Regular Employee'
   api.get.mockReset().mockResolvedValue(ready())
   api.post.mockReset()
 })
@@ -95,4 +99,49 @@ test('a failed status request disables punches and offers an explicit retry', as
   fireEvent.click(screen.getByRole('button', { name: 'Retry', exact: true }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Time In', exact: true }).disabled).toBe(false))
   expect(api.get).toHaveBeenCalledTimes(2)
+})
+
+test.each([false, true])('wfh=%s admin can simulate punches and switch back to live server timestamps', async wfh => {
+  api.role = 'Super Administrator'
+  const simulated = { ...ready(), sessions: [], isSimulation: true, durationMinutes: 0, formattedHours: '0.00 hours' }
+  api.get.mockImplementation(async path => path.includes('/simulation/') ? simulated : ready())
+  open(wfh)
+  const checkbox = await screen.findByRole('checkbox', { name: /Enable Simulation Mode/ })
+  fireEvent.click(checkbox)
+  const picker = await screen.findByLabelText('Effective date and time (Asia/Manila)')
+  expect(picker.value).toBe('2026-11-22T08:00')
+  const session = {
+    id: 1, source: wfh ? 'Web WFH (Friday)' : 'Web Time Clock',
+    effective_time_in: '2026-11-22T00:00:00.000Z', actual_time_in: '2026-11-22T03:45:00.000Z',
+    time_in: '08:00', time_out: null, status: 'CLOCKED_IN', duration_minutes: null,
+  }
+  api.post.mockResolvedValueOnce({ ...simulated, record: session, sessions: [session], canClockIn: false, canClockOut: true })
+  fireEvent.click(screen.getByRole('button', { name: 'Time In', exact: true }))
+  await waitFor(() => expect(api.post).toHaveBeenLastCalledWith('/attendance/simulation/clock-in', {
+    mode: wfh ? 'wfh' : 'regular', effective_timestamp: '2026-11-22T08:00:00+08:00',
+  }))
+  await screen.findAllByText('CLOCKED_IN')
+  fireEvent.change(screen.getByLabelText('Effective date and time (Asia/Manila)'), { target: { value: '2026-11-22T17:00' } })
+  api.post.mockResolvedValueOnce({ ...simulated, record: { ...session, time_out: '17:00' },
+    sessions: [{ ...session, effective_time_out: '2026-11-22T09:00:00.000Z', actual_time_out: '2026-11-22T03:46:00.000Z',
+      status: 'CLOCKED_OUT', duration_minutes: 540 }],
+    canClockIn: true, canClockOut: false, durationMinutes: 540, formattedHours: '9.00 hours',
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Time Out', exact: true }))
+  await screen.findByText(/Confirmed hours.*9.00 hours \(540 minutes\)/)
+  expect(api.post).toHaveBeenLastCalledWith('/attendance/simulation/clock-out', {
+    mode: wfh ? 'wfh' : 'regular', effective_timestamp: '2026-11-22T17:00:00+08:00',
+  })
+  fireEvent.click(screen.getByRole('checkbox', { name: /Enable Simulation Mode/ }))
+  await waitFor(() => expect(screen.queryByLabelText('Effective date and time (Asia/Manila)')).toBeNull())
+  await screen.findByRole('button', { name: 'Time In', exact: true })
+  api.post.mockResolvedValueOnce(ready())
+  fireEvent.click(screen.getByRole('button', { name: 'Time In', exact: true }))
+  await waitFor(() => expect(api.post).toHaveBeenLastCalledWith(`${wfh ? '/attendance/wfh' : '/attendance/clock'}/clock-in`, {}))
+})
+
+test('ordinary employees cannot see the simulation controls', async () => {
+  open(false)
+  await screen.findByRole('button', { name: 'Time In', exact: true })
+  expect(screen.queryByRole('checkbox', { name: /Enable Simulation Mode/ })).toBeNull()
 })

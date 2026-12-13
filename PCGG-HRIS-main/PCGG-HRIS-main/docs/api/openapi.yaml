@@ -71,6 +71,92 @@ tags:
   - name: reporting
 
 paths:
+  /attendance/simulation/today:
+    get:
+      operationId: getAttendanceSimulation
+      summary: Read the signed-in administrator's isolated test attendance
+      x-context: attendance
+      description: |
+        Super Administrator and HR Administrator only. Simulation records are
+        separate from live attendance and payroll. Returns at most 100 sessions
+        overlapping a Manila calendar date, the open session (if any), and
+        confirmed duration for that date. Older open sessions show INCOMPLETE.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: mode
+          schema: { type: string, enum: [regular, wfh], default: regular }
+        - in: query
+          name: date
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Simulation clock state, sessions and daily duration
+        '400': { description: Invalid mode or date }
+        '401': { description: Authentication required }
+        '403': { description: Administrator role required }
+        '413': { description: More than 100 sessions; choose another date }
+        '500': { description: Internal server error }
+  /attendance/simulation/clock-in:
+    post:
+      operationId: simulateAttendanceClockIn
+      summary: Open an isolated simulated session
+      x-context: attendance
+      description: |
+        Super Administrator and HR Administrator only. Employee identity comes
+        from the authenticated principal. Requires effective_timestamp with an
+        explicit UTC offset; actual_time_in is always server-generated.
+        No shift-hour or weekday restrictions. Only one open test session per
+        employee across both modes; live attendance is unaffected.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [effective_timestamp]
+              properties:
+                mode: { type: string, enum: [regular, wfh], default: regular }
+                effective_timestamp: { type: string, format: date-time }
+      responses:
+        '201': { description: Simulation clock state after clock-in }
+        '400': { description: Invalid timestamp or overlapping session }
+        '401': { description: Authentication required }
+        '403': { description: Administrator role required }
+        '409': { description: Open session already exists }
+        '500': { description: Internal server error }
+  /attendance/simulation/clock-out:
+    post:
+      operationId: simulateAttendanceClockOut
+      summary: Close an isolated simulated session
+      x-context: attendance
+      description: |
+        Super Administrator and HR Administrator only. Uses the same request
+        shape as simulated clock-in. Effective clock-out must be at or after
+        effective clock-in; equal timestamps and overnight sessions are valid.
+        Actual clock-out is server-generated. Repeated clock-out is rejected.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [effective_timestamp]
+              properties:
+                mode: { type: string, enum: [regular, wfh], default: regular }
+                effective_timestamp: { type: string, format: date-time }
+      responses:
+        '200': { description: Simulation clock state after clock-out }
+        '400': { description: Missing clock-in or invalid timestamp ordering }
+        '401': { description: Authentication required }
+        '403': { description: Administrator role required }
+        '409': { description: Session changed or belongs to another mode }
+        '500': { description: Internal server error }
   /live-updates:
     get:
       operationId: streamLiveUpdates
