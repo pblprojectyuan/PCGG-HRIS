@@ -553,7 +553,9 @@ eligibility entries plus optional renewal metadata.
 7. After review, open the monthly **DTR** and print only after checking completeness.
 
 HR and Super Administrators can check **Enable Simulation Mode** on either web
-time-clock page. Select an effective date/time in Asia/Manila before clocking.
+time-clock page. Edit the separate **Simulated Time In** and **Simulated Time Out**
+date/time fields in Asia/Manila before their respective punches. Defaults are
+08:00 and 17:00; select the next date for an overnight time-out.
 Simulation permits split sessions, weekends, early hours, equal-time punches,
 and overnight clock-out. Only one test session can remain open across both
 clocks. Older open test sessions display `INCOMPLETE` until closed.

@@ -108,32 +108,38 @@ test.each([false, true])('wfh=%s admin can simulate punches and switch back to l
   open(wfh)
   const checkbox = await screen.findByRole('checkbox', { name: /Enable Simulation Mode/ })
   fireEvent.click(checkbox)
-  const picker = await screen.findByLabelText('Effective date and time (Asia/Manila)')
-  expect(picker.value).toBe('2026-11-22T08:00')
+  const timeInPicker = await screen.findByLabelText('Simulated Time In (Asia/Manila)')
+  const timeOutPicker = screen.getByLabelText('Simulated Time Out (Asia/Manila)')
+  expect(timeInPicker.value).toBe('2026-11-22T08:00')
+  expect(timeOutPicker.value).toBe('2026-11-22T17:00')
+  fireEvent.change(timeInPicker, { target: { value: '2026-11-22T08:30' } })
+  expect(timeOutPicker.value).toBe('2026-11-22T17:00')
   const session = {
     id: 1, source: wfh ? 'Web WFH (Friday)' : 'Web Time Clock',
-    effective_time_in: '2026-11-22T00:00:00.000Z', actual_time_in: '2026-11-22T03:45:00.000Z',
-    time_in: '08:00', time_out: null, status: 'CLOCKED_IN', duration_minutes: null,
+    effective_time_in: '2026-11-22T00:30:00.000Z', actual_time_in: '2026-11-22T03:45:00.000Z',
+    time_in: '08:30', time_out: null, status: 'CLOCKED_IN', duration_minutes: null,
   }
   api.post.mockResolvedValueOnce({ ...simulated, record: session, sessions: [session], canClockIn: false, canClockOut: true })
   fireEvent.click(screen.getByRole('button', { name: 'Time In', exact: true }))
   await waitFor(() => expect(api.post).toHaveBeenLastCalledWith('/attendance/simulation/clock-in', {
-    mode: wfh ? 'wfh' : 'regular', effective_timestamp: '2026-11-22T08:00:00+08:00',
+    mode: wfh ? 'wfh' : 'regular', effective_timestamp: '2026-11-22T08:30:00+08:00',
   }))
   await screen.findAllByText('CLOCKED_IN')
-  fireEvent.change(screen.getByLabelText('Effective date and time (Asia/Manila)'), { target: { value: '2026-11-22T17:00' } })
-  api.post.mockResolvedValueOnce({ ...simulated, record: { ...session, time_out: '17:00' },
-    sessions: [{ ...session, effective_time_out: '2026-11-22T09:00:00.000Z', actual_time_out: '2026-11-22T03:46:00.000Z',
+  fireEvent.change(screen.getByLabelText('Simulated Time Out (Asia/Manila)'), { target: { value: '2026-11-22T17:30' } })
+  expect(screen.getByLabelText('Simulated Time In (Asia/Manila)').value).toBe('2026-11-22T08:30')
+  api.post.mockResolvedValueOnce({ ...simulated, record: { ...session, time_out: '17:30' },
+    sessions: [{ ...session, effective_time_out: '2026-11-22T09:30:00.000Z', actual_time_out: '2026-11-22T03:46:00.000Z',
       status: 'CLOCKED_OUT', duration_minutes: 540 }],
     canClockIn: true, canClockOut: false, durationMinutes: 540, formattedHours: '9.00 hours',
   })
   fireEvent.click(screen.getByRole('button', { name: 'Time Out', exact: true }))
   await screen.findByText(/Confirmed hours.*9.00 hours \(540 minutes\)/)
   expect(api.post).toHaveBeenLastCalledWith('/attendance/simulation/clock-out', {
-    mode: wfh ? 'wfh' : 'regular', effective_timestamp: '2026-11-22T17:00:00+08:00',
+    mode: wfh ? 'wfh' : 'regular', effective_timestamp: '2026-11-22T17:30:00+08:00',
   })
   fireEvent.click(screen.getByRole('checkbox', { name: /Enable Simulation Mode/ }))
-  await waitFor(() => expect(screen.queryByLabelText('Effective date and time (Asia/Manila)')).toBeNull())
+  await waitFor(() => expect(screen.queryByLabelText('Simulated Time In (Asia/Manila)')).toBeNull())
+  expect(screen.queryByLabelText('Simulated Time Out (Asia/Manila)')).toBeNull()
   await screen.findByRole('button', { name: 'Time In', exact: true })
   api.post.mockResolvedValueOnce(ready())
   fireEvent.click(screen.getByRole('button', { name: 'Time In', exact: true }))

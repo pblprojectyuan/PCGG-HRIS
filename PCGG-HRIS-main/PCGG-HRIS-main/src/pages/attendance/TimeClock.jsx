@@ -34,11 +34,13 @@ export default function TimeClock({ wfh = false }) {
   const reconnectVersion = useReconnectVersion()
   const { user, isAdmin } = useAuth()
   const [simulationMode, setSimulationMode] = useState(false)
-  const [simulationTimestamp, setSimulationTimestamp] = useState('')
+  const [simulationTimeIn, setSimulationTimeIn] = useState('')
+  const [simulationTimeOut, setSimulationTimeOut] = useState('')
+  const simulationTimesInitialized = useRef(false)
   const simulationEnabled = isAdmin() && simulationMode
   const mode = wfh ? 'wfh' : 'regular'
   const endpoint = simulationEnabled ? '/attendance/simulation' : wfh ? '/attendance/wfh' : '/attendance/clock'
-  const simulationDate = simulationEnabled ? simulationTimestamp.slice(0, 10) : ''
+  const simulationDate = simulationEnabled ? simulationTimeIn.slice(0, 10) : ''
   const { modal, showError } = useModal()
   const [status, setStatus] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -77,19 +79,23 @@ export default function TimeClock({ wfh = false }) {
   }, [loadStatus, reconnectVersion])
 
   useEffect(() => {
-    if (!simulationTimestamp && status?.date) setSimulationTimestamp(`${status.date}T08:00`)
-  }, [status?.date, simulationTimestamp])
+    if (!simulationTimesInitialized.current && status?.date) {
+      simulationTimesInitialized.current = true
+      setSimulationTimeIn(`${status.date}T08:00`)
+      setSimulationTimeOut(`${status.date}T17:00`)
+    }
+  }, [status?.date])
 
-  const punchPayload = () => {
+  const punchPayload = timestamp => {
     if (!simulationEnabled) return {}
-    if (!simulationTimestamp) throw new Error('Select the simulated date and time.')
-    return { mode, effective_timestamp: `${simulationTimestamp}:00+08:00` }
+    if (!timestamp) throw new Error('Select the simulated date and time.')
+    return { mode, effective_timestamp: `${timestamp}:00+08:00` }
   }
 
   const handleClockIn = async () => {
     setClocking(true)
     try {
-      const data = await apiPost(`${endpoint}/clock-in`, punchPayload())
+      const data = await apiPost(`${endpoint}/clock-in`, punchPayload(simulationTimeIn))
       statusRequest.current++
       setStatus(data)
     } catch (err) {
@@ -102,7 +108,7 @@ export default function TimeClock({ wfh = false }) {
   const handleClockOut = async () => {
     setClocking(true)
     try {
-      const data = await apiPost(`${endpoint}/clock-out`, punchPayload())
+      const data = await apiPost(`${endpoint}/clock-out`, punchPayload(simulationTimeOut))
       statusRequest.current++
       setStatus(data)
     } catch (err) {
@@ -167,11 +173,18 @@ export default function TimeClock({ wfh = false }) {
             </label>
             {simulationEnabled && (
               <>
-                <label style={{ display: 'block', marginTop: 12 }}>
-                  Effective date and time (Asia/Manila)
-                  <input type="datetime-local" className="form-control" value={simulationTimestamp}
-                    disabled={clocking} onChange={event => setSimulationTimestamp(event.target.value)} />
-                </label>
+                <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 12 }}>
+                  <label>
+                    Simulated Time In (Asia/Manila)
+                    <input type="datetime-local" className="form-control" value={simulationTimeIn}
+                      disabled={clocking} onChange={event => setSimulationTimeIn(event.target.value)} />
+                  </label>
+                  <label>
+                    Simulated Time Out (Asia/Manila)
+                    <input type="datetime-local" className="form-control" value={simulationTimeOut}
+                      disabled={clocking} onChange={event => setSimulationTimeOut(event.target.value)} />
+                  </label>
+                </div>
                 <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
                   Test sessions are stored separately and never affect live attendance or payroll.
                   Actual action timestamps are retained. Uncheck to return to live clocking.
@@ -281,7 +294,7 @@ export default function TimeClock({ wfh = false }) {
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={!status?.canClockIn || clocking || Boolean(loadError) || (simulationEnabled && !simulationTimestamp)}
+                disabled={!status?.canClockIn || clocking || Boolean(loadError) || (simulationEnabled && !simulationTimeIn)}
                 onClick={handleClockIn}
                 style={{ minWidth: 130 }}
               >
@@ -290,7 +303,7 @@ export default function TimeClock({ wfh = false }) {
               <button
                 type="button"
                 className="btn btn-secondary"
-                disabled={!status?.canClockOut || clocking || Boolean(loadError) || (simulationEnabled && !simulationTimestamp)}
+                disabled={!status?.canClockOut || clocking || Boolean(loadError) || (simulationEnabled && !simulationTimeOut)}
                 onClick={handleClockOut}
                 style={{ minWidth: 130 }}
               >
