@@ -40,6 +40,14 @@ describe only THIS checkout. Keep it updated as state changes.
   Reduced-motion users get instant changes.
 - Drill-down pages show a shared `BackButton`: it returns to the previous
   in-app page, or to the parent module when the page was opened directly.
+- O.B. Slips has a **Print form** button on every row (employee, supervisor and
+  HR; the list is already scoped by role). It previews the PCGG Official
+  Business-Going Slip (OB-GOS) — legal paper, two identical copies — filled with
+  what was filed (control no. = O.B. slip ID, name, department, destination,
+  purpose, date and scheduled out/in). The approver prints under "Immediate
+  Supervisor" only once approved. "Excuse from", the guard's TIME OUT/IN and the
+  guard signature stay blank for hand completion. Use **Print / Save as PDF**
+  for a paper or file copy. Layout lives in `src/utils/obSlipForm.js`.
 
 ## Workforce analytics
 

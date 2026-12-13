@@ -9,6 +9,7 @@ import { formatTime12Hour as formatTime } from '../../utils/dates'
 import useVisibleRefresh from '../../hooks/useVisibleRefresh'
 import RequestEmployeeSelect from '../../components/RequestEmployeeSelect'
 import ProcessedRequestDetails from '../../components/ProcessedRequestDetails'
+import { generateObSlipForm } from '../../utils/obSlipForm'
 
 function getStatusBadgeClass(status) {
   switch (status) {
@@ -35,6 +36,7 @@ export default function PassSlipManager() {
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [approveModal, setApproveModal] = useState(null) // { slip, action: 'Approved'|'Rejected' }
+  const [printSlip, setPrintSlip] = useState(null)
   const [refreshError, setRefreshError] = useState('')
   const requestSequence = useRef(0)
   const { modal, showError } = useModal()
@@ -107,6 +109,7 @@ export default function PassSlipManager() {
                 <th>Purpose</th>
                 <th style={{ textAlign: 'center' }}>Status</th>
                 <th>Approver</th>
+                <th style={{ textAlign: 'center' }}>O.B. Form</th>
                 {canApprove && <th style={{ textAlign: 'center' }}>Actions</th>}
               </tr>
             </thead>
@@ -153,6 +156,12 @@ export default function PassSlipManager() {
                       <div style={{ fontSize: 11 }}>{formatDate(slip.approved_date)}</div>
                     )}
                   </td>
+                  <td style={{ textAlign: 'center' }}>
+                    <button type="button" className="btn btn-secondary btn-sm"
+                      aria-label={`Print form for ${slip.pass_slip_id}`} onClick={() => setPrintSlip(slip)}>
+                      Print form
+                    </button>
+                  </td>
                   {canApprove && (
                     <td style={{ textAlign: 'center' }}>
                       {slip.can_review && (
@@ -178,7 +187,7 @@ export default function PassSlipManager() {
               {rows.length === 0 && (
                 <tr>
                   <td
-                    colSpan={canApprove ? ((isHR() || isSupervisor()) ? 10 : 9) : ((isHR() || isSupervisor()) ? 9 : 8)}
+                    colSpan={(canApprove ? 1 : 0) + ((isHR() || isSupervisor()) ? 1 : 0) + 9}
                     style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}
                   >
                     No O.B. slips found.
@@ -190,6 +199,8 @@ export default function PassSlipManager() {
           )}
         </EmployeeTable>
       </div>
+
+      {printSlip && <ObSlipPrintModal slip={printSlip} onClose={() => setPrintSlip(null)} />}
 
       {showModal && (
         <PassSlipModal
@@ -347,6 +358,38 @@ function PassSlipModal({ empId, isSuper, onClose, onSuccess }) {
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  )
+}
+
+function ObSlipPrintModal({ slip, onClose }) {
+  const frame = useRef(null)
+  const print = () => {
+    frame.current?.contentWindow?.focus()
+    frame.current?.contentWindow?.print()
+  }
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" role="dialog" aria-label="O.B. slip form" style={{ maxWidth: 940 }} onClick={e => e.stopPropagation()}>
+        <div className="modal-header">
+          <h3>O.B. Slip Form — {slip.pass_slip_id}</h3>
+          <button className="close-btn" onClick={onClose} aria-label="Close">×</button>
+        </div>
+        <div className="modal-body">
+          <p className="text-muted" style={{ marginTop: 0, fontSize: 13 }}>
+            Official Business-Going Slip (OB-GOS), legal size with two copies. Print it for a signed physical copy,
+            or choose "Save as PDF" in the print dialog to keep a file.
+          </p>
+          <iframe ref={frame} title="O.B. slip form preview" srcDoc={generateObSlipForm(slip)}
+            sandbox="allow-same-origin allow-modals"
+            style={{ width: '100%', height: '65vh', border: '1px solid var(--border)', borderRadius: 6, background: '#e5e7eb' }} />
+        </div>
+        <div className="modal-footer">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>Close</button>
+          <button type="button" className="btn btn-primary" onClick={print}>Print / Save as PDF</button>
+        </div>
       </div>
     </div>
   )
