@@ -25,13 +25,26 @@
       }
     ],
     "features": [
-      { "name": "Own profile only", "description": "Every signed-in role manages their own photo and contact details here. Photos are stored privately, resized for avatars, and stripped of image metadata. Name, role and employment details remain read-only and under existing HR controls. Open full PDS to view the rest of your personnel record." },
-      { "name": "Account security", "description": "Manage email verification and password security. PDS contact email is separate from registered account email." },
-      { "name": "Appearance", "description": "Change appearance opens the existing Classic, Soft Navy, Deep Navy and Dark theme selector. Appearance is saved in this browser; contact details are saved to your employee record." }
+      {
+        "name": "Own profile only",
+        "description": "Every signed-in role manages their own photo and contact details here. Photos are stored privately, resized for avatars, and stripped of image metadata. Name, role and employment details remain read-only and under existing HR controls. Open full PDS to view the rest of your personnel record."
+      },
+      {
+        "name": "Account security",
+        "description": "Manage email verification and password security. PDS contact email is separate from registered account email."
+      },
+      {
+        "name": "Appearance",
+        "description": "Change appearance opens the existing Classic, Soft Navy, Deep Navy and Dark theme selector. Appearance is saved in this browser; contact details are saved to your employee record."
+      }
     ],
     "notes": [
-      { "message": "Contact fields are optional. Email must use name@domain.com with a real domain ending. Phone numbers use digits only (no spaces or hyphens): Philippine numbers start with 0 (09171234567); other countries start with + and the country code (+14155552671). Numbers are validated for the country's length and prefix rules and saved in international format." },
-      { "message": "Only your PDS contact email, mobile number and telephone / landline are read and saved here; no other PDS section is sent or changed. If other PDS values block the save, nothing is changed; ask HR to review your PDS." }
+      {
+        "message": "Contact fields are optional. Email must use name@domain.com with a real domain ending. Phone numbers use digits only (no spaces or hyphens): Philippine numbers start with 0 (09171234567); other countries start with + and the country code (+14155552671). Numbers are validated for the country's length and prefix rules and saved in international format."
+      },
+      {
+        "message": "Only your PDS contact email, mobile number and telephone / landline are read and saved here; no other PDS section is sent or changed. If other PDS values block the save, nothing is changed; ask HR to review your PDS."
+      }
     ]
   },
   "appearance": {
@@ -49,8 +62,12 @@
       }
     ],
     "notes": [
-      { "message": "Themes are saved only in this browser, not in your account. All options keep a light reading area; dashboard chart colors, printouts and record data are unchanged." },
-      { "message": "Theme changes gently fade in with a soft ripple from the option you select (a synchronized color fade in browsers without View Transitions), and are instant if your device requests reduced motion. Account Security and Logout are also in the profile menu at the top right." }
+      {
+        "message": "Themes are saved only in this browser, not in your account. All options keep a light reading area; dashboard chart colors, printouts and record data are unchanged."
+      },
+      {
+        "message": "Theme changes gently fade in with a soft ripple from the option you select (a synchronized color fade in browsers without View Transitions), and are instant if your device requests reduced motion. Account Security and Logout are also in the profile menu at the top right."
+      }
     ]
   },
   "holiday-manager": {
@@ -163,8 +180,7 @@
         "message": "Regular employees see a 'View' button instead of the full Actions column"
       }
     ]
-  }
-,
+  },
   "employee-detail": {
     "title": "Employee Profile",
     "purpose": "View and manage comprehensive employee information including 201 file, PDS, documents, attendance, and payroll history.",
@@ -249,23 +265,23 @@
         "message": "The 'Edit Profile' button, 'Quick Upload' button, and the Rename, View Log and Archive buttons are only visible to HR Administrators"
       }
     ]
-  }
-,
+  },
   "biometric-import": {
     "title": "Biometric Attendance Data",
     "purpose": "Import supported ZKTeco attendance exports or convert an Anviz backup into a standalone spreadsheet.",
     "workflows": [
       {
         "name": "Importing a ZKTeco attendance report",
-    "steps": [
-      "Upload the Excel export on the Import tab",
-      "Each row is matched to an employee by the identical Biometric ID; the file's ID may be written as 15, 015 or 15.0",
-      "If the row has no ID, or the ID is not in the system, it is matched by full name (First Last or Last, First; capitals, accents and punctuation are ignored). A first name alone works only when no other employee has it",
-      "Rows with an unknown ID or name, an ID or name that matches more than one employee, an unreadable or out-of-order time, or a future date are skipped and listed with the reason",
-      "To fix unmatched rows, set the employee's Biometric ID in their profile to the device number, then import again; days already imported are skipped as duplicates"]
-  },
-  {
-    "name": "Converting an Anviz backup to Excel",
+        "steps": [
+          "Upload the Excel export on the Import tab",
+          "Each row is matched to an employee by the identical Biometric ID; the file's ID may be written as 15, 015 or 15.0",
+          "If the row has no ID, or the ID is not in the system, it is matched by full name (First Last or Last, First; capitals, accents and punctuation are ignored). A first name alone works only when no other employee has it",
+          "Rows with an unknown ID or name, an ID or name that matches more than one employee, an unreadable or out-of-order time, or a future date are skipped and listed with the reason",
+          "To fix unmatched rows, set the employee's Biometric ID in their profile to the device number, then import again; days already imported are skipped as duplicates"
+        ]
+      },
+      {
+        "name": "Converting an Anviz backup to Excel",
         "steps": [
           "Open Anviz to Excel and select the BAK.KQ backup from the device.",
           "Select Download Excel to save a workbook with User ID, Timestamp, and Type.",
@@ -274,7 +290,9 @@
       }
     ],
     "notes": [
-      { "message": "The converter supports BAK.KQ attendance backups with up to 100,000 punches. Timestamps retain device-local time." }
+      {
+        "message": "The converter supports BAK.KQ attendance backups with up to 100,000 punches. Timestamps retain device-local time."
+      }
     ]
   },
   "biometric-simulator": {
@@ -339,8 +357,7 @@
         "message": "Late threshold is set at 8:10 AM (10-minute grace period after 8:00 AM official time)"
       }
     ]
-  }
-,
+  },
   "dtr-view": {
     "title": "Daily Time Record (DTR)",
     "purpose": "View and print an employee's Daily Time Record for the whole month, the 1st-15th or the 16th to end of month.",
@@ -383,8 +400,7 @@
         "message": "The middle In/Out columns stay blank because the biometric devices record one In and one Out per day."
       }
     ]
-  }
-,
+  },
   "payroll-list": {
     "title": "Payroll Records",
     "purpose": "View, filter, and manage semi-monthly payroll records. Click a table's search icon for live name/ID suggestions; sort A-Z or by payroll period, and scroll through all matching records inside the table. Filters keep the page in place.",
@@ -448,8 +464,7 @@
         "message": "The 'Release' button only appears for Draft payrolls and only for Payroll Officers"
       }
     ]
-  }
-,
+  },
   "payslip": {
     "title": "Electronic Payslip",
     "purpose": "View detailed breakdown of earnings, deductions, and net pay for a specific payroll period.",
@@ -500,8 +515,7 @@
         "message": "Access is role-based: Regular employees see only their own, while HR and Payroll Officers can view any employee's payslip"
       }
     ]
-  }
-,
+  },
   "deduction-type-manager": {
     "title": "Deduction Type Manager",
     "purpose": "Configure and manage deduction types with flexible calculation methods for payroll processing.",
@@ -560,8 +574,7 @@
         "message": "Inactive deduction types won't appear in payroll generation but historical data is preserved"
       }
     ]
-  }
-,
+  },
   "employee-deductions": {
     "title": "Employee Deductions",
     "purpose": "Assign and manage employee-specific deductions with custom amounts and schedules.",
@@ -630,8 +643,7 @@
         "message": "Paused deductions remain visible but won't be included in payroll calculations"
       }
     ]
-  }
-,
+  },
   "credential-upload": {
     "title": "Credential Upload",
     "purpose": "Upload and submit credentials for promotion eligibility verification.",
@@ -733,8 +745,7 @@
         "message": "Verification actions are logged in the audit trail"
       }
     ]
-  }
-,
+  },
   "attendance-anomaly-review": {
     "title": "Attendance Anomaly Review",
     "purpose": "Review and resolve attendance anomalies that may affect promotion eligibility.",
@@ -861,8 +872,7 @@
         "message": "Expired thresholds remain visible for historical reference but no longer affect eligibility"
       }
     ]
-  }
-,
+  },
   "promotion-finalization": {
     "title": "Promotion Finalization",
     "purpose": "Review and finalize promotion recommendations for eligible employees.",
@@ -916,8 +926,7 @@
         "message": "All finalization actions are logged for compliance and audit purposes"
       }
     ]
-  }
-,
+  },
   "document-repository": {
     "title": "Document Repository",
     "purpose": "Employee folder index for the 201 files. Click the search icon for live name/ID suggestions; sort A-Z or by the latest document change. Expand an employee to see their subfolders; filtering does not refetch the index or close folders. Documents are managed in the employee's Documents tab.",
@@ -947,6 +956,14 @@
       {
         "name": "Employee Index",
         "description": "Employee folders show the ID, position and office, file count and last update. Expand one to see its subfolders and open one in the employee's Documents tab."
+      },
+      {
+        "name": "Folders Synced With the PDS",
+        "description": "Educational Background and Government IDs keep one supporting-document line per entry saved in the PDS (the same way Civil Service Eligibility, Work Experience, Learning and Development and Voluntary Work do). Upload the diploma, ID or card from the PDS section itself, or from Quick Upload. These two folders do not affect the 3-working-day PDS deadline."
+      },
+      {
+        "name": "Leave, Overtime and Archive Folders",
+        "description": "Leave Supporting Documents and Overtime Memos fill themselves from the Leave and Overtime modules and are read-only here: you can download them, but not upload, rename or archive. Use Other Supporting Documents (Archive) for any other file you need to keep. Nothing in the repository can be deleted."
       },
       {
         "name": "Multi-Format Support",
@@ -1002,8 +1019,7 @@
         "message": "Subfolder names are set by ICT and apply to every employee"
       }
     ]
-  }
-,
+  },
   "department-manager": {
     "title": "Department Management",
     "purpose": "Create and manage organizational departments for employee grouping and reporting.",
@@ -1125,8 +1141,7 @@
         "message": "Budget allocations are for tracking purposes and don't enforce spending limits"
       }
     ]
-  }
-,
+  },
   "tax-distribution-manager": {
     "title": "Tax Distribution Manager",
     "purpose": "Manage 13th/14th month pay tax distributions with automatic monthly deduction calculation. Employee tables have an expandable search icon, live name/ID suggestions, A-Z/date sorting and internal scrolling without page changes.",
@@ -1198,8 +1213,7 @@
         "message": "Distribution end dates are calculated automatically based on start date and duration"
       }
     ]
-  }
-,
+  },
   "reports": {
     "title": "Reports Center",
     "purpose": "Generate and export comprehensive HR reports including payroll register, DTR summary and government remittances. Employee tables support expandable live name/ID search, A-Z/date sorting and internal scrolling. Search filters only the displayed table; report exports and explicitly labeled grand totals retain the full report.",
@@ -1316,8 +1330,7 @@
         "message": "The Promotion Assessment tab and the separate Add Training Record / Verify workflow were retired"
       }
     ]
-  }
-,
+  },
   "audit-trail": {
     "title": "Audit Trail",
     "purpose": "Immutable log of all system actions for compliance, security, and Data Privacy Act 2012 requirements. Click the search icon to find subjects or performers by name/ID, sort A-Z or by action timestamp, and scroll inside the table.",
@@ -1625,10 +1638,10 @@
         "name": "Managing attendance statuses",
         "requiredRole": "HR Administrator",
         "steps": [
-          "Click Attendance Statuses above the attendance table",
+          "Click Attendance Statuses above the attendance table (or Attendance › Attendance Statuses in the sidebar) to open the Attendance Statuses page",
           "Review the five standard statuses: Present, Absent, Work From Home, Leave and Official Business",
-          "To add another status, enter a name (2 to 20 characters) and an optional description, then click Add status",
-          "Use Deactivate to stop a status you added from being chosen for new records; Activate brings it back. Statuses are never deleted and the standard ones cannot be deactivated",
+          "On that page, click + Add Attendance Status to add one (name of 2 to 20 characters, optional description and sort order)",
+          "Use Edit, Deactivate or Activate on a status you added. Statuses are never deleted and the standard ones cannot be renamed or deactivated",
           "To mark a day with a status, click Change status on that attendance row, pick the status and click Save status. Late is calculated from the time-in and cannot be picked, and a record with clock times cannot be marked Absent. The change is recorded in the audit trail"
         ]
       },
@@ -1898,6 +1911,100 @@
       {
         "message": "Credits only go down when HR approves leave and come back when approved leave is cancelled. Monthly credit earnings are not added automatically yet, so ask HR if your balance looks wrong."
       }
+    ]
+  },
+  "attendance-status-manager": {
+    "title": "Attendance Statuses",
+    "purpose": "Manage the statuses an attendance record can carry. A status appears as the Remarks on that day of the employee's Daily Time Record.",
+    "workflows": [
+      {
+        "name": "Adding a status",
+        "requiredRole": "HR Administrator",
+        "steps": [
+          "Click + Add Attendance Status",
+          "Enter a name of 2 to 20 characters and an optional description; the sort order is optional and defaults to after the last status",
+          "Click Create Attendance Status. The code is generated from the name and cannot be changed afterwards"
+        ]
+      },
+      {
+        "name": "Editing, deactivating and reactivating",
+        "requiredRole": "HR Administrator",
+        "steps": [
+          "Click Edit to change the name, description, sort order or active state of a status you added; renaming also updates the attendance records that use it",
+          "Click Deactivate to stop a status being offered for new records; records that already have it keep it. Click Activate to bring it back",
+          "Statuses are never deleted, so attendance history stays intact"
+        ]
+      }
+    ],
+    "features": [
+      {
+        "name": "Standard statuses",
+        "description": "Present, Absent, Work From Home, Leave and Official Business cannot be renamed or deactivated; their description and order can be edited."
+      },
+      {
+        "name": "Records",
+        "description": "Shows how many attendance records currently use each status."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Late is calculated from the time-in and is not a status you can add. A late arrival still reads Present on the DTR."
+      },
+      {
+        "message": "To mark a day with a status, use Change status on the Attendance page."
+      }
+    ]
+  },
+  "notifications": {
+    "title": "Notifications",
+    "purpose": "Your own notifications: updates on requests you filed, requests waiting for your review, announcements and security alerts. The bell in the top bar shows the number you have not read yet and updates by itself.",
+    "workflows": [
+      {
+        "name": "Reading and following a notification",
+        "steps": [
+          "Click the bell in the top bar to see the latest notifications",
+          "Click a notification's title to open the page it is about; it is marked as read",
+          "Use 'View all notifications' for the full list"
+        ]
+      },
+      {
+        "name": "Managing your notifications",
+        "steps": [
+          "Use the envelope or check button on a row to mark it unread or read",
+          "Use the X button to dismiss a notification from your list (the record is kept)",
+          "Use 'Mark all as read' to clear the unread count",
+          "Filter by Unread, category or priority and move between pages at the bottom"
+        ]
+      },
+      {
+        "name": "Sending a notification to staff",
+        "steps": [
+          "Open Notifications and scroll to 'Send a notification'",
+          "Enter a title and message and choose the priority",
+          "Choose Everyone, selected roles or one department",
+          "Optionally add a link to a page in the system, such as /announcements",
+          "Click Send; the number of people reached is shown"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "features": [
+      {
+        "name": "Who is notified",
+        "description": "Employees hear about their own leave, overtime, pass slip and DTR correction requests (approved, rejected, cancelled, or filed for them). HR Administrators and Super Administrators hear about requests waiting for review. Department Supervisors hear about pass slips from their department. Published announcements reach everyone, or one department."
+      },
+      {
+        "name": "Priority",
+        "description": "Rejected and cancelled requests are High; urgent announcements are Urgent. High and Urgent items show a coloured badge."
+      },
+      {
+        "name": "Privacy",
+        "description": "You can only see and change your own notifications."
+      }
+    ],
+    "tips": [
+      "The bell updates by itself while you are online; if live updates are unavailable it checks again every minute.",
+      "Dismissed notifications leave your list but are kept on record."
     ]
   }
 }

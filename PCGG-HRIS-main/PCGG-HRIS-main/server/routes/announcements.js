@@ -13,6 +13,8 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { createRequestEventPublisher } = require('../utils/request-events');
+const events = createRequestEventPublisher(require('../db'));
 const { createAnnouncementService } = require('../modules/communications/announcement-service');
 const { createAttachmentUpload } = require('../modules/compliance-records/attachment-upload');
 const { ANNOUNCEMENT_FILE_TYPES } = require('../modules/compliance-records/document-file-rules');
@@ -80,7 +82,9 @@ router.post(
   requireRole('Super Administrator', 'HR Administrator'),
   async (req, res) => {
     try {
-      res.status(201).json(await announcementService.createAnnouncement(req.user, req.body));
+      const created = await announcementService.createAnnouncement(req.user, req.body);
+      await events.announcement(created, req.user);
+      res.status(201).json(created);
     } catch (err) {
       sendError(res, err, 'POST /announcements');
     }
@@ -94,7 +98,9 @@ router.put(
   requireRole('Super Administrator', 'HR Administrator'),
   async (req, res) => {
     try {
-      res.json(await announcementService.updateAnnouncement(req.params.id, req.body));
+      const updated = await announcementService.updateAnnouncement(req.params.id, req.body);
+      await events.announcement(updated, req.user);
+      res.json(updated);
     } catch (err) {
       sendError(res, err, 'PUT /announcements/:id');
     }

@@ -5,9 +5,10 @@ import SalaryGradeManager from './SalaryGradeManager'
 import { apiGet, apiPost, apiPut } from '../../utils/api'
 
 const { showError } = vi.hoisted(() => ({ showError: vi.fn() }))
-vi.mock('../../utils/api', () => ({
-  apiGet: vi.fn(), apiPost: vi.fn(), apiPut: vi.fn(), apiBlob: vi.fn(),
-}))
+vi.mock('../../utils/api', () => {
+  const apiPost = vi.fn()
+  return { apiGet: vi.fn(), apiPost, apiPut: vi.fn(), apiBlob: vi.fn(), apiUpload: (url, body) => apiPost(url, body) }
+})
 vi.mock('../../components/PageGuide', () => ({ default: () => null }))
 vi.mock('../../components/AppModals', () => ({
   useModal: () => ({ modal: null, showError, showAlert: vi.fn() }),

@@ -125,6 +125,9 @@ const STARTUP_MIGRATIONS = [
   'add-leave-applications.sql',       // CS Form 6 leave filing/approval + VL/SL credit ledger
   'add-overtime-memo.sql',            // supporting memo attachment on overtime filings
   'add-attendance-statuses.sql',      // managed attendance status list (DTR remarks)
+  'add-attendance-status-details.sql', // status code + display order
+  'add-notifications.sql', // in-app notifications (+ live-refresh trigger)
+  'add-document-folders-education-ids-archives.sql', // 201-file folders 5-9: education, government IDs, leave/overtime/other archives
 ];
 
 async function runStartupMigrations() {

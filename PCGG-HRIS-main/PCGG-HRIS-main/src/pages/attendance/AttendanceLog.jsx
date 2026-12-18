@@ -6,9 +6,8 @@ import { CheckCircleIcon, ClockIcon, CalendarIcon } from '../../components/Icons
 import PageGuide from '../../components/PageGuide'
 import EmployeeTable from '../../components/EmployeeTable'
 import AttendanceAnalytics from '../AttendanceAnalytics'
-import AttendanceStatusManager from './AttendanceStatusManager'
 import AttendanceStatusChange from './AttendanceStatusChange'
-import { apiPost } from '../../utils/api'
+import UploadProgress, { afterUploadSettles, useUploadProgress } from '../../components/UploadProgress'
 import { saveBlob } from '../../utils/download'
 import { useModal } from '../../components/AppModals'
 import useReconnectVersion from '../../hooks/useReconnectVersion'
@@ -55,7 +54,8 @@ export default function AttendanceLog() {
   const searchRef = useRef(null)
   const csvInputRef = useRef(null)
   const [importingCsv, setImportingCsv] = useState(false)
-  const [showStatuses, setShowStatuses] = useState(false)
+  const [csvFile, setCsvFile] = useState(null)
+  const csvUpload = useUploadProgress()
   const [editingRecord, setEditingRecord] = useState(null)
   const [loadedFilter, setLoadedFilter] = useState('')
 
@@ -158,12 +158,15 @@ export default function AttendanceLog() {
     event.target.value = ''
     if (!file) return
     setImportingCsv(true)
+    setCsvFile(file)
+    csvUpload.attach(file)
     let imported = false
     try {
       const form = new FormData()
       form.append('file', file)
-      const result = await apiPost('/attendance/csv-import', form)
+      const result = await csvUpload.upload('/attendance/csv-import', form)
       imported = true
+      afterUploadSettles(1500).then(() => { setCsvFile(null); csvUpload.reset() })
       setLoadedFilter('')
       const months = await getAttendanceMonths()
       setAvailableMonths(months)
@@ -200,7 +203,6 @@ export default function AttendanceLog() {
     <>
       <PageGuide pageId="attendance-log" />
       {modal}
-      {showStatuses && <AttendanceStatusManager onClose={() => setShowStatuses(false)} />}
       {editingRecord && (
         <AttendanceStatusChange
           record={editingRecord}
@@ -232,7 +234,7 @@ export default function AttendanceLog() {
               <Link to="/attendance/simulator" className="btn btn-secondary">
                 Import / Clear Data
               </Link>
-              <button className="btn btn-secondary" onClick={() => setShowStatuses(true)}>Attendance Statuses</button>
+              <Link to="/attendance/statuses" className="btn btn-secondary">Attendance Statuses</Link>
             </>
           )}
           {selectedMonth && (selectedEmpId || !isHR()) && (
@@ -242,6 +244,13 @@ export default function AttendanceLog() {
           )}
         </div>
       </div>
+
+      {csvFile && (
+        <div style={{ maxWidth: 520, marginBottom: 16 }}>
+          <UploadProgress file={csvFile} status={csvUpload.status} loaded={csvUpload.loaded} total={csvUpload.total}
+            onRemove={csvUpload.status === 'error' ? () => { setCsvFile(null); csvUpload.reset() } : undefined} />
+        </div>
+      )}
 
       <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
         <div className="stat-card">

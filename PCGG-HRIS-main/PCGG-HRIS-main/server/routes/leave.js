@@ -20,6 +20,8 @@ const fs = require('fs');
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { HR_ROLES, PAYROLL_ROLES } = require('../middleware/access');
+const { createRequestEventPublisher } = require('../utils/request-events');
+const events = createRequestEventPublisher(require('../db'));
 const { createLeaveApplicationService } = require('../modules/leave/leave-application-service');
 const { createAttachmentUpload } = require('../modules/compliance-records/attachment-upload');
 const { DTR_FILE_TYPES, MAX_FILE_SIZE } = require('../modules/compliance-records/document-file-rules');
@@ -124,7 +126,9 @@ router.post('/', authenticate, upload.many({ maxFiles: 10 }), async (req, res) =
     const files = (req.files || []).map(file => ({
       kind: file.fieldname, filename: file.filename, originalname: file.originalname, size: file.size, mimetype: file.mimetype,
     }));
-    res.status(201).json(await leaveService.fileApplication(req.user, body, files));
+    const filed = await leaveService.fileApplication(req.user, body, files);
+    await events.request('leave', 'filed', filed, req.user);
+    res.status(201).json(filed);
   } catch (err) {
     removeUploads(req);
     handleError(res, err, 'POST /leave');
@@ -165,7 +169,9 @@ router.get('/:id/documents/:documentId', authenticate, async (req, res) => {
 
 router.put('/:id/review', authenticate, requireRole(...HR_ROLES), async (req, res) => {
   try {
-    res.json(await leaveService.reviewApplication(req.user, req.params.id, req.body));
+    const reviewed = await leaveService.reviewApplication(req.user, req.params.id, req.body);
+    await events.request('leave', 'reviewed', reviewed, req.user, req.body?.remarks);
+    res.json(reviewed);
   } catch (err) {
     handleError(res, err, 'PUT /leave/:id/review');
   }
@@ -173,7 +179,9 @@ router.put('/:id/review', authenticate, requireRole(...HR_ROLES), async (req, re
 
 router.put('/:id/cancel', authenticate, async (req, res) => {
   try {
-    res.json(await leaveService.cancelApplication(req.user, req.params.id, req.body));
+    const cancelled = await leaveService.cancelApplication(req.user, req.params.id, req.body);
+    await events.request('leave', 'cancelled', cancelled, req.user, req.body?.reason);
+    res.json(cancelled);
   } catch (err) {
     handleError(res, err, 'PUT /leave/:id/cancel');
   }

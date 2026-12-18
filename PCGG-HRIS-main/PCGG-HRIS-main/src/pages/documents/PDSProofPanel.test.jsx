@@ -5,8 +5,8 @@ import PDSProofPanel from './PDSProofPanel'
 import EmployeeDocumentFolders from './EmployeeDocumentFolders'
 import PDSForm, { EMPTY_PDS } from '../employees/PDSForm'
 
-const { apiPost, apiGet } = vi.hoisted(() => ({ apiPost: vi.fn(), apiGet: vi.fn() }))
-vi.mock('../../utils/api', () => ({ apiPost, apiGet, apiPut: vi.fn(), apiBlob: vi.fn() }))
+const { apiUpload: apiPost, apiGet } = vi.hoisted(() => ({ apiUpload: vi.fn(), apiGet: vi.fn() }))
+vi.mock('../../utils/api', () => ({ apiUpload: apiPost, apiPost: vi.fn(), apiGet, apiPut: vi.fn(), apiBlob: vi.fn() }))
 vi.mock('../../components/AppModals', () => ({
   useModal: () => ({ modal: null, showError: vi.fn(), showSuccess: vi.fn() }),
 }))

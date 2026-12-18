@@ -9,6 +9,7 @@ import RequestEmployeeSelect from '../../components/RequestEmployeeSelect'
 import useVisibleRefresh from '../../hooks/useVisibleRefresh'
 import { formatInclusiveDates, generateLeaveApplicationForm } from '../../utils/leaveForm'
 import { previewApproval } from '../../modules/leave/leave-review'
+import UploadProgress, { afterUploadSettles, useUploadProgress } from '../../components/UploadProgress'
 import './LeaveApplications.css'
 
 const STATUS_BADGE = { Pending: 'badge-warning', Approved: 'badge-success', Rejected: 'badge-danger', Cancelled: 'badge-default' }
@@ -441,6 +442,21 @@ function FileLeaveModal({ policy, user, canFileForOthers, onClose, onFiled }) {
   const check = useRef(0)
   const { modal, showError } = useModal()
   const type = policy.types.find(item => item.code === code) || null
+  // Application and documents travel in one request; split its progress across the
+  // attached files (in the order they are sent) so each card fills in turn.
+  const sending = useUploadProgress()
+  const fileCard = kind => {
+    const file = files[kind]
+    if (!file) return null
+    if (sending.status === 'idle' || sending.status === 'ready') return { status: 'ready', loaded: 0 }
+    const ordered = Object.values(files)
+    const allBytes = ordered.reduce((sum, item) => sum + item.size, 0)
+    const sentBytes = sending.total ? (sending.loaded / sending.total) * allBytes : 0
+    const before = ordered.slice(0, ordered.indexOf(file)).reduce((sum, item) => sum + item.size, 0)
+    const loaded = Math.max(0, Math.min(file.size, sentBytes - before))
+    const status = sending.status === 'uploading' && loaded >= file.size ? 'done' : sending.status
+    return { status, loaded }
+  }
 
   const payload = useMemo(() => {
     const body = { leave_code: code, details, commutation }
@@ -480,12 +496,16 @@ function FileLeaveModal({ policy, user, canFileForOthers, onClose, onFiled }) {
       // The application and its documents go in one request, so a leave that needs documents is
       // never filed without them.
       let body = payload
+      let filed
       if (Object.keys(files).length) {
         body = new FormData()
         body.append('payload', JSON.stringify(payload))
         Object.entries(files).forEach(([kind, file]) => body.append(kind, file))
+        filed = await sending.upload('/leave', body)
+        await afterUploadSettles()
+      } else {
+        filed = await apiPost('/leave', body)
       }
-      const filed = await apiPost('/leave', body)
       onFiled(`Leave application ${filed.leave_id} was filed and is pending HR action.`)
     } catch (error) {
       showError(error.message)
@@ -587,6 +607,9 @@ function FileLeaveModal({ policy, user, canFileForOthers, onClose, onFiled }) {
                           return next
                         })
                       }} />
+                    {files[document.kind] && (
+                      <UploadProgress file={files[document.kind]} {...fileCard(document.kind)} />
+                    )}
                     {fileErrors[document.kind] && (
                       <div id={`leave-file-${document.kind}-error`} role="alert" className="leave-field-error">{fileErrors[document.kind]}</div>
                     )}
@@ -792,6 +815,7 @@ function DocumentsModal({ app, onClose, onChanged }) {
   const [file, setFile] = useState(null)
   const [uploading, setUploading] = useState(false)
   const { modal, showError } = useModal()
+  const sending = useUploadProgress()
 
   const upload = async event => {
     event.preventDefault()
@@ -801,8 +825,10 @@ function DocumentsModal({ app, onClose, onChanged }) {
       const form = new FormData()
       form.append('kind', kind)
       form.append('file', file)
-      const updated = await apiPost(`/leave/${app.id}/documents`, form)
+      const updated = await sending.upload(`/leave/${app.id}/documents`, form)
+      await afterUploadSettles()
       setFile(null)
+      sending.reset()
       onChanged(updated)
     } catch (error) {
       showError(error.message)
@@ -844,7 +870,8 @@ function DocumentsModal({ app, onClose, onChanged }) {
               </div>
               <div className="form-group">
                 <label htmlFor="leave-doc-file">File (PDF, JPG or PNG, up to 10 MB)</label>
-                <input id="leave-doc-file" type="file" accept={FILE_ACCEPT} onChange={event => setFile(event.target.files?.[0] || null)} />
+                <input id="leave-doc-file" type="file" accept={FILE_ACCEPT} onChange={event => { const chosen = event.target.files?.[0] || null; setFile(chosen); sending.attach(chosen) }} />
+                <UploadProgress file={file} status={sending.status === 'idle' ? 'ready' : sending.status} loaded={sending.loaded} total={sending.total || undefined} />
               </div>
               <button type="submit" className="btn btn-primary" disabled={!file || uploading}>{uploading ? 'Uploading…' : 'Upload document'}</button>
             </form>

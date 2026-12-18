@@ -12,6 +12,7 @@ const {
 } = require('./document-file-rules');
 const { EMP_ID_PATTERN } = require('./document-storage');
 const { proofEntries, proofSummary } = require('./pds-proof-rules');
+const { ARCHIVE_ONLY_SLOTS, SLOT_SOURCE } = require('./archived-source-documents');
 
 const DOCUMENT_TYPES = [
   { value: 'NOSA', label: 'Notice of Salary Adjustment' },
@@ -39,7 +40,8 @@ const DEFAULT_PER_PAGE = 25;
 const MAX_PER_PAGE = 200;
 const MAX_PAGE = 100000;
 
-function createDocumentService({ pool, folderService, storage }) {
+// archivedSources (optional): reads the leave/overtime documents shown in folders 7 and 8.
+function createDocumentService({ pool, folderService, storage, archivedSources = null }) {
   const canRead = (user, empId) => isHR(user) || isSelf(user, empId);
 
   function requireHR(user) {
@@ -185,10 +187,20 @@ function createDocumentService({ pool, folderService, storage }) {
     for (const document of proofDocuments.rows) {
       if (await storage.exists(document.file_path)) available.push(document);
     }
-    const folders = result.rows.map(folder => ({
-      ...folder,
-      proof: proofSummary(employee.pds, folder.slot, available),
-    }));
+    // Folders 7 and 8 are filled from the Leave and Overtime modules: add what those hold.
+    const archived = archivedSources ? await archivedSources.counts(empId) : {};
+    const folders = result.rows.map(folder => {
+      const extra = archived[folder.slot];
+      return {
+        ...folder,
+        ...(extra ? {
+          document_count: Number(folder.document_count) + extra.count,
+          last_updated: [folder.last_updated, extra.last_updated].filter(Boolean).sort().pop() || null,
+          read_only: true,
+        } : {}),
+        proof: proofSummary(employee.pds, folder.slot, available),
+      };
+    });
     return {
       emp_id: employee.emp_id,
       folders,
@@ -201,6 +213,11 @@ function createDocumentService({ pool, folderService, storage }) {
     await requireEmployee(empId);
     const folder = await folderService.getSubfolder(slot);
     const { page, perPage, offset } = parsePaging(query);
+
+    if (archivedSources && SLOT_SOURCE[folder.slot]) {
+      const items = await archivedSources.list(empId, folder.slot);
+      return { folder: { ...folder, read_only: true }, ...pageOf(items.slice(offset, offset + perPage), page, perPage, items.length) };
+    }
 
     const params = [empId, folder.slot];
     let filter = '';
@@ -320,6 +337,13 @@ function createDocumentService({ pool, folderService, storage }) {
       }
 
       const subfolder = await folderService.getSubfolder(body.subfolder ?? body.subfolder_slot);
+      if (ARCHIVE_ONLY_SLOTS.includes(Number(subfolder.slot))) {
+        throw createError(
+          `"${subfolder.name}" is filled automatically from the ${SLOT_SOURCE[Number(subfolder.slot)] === 'leave' ? 'Leave' : 'Overtime'} module. Upload other documents to "Other Supporting Documents (Archive)".`,
+          400,
+          'VALIDATION_FAILED'
+        );
+      }
       await requireEmployee(empId);
 
       const storedName = `${randomBytes(6).toString('hex')}-${fileName}`;
@@ -395,6 +419,27 @@ function createDocumentService({ pool, folderService, storage }) {
 
     await logAccess(pool, document.id, user, 'DOWNLOAD', ip);
     return { document: publicDocument(document), filePath };
+  }
+
+  // A leave or overtime document shown in folder 7 or 8. Same access rule as any employee document:
+  // HR, or the employee it belongs to. The download is recorded in the audit trail.
+  async function getArchivedDownload(user, source, requestId, fileId) {
+    if (!archivedSources) throw createError('Document not found.', 404, 'NOT_FOUND');
+    const found = await archivedSources.resolve(source, requestId, fileId);
+    if (!found) throw createError('Document not found.', 404, 'NOT_FOUND');
+    requireReader(user, found.emp_id);
+    if (!(await archivedSources.exists(found.filePath))) {
+      throw createError('This file is missing from storage. Contact ICT or the Records Officer.', 404, 'FILE_MISSING');
+    }
+    await audit([
+      found.emp_id,
+      'ARCHIVED_DOCUMENT_DOWNLOADED',
+      'document',
+      found.reference,
+      JSON.stringify({ source, filename: found.filename }),
+      user.emp_id,
+    ]);
+    return { filename: found.filename, filePath: found.filePath };
   }
 
   async function getDocument(user, id, ip) {
@@ -522,6 +567,7 @@ function createDocumentService({ pool, folderService, storage }) {
     listEmployeeDocuments,
     uploadDocument,
     getDocumentForDownload,
+    getArchivedDownload,
     getDocument,
     renameDocument,
     archiveDocument,

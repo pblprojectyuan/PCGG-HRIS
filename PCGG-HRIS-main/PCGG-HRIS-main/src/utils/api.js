@@ -144,6 +144,58 @@ async function apiStream(endpoint, options = {}) {
   return response;
 }
 
+/**
+ * File upload with progress. fetch() cannot report upload progress, so this one
+ * helper uses XMLHttpRequest; it keeps the same auth header, 401 handling, error
+ * cleaning and PDS-compliance event as api(). onProgress receives
+ * { loaded, total } in bytes as the request body is sent.
+ */
+function apiUpload(endpoint, body, { method = 'POST', onProgress, headers = {} } = {}) {
+  const token = getToken();
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, `${API_BASE}${endpoint}`);
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
+    if (!(body instanceof FormData)) xhr.setRequestHeader('Content-Type', 'application/json');
+
+    if (onProgress && xhr.upload) {
+      xhr.upload.onprogress = event => {
+        if (event.lengthComputable) onProgress({ loaded: event.loaded, total: event.total });
+      };
+    }
+    xhr.onerror = () => reject(new Error('The upload could not reach the server. Check your connection and try again.'));
+    xhr.onabort = () => reject(new Error('The upload was cancelled.'));
+    xhr.onload = () => {
+      if (xhr.status === 401) {
+        clearToken();
+        sessionStorage.removeItem('hris_user');
+        window.location.href = '/login';
+        reject(new Error('Session expired. Please log in again.'));
+        return;
+      }
+      let data = {};
+      const contentType = xhr.getResponseHeader('content-type') || '';
+      if (contentType.includes('application/json')) {
+        try { data = JSON.parse(xhr.responseText || '{}'); } catch { data = {}; }
+      } else if (xhr.responseText) {
+        data = { error: xhr.responseText };
+      }
+      if (xhr.status < 200 || xhr.status >= 300) {
+        const rawMessage = typeof data?.error === 'string' ? data.error : '';
+        const cleanMessage = rawMessage.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        reject(new Error(cleanMessage || `API error: ${xhr.status}`));
+        return;
+      }
+      if (method === 'POST' && endpoint === '/documents/upload') {
+        window.dispatchEvent(new Event(PDS_COMPLIANCE_CHANGED));
+      }
+      resolve(data);
+    };
+    xhr.send(body instanceof FormData || typeof body === 'string' ? body : JSON.stringify(body ?? {}));
+  });
+}
+
 // Convenience methods
 const apiGet = (endpoint, options = {}) => api(endpoint, { ...options, method: 'GET' });
 
@@ -153,7 +205,7 @@ const apiPut = (endpoint, body) => api(endpoint, { method: 'PUT', body });
 
 const apiDelete = (endpoint) => api(endpoint, { method: 'DELETE' });
 
-export { api, apiGet, apiPost, apiPut, apiDelete, apiBlob, apiStream, getToken, setToken, clearToken, API_BASE, PDS_COMPLIANCE_CHANGED };
+export { api, apiGet, apiPost, apiPut, apiDelete, apiBlob, apiStream, apiUpload, getToken, setToken, clearToken, API_BASE, PDS_COMPLIANCE_CHANGED };
 
 /**
  * Format a date value (ISO timestamp or date string) to YYYY-MM-DD

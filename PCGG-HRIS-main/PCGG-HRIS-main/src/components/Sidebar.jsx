@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'framer-motion'
 import { DURATION, EASE_IN, EASE_IN_OUT, EASE_OUT, STAGGER, exitDuration } from '../motion/tokens'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -128,7 +129,12 @@ const navConfig = [
     label: 'HR Management',
     links: [
       { to: '/my-profile', label: 'My Profile', icon: 'user', roles: 'all' },
-      { to: '/attendance', label: 'Attendance', icon: 'fingerprint', roles: 'all' },
+      {
+        to: '/attendance', label: 'Attendance', icon: 'fingerprint', roles: 'all',
+        children: [
+          { to: '/attendance/statuses', label: 'Attendance Statuses', icon: 'badge', roles: ['Super Administrator', 'HR Administrator'] },
+        ]
+      },
       { to: '/attendance/wfh-clock', label: 'WFH Time Clock', icon: 'clock', roles: 'all' },
       { to: '/pass-slips', label: 'O.B. Slips', icon: 'ticket', roles: 'all' },
       { to: '/leave', label: 'Leave', icon: 'umbrella', roles: 'all' },
@@ -162,14 +168,51 @@ function containsPath(link, pathname) {
   return link.to === pathname || (link.children || []).some(child => containsPath(child, pathname))
 }
 
-// One indicator reused across every link: it glides between items via layoutId.
-const ActiveIndicator = () => (
-  <motion.span layoutId="sidebar-active-indicator" className="sidebar-active-indicator" aria-hidden="true"
-    transition={{ layout: { duration: DURATION.move, ease: EASE_IN_OUT } }} />
-)
+// Rail node: a small circle on the navigation rail that morphs into a ">" pointer
+// for the current page. Both shapes are four cubic segments so the path can morph
+// point for point: top -> right -> bottom -> left of the circle become the arrow's
+// top corner -> tip -> bottom corner -> inner notch. The circle is centred on x = 6,
+// which sits on the rail (see --rail-x in index.css).
+const NODE_CIRCLE = 'M6 4.5C7.93 4.5 9.5 6.07 9.5 8C9.5 9.93 7.93 11.5 6 11.5C4.07 11.5 2.5 9.93 2.5 8C2.5 6.07 4.07 4.5 6 4.5Z'
+const NODE_ARROW = 'M3 3C3 3 15 8 15 8C15 8 3 13 3 13C3 13 6.5 8 6.5 8C6.5 8 3 3 3 3Z'
+// Slight overshoot, so the pointer "lands" on the label.
+const NODE_EASE = [0.3, 1.35, 0.5, 1]
+
+// Pointer timing (seconds). Keep POINTER_SLIDE in step with --pointer-slide in index.css,
+// which delays the label nudge until the arrow has landed.
+const POINTER_SLIDE = 0.32
+const POINTER_MORPH = 0.24
+
+function RailNode() {
+  return (
+    <svg className="sidebar-node" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d={NODE_CIRCLE} />
+    </svg>
+  )
+}
+
+// One shared pointer: when the page changes it slides along the rail (as a dot) from the
+// old item to the new one, then opens into a ">" pointing at the label.
+function RailPointer() {
+  const reduce = useReducedMotion()
+  return (
+    // Layout (slide) animations only run on HTML elements, so the SVG rides inside a span.
+    <motion.span className="sidebar-pointer" layoutId="sidebar-pointer" aria-hidden="true"
+      transition={{ layout: { duration: reduce ? 0 : POINTER_SLIDE, ease: EASE_IN_OUT } }}>
+      <svg viewBox="0 0 16 16" focusable="false">
+        <motion.path
+          initial={{ d: reduce ? NODE_ARROW : NODE_CIRCLE }}
+          animate={{ d: NODE_ARROW }}
+          transition={{ duration: reduce ? 0 : POINTER_MORPH, delay: reduce ? 0 : POINTER_SLIDE, ease: NODE_EASE }}
+        />
+      </svg>
+    </motion.span>
+  )
+}
 
 const linkContent = (link, label = link.label) => ({ isActive }) => <>
-  {isActive && <ActiveIndicator />}
+  <RailNode />
+  {isActive && <RailPointer />}
   <Icon name={link.icon} />
   <span className="sidebar-link-text">{label}</span>
 </>
@@ -194,6 +237,7 @@ function SidebarLink({ link, collapsed, nested = false }) {
 
   if (link.retired) {
     return <span className="sidebar-link sidebar-link-retired" aria-disabled="true" title={`${link.label} (temporarily retired)`}>
+      <RailNode />
       <Icon name={link.icon} />
       <span className="sidebar-link-text">{link.label} (retired)</span>
     </span>
@@ -201,7 +245,7 @@ function SidebarLink({ link, collapsed, nested = false }) {
 
   if (!link.children?.length) {
     return (
-      <NavLink end={link.end} to={link.to} className={({ isActive }) => `sidebar-link ${nested ? 'sidebar-sublink' : ''} ${isActive ? 'active' : ''}`} title={collapsed ? link.label : ''}>
+      <NavLink end={link.end} to={link.to} className={({ isActive }) => `sidebar-link ${nested ? 'sidebar-sublink' : ''} ${isActive ? 'active' : ''}`} data-tip={link.label}>
         {linkContent(link)}
       </NavLink>
     )
@@ -211,7 +255,7 @@ function SidebarLink({ link, collapsed, nested = false }) {
     <>
       <div className="sidebar-link-row">
         {/* `end` so a child route (e.g. /licenses/reference-data) doesn't also light up the parent */}
-        <NavLink end to={link.to} className={({ isActive }) => `sidebar-link ${nested ? 'sidebar-sublink' : ''} ${isActive ? 'active' : ''}`} title={collapsed ? link.label : ''}>
+        <NavLink end to={link.to} className={({ isActive }) => `sidebar-link ${nested ? 'sidebar-sublink' : ''} ${isActive ? 'active' : ''}`} data-tip={link.label}>
           {linkContent(link)}
         </NavLink>
         <button
@@ -243,8 +287,72 @@ function SidebarLink({ link, collapsed, nested = false }) {
   )
 }
 
+// Collapsed rail tooltip. Rendered in a portal at <body> level so the sidebar's
+// overflow never clips it. Shown on hover and on keyboard focus; Escape hides it
+// and moving the pointer onto it keeps it open (WCAG 1.4.13). Purely visual:
+// each link still carries its full label text for screen readers.
+function useRailTooltip(enabled) {
+  const [tip, setTip] = useState(null)
+  const hideTimer = useRef(null)
+  const cancelHide = () => clearTimeout(hideTimer.current)
+  const hide = (now = false) => {
+    cancelHide()
+    if (now) setTip(null)
+    else hideTimer.current = setTimeout(() => setTip(null), 120)
+  }
+  const show = target => {
+    // Portal events bubble through React to the sidebar; hovering the tooltip keeps it.
+    if (target?.closest?.('.sidebar-tooltip')) return cancelHide()
+    const link = enabled && target?.closest?.('[data-tip]')
+    if (!link) return hide()
+    cancelHide()
+    const box = link.getBoundingClientRect()
+    const rail = link.closest('.sidebar').getBoundingClientRect()
+    setTip({ label: link.dataset.tip, top: box.top + box.height / 2, left: rail.right + 10 })
+  }
+
+  useEffect(() => { if (!enabled) setTip(null) }, [enabled])
+  useEffect(() => {
+    if (!tip) return
+    const onKey = event => { if (event.key === 'Escape') setTip(null) }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [tip])
+  useEffect(() => () => clearTimeout(hideTimer.current), [])
+
+  const handlers = enabled ? {
+    onMouseOver: event => show(event.target),
+    onMouseLeave: () => hide(),
+    onFocus: event => { if (event.target.matches(':focus-visible')) show(event.target) },
+    onBlur: () => hide(true),
+    onScroll: () => hide(true),
+  } : {}
+  const node = tip && createPortal(
+    <div className="sidebar-tooltip" style={{ top: tip.top, left: tip.left }} aria-hidden="true"
+      onMouseEnter={cancelHide} onMouseLeave={() => hide()}>{tip.label}</div>,
+    document.body,
+  )
+  return [handlers, node]
+}
+
+// True for one width transition after collapsing/expanding, so labels stay on one
+// line while the sidebar is between sizes.
+function useResizing(collapsed) {
+  const [resizing, setResizing] = useState(false)
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) { first.current = false; return }
+    setResizing(true)
+    const timer = setTimeout(() => setResizing(false), 400)
+    return () => clearTimeout(timer)
+  }, [collapsed])
+  return resizing
+}
+
 export default function Sidebar({ collapsed, mobile = false, open = false, onClose }) {
   const { user } = useAuth()
+  const [tooltipHandlers, tooltip] = useRailTooltip(collapsed && !mobile)
+  const resizing = useResizing(collapsed)
 
   const canSee = (roles) => {
     if (roles === 'all') return true
@@ -259,8 +367,9 @@ export default function Sidebar({ collapsed, mobile = false, open = false, onClo
   }
 
   return (
-    <aside id="primary-navigation"
-      className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobile && open ? 'mobile-open' : ''}`}
+    <motion.aside id="primary-navigation" layoutScroll
+      className={`sidebar ${collapsed ? 'collapsed' : ''} ${resizing ? 'resizing' : ''} ${mobile && open ? 'mobile-open' : ''}`}
+      {...tooltipHandlers}
       role={mobile && open ? 'dialog' : undefined}
       aria-modal={mobile && open ? 'true' : undefined}
       aria-label="Primary navigation"
@@ -275,6 +384,8 @@ export default function Sidebar({ collapsed, mobile = false, open = false, onClo
         </div>
       </div>
 
+      {/* The rail runs down the whole list; every link puts its node on it. */}
+      <nav className="sidebar-nav" aria-label="Modules">
       <LayoutGroup id="sidebar">
       {navConfig.map(section => {
         const visibleLinks = section.links.map(visibleLink).filter(Boolean)
@@ -289,6 +400,8 @@ export default function Sidebar({ collapsed, mobile = false, open = false, onClo
         )
       })}
       </LayoutGroup>
-    </aside>
+      </nav>
+      {tooltip}
+    </motion.aside>
   )
 }

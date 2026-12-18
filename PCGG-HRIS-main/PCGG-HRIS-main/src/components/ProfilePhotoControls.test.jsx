@@ -10,7 +10,7 @@ const { auth, apiGet, apiPut, apiBlob, loadImage, cropProfilePhoto } = vi.hoiste
   auth: { user: null }, apiGet: vi.fn(), apiPut: vi.fn(), apiBlob: vi.fn(), loadImage: vi.fn(), cropProfilePhoto: vi.fn(),
 }))
 vi.mock('../context/AuthContext', () => ({ useAuth: () => auth }))
-vi.mock('../utils/api', () => ({ apiGet, apiPut, apiBlob }))
+vi.mock('../utils/api', () => ({ apiGet, apiPut, apiBlob, apiUpload: (url, body) => apiPut(url, body) }))
 // jsdom cannot decode images or draw to canvas; the crop maths is exercised in the browser.
 vi.mock('../modules/core-hr/profile-photo', async importOriginal => ({ ...(await importOriginal()), loadImage, cropProfilePhoto }))
 vi.mock('react-easy-crop', async () => {

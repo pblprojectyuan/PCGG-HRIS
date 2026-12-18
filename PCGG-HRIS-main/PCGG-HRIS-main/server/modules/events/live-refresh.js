@@ -3,7 +3,7 @@ const { createSessionSecurityService } = require('../identity/session-security-s
 const { integerSetting } = require('../../utils/resource-config');
 
 const HR = new Set(['Super Administrator', 'HR Administrator']);
-const TOPICS = new Set(['dtr', 'overtime', 'pass-slips', 'leave', 'saln', 'compliance-review', 'internal-reports', 'announcements', 'announcement-reads', 'password-resets']);
+const TOPICS = new Set(['dtr', 'overtime', 'pass-slips', 'leave', 'saln', 'compliance-review', 'internal-reports', 'announcements', 'announcement-reads', 'password-resets', 'notifications']);
 
 function canReceive(user, event) {
   if (!event || event.version !== 1 || !TOPICS.has(event.topic)) return false;
@@ -12,6 +12,7 @@ function canReceive(user, event) {
     return event.employee === user.emp_id ||
       (HR.has(user.role) && Array.isArray(event.excluded) && !event.excluded.includes(user.emp_id));
   }
+  if (event.topic === 'notifications') return !!event.employee && event.employee === user.emp_id;
   if (HR.has(user.role)) return true;
   if (event.topic === 'password-resets' || event.topic === 'compliance-review') return false;
   if (event.topic === 'announcements') {
@@ -142,9 +143,9 @@ function createLiveRefresh({ pool, env = process.env, clientFactory = options =>
           AND tgrelid IN ('dtr_corrections'::regclass, 'overtime_requests'::regclass,
             'pass_slips'::regclass, 'leave_requests'::regclass, 'saln_records'::regclass,
             'announcements'::regclass, 'announcement_reads'::regclass, 'password_reset_requests'::regclass,
-            'compliance_review_requests'::regclass, 'internal_reports'::regclass)
+            'compliance_review_requests'::regclass, 'internal_reports'::regclass, 'notifications'::regclass)
       `);
-      if (result.rows[0].count !== 10) throw new Error('Live refresh triggers are missing.');
+      if (result.rows[0].count !== 11) throw new Error('Live refresh triggers are missing.');
       await listener.query('LISTEN hris_live_refresh');
       if (client !== listener || !running) return;
       ready = true;

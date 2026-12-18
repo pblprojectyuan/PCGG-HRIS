@@ -4,6 +4,7 @@ import { useData } from '../../context/DataContext'
 import { useAuth } from '../../context/AuthContext'
 import { apiGet, apiPost } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
+import UploadProgress, { afterUploadSettles, useUploadProgress } from '../../components/UploadProgress'
 import EmployeeTable from '../../components/EmployeeTable'
 import { useModal } from '../../components/AppModals'
 import { fieldError, sanitizePDSForm } from '../../utils/pdsValidation'
@@ -298,6 +299,7 @@ function Modal({ onClose, onSave, departments, existingEmails }) {
 
 function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
   const [files, setFiles] = useState([])
+  const workbookUpload = useUploadProgress()
   const [imports, setImports] = useState([])
   const [employmentTypes, setEmploymentTypes] = useState([])
   const [divisions, setDivisions] = useState([])
@@ -411,7 +413,8 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
     try {
       const body = new FormData()
       files.forEach(file => body.append('files', file))
-      const response = await apiPost('/employees/pds-import/preview', body)
+      const response = await workbookUpload.upload('/employees/pds-import/preview', body)
+      await afterUploadSettles()
       const identifiers = await apiGet('/employees/next-id')
       setImports((response.files || []).map((file, index) => ({
         ...file,
@@ -581,8 +584,14 @@ function PDSImportModal({ onClose, onComplete, departments, existingEmails }) {
               <div className="form-group">
                 <label htmlFor="pds-xlsx-files">PDS workbooks</label>
                 <input id="pds-xlsx-files" type="file" accept=".xlsx" multiple
-                  onChange={event => setFiles(Array.from(event.target.files || []))} />
+                  onChange={event => {
+                    const chosen = Array.from(event.target.files || [])
+                    setFiles(chosen)
+                    workbookUpload.attach(chosen.length ? { size: chosen.reduce((sum, file) => sum + file.size, 0) } : null)
+                  }} />
                 <small>{files.length} selected · up to 10 workbooks, 2 MiB each</small>
+                <UploadProgress files={files} status={workbookUpload.status === 'idle' ? 'ready' : workbookUpload.status}
+                  loaded={workbookUpload.loaded} total={workbookUpload.total || undefined} />
               </div>
               <button className="btn btn-primary" onClick={handlePreview} disabled={loading || !files.length}>
                 {loading ? 'Reading workbooks...' : 'Review PDS files'}
@@ -963,8 +972,8 @@ export default function EmployeeList() {
         </EmployeeTable>
       </div>
 
-      {showModal && <Modal onClose={() => setShowModal(false)} onSave={handleAdd} departments={departments} existingEmails={employees.map(e => e.email.toLowerCase())} />}
-      {showPdsImport && <PDSImportModal onClose={() => setShowPdsImport(false)} onComplete={loadEmployees} departments={departments} existingEmails={employees.map(e => e.email.toLowerCase())} />}
+      {showModal && <Modal onClose={() => setShowModal(false)} onSave={handleAdd} departments={departments} existingEmails={employees.map(e => (e.email || "").toLowerCase()).filter(Boolean)} />}
+      {showPdsImport && <PDSImportModal onClose={() => setShowPdsImport(false)} onComplete={loadEmployees} departments={departments} existingEmails={employees.map(e => (e.email || "").toLowerCase()).filter(Boolean)} />}
     </>
   )
 }

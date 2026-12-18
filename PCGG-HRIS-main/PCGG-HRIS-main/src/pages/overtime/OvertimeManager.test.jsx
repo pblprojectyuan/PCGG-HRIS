@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import OvertimeManager from './OvertimeManager'
 
 const mocks = vi.hoisted(() => ({ apiGet: vi.fn(), apiPost: vi.fn(), apiPut: vi.fn(), apiBlob: vi.fn(), saveBlob: vi.fn(), showError: vi.fn(), role: 'HR' }))
-vi.mock('../../utils/api', () => ({ apiGet: mocks.apiGet, apiPost: mocks.apiPost, apiPut: mocks.apiPut, apiBlob: mocks.apiBlob }))
+vi.mock('../../utils/api', () => ({ apiGet: mocks.apiGet, apiPost: mocks.apiPost, apiPut: mocks.apiPut, apiBlob: mocks.apiBlob, apiUpload: (url, body) => mocks.apiPost(url, body) }))
 vi.mock('../../utils/download', () => ({ saveBlob: mocks.saveBlob }))
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({
   user: { emp_id: 'EMP-1' }, isHR: () => mocks.role === 'HR', isSupervisor: () => false,

@@ -8,6 +8,7 @@ const { logout } = vi.hoisted(() => ({ logout: vi.fn() }))
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ user: { first_name: 'Sample', last_name: 'User', role: 'HR Administrator' }, logout }),
 }))
+vi.mock('./NotificationBell', () => ({ default: () => <button type="button">Notifications, none unread</button> }))
 vi.mock('../context/ProfilePhotoContext', () => ({
   useProfilePhoto: () => ({ imageUrl: '', error: '', reload: vi.fn(), imageFailed: vi.fn() }),
 }))
@@ -20,6 +21,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  window.localStorage.clear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -79,13 +81,27 @@ test('desktop collapse remains independent of mobile drawer and responds to resi
   media.matches = false
   openLayout()
   const sidebar = document.getElementById('primary-navigation')
-  const trigger = screen.getByRole('button', { name: 'Toggle navigation' })
+  const trigger = screen.getByRole('button', { name: 'Collapse navigation' })
+  expect(trigger.getAttribute('aria-controls')).toBe('primary-navigation')
   fireEvent.click(trigger)
   expect(sidebar.classList.contains('collapsed')).toBe(true)
+  expect(trigger.getAttribute('aria-label')).toBe('Expand navigation')
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  expect(window.localStorage.getItem('pcgg-hris.sidebar-collapsed')).toBe('true')
   expect(sidebar.hasAttribute('inert')).toBe(false)
   act(() => { media.matches = true; onChange() })
   expect(sidebar.hasAttribute('inert')).toBe(true)
   expect(sidebar.classList.contains('collapsed')).toBe(false)
+})
+
+test('desktop collapsed preference is restored on the next visit', () => {
+  media.matches = false
+  window.localStorage.setItem('pcgg-hris.sidebar-collapsed', 'true')
+  openLayout()
+  expect(document.getElementById('primary-navigation').classList.contains('collapsed')).toBe(true)
+  expect(document.querySelector('.main-content').classList.contains('collapsed')).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Expand navigation' }))
+  expect(window.localStorage.getItem('pcgg-hris.sidebar-collapsed')).toBe('false')
 })
 
 test('profile menu in the header holds settings and logout instead of the sidebar', async () => {

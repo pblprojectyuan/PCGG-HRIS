@@ -66,7 +66,7 @@ test('sends only authorized invalidations, bounds connections and closes on list
   const listener = new EventEmitter();
   listener.connect = jest.fn().mockResolvedValue();
   listener.query = jest.fn(sql => Promise.resolve(sql.includes('COUNT(*)')
-    ? { rows: [{ count: 10 }] } : { rows: [{ instance_id: 'same-db' }] }));
+    ? { rows: [{ count: 11 }] } : { rows: [{ instance_id: 'same-db' }] }));
   listener.end = jest.fn().mockResolvedValue();
   const pool = {
     options: { connectionString: 'postgresql://localhost/test' },
@@ -141,7 +141,7 @@ test('reserves HTTP connection capacity when the configured limit is small', asy
   const listener = new EventEmitter();
   listener.connect = jest.fn().mockResolvedValue();
   listener.query = jest.fn(sql => Promise.resolve(sql.includes('COUNT(*)')
-    ? { rows: [{ count: 10 }] } : { rows: [{ instance_id: 'same-db' }] }));
+    ? { rows: [{ count: 11 }] } : { rows: [{ instance_id: 'same-db' }] }));
   listener.end = jest.fn().mockResolvedValue();
   const pool = {
     options: { connectionString: 'postgresql://localhost/test' },

@@ -32,6 +32,12 @@
   --info-bg: #e0f2fe;
   --sidebar-w: 240px;
   --sidebar-w-collapsed: 72px;
+  /* Sidebar collapse/expand choreography (tweak here) */
+  --sidebar-speed: 280ms;                        /* sidebar width, content margin and header */
+  --sidebar-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --sidebar-label-out: 150ms;                    /* labels fade out this fast on close... */
+  --sidebar-label-in: 200ms;                     /* ...and back in this fast on open */
+  --sidebar-label-delay: 100ms;                  /* open: wait for the rail to widen first */
   --header-h: 120px;
   /* Shared sidebar + topbar background; both always use this one token. */
   --chrome-bg: var(--primary);
@@ -255,7 +261,7 @@ textarea {
   min-width: 0;
   margin-left: var(--sidebar-w);
   padding-top: var(--header-h);
-  transition: margin-left 0.3s ease;
+  transition: margin-left var(--sidebar-speed) var(--sidebar-ease);
 }
 
 .main-content.collapsed {
@@ -295,7 +301,8 @@ textarea {
   flex-direction: column;
   z-index: 100;
   overflow-y: auto;
-  transition: width 0.3s ease;
+  overflow-x: hidden;
+  transition: width var(--sidebar-speed) var(--sidebar-ease);
   box-shadow: 4px 0 12px rgba(0, 0, 0, 0.3);
 }
 
@@ -327,27 +334,102 @@ textarea {
   width: var(--sidebar-w-collapsed);
 }
 
+/* Collapsing keeps every row where it is: icons stay at the same x (centred in the
+   72px rail by --rail-label-x) and section labels keep their height, so nothing
+   jumps vertically. Text fades and nudges left before the rail clips it; on open
+   it waits for the rail to widen, then slides back. */
+.sidebar-brand-text,
+.sidebar-section-label {
+  transition: opacity var(--sidebar-label-in) ease var(--sidebar-label-delay),
+              transform var(--sidebar-label-in) var(--sidebar-ease) var(--sidebar-label-delay);
+}
+
 .sidebar.collapsed .sidebar-brand-text,
 .sidebar.collapsed .sidebar-section-label,
-.sidebar.collapsed .sidebar-link-text,
-.sidebar.collapsed .sidebar-user-info {
-  display: none;
+.sidebar.collapsed .sidebar-link .sidebar-link-text {
+  opacity: 0;
+  transform: translateX(-6px);
+  transition: opacity var(--sidebar-label-out) ease, transform var(--sidebar-label-out) ease;
 }
 
-.sidebar.collapsed .logout-btn {
-  margin: 0 auto;
+/* One line only while collapsed or mid-transition, so names never wrap and jump. */
+.sidebar.collapsed .sidebar-brand-text,
+.sidebar.resizing .sidebar-brand-text,
+.sidebar.collapsed .sidebar-section-label,
+.sidebar.resizing .sidebar-section-label,
+.sidebar.collapsed .sidebar-link,
+.sidebar.resizing .sidebar-link {
+  white-space: nowrap;
+  overflow: hidden;
 }
 
-.sidebar.collapsed .sidebar-link {
-  justify-content: center;
-  padding: 12px 0;
+/* Collapsed rail: icons are the only thing to aim at, so they react to hover and
+   keyboard focus by growing a little with a springy overshoot and taking the
+   accent colour; pressing gives a small squeeze. Tweak: */
+.sidebar {
+  --rail-icon-hover-scale: 1.25;
+  --rail-icon-speed: 240ms;
+  --rail-icon-ease: cubic-bezier(0.34, 1.56, 0.64, 1); /* overshoot, then settle */
 }
 
-.sidebar.collapsed .sidebar-brand,
-.sidebar.collapsed .sidebar-footer {
-  justify-content: center;
-  padding-left: 0;
-  padding-right: 0;
+.sidebar-link > svg:not(.sidebar-node) {
+  transition: transform var(--rail-icon-speed) var(--rail-icon-ease),
+              color var(--rail-icon-speed) ease,
+              filter var(--rail-icon-speed) ease;
+}
+
+.sidebar.collapsed .sidebar-link:not(.sidebar-link-retired):hover > svg:not(.sidebar-node),
+.sidebar.collapsed .sidebar-link:focus-visible > svg:not(.sidebar-node) {
+  transform: scale(var(--rail-icon-hover-scale));
+  color: var(--node-active);
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.18));
+}
+
+.sidebar.collapsed .sidebar-link:not(.sidebar-link-retired):active > svg:not(.sidebar-node) {
+  transform: scale(0.92);
+  transition-duration: 100ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar.collapsed .sidebar-link:not(.sidebar-link-retired):hover > svg:not(.sidebar-node),
+  .sidebar.collapsed .sidebar-link:focus-visible > svg:not(.sidebar-node),
+  .sidebar.collapsed .sidebar-link:not(.sidebar-link-retired):active > svg:not(.sidebar-node) {
+    transform: none; /* colour change still shows the hover */
+  }
+}
+
+/* Collapsed rail tooltip (portal at <body>, positioned by Sidebar.jsx). */
+.sidebar-tooltip {
+  position: fixed;
+  z-index: 1200;
+  transform: translateY(-50%);
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--chrome-bg);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  animation: sidebar-tooltip-in 120ms var(--sidebar-ease);
+}
+
+.sidebar-tooltip::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  background: inherit;
+  border-left: inherit;
+  border-bottom: inherit;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+@keyframes sidebar-tooltip-in {
+  from { opacity: 0; transform: translate(-4px, -50%); }
 }
 
 .sidebar-brand {
@@ -401,8 +483,151 @@ textarea {
   font-weight: 600;
   letter-spacing: 0.08em;
   color: rgba(255, 255, 255, 0.35);
-  padding: 8px 16px 4px;
+  padding: 8px 16px 4px var(--rail-label-x);
   text-transform: uppercase;
+}
+
+/* ── Navigation rail ────────────────────────────────────────────────────────
+   A thin line down the module list with one node per link. The current page's
+   node morphs into a ">" pointer (path animated in Sidebar.jsx: RailNode).
+   Tweak these: */
+.sidebar {
+  --rail-x: 14px;                               /* rail position from the sidebar's left edge */
+  --rail-label-x: 28px;                         /* where icons start; 28 centres a 16px icon in the 72px rail */
+  --rail-color: rgba(255, 255, 255, 0.18);      /* the line */
+  --node-size: 16px;                            /* node box; the circle is 7px across inside it */
+  --node-stroke: rgba(255, 255, 255, 0.45);     /* idle circle outline */
+  --node-fill: var(--chrome-bg);                /* hollow look: the circle hides the rail behind it */
+  --node-active: var(--accent);                 /* pointer and hover colour */
+  --node-speed: 280ms;                          /* label nudge, hover and colour timing */
+  --node-ease: cubic-bezier(0.3, 1.35, 0.5, 1); /* slight overshoot */
+  --pointer-slide: 320ms;                       /* keep equal to POINTER_SLIDE in Sidebar.jsx */
+}
+
+.sidebar-nav {
+  position: relative;
+}
+
+.sidebar-nav::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--rail-x) - 0.5px);
+  top: 14px;
+  bottom: 14px;
+  width: 1px;
+  background: var(--rail-color);
+  pointer-events: none;
+}
+
+.sidebar-node {
+  position: absolute;
+  /* x = 6 in the 16-unit box is the circle's centre; put it on the rail. */
+  left: calc(var(--rail-x) - var(--node-size) * 6 / 16);
+  top: 50%;
+  width: var(--node-size) !important;
+  height: var(--node-size) !important;
+  margin-top: calc(var(--node-size) / -2);
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: 37.5% 50%;
+  transition: transform var(--node-speed) var(--node-ease);
+}
+
+.sidebar-node path {
+  fill: var(--node-fill);
+  stroke: var(--node-stroke);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  transition: fill var(--node-speed) ease, stroke var(--node-speed) ease;
+}
+
+.sidebar-link:hover .sidebar-node {
+  transform: scale(1.25);
+}
+
+.sidebar-link:hover .sidebar-node path,
+.sidebar-link:focus-visible .sidebar-node path {
+  stroke: var(--node-active);
+}
+
+.sidebar-link.active .sidebar-node {
+  transform: none;
+}
+
+/* The travelling pointer. Same box as a node; framer-motion owns its transform
+   (the slide), so no CSS transform here. */
+.sidebar-pointer {
+  position: absolute;
+  left: calc(var(--rail-x) - var(--node-size) * 6 / 16);
+  top: 50%;
+  width: var(--node-size) !important;
+  height: var(--node-size) !important;
+  margin-top: calc(var(--node-size) / -2);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.sidebar-pointer svg {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  overflow: visible;
+}
+
+.sidebar-pointer path {
+  fill: var(--node-active);
+  stroke: var(--node-active);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.sidebar-link-retired .sidebar-node path,
+.sidebar-link-retired:hover .sidebar-node path {
+  stroke: var(--rail-color);
+}
+
+.sidebar-link-retired:hover .sidebar-node {
+  transform: none;
+}
+
+/* The current page's label steps toward its pointer. */
+.sidebar-link .sidebar-link-text {
+  transition: transform var(--node-speed) var(--node-ease) var(--sidebar-label-delay),
+              opacity var(--sidebar-label-in) ease var(--sidebar-label-delay),
+              color var(--node-speed) ease;
+}
+
+.sidebar-link.active .sidebar-link-text {
+  transform: translateX(5px);
+  /* wait for the pointer to arrive before stepping toward it */
+  transition-delay: var(--pointer-slide), var(--sidebar-label-delay), 0s;
+}
+
+.sidebar-link:focus-visible {
+  outline: 2px solid var(--node-active);
+  outline-offset: -2px;
+}
+
+/* Collapsed: the rail, nodes and pointer stay; there is room left of the icons. */
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-node,
+  .sidebar-node path,
+  .sidebar-link .sidebar-link-text,
+  .sidebar-link.active .sidebar-link-text,
+  .sidebar-brand-text,
+  .sidebar-section-label,
+  .sidebar.collapsed .sidebar-link .sidebar-link-text,
+  .sidebar.collapsed .sidebar-brand-text,
+  .sidebar.collapsed .sidebar-section-label {
+    transition: none;
+  }
+  .sidebar-tooltip {
+    animation: none;
+  }
+  .sidebar-link:hover .sidebar-node {
+    transform: none;
+  }
 }
 
 .sidebar-link {
@@ -410,13 +635,12 @@ textarea {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 16px;
+  padding: 9px 16px 9px var(--rail-label-x);
   color: rgba(255, 255, 255, 0.75);
   text-decoration: none;
   font-size: 13px;
   font-weight: 400;
-  border-left: 3px solid transparent;
-  transition: all 0.15s;
+  transition: background 0.15s, color 0.15s;
 }
 
 .sidebar-link:hover {
@@ -430,20 +654,9 @@ textarea {
 }
 
 .sidebar-link.active {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
   color: white;
-  font-weight: 500;
-}
-
-/* Single shared indicator (framer-motion layoutId) that glides between links. */
-.sidebar-active-indicator {
-  position: absolute;
-  left: -3px;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--accent);
-  border-radius: 0 2px 2px 0;
+  font-weight: 600;
 }
 
 .sidebar-link svg {
@@ -496,7 +709,7 @@ textarea {
 }
 
 .sidebar-sublink {
-  padding-left: 42px;
+  padding-left: calc(var(--rail-label-x) + 26px);
   font-size: 12.5px;
   color: rgba(255, 255, 255, 0.6);
 }
@@ -507,7 +720,7 @@ textarea {
 }
 
 .sidebar-sublinks .sidebar-sublinks .sidebar-sublink {
-  padding-left: 66px;
+  padding-left: calc(var(--rail-label-x) + 50px);
 }
 
 .sidebar-footer {
@@ -604,7 +817,7 @@ textarea {
   padding: 0 32px;
   gap: 12px;
   z-index: 90;
-  transition: left 0.3s ease;
+  transition: left var(--sidebar-speed) var(--sidebar-ease);
   color: white;
 }
 
@@ -628,6 +841,35 @@ textarea {
 
 .hamburger-btn:hover {
   background: rgba(255, 255, 255, 0.1);
+}
+
+/* The icon has no intrinsic size inside the crossfade wrapper; without this it
+   renders 0×0 and the toggle is invisible. 40px keeps a comfortable click target. */
+.hamburger-btn {
+  min-width: 40px;
+  min-height: 40px;
+}
+
+.hamburger-btn svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.hamburger-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Desktop toggle: the chevron turns to point the way the sidebar will move. */
+.hamburger-btn .collapse-chevron {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform var(--sidebar-speed) var(--sidebar-ease);
+}
+
+.hamburger-btn .collapse-chevron.is-collapsed {
+  transform: rotate(180deg);
 }
 
 .header-content {
@@ -2241,11 +2483,14 @@ tbody tr:hover .doc-folder-icon,
     visibility: hidden;
     z-index: 1101;
     padding-bottom: env(safe-area-inset-bottom);
+    /* Drawer: slide out, then hide (visibility waits so the slide is seen). */
+    transition: transform var(--sidebar-speed) var(--sidebar-ease), visibility 0s linear var(--sidebar-speed);
   }
 
   .sidebar.mobile-open {
     transform: translateX(0);
     visibility: visible;
+    transition: transform var(--sidebar-speed) var(--sidebar-ease), visibility 0s;
   }
 
   .sidebar-backdrop {
@@ -2253,6 +2498,15 @@ tbody tr:hover .doc-folder-icon,
     inset: 0;
     background: rgba(0, 0, 0, 0.5);
     z-index: 1100;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--sidebar-speed) ease, visibility 0s linear var(--sidebar-speed);
+  }
+
+  .sidebar-backdrop.open {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--sidebar-speed) ease, visibility 0s;
   }
 
   .sidebar-close-btn {

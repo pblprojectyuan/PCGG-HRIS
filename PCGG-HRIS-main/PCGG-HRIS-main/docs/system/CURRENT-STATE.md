@@ -213,8 +213,9 @@ describe only THIS checkout. Keep it updated as state changes.
   announcement pages and request dashboards receive authenticated live refresh signals after commits; existing
   authorized list APIs supply the data. This uses transient PostgreSQL NOTIFY,
   not the durable domain-event outbox or a notification feed. Disconnection is
-  shown, polling resumes, and reconnect reloads the visible view. The separate
-  notification bell and system-wide business notifications are not implemented.
+  shown, polling resumes, and reconnect reloads the visible view. (Superseded on
+  2026-12-19: the notification bell and business notifications now exist; see
+  `docs/system/NOTIFICATIONS.md`.)
 - SALN records are retired and hidden from all users. Existing records remain
   stored; authenticated SALN API requests return 410 and SALN refresh signals
   are not delivered.
@@ -285,7 +286,7 @@ describe only THIS checkout. Keep it updated as state changes.
   offsets explicitly despite the legacy global database timestamp parser.
 - The regular employee dashboard prompts manual users to complete/save their
   PDS and upload proof; CSV-origin and existing users see missing repository
-  proof and the due date there. There is no header notification link or
+  proof and the due date there. The header now has a notification bell (2026-12-19); there is no
   page-wide reminder. HR and Super Administrators can filter overdue records in
   the incomplete PDS certification proof table on Workforce Updates.
 - Missing/complete follows the existing per-entry proof rules in all four

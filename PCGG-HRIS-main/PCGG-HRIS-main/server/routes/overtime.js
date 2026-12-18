@@ -17,6 +17,8 @@ const path = require('path');
 const router = express.Router();
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { createRequestEventPublisher } = require('../utils/request-events');
+const events = createRequestEventPublisher(require('../db'));
 const { createOvertimeService } = require('../modules/attendance/overtime-service');
 const { createAttachmentUpload } = require('../modules/compliance-records/attachment-upload');
 const { FILE_TYPES, MAX_FILE_SIZE, ALLOWED_TYPES_LABEL } = require('../modules/compliance-records/document-file-rules');
@@ -61,6 +63,7 @@ router.get('/', authenticate, async (req, res) => {
 router.post('/', authenticate, upload.single('memo'), async (req, res) => {
   try {
     const request = await overtimeService.createRequest(req.user, req.body, req.file);
+    await events.request('overtime', 'filed', request, req.user);
     res.status(201).json(request);
   } catch (err) {
     removeUpload(req.file);
@@ -124,6 +127,7 @@ router.put(
     try {
       const request = await overtimeService.reviewRequest(req.params.id, req.user, req.body);
       if (!request) return res.status(404).json({ error: 'Overtime request not found.' });
+      await events.request('overtime', 'reviewed', request, req.user, req.body?.remarks);
       res.json(request);
     } catch (err) {
       if (err.status) return res.status(err.status).json({ error: err.message });

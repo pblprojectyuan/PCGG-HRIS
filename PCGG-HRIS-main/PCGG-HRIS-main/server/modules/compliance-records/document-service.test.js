@@ -500,3 +500,98 @@ describe('compliance-records document service', () => {
     expect(fixture.service.listDocumentTypes()).toContainEqual({ value: 'NOSA', label: 'Notice of Salary Adjustment' });
   });
 });
+
+describe('folders filled from the Leave and Overtime modules', () => {
+  const archivedItem = { id: 'leave-12-a1', source: 'leave', subfolder_slot: 7, title: 'Birth certificate', upload_date: '2027-02-20T01:00:00.000Z' };
+  let fixture;
+  let archivedSources;
+
+  function build() {
+    const base = makeFixture();
+    archivedSources = {
+      counts: jest.fn().mockResolvedValue({ 7: { count: 3, last_updated: '2027-02-20' }, 8: { count: 1, last_updated: null } }),
+      list: jest.fn().mockResolvedValue([archivedItem, { ...archivedItem, id: 'leave-12-a2' }, { ...archivedItem, id: 'leave-12-a3' }]),
+      resolve: jest.fn().mockResolvedValue({ emp_id: 'EMP-1', filename: 'birth.pdf', filePath: '/private/leave/x-birth.pdf', reference: 'leave:12:a1' }),
+      exists: jest.fn().mockResolvedValue(true),
+    };
+    base.service = createDocumentService({ pool: base.pool, folderService: base.folderService, storage: base.storage, archivedSources });
+    return base;
+  }
+
+  beforeEach(() => { fixture = build(); });
+
+  test('folder summary adds the leave and overtime documents and marks those folders read-only', async () => {
+    fixture.pool.query
+      .mockResolvedValueOnce({ rows: [{ emp_id: 'EMP-1', pds: {} }] })
+      .mockResolvedValueOnce({ rows: [
+        { slot: 6, name: 'Government IDs', document_count: 1, last_updated: null },
+        { slot: 7, name: 'Leave Supporting Documents', document_count: 0, last_updated: null },
+        { slot: 8, name: 'Overtime Memos', document_count: 0, last_updated: '2027-01-01' },
+        { slot: 9, name: 'Other Supporting Documents (Archive)', document_count: 2, last_updated: null },
+      ] })
+      .mockResolvedValueOnce({ rows: [] });
+    const result = await fixture.service.listEmployeeFolders(employee, 'EMP-1');
+    const bySlot = Object.fromEntries(result.folders.map(folder => [folder.slot, folder]));
+    expect(bySlot[7]).toMatchObject({ document_count: 3, read_only: true, last_updated: '2027-02-20' });
+    expect(bySlot[8]).toMatchObject({ document_count: 1, read_only: true, last_updated: '2027-01-01' });
+    expect(bySlot[6]).toMatchObject({ document_count: 1 });
+    expect(bySlot[6].read_only).toBeUndefined();
+    expect(bySlot[9]).toMatchObject({ document_count: 2 });
+    expect(result.total_documents).toBe(7);
+    expect(bySlot[7].proof).toMatchObject({ applicable: false });
+    expect(bySlot[6].proof).toMatchObject({ applicable: true });
+    expect(archivedSources.counts).toHaveBeenCalledWith('EMP-1');
+  });
+
+  test('opening folder 7 pages through the leave documents instead of querying employee documents', async () => {
+    fixture.pool.query.mockResolvedValueOnce({ rows: [{ emp_id: 'EMP-1', pds: {} }] });
+    fixture.folderService.getSubfolder.mockResolvedValueOnce({ slot: 7, name: 'Leave Supporting Documents' });
+    const result = await fixture.service.listFolderDocuments(employee, 'EMP-1', 7, { page: '2', per_page: '2' });
+    expect(result).toMatchObject({ folder: { slot: 7, read_only: true }, page: 2, per_page: 2, total: 3, total_pages: 2 });
+    expect(result.data.map(item => item.id)).toEqual(['leave-12-a3']);
+    expect(fixture.pool.query.mock.calls.some(([sql]) => /FROM employee_documents/.test(sql))).toBe(false);
+  });
+
+  test('an employee cannot open another employee\'s leave documents', async () => {
+    await expect(fixture.service.listFolderDocuments(employee, 'EMP-2', 7)).rejects.toMatchObject({ status: 403 });
+    expect(archivedSources.list).not.toHaveBeenCalled();
+  });
+
+  test('folders 7 and 8 cannot be uploaded into by hand', async () => {
+    for (const slot of ['7', '8']) {
+      await expect(fixture.service.uploadDocument(hr, { ...uploadBody, subfolder: slot }, { ...file }))
+        .rejects.toMatchObject({ status: 400, message: expect.stringContaining('filled automatically') });
+    }
+    expect(fixture.pool.connect).not.toHaveBeenCalled();
+  });
+
+  test('uploads into the other-documents folder and the education and ID folders still work', async () => {
+    fixture.pool.query.mockResolvedValue({ rows: [{ emp_id: 'EMP-1' }] });
+    for (const slot of ['5', '6', '9']) {
+      await expect(fixture.service.uploadDocument(hr, { ...uploadBody, subfolder: slot }, { ...file })).resolves.toBeTruthy();
+    }
+    expect(fixture.client.query.mock.calls.filter(([sql]) => /INSERT INTO employee_documents/.test(sql)).map(([, params]) => params[1])).toEqual([5, 6, 9]);
+  });
+
+  test('the owner and HR can download an archived leave document; others cannot; it is audited', async () => {
+    await expect(fixture.service.getArchivedDownload(employee, 'leave', '12', 'a1')).resolves.toEqual({ filename: 'birth.pdf', filePath: '/private/leave/x-birth.pdf' });
+    await expect(fixture.service.getArchivedDownload(hr, 'leave', '12', 'a1')).resolves.toBeTruthy();
+    await expect(fixture.service.getArchivedDownload({ emp_id: 'EMP-2', role: 'Regular Employee' }, 'leave', '12', 'a1')).rejects.toMatchObject({ status: 403 });
+    await expect(fixture.service.getArchivedDownload(supervisor, 'leave', '12', 'a1')).rejects.toMatchObject({ status: 403 });
+    const audits = fixture.pool.query.mock.calls.filter(([sql]) => /INSERT INTO audit_trail/.test(sql));
+    expect(audits).toHaveLength(2);
+    expect(audits[0][1].slice(0, 3)).toEqual(['EMP-1', 'ARCHIVED_DOCUMENT_DOWNLOADED', 'document']);
+  });
+
+  test('an unknown document or a file missing from storage is a 404', async () => {
+    archivedSources.resolve.mockResolvedValueOnce(null);
+    await expect(fixture.service.getArchivedDownload(hr, 'leave', '12', 'zz')).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    archivedSources.exists.mockResolvedValueOnce(false);
+    await expect(fixture.service.getArchivedDownload(hr, 'leave', '12', 'a1')).rejects.toMatchObject({ status: 404, code: 'FILE_MISSING' });
+  });
+
+  test('without the archive reader the service behaves as before', async () => {
+    const plain = createDocumentService({ pool: fixture.pool, folderService: fixture.folderService, storage: fixture.storage });
+    await expect(plain.getArchivedDownload(hr, 'leave', '12', 'a1')).rejects.toMatchObject({ status: 404 });
+  });
+});

@@ -12,7 +12,9 @@ export const DOCUMENT_TYPE_OPTIONS = [
   'PDS', 'NBI Clearance', 'Medical Certificate', 'TIN ID', 'SSS ID',
   'PhilHealth ID', 'Pag-IBIG ID', 'Contract', 'Appointment Letter',
   'NOSA', 'Promotion Document', 'Performance Evaluation', 'Training Certificate',
-  'Disciplinary Action', 'Employment Contract', 'Clearance Document', 'Other',
+  'Disciplinary Action', 'Employment Contract', 'Clearance Document',
+  'Certificate of Graduation', 'Government-Issued ID', 'Passport', "Driver's License",
+  'UMID', 'PhilSys ID', 'GSIS ID', 'PRC ID', 'Leave Document', 'Overtime Memo', 'Other',
 ]
 
 export const DEFAULT_DOCUMENT_TYPE = 'Other'

@@ -45,6 +45,7 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
 
   const folders = summary?.folders || []
   const openFolderName = openSlot ? folderLabel(folders, openSlot) : ''
+  const openFolder = openSlot ? folders.find(folder => folder.slot === openSlot) : null
   const requestedMatch = requestedFolder == null ? null : folders.find(folder => String(folder.slot) === requestedFolder)
   const hasSummary = Boolean(summary)
 
@@ -80,7 +81,7 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
     }
   }, [openSlot])
 
-  const openFolder = (slot) => {
+  const selectFolder = (slot) => {
     lastOpened.current = slot
     setPage(1)
     setFiles({ status: 'loading', data: [], total: 0 })
@@ -100,7 +101,7 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
 
   const handleDownload = async (doc) => {
     try {
-      const blob = await apiBlob(`/documents/${doc.id}/download`)
+      const blob = await apiBlob(doc.download_path || `/documents/${doc.id}/download`)
       saveBlob(blob, doc.filename)
     } catch (err) {
       showError(err.message, 'Download Failed')
@@ -211,7 +212,7 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
                         type="button"
                         className="doc-link doc-folder-name"
                         ref={el => { folderButtons.current[folder.slot] = el }}
-                        onClick={() => openFolder(folder.slot)}
+                        onClick={() => selectFolder(folder.slot)}
                       >
                         <FolderIcon className="doc-folder-icon" />
                         {folder.name}
@@ -219,10 +220,16 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
                     </td>
                     <td>{folder.document_count}</td>
                     <td>
-                      <span className={`badge ${folder.proof?.complete ? 'badge-success' : 'badge-warning'}`}>
-                        {folder.proof ? (folder.proof.complete ? 'Complete' : 'Incomplete') : 'Status unavailable'}
-                      </span>
-                      {folder.proof && <small style={{ display: 'block' }}>{folder.proof.supported_count} of {folder.proof.required_count} supported</small>}
+                      {folder.proof?.applicable === false ? (
+                        <span className="doc-muted" aria-label="Not applicable">—</span>
+                      ) : (
+                        <>
+                          <span className={`badge ${folder.proof?.complete ? 'badge-success' : 'badge-warning'}`}>
+                            {folder.proof ? (folder.proof.complete ? 'Complete' : 'Incomplete') : 'Status unavailable'}
+                          </span>
+                          {folder.proof && <small style={{ display: 'block' }}>{folder.proof.supported_count} of {folder.proof.required_count} supported</small>}
+                        </>
+                      )}
                     </td>
                     <td>{formatDocumentDate(folder.last_updated)}</td>
                   </tr>
@@ -239,6 +246,11 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
 
         {openSlot && (
           <>
+            {openFolder?.read_only && (
+              <p className="doc-muted" role="note" style={{ padding: '10px 16px', margin: 0 }}>
+                This folder is filled automatically from the {openSlot === 7 ? 'Leave' : 'Overtime'} module. Files are read-only here; upload other documents to "Other Supporting Documents (Archive)".
+              </p>
+            )}
             <div className="table-wrapper">
               <table>
                 <thead>
@@ -269,7 +281,7 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
                     return (
                       <tr key={doc.id}>
                         <td><span className="badge badge-primary">{doc.document_type}</span></td>
-                        <td>{name}</td>
+                        <td>{name}{doc.source_label && <small style={{ display: 'block' }} className="doc-muted">From {doc.source_label}</small>}</td>
                         <td>{formatFileSize(doc.file_size)}</td>
                         <td>{formatDocumentDate(doc.upload_date)}</td>
                         <td>
@@ -277,7 +289,7 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
                             <button type="button" className="btn btn-secondary btn-sm" aria-label={`Download ${name}`} onClick={() => handleDownload(doc)}>
                               Download
                             </button>
-                            {canManage && (
+                            {canManage && !doc.read_only && (
                               <>
                                 <button type="button" className="btn btn-secondary btn-sm" aria-label={`Rename ${name}`} onClick={() => setRenaming(doc)}>
                                   Rename
@@ -298,7 +310,7 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
                   {files.status === 'ready' && files.data.length === 0 && (
                     <tr>
                       <td colSpan="5" className="doc-empty-cell">
-                        No documents in {openFolderName} yet.{canUpload ? ' Use Quick Upload to add one.' : ''}
+                        No documents in {openFolderName} yet.{canUpload && !openFolder?.read_only ? ' Use Quick Upload to add one.' : ''}
                       </td>
                     </tr>
                   )}
@@ -318,8 +330,8 @@ export default function EmployeeDocumentFolders({ employeeId, employeeName, summ
       {uploadOpen && (
         <DocumentUploadModal
           fixedEmployee={{ emp_id: employeeId, name: employeeName }}
-          subfolders={folders}
-          defaultSlot={openSlot || ''}
+          subfolders={folders.filter(folder => !folder.read_only)}
+          defaultSlot={openSlot && !openFolder?.read_only ? openSlot : ''}
           defaultType="Other"
           proofRequired
           onClose={() => setUploadOpen(false)}

@@ -382,55 +382,20 @@
 .login-scene {
   position: absolute;
   inset: 0;
-  overflow: hidden;
-}
-
-/* Very slow push-in and pan. The photo and the flag canvas move together, so the flag stays on
-   its pole; pointer positions are mapped back through this scale in InteractiveFlag.jsx. */
-.login-scene__drift {
-  position: absolute;
-  inset: 0;
-  transform-origin: 55% 45%;
-  animation: login-drift 36s ease-in-out infinite alternate;
-}
-
-.login-scene__photo {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-  user-select: none;
-  -webkit-user-drag: none;
-}
-
-.login-flag-canvas {
-  position: absolute;
-  inset: 0;
   width: 100%;
   height: 100%;
   display: block;
-  touch-action: none;
 }
 
-.login-flag-hint {
-  position: absolute;
-  transform: translate(14px, -130%);
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: rgba(10, 31, 51, 0.78);
-  color: #fff;
-  font: 600 12px/1.2 var(--font-family);
-  white-space: nowrap;
-  pointer-events: none;
-  animation: login-hint 2.6s ease both;
+/* Very slow push-in and pan, so the photo never sits still. */
+.login-scene__drift {
+  transform-origin: 55% 45%;
+  transform-box: view-box;
+  animation: login-drift 36s ease-in-out infinite alternate;
 }
 
-@keyframes login-hint {
-  0% { opacity: 0; transform: translate(14px, -100%); }
-  12%, 80% { opacity: 1; transform: translate(14px, -130%); }
-  100% { opacity: 0; transform: translate(14px, -140%); }
+.login-scene__folds {
+  mix-blend-mode: soft-light;
 }
 
 .login-art__shade {
@@ -595,7 +560,7 @@
 
 @keyframes login-drift {
   from { transform: scale(1.02) translate(0, 0); }
-  to { transform: scale(1.06) translate(-10px, 5px); }
+  to { transform: scale(1.09) translate(-22px, 10px); }
 }
 
 @keyframes login-glow {
@@ -660,6 +625,3 @@
   }
 }
 
-.login-flag-canvas.is-pole {
-  pointer-events: none;
-}

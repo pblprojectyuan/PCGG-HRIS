@@ -6,8 +6,9 @@
  */
 import { useState, useRef } from 'react'
 import { useAuth } from '../../context/AuthContext'
-import { apiPut, apiPost, apiBlob } from '../../utils/api'
+import { apiPut, apiBlob } from '../../utils/api'
 import { saveBlob } from '../../utils/download'
+import UploadProgress, { useUploadProgress } from '../../components/UploadProgress'
 import PageGuide from '../../components/PageGuide'
 import BackButton from '../../components/BackButton'
 import { useModal } from '../../components/AppModals'
@@ -47,6 +48,7 @@ export default function BiometricImport() {
   const { isHR } = useAuth()
   const { modal, showAlert, showError, showConfirm } = useModal()
   const fileInputRef = useRef(null)
+  const upload = useUploadProgress()
 
   const [activeTab, setActiveTab] = useState('import')
 
@@ -81,6 +83,7 @@ export default function BiometricImport() {
       return
     }
     setFile(f)
+    upload.attach(f)
     setResult(null)
   }
 
@@ -98,7 +101,7 @@ export default function BiometricImport() {
     try {
       const formData = new FormData()
       formData.append('file', file)
-      const data = await apiPost('/biometric-import/upload', formData)
+      const data = await upload.upload('/biometric-import/upload', formData)
       setResult(data)
     } catch (err) {
       showError(err.message, 'Import Failed')
@@ -290,6 +293,7 @@ export default function BiometricImport() {
                 )}
               </div>
 
+              <UploadProgress file={file} status={upload.status} loaded={upload.loaded} total={upload.total} />
               {file && (
                 <div style={{ marginTop: 16, display: 'flex', gap: 10 }}>
                   <button
@@ -302,7 +306,7 @@ export default function BiometricImport() {
                   </button>
                   <button
                     className="btn btn-secondary"
-                    onClick={() => { setFile(null); setResult(null) }}
+                    onClick={() => { setFile(null); upload.reset(); setResult(null) }}
                   >
                     Clear
                   </button>

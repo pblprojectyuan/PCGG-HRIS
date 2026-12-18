@@ -17,6 +17,7 @@ import { SessionTransitionProvider } from './motion/SessionTransition'
 const AccountSecurity = lazy(() => import('./pages/AccountSecurity'))
 const Settings = lazy(() => import('./pages/settings/Settings'))
 const Appearance = lazy(() => import('./pages/settings/Appearance'))
+const NotificationsPage = lazy(() => import('./pages/notifications/NotificationsPage'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const DashboardAnalytics = lazy(() => import('./pages/Dashboard').then(module => ({ default: module.DashboardAnalytics })))
 const EmployeeList = lazy(() => import('./pages/employees/EmployeeList'))
@@ -44,6 +45,7 @@ const SalaryGradeManager = lazy(() => import('./pages/settings/SalaryGradeManage
 const OrgStructure = lazy(() => import('./pages/organization/OrgStructure'))
 const PlantillaList = lazy(() => import('./pages/organization/PlantillaList'))
 const EmploymentTypeManager = lazy(() => import('./pages/settings/EmploymentTypeManager'))
+const AttendanceStatusManager = lazy(() => import('./pages/settings/AttendanceStatusManager'))
 const DocumentRepository = lazy(() => import('./pages/documents/DocumentRepository'))
 const HolidayManager = lazy(() => import('./pages/settings/HolidayManager'))
 const LicenseManager = lazy(() => import('./pages/licenses/LicenseManager'))
@@ -106,6 +108,7 @@ function AppRoutes() {
         <Route path="settings" element={<Settings />} />
         <Route path="settings/appearance" element={<Appearance />} />
         <Route path="attendance" element={<AttendanceLog />} />
+        <Route path="attendance/statuses" element={<HROnlyRoute><AttendanceStatusManager /></HROnlyRoute>} />
         <Route path="attendance/time-clock" element={<TimeClock key="regular" />} />
         <Route path="attendance/wfh-clock" element={<TimeClock key="wfh" wfh />} />
         <Route path="attendance/simulator" element={<BiometricImport />} />
@@ -143,6 +146,7 @@ function AppRoutes() {
         <Route path="overtime" element={<ProtectedRoute><OvertimeManager /></ProtectedRoute>} />
         <Route path="shift-changes" element={<ProtectedRoute><div className="card"><div className="card-body"><h2>Shift Changes</h2><p>Shift change requests are temporarily retired.</p></div></div></ProtectedRoute>} />
         <Route path="dtr-corrections" element={<ProtectedRoute><DTRCorrection /></ProtectedRoute>} />
+        <Route path="notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
         <Route path="announcements" element={<ProtectedRoute><AnnouncementBoard /></ProtectedRoute>} />
       </Route>
       <Route path="*" element={<Navigate to="/dashboard" replace />} />

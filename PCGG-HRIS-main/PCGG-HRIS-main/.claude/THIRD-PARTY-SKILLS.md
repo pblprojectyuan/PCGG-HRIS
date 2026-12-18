@@ -24,3 +24,10 @@ These repositories also ship as Claude Code plugins. Run these yourself inside C
 - `/plugin marketplace add mattpocock/skills`
 
 To update an installed copy, re-fetch the repository, compare, review the changes the same way, and update the commit above.
+
+## Plugin: Elephant-Goldfish Model (`egm`)
+Added 2026-12-19. Source: https://github.com/google/elephant-goldfish-model (Apache-2.0, "not an officially supported Google product"), reviewed at commit `fcbf336` (plugin version 0.2.0). Unlike the skills above it is **not copied into this repository**: its skills read shared files through `${CLAUDE_PLUGIN_ROOT}` (`resources/`, `agents/`, `docs/`), so a partial copy would break. `.claude/settings.json` instead declares the marketplace (`extraKnownMarketplaces`) and enables `egm@egm`; Claude Code asks each user to trust the folder and install it. To install by hand: `claude plugin marketplace add google/elephant-goldfish-model`, then `claude plugin install egm@egm --scope project`.
+
+Review result: no hooks, no scripts run by the plugin skills, no `.env` or key access, no network calls (its only external link, `egm.dev/install`, is marked human-only). It spawns fresh-context subagents (the "goldfish" reviewers) and writes briefs, drafts and reports into the working directory.
+
+Use: `/egm:egm-brainstorm`, `/egm:egm-draft`, `/egm:egm-review`, `/egm:egm-drift-report` for design documents and specs, never as a replacement for `scripts/check-conformance.sh`, code review or tests. Like every third-party skill it ranks below `AGENTS.md`, `PRODUCT.md`, `openapi.yaml` and `rules/`. Its drafts must go under `docs/` only when the project owner wants them there, and must not edit the byte-identical spec files; a line `EGM artifact directory: <path>` in `CLAUDE.md` can redirect its output. Requires Claude Code 2.1.271 or later for verified Goldfish isolation.

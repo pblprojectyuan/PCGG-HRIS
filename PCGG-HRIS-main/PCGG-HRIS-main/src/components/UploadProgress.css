@@ -1,0 +1,150 @@
+/* Attached-file card with upload progress (UploadProgress.jsx). Tweak: */
+:root {
+  --upload-speed: 600ms;                          /* card entrance and bar movement */
+  --upload-ease: cubic-bezier(0.23, 1, 0.32, 1);  /* ease-out: fast start, gentle stop */
+  --upload-bar: var(--primary);                   /* bar while sending */
+  --upload-bar-done: var(--success);
+  --upload-bar-error: var(--danger);
+}
+
+.upload-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  animation: upload-card-in var(--upload-speed) var(--upload-ease) both;
+}
+
+@keyframes upload-card-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+.upload-card__icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  background: #475569;
+}
+.upload-card[data-kind="PDF"] .upload-card__icon { background: #b91c1c; }
+.upload-card[data-kind="IMG"] .upload-card__icon { background: #7c3aed; }
+.upload-card[data-kind="CSV"] .upload-card__icon,
+.upload-card[data-kind="XLS"] .upload-card__icon { background: #15803d; }
+.upload-card[data-kind="DOC"] .upload-card__icon { background: #1d4ed8; }
+
+.upload-card__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.upload-card__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.upload-card__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.upload-card__check {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--upload-bar-done);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  /* draws in after the bar has filled */
+  animation: upload-check-draw 300ms var(--upload-ease) var(--upload-speed) forwards;
+}
+
+@keyframes upload-check-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+.upload-card__remove {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.upload-card__remove:hover { background: var(--border); color: var(--text); }
+.upload-card__remove:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+.upload-card__track {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.upload-card__fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--upload-bar);
+  transform-origin: left center;
+  transition: transform var(--upload-speed) var(--upload-ease), background-color 200ms ease;
+}
+
+/* Moving sheen while bytes are still going out. */
+.upload-card--uploading .upload-card__fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  transform: translateX(-100%);
+  animation: upload-sheen 1.2s ease-in-out infinite;
+}
+
+@keyframes upload-sheen {
+  to { transform: translateX(100%); }
+}
+
+.upload-card--done .upload-card__fill { background: var(--upload-bar-done); }
+.upload-card--error .upload-card__fill { background: var(--upload-bar-error); }
+.upload-card--error { border-color: var(--upload-bar-error); }
+
+.upload-card__meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upload-card,
+  .upload-card__check { animation: none; stroke-dashoffset: 0; }
+  .upload-card__fill { transition: none; }
+  .upload-card--uploading .upload-card__fill::after { animation: none; display: none; }
+}

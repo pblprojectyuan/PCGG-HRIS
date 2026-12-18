@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Cropper from 'react-easy-crop'
 import { useProfilePhoto } from '../context/ProfilePhotoContext'
+import UploadProgress, { afterUploadSettles } from './UploadProgress'
 import { ProfilePhotoReloadError, cropProfilePhoto, loadImage, validateProfilePhotoFile } from '../modules/core-hr/profile-photo'
 
 const MIN_ZOOM = 1
@@ -18,6 +19,7 @@ export default function ProfilePhotoControls() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [sending, setSending] = useState({ status: 'ready', loaded: 0, total: 0 })
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
   function reset() {
@@ -27,6 +29,7 @@ export default function ProfilePhotoControls() {
     setCrop({ x: 0, y: 0 })
     setZoom(MIN_ZOOM)
     setArea(null)
+    setSending({ status: 'ready', loaded: 0, total: 0 })
     if (input.current) input.current.value = ''
   }
 
@@ -59,7 +62,15 @@ export default function ProfilePhotoControls() {
     setMessage('')
     try {
       const cropped = await cropProfilePhoto(preview, area)
-      await savePhoto(cropped)
+      setSending({ status: 'uploading', loaded: 0, total: cropped.size || 0 })
+      try {
+        await savePhoto(cropped, ({ loaded, total }) => setSending({ status: 'uploading', loaded, total }))
+      } catch (err) {
+        setSending(current => ({ ...current, status: 'error' }))
+        throw err
+      }
+      setSending(current => ({ ...current, status: 'done' }))
+      await afterUploadSettles()
       reset()
       setMessage('Your profile photo has been saved.')
     } catch (err) {
@@ -83,7 +94,8 @@ export default function ProfilePhotoControls() {
           onCropChange={setCrop} onZoomChange={setZoom} onCropComplete={(_, pixels) => setArea(pixels)} />
       </div>
       <div className="settings-photo-crop-panel">
-        <p className="settings-photo-filename">{file.name}</p>
+        <UploadProgress file={file} status={sending.status} loaded={sending.loaded}
+          total={sending.total || undefined} />
         <p className="settings-note">Drag the photo to position it. Use the slider or scroll to zoom.</p>
         <label className="settings-photo-zoom" htmlFor="settings-photo-zoom">Zoom
           <input id="settings-photo-zoom" type="range" min={MIN_ZOOM} max={MAX_ZOOM} step={0.01} value={zoom}

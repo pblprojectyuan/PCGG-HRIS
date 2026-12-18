@@ -10,7 +10,7 @@ vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({
   isHR: () => ['Super Administrator', 'HR Administrator'].includes(auth.user.role),
   hasRole: (...roles) => roles.includes(auth.user.role),
 }) }))
-vi.mock('../../utils/api', () => ({ apiGet: vi.fn(), apiPost: vi.fn(), apiPut: vi.fn(), apiBlob: vi.fn() }))
+vi.mock('../../utils/api', () => { const apiPost = vi.fn(); return { apiGet: vi.fn(), apiPost, apiPut: vi.fn(), apiBlob: vi.fn(), apiUpload: (path, body) => apiPost(path, body) } })
 vi.mock('../../components/PageGuide', () => ({ default: () => null }))
 vi.mock('../../components/RequestEmployeeSelect', () => ({ default: () => null }))
 const showError = vi.fn()

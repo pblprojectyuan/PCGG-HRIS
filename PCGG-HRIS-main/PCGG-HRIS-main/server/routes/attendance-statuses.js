@@ -3,6 +3,7 @@
  *
  * GET /api/attendance-statuses            — Active statuses (?include_inactive=true for HR: all)
  * POST /api/attendance-statuses           — Add a status (HR only)
+ * PUT /api/attendance-statuses/:id        — Edit name, description, order or active flag (HR only)
  * PUT /api/attendance-statuses/:id/active — Activate / deactivate a custom status (HR only)
  */
 const express = require('express');
@@ -34,6 +35,17 @@ router.post('/', authenticate, requireRole(...HR_ROLES), async (req, res) => {
     res.status(201).json(await statusService.create(req.user, req.body));
   } catch (err) {
     handleError(res, err, 'POST /attendance-statuses');
+  }
+});
+
+router.put('/:id', authenticate, requireRole(...HR_ROLES), async (req, res) => {
+  try {
+    if (!/^\d+$/.test(req.params.id)) return res.status(404).json({ error: 'Attendance status not found.' });
+    const status = await statusService.update(req.user, Number(req.params.id), req.body || {});
+    if (!status) return res.status(404).json({ error: 'Attendance status not found.' });
+    res.json(status);
+  } catch (err) {
+    handleError(res, err, 'PUT /attendance-statuses/:id');
   }
 });
 

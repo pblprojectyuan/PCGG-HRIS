@@ -36,7 +36,7 @@ const hr = [
   '/licenses', '/licenses/reference-data', '/administrative-cases', '/holidays', '/shifts',
   '/payroll', '/tax-distributions', '/deduction-types', '/employee-deductions', '/earning-types',
   '/employee-earnings', '/reports', '/documents', '/departments', '/plantilla',
-  '/org-structure', '/salary-grades', '/audit',
+  '/org-structure', '/salary-grades', '/audit', '/attendance/statuses',
 ]
 test.each([
   ['Regular Employee', []],
@@ -76,4 +76,27 @@ test('opens both employee and license menus when visiting license reference data
   expect(screen.getByRole('button', { name: 'Collapse Employees submenu' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Collapse License Renewals submenu' })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Reference Data' }).getAttribute('aria-current')).toBe('page')
+})
+
+test('Attendance Statuses is a submenu of Attendance, for HR only', () => {
+  auth.role = 'HR Administrator'
+  const { container } = render(<MemoryRouter><Sidebar collapsed={false} /></MemoryRouter>)
+  const hrSection = [...container.querySelectorAll('.sidebar-section')].find(section => section.textContent.includes('Attendance'))
+  fireEvent.click(within(hrSection).getByRole('button', { name: 'Expand Attendance submenu' }))
+  expect(within(hrSection).getByRole('link', { name: 'Attendance Statuses' }).getAttribute('href')).toBe('/attendance/statuses')
+  cleanup()
+
+  auth.role = 'Regular Employee'
+  render(<MemoryRouter><Sidebar collapsed={false} /></MemoryRouter>)
+  expect(screen.queryByRole('button', { name: 'Expand Attendance submenu' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Attendance Statuses' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'Attendance' }).getAttribute('href')).toBe('/attendance')
+})
+
+test('opens the Attendance menu when visiting the statuses page directly', () => {
+  auth.role = 'HR Administrator'
+  render(<MemoryRouter initialEntries={['/attendance/statuses']}><Sidebar collapsed={false} /></MemoryRouter>)
+  expect(screen.getByRole('button', { name: 'Collapse Attendance submenu' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Attendance Statuses' }).getAttribute('aria-current')).toBe('page')
+  expect(screen.getByRole('link', { name: 'Attendance' }).getAttribute('aria-current')).toBeNull()
 })

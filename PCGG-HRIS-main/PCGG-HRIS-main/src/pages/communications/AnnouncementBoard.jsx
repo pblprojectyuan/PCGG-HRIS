@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { saveBlob } from '../../utils/download'
 import { fileExtension } from '../../modules/compliance-records/document-rules'
-import { apiGet, apiPost, apiPut, apiDelete, api, apiBlob } from '../../utils/api'
+import { apiGet, apiPost, apiPut, apiDelete, apiUpload, apiBlob } from '../../utils/api'
+import UploadProgress, { afterUploadSettles, useUploadProgress } from '../../components/UploadProgress'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import Pagination from '../../components/Pagination'
@@ -211,7 +212,7 @@ export default function AnnouncementBoard() {
 
       <div className="page-header">
         <div className="page-header-left">
-          <h2 style={{ color: '#0F2F4F' }}>
+          <h2>
             Announcements & Communications
             {unreadCount > 0 && (
               <span className="badge badge-danger" style={{ marginLeft: 'var(--space-sm)', verticalAlign: 'middle' }}>
@@ -219,7 +220,7 @@ export default function AnnouncementBoard() {
               </span>
             )}
           </h2>
-          <p style={{ color: '#64748B' }}>Official announcements, memorandums, circulars, and orders</p>
+          <p>Official announcements, memorandums, circulars, and orders</p>
         </div>
       </div>
 
@@ -474,22 +475,22 @@ export default function AnnouncementBoard() {
 function DetailModal({ ann, hrUser, onClose, onRefresh }) {
   const { modal, showError, showConfirm } = useModal()
   const [uploading, setUploading] = useState(false)
+  const [pendingFile, setPendingFile] = useState(null)
+  const fileUpload = useUploadProgress()
 
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
 
     setUploading(true)
+    setPendingFile(file)
+    fileUpload.attach(file)
     try {
       const formData = new FormData()
       formData.append('file', file)
-
-      // Use the shared api() helper — it handles auth token + FormData automatically
-      await api(`/announcements/${ann.id}/upload`, {
-        method: 'POST',
-        body: formData,
-      })
-
+      await fileUpload.upload(`/announcements/${ann.id}/upload`, formData)
+      await afterUploadSettles()
+      setPendingFile(null)
       onRefresh()
     } catch (err) {
       showError(err.message || 'Failed to upload file')
@@ -690,6 +691,13 @@ function DetailModal({ ann, hrUser, onClose, onRefresh }) {
                 )}
               </div>
 
+              {pendingFile && (
+                <div style={{ marginBottom: 'var(--space-sm)' }}>
+                  <UploadProgress file={pendingFile} status={fileUpload.status} loaded={fileUpload.loaded} total={fileUpload.total}
+                    onRemove={fileUpload.status === 'error' ? () => { setPendingFile(null); fileUpload.reset() } : undefined} />
+                </div>
+              )}
+
               {ann.attachments && ann.attachments.length > 0 ? (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: 'var(--space-sm)' }}>
                   {ann.attachments.map((att, idx) => {
@@ -843,6 +851,8 @@ function FormModal({ editing, departments, onClose, onSuccess }) {
   const [loading, setLoading] = useState(false)
   const [attachedFiles, setAttachedFiles] = useState([])
   const [uploading, setUploading] = useState(false)
+  // Per-file progress for the cards below "Choose Files", keyed by list position.
+  const [fileProgress, setFileProgress] = useState({})
   const { modal, showError, showAlert } = useModal()
 
   // An untouched stored date stays valid when editing; any changed date must be today or later.
@@ -926,19 +936,23 @@ function FormModal({ editing, departments, onClose, onSuccess }) {
       // Upload attached files if any
       if (attachedFiles.length > 0 && announcementId) {
         setUploading(true)
-        for (const file of attachedFiles) {
+        for (const [index, file] of attachedFiles.entries()) {
           const formData = new FormData()
           formData.append('file', file)
+          const track = patch => setFileProgress(current => ({ ...current, [index]: { ...current[index], ...patch } }))
+          track({ status: 'uploading', loaded: 0, total: file.size })
           try {
-            await api(`/announcements/${announcementId}/upload`, {
-              method: 'POST',
-              body: formData,
+            await apiUpload(`/announcements/${announcementId}/upload`, formData, {
+              onProgress: ({ loaded, total }) => track({ loaded, total }),
             })
+            track({ status: 'done' })
           } catch (uploadErr) {
             console.error('File upload error:', uploadErr)
+            track({ status: 'error' })
             showAlert(`Failed to upload ${file.name}: ${uploadErr.message}`, 'Upload Error')
           }
         }
+        await afterUploadSettles()
         setUploading(false)
       }
 
@@ -1098,76 +1112,13 @@ function FormModal({ editing, departments, onClose, onSuccess }) {
               
               {/* Attached files list */}
               {attachedFiles.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-xs)', marginTop: 'var(--space-sm)' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'var(--space-xs)' }}>
                   {attachedFiles.map((file, idx) => {
-                    const isPDF = file.name.toLowerCase().endsWith('.pdf')
-                    const isExcel = file.name.toLowerCase().match(/\.(xlsx?|csv)$/)
-                    const isWord = file.name.toLowerCase().match(/\.(docx?|txt)$/)
-                    const isImage = file.type.startsWith('image/')
-                    
+                    const progress = fileProgress[idx] || {}
                     return (
-                      <div
-                        key={idx}
-                        style={{
-                          background: 'var(--surface2)',
-                          borderRadius: 'var(--radius)',
-                          padding: 'var(--space-sm)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 'var(--space-sm)',
-                          border: '1px solid var(--border)'
-                        }}
-                      >
-                        <div style={{
-                          width: 36,
-                          height: 36,
-                          borderRadius: 'var(--radius-sm)',
-                          background: isPDF ? '#dc2626' : isExcel ? '#16a34a' : isWord ? '#2563eb' : isImage ? '#d97706' : 'var(--primary)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          flexShrink: 0
-                        }}>
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2">
-                            <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>
-                            <polyline points="13 2 13 9 20 9"/>
-                          </svg>
-                        </div>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ 
-                            fontSize: 13, 
-                            fontWeight: 500,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                            marginBottom: 2,
-                            lineHeight: 1.4
-                          }}>
-                            {file.name}
-                          </div>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.4 }}>
-                            {(file.size / 1024).toFixed(1)} KB
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          style={{ 
-                            padding: '6px',
-                            background: 'transparent',
-                            border: 'none',
-                            color: 'var(--text-muted)',
-                            cursor: 'pointer'
-                          }}
-                          onClick={() => handleRemoveFile(idx)}
-                          title="Remove file"
-                        >
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <line x1="18" y1="6" x2="6" y2="18"/>
-                            <line x1="6" y1="6" x2="18" y2="18"/>
-                          </svg>
-                        </button>
-                      </div>
+                      <UploadProgress key={`${file.name}-${idx}`} file={file} status={progress.status || 'ready'}
+                        loaded={progress.loaded} total={progress.total}
+                        onRemove={uploading ? undefined : () => handleRemoveFile(idx)} />
                     )
                   })}
                 </div>

@@ -91,7 +91,7 @@ export default function AttendanceStatusChange({ record, employeeName, onClose, 
                   ))}
                 </select>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                  Add more statuses under Attendance Statuses. Late is calculated from the time-in.
+                  Add more under Attendance › Attendance Statuses. Late is calculated from the time-in.
                 </div>
               </div>
             )}

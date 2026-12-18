@@ -7,6 +7,7 @@ import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 import EmployeeTable, { RecordWarning } from '../../components/EmployeeTable'
 import TimePicker from '../../components/TimePicker'
+import UploadProgress, { afterUploadSettles, useUploadProgress } from '../../components/UploadProgress'
 import { formatTime12Hour } from '../../utils/dates'
 import useVisibleRefresh from '../../hooks/useVisibleRefresh'
 import RequestEmployeeSelect from '../../components/RequestEmployeeSelect'
@@ -310,6 +311,7 @@ function DTRCorrectionModal({ empId, isSuper, onClose, onSuccess, onUploadError 
   })
   const [selectedFile, setSelectedFile] = useState(null)
   const [uploadedFilename, setUploadedFilename] = useState(null)
+  const fileUpload = useUploadProgress()
   const [loading, setLoading] = useState(false)
   const [uploadLoading, setUploadLoading] = useState(false)
   const { modal, showError } = useModal()
@@ -385,8 +387,9 @@ function DTRCorrectionModal({ empId, isSuper, onClose, onSuccess, onUploadError 
       const formDataUpload = new FormData()
       formDataUpload.append('file', selectedFile)
 
-      const data = await apiPost(`/dtr-corrections/${correctionDbId}/upload`, formDataUpload)
+      const data = await fileUpload.upload(`/dtr-corrections/${correctionDbId}/upload`, formDataUpload)
       setUploadedFilename(data.filename)
+      await afterUploadSettles()
       onSuccess()
     } catch (err) {
       onSuccess()
@@ -399,6 +402,7 @@ function DTRCorrectionModal({ empId, isSuper, onClose, onSuccess, onUploadError 
   const handleFileChange = (e) => {
     const file = e.target.files[0]
     setSelectedFile(null)
+    fileUpload.reset()
     if (!file) return
 
     if (!['.pdf', '.jpg', '.jpeg', '.png'].includes(fileExtension(file.name))) {
@@ -571,11 +575,8 @@ function DTRCorrectionModal({ empId, isSuper, onClose, onSuccess, onUploadError 
                     accept=".pdf,.jpg,.jpeg,.png"
                     onChange={handleFileChange}
                   />
-                  {selectedFile && (
-                    <small style={{ fontSize: 11, color: 'var(--text-success, green)' }}>
-                      Selected: {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
-                    </small>
-                  )}
+                  <UploadProgress file={selectedFile} status={fileUpload.status === 'idle' ? 'ready' : fileUpload.status}
+                    loaded={fileUpload.loaded} total={fileUpload.total || undefined} />
                   {uploadedFilename && (
                     <small style={{ fontSize: 11, color: 'var(--text-success, green)' }}>
                       Uploaded: {uploadedFilename}

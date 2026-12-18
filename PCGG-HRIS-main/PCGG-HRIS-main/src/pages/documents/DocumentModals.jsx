@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { apiGet, apiPost, apiPut } from '../../utils/api'
+import { apiGet, apiPut } from '../../utils/api'
+import UploadProgress, { afterUploadSettles, useUploadProgress } from '../../components/UploadProgress'
 import {
   ACCEPT_ATTRIBUTE,
   DOCUMENT_TYPE_OPTIONS,
@@ -107,8 +108,11 @@ export function DocumentUploadModal({ fixedEmployee, subfolders, defaultSlot, de
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [uploading, setUploading] = useState(false)
+  const progress = useUploadProgress()
   const folders = fixedEmployee ? subfolders : employeeFolders || subfolders
   const proofEntries = folders.find(folder => Number(folder.slot) === Number(form.subfolder))?.proof?.entries || []
+  // A folder with no saved PDS entries (for example the archive folder) needs no proof link.
+  const entryRequired = proofRequired && (proofEntries.length > 0 || Boolean(defaultEntryKey))
 
   useEffect(() => {
     if (fixedEmployee || !form.emp_id) return undefined
@@ -148,6 +152,7 @@ export function DocumentUploadModal({ fixedEmployee, subfolders, defaultSlot, de
       return
     }
     setFile(chosen)
+    progress.attach(chosen)
     setErrors(current => ({ ...current, file: '' }))
     if (!titleEdited) setForm(current => ({ ...current, title: chosen.name }))
   }
@@ -170,7 +175,7 @@ export function DocumentUploadModal({ fixedEmployee, subfolders, defaultSlot, de
     if (!form.subfolder) found.subfolder = 'Select the subfolder to upload into.'
     if (!form.document_type) found.document_type = 'Select a document type.'
     if (!form.title.trim()) found.title = 'Enter a title for the document.'
-    if (proofRequired && !form.pds_entry_key) found.pds_entry_key = 'Select the saved PDS entry this document supports.'
+    if (entryRequired && !form.pds_entry_key) found.pds_entry_key = 'Select the saved PDS entry this document supports.'
     if (proofError) found.pds_entry_key = proofError
     const fileProblem = validateUploadFile(file)
     if (fileProblem) found.file = fileProblem
@@ -189,7 +194,8 @@ export function DocumentUploadModal({ fixedEmployee, subfolders, defaultSlot, de
 
     setUploading(true)
     try {
-      const uploaded = await apiPost('/documents/upload', body)
+      const uploaded = await progress.upload('/documents/upload', body)
+      await afterUploadSettles()
       onUploaded(uploaded)
     } catch (err) {
       setFormError(err.message || 'The upload did not finish. Check your connection and try again.')
@@ -256,12 +262,12 @@ export function DocumentUploadModal({ fixedEmployee, subfolders, defaultSlot, de
           </div>
 
           <div className="form-group">
-            <label htmlFor={fieldId('proof')}>Supporting PDS entry{proofRequired ? ' *' : ''}</label>
+            <label htmlFor={fieldId('proof')}>Supporting PDS entry{entryRequired ? ' *' : ''}</label>
             <select id={fieldId('proof')} value={form.pds_entry_key}
               onChange={e => setField('pds_entry_key', e.target.value)}
               aria-invalid={Boolean(errors.pds_entry_key)}
               aria-describedby={errors.pds_entry_key ? fieldId('proof-error') : undefined}>
-              <option value="">{proofRequired ? 'Select saved PDS entry' : 'Unlinked document (does not complete PDS)'}</option>
+              <option value="">{entryRequired ? 'Select saved PDS entry' : 'Unlinked document (does not complete PDS)'}</option>
               {proofEntries.map(entry => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
             </select>
             <FieldError id={fieldId('proof-error')} message={errors.pds_entry_key || proofError} />
@@ -332,6 +338,7 @@ export function DocumentUploadModal({ fixedEmployee, subfolders, defaultSlot, de
                 )}
               </label>
             </div>
+            <UploadProgress file={file} status={progress.status} loaded={progress.loaded} total={progress.total} />
             <FieldError id={fieldId('file-error')} message={errors.file} />
           </div>
 

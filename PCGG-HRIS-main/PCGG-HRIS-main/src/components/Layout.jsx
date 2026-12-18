@@ -4,23 +4,33 @@ import Sidebar from './Sidebar'
 import { useAuth } from '../context/AuthContext'
 import { useProfilePhoto } from '../context/ProfilePhotoContext'
 import ProfileMenu from './ProfileMenu'
+import NotificationBell from './NotificationBell'
 import { MenuIcon } from './Icons'
 import { startLiveUpdates } from '../utils/live-updates'
 import { AnimatedOutlet } from './PageTransition'
 import MotionEnhancer from '../motion/MotionEnhancer'
 import { CrossfadeIcon } from '../motion/primitives'
 
-const CollapseIcon = () => (
+// Panel icon whose chevron turns 180° to show which way the sidebar will move.
+const CollapseIcon = ({ collapsed }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-    <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /><path d="m16 10-2 2 2 2" />
+    <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" />
+    <path className={`collapse-chevron ${collapsed ? 'is-collapsed' : ''}`} d="m16 10-2 2 2 2" />
   </svg>
 )
+
+// The desktop collapsed/expanded choice survives reloads. Read synchronously so the
+// first paint already has the right width (no flash, no transition on load).
+const COLLAPSE_KEY = 'pcgg-hris.sidebar-collapsed'
+const readCollapsed = () => {
+  try { return window.localStorage.getItem(COLLAPSE_KEY) === 'true' } catch { return false }
+}
 
 export default function Layout() {
   const { user } = useAuth()
   const { error: photoError, reload: reloadPhoto } = useProfilePhoto()
   const location = useLocation()
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(readCollapsed)
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 1023px)').matches)
   const [menuOpen, setMenuOpen] = useState(false)
   const [liveStatus, setLiveStatus] = useState('connecting')
@@ -35,6 +45,10 @@ export default function Layout() {
   }, [])
 
   useEffect(() => { setMenuOpen(false) }, [location.pathname])
+
+  useEffect(() => {
+    try { window.localStorage.setItem(COLLAPSE_KEY, String(collapsed)) } catch { /* private mode: keep it for this visit only */ }
+  }, [collapsed])
 
   useEffect(() => startLiveUpdates(setLiveStatus), [user?.emp_id])
 
@@ -70,19 +84,21 @@ export default function Layout() {
   return (
     <div className="app-layout">
       <Sidebar collapsed={!mobile && collapsed} mobile={mobile} open={menuOpen} onClose={closeMenu} />
-      {mobile && menuOpen && <div className="sidebar-backdrop" onClick={closeMenu} aria-hidden="true" />}
-      <div className={`main-content ${collapsed ? 'collapsed' : ''}`} inert={mobile && menuOpen ? '' : undefined}>
-        <header className={`header ${collapsed ? 'collapsed' : ''}`}>
-          <button ref={menuButton} className="hamburger-btn" aria-label={mobile ? 'Open navigation' : 'Toggle navigation'}
+      {/* Always rendered on mobile so it can fade out as well as in. */}
+      {mobile && <div className={`sidebar-backdrop ${menuOpen ? 'open' : ''}`} onClick={closeMenu} aria-hidden="true" />}
+      <div className={`main-content ${!mobile && collapsed ? 'collapsed' : ''}`} inert={mobile && menuOpen ? '' : undefined}>
+        <header className={`header ${!mobile && collapsed ? 'collapsed' : ''}`}>
+          <button ref={menuButton} className="hamburger-btn" aria-label={mobile ? 'Open navigation' : collapsed ? 'Expand navigation' : 'Collapse navigation'}
             aria-controls="primary-navigation" aria-expanded={mobile ? menuOpen : !collapsed}
             onClick={() => mobile ? setMenuOpen(true) : setCollapsed(!collapsed)}>
-            <CrossfadeIcon iconKey={!mobile && !collapsed ? 'collapse' : 'menu'}>
-              {!mobile && !collapsed ? <CollapseIcon /> : <MenuIcon />}
+            <CrossfadeIcon iconKey={mobile ? 'menu' : 'collapse'}>
+              {mobile ? <MenuIcon /> : <CollapseIcon collapsed={collapsed} />}
             </CrossfadeIcon>
           </button>
 
           <div className="header-content" />
 
+          <NotificationBell />
           <ProfileMenu />
         </header>
         <main className="page-content" id="main-content">

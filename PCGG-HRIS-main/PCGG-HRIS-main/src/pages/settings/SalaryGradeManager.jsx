@@ -1,6 +1,7 @@
 import { Fragment, useState, useEffect, useRef } from 'react'
 import { apiGet, apiPut, apiPost, apiBlob } from '../../utils/api'
 import { saveBlob } from '../../utils/download'
+import UploadProgress, { useUploadProgress } from '../../components/UploadProgress'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
 
@@ -336,6 +337,7 @@ function ImportModal({ onClose, onSuccess, onImported }) {
   const [result, setResult] = useState(null)
   const { modal, showError, showAlert } = useModal()
 
+  const csvUpload = useUploadProgress()
   const handleFileChange = (e) => {
     const selectedFile = e.target.files[0]
     if (selectedFile && !selectedFile.name.toLowerCase().endsWith('.csv')) {
@@ -343,6 +345,7 @@ function ImportModal({ onClose, onSuccess, onImported }) {
       return
     }
     setFile(selectedFile)
+    csvUpload.attach(selectedFile)
     setResult(null)
   }
 
@@ -356,7 +359,7 @@ function ImportModal({ onClose, onSuccess, onImported }) {
     try {
       const formData = new FormData()
       formData.append('file', file)
-      const data = await apiPost('/salary-grades/import', formData)
+      const data = await csvUpload.upload('/salary-grades/import', formData)
       setResult(data)
       await onImported()
       if (data.errors && data.errors.length === 0) setTimeout(() => onSuccess(), 2000)
@@ -392,20 +395,8 @@ function ImportModal({ onClose, onSuccess, onImported }) {
               </small>
             </div>
 
-            {file && (
-              <div style={{ 
-                padding: 12, 
-                background: 'var(--bg-secondary)', 
-                borderRadius: 6,
-                fontSize: 13
-              }}>
-                <strong>Selected file:</strong> {file.name}
-                <br />
-                <span style={{ color: 'var(--text-muted)' }}>
-                  Size: {(file.size / 1024).toFixed(2)} KB
-                </span>
-              </div>
-            )}
+            <UploadProgress file={file} status={csvUpload.status === 'idle' ? 'ready' : csvUpload.status}
+              loaded={csvUpload.loaded} total={csvUpload.total || undefined} />
 
             {result && (
               <div style={{ 

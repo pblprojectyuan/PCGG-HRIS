@@ -7,7 +7,7 @@ import { saveBlob } from '../../utils/download'
 import { publishLiveRefresh, setLiveRefreshConnected } from '../../utils/live-refresh-events'
 
 const state = vi.hoisted(() => ({ user: null, showError: vi.fn() }))
-vi.mock('../../utils/api', () => ({ apiGet: vi.fn(), apiPost: vi.fn(), apiPut: vi.fn(), apiBlob: vi.fn() }))
+vi.mock('../../utils/api', () => { const apiPost = vi.fn(); return { apiGet: vi.fn(), apiPost, apiPut: vi.fn(), apiBlob: vi.fn(), apiUpload: (url, body) => apiPost(url, body) } })
 vi.mock('../../utils/download', () => ({ saveBlob: vi.fn() }))
 vi.mock('../../context/AuthContext', () => ({
   useAuth: () => ({

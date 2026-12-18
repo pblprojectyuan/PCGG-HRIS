@@ -19,7 +19,7 @@ vi.mock('../../context/DataContext', () => ({
 vi.mock('../../context/AuthContext', () => ({
   useAuth: () => ({ isHR: () => true }),
 }))
-vi.mock('../../utils/api', () => ({ apiGet: mocks.apiGet, apiPost: mocks.apiPost }))
+vi.mock('../../utils/api', () => ({ apiGet: mocks.apiGet, apiPost: mocks.apiPost, apiUpload: (url, body) => mocks.apiPost(url, body) }))
 vi.mock('../../components/PageGuide', () => ({ default: () => null }))
 vi.mock('../../components/EmployeeTable', () => ({
   default: ({ rows, children }) => children(rows),

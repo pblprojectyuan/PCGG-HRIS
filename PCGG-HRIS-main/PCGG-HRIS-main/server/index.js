@@ -219,6 +219,7 @@ app.use('/api/shift-changes', shiftChangesRoutes);
 app.use('/api/dtr-corrections', dtrCorrectionsRoutes);
 app.use('/api/leave', require('./routes/leave'));
 app.use('/api/announcements', announcementsRoutes);
+app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/employment-history', employmentHistoryRoutes);
 app.use('/api/employment-actions', require('./routes/employment-actions'));
 app.use('/api/biometric-import', biometricImportRoutes);
@@ -310,6 +311,15 @@ const outboxRelay = createOutboxRelay(require('./db'), domainEventBus, {
 
 const { createHolidayService } = require('./modules/attendance/holiday-service');
 const { createHolidayCalendarSync } = require('./modules/attendance/holiday-calendar-sync');
+// Notifications are built from outbox events, so the relay runs unless NOTIFICATIONS_ENABLED=false
+// (the relay only claims event types that have a registered handler).
+const { createNotificationService } = require('./modules/communications/notification-service');
+const { registerNotificationHandlers } = require('./modules/communications/notification-events');
+registerNotificationHandlers(domainEventBus, {
+  pool: require('./db'),
+  service: createNotificationService(require('./db')),
+});
+
 const holidayCalendarSync = createHolidayCalendarSync(createHolidayService(require('./db')));
 
 // ---- Start Server ----
@@ -371,7 +381,7 @@ async function startServer() {
     }).catch(error => {
       console.error('[EmploymentActions] Worker could not start:', error.message);
     });
-    if (process.env.DOMAIN_OUTBOX_RELAY_ENABLED === 'true') {
+    if (process.env.DOMAIN_OUTBOX_RELAY_ENABLED === 'true' || process.env.NOTIFICATIONS_ENABLED !== 'false') {
       outboxRelay.start(process.env.DOMAIN_OUTBOX_POLL_INTERVAL_MS);
       console.log('[Outbox] Local event relay enabled.');
     }

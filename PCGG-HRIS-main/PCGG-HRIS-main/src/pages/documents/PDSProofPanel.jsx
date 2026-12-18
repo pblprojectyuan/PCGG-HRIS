@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { DocumentUploadModal } from './DocumentModals'
 
+const DEFAULT_PROOF_TYPE = { 3: 'Training Certificate', 5: 'Diploma', 6: 'Government-Issued ID' }
+
 export default function PDSProofPanel({ employee, slot, summary, editing, canUpload, onChanged }) {
   const [selectedEntry, setSelectedEntry] = useState(null)
   const folder = summary?.folders.find(item => Number(item.slot) === slot)
@@ -52,7 +54,7 @@ export default function PDSProofPanel({ employee, slot, summary, editing, canUpl
           fixedEmployee={{ emp_id: employee.emp_id, name: `${employee.first_name} ${employee.last_name}` }}
           subfolders={[folder]}
           defaultSlot={slot}
-          defaultType={slot === 3 ? 'Training Certificate' : 'Other'}
+          defaultType={DEFAULT_PROOF_TYPE[slot] || 'Other'}
           defaultEntryKey={selectedEntry.key}
           proofRequired
           onClose={() => setSelectedEntry(null)}

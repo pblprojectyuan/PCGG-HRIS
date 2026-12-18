@@ -11,6 +11,8 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { createRequestEventPublisher } = require('../utils/request-events');
+const events = createRequestEventPublisher(require('../db'));
 const { createDtrCorrectionService } = require('../modules/attendance/dtr-correction-service');
 const { createAttachmentUpload } = require('../modules/compliance-records/attachment-upload');
 const { DTR_FILE_TYPES, MAX_FILE_SIZE } = require('../modules/compliance-records/document-file-rules');
@@ -49,6 +51,7 @@ router.get('/', authenticate, async (req, res) => {
 router.post('/', authenticate, async (req, res) => {
   try {
     const correction = await dtrCorrectionService.createCorrection(req.user, req.body);
+    await events.request('dtr_correction', 'filed', correction, req.user);
     res.status(201).json(correction);
   } catch (err) {
     handleError(res, err, 'POST /dtr-corrections');
@@ -95,7 +98,9 @@ router.put(
   requireRole('Super Administrator', 'HR Administrator', 'Payroll Officer'),
   async (req, res) => {
     try {
-      res.json(await dtrCorrectionService.reviewCorrection(req.user, req.params.id, req.body));
+      const reviewed = await dtrCorrectionService.reviewCorrection(req.user, req.params.id, req.body);
+      await events.request('dtr_correction', 'reviewed', reviewed, req.user, req.body?.remarks);
+      res.json(reviewed);
     } catch (err) {
       handleError(res, err, 'PUT /dtr-corrections/:id/approve');
     }

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useAuth } from './AuthContext'
-import { apiBlob, apiGet, apiPut } from '../utils/api'
+import { apiBlob, apiGet, apiUpload } from '../utils/api'
 import { ProfilePhotoReloadError } from '../modules/core-hr/profile-photo'
 
 const ProfilePhotoContext = createContext(null)
@@ -57,7 +57,8 @@ export function ProfilePhotoProvider({ children }) {
 
   useEffect(() => () => { if (response.url) URL.revokeObjectURL(response.url) }, [response.url])
 
-  async function savePhoto(file) {
+  // onProgress({ loaded, total }) reports bytes sent, for the upload progress bar.
+  async function savePhoto(file, onProgress) {
     const account = empId
     const request = ++operation.current
     const form = new FormData()
@@ -65,7 +66,7 @@ export function ProfilePhotoProvider({ children }) {
     setError('')
     setLoading(true)
     try {
-      const data = await apiPut('/profile-photo', form)
+      const data = await apiUpload('/profile-photo', form, { method: 'PUT', onProgress })
       try {
         if (currentEmpId.current !== account || request !== operation.current || !data.photo?.id) throw new Error('Account changed or photo metadata was missing.')
         const url = await readImage()

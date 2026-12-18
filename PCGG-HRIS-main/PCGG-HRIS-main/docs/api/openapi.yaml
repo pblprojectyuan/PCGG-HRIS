@@ -261,6 +261,8 @@ paths:
         and other request signals follow their list visibility rules.
         Connections are bounded and expire after at most 45 seconds; clients
         reconnect and reload after interruptions. This is not a notification feed.
+        The `notifications` topic only tells the signed-in account's own browser to reload
+        its notifications; it carries no notification content.
       tags: [platform]
       x-context: platform
       security: [{ bearerAuth: [] }]
@@ -1545,13 +1547,15 @@ paths:
           in: query
           schema: { type: boolean, default: false }
       responses:
-        '200': { description: "Array of { id, name, description, is_system, is_active, created_by, created_at }." }
+        '200': { description: "Array of { id, code, name, description, sort_order, is_system, is_active, record_count (attendance records using the status), created_by, created_at }, ordered by sort_order." }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '500': { $ref: '#/components/responses/Internal' }
     post:
       operationId: createAttendanceStatus
       summary: Add an attendance status (HR roles only)
-      description: Name 2–20 characters (letters, numbers, spaces, hyphens, slashes, &), unique ignoring case; "Late" is reserved.
+      description: |
+        Name 2–20 characters (letters, numbers, spaces, hyphens, slashes, &), unique ignoring case; "Late" is reserved.
+        A fixed `code` is generated from the name. `sort_order` (0–9999) is optional and defaults to after the last status.
       tags: [attendance]
       x-context: attendance
       security: [{ bearerAuth: [] }]
@@ -1565,12 +1569,47 @@ paths:
               properties:
                 name: { type: string, minLength: 2, maxLength: 20 }
                 description: { type: string, maxLength: 200 }
+                sort_order: { type: integer, minimum: 0, maximum: 9999 }
       responses:
         '201': { description: Created status. }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { description: A status with that name already exists. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /attendance-statuses/{id}:
+    put:
+      operationId: updateAttendanceStatus
+      summary: Edit an attendance status (HR roles only)
+      description: |
+        Any of `name`, `description`, `sort_order`, `is_active`. The five standard statuses keep their
+        name and stay active (409), but their description and order can change. Renaming an HR-added
+        status also renames it on the attendance records that use it. Statuses are never deleted: use
+        `is_active: false` to retire one.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 20 }
+                description: { type: string, maxLength: 200 }
+                sort_order: { type: integer, minimum: 0, maximum: 9999 }
+                is_active: { type: boolean }
+      responses:
+        '200': { description: Updated status (with record_count). }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: A standard status cannot be renamed or deactivated, or the name already exists. }
         '500': { $ref: '#/components/responses/Internal' }
 
   /attendance-statuses/{id}/active:
@@ -2575,13 +2614,26 @@ paths:
         Proof requires an active, available file linked to every saved PDS entry.
         Empty sections require a section supporting document. Content keys survive
         row reordering; editing an entry requires proof for its new content.
+
+        Every employee has nine folders: 1 Civil Service Eligibility, 2 Work Experience,
+        3 Learning and Development, 4 Voluntary Work, 5 Educational Background,
+        6 Government IDs, 7 Leave Supporting Documents, 8 Overtime Memos and
+        9 Other Supporting Documents (Archive). Folders 1-6 are synced with the saved PDS:
+        folder 5 has one proof entry per education row that is filled in (blank levels are
+        not entries) and folder 6 one per government ID recorded in the PDS (the numbers in
+        Personal Information plus the Government Issued ID of item 42; the same card listed
+        twice is one entry). Folders 1-4 also drive the PDS compliance deadline; 5 and 6 are
+        tracked the same way but are not part of it. Folders 7-9 are not PDS sections: their
+        `proof` has `applicable: false`. Folders 7 and 8 are read-only (`read_only: true`) and
+        their counts include the documents attached to the employee's leave applications and
+        overtime requests.
       tags: [compliance-records]
       x-context: compliance-records
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: emp_id, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: 'Object { emp_id, folders: [{ slot, name, document_count, last_updated }], total_documents }.' }
+        '200': { description: 'Object { emp_id, folders: [{ slot, name, document_count, last_updated, read_only?, proof: { applicable, entries, required_count, supported_count, complete } }], total_documents }.' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -2594,6 +2646,13 @@ paths:
       description: |
         Roles: HR_ROLES, or the employee for their own record. Archived files are
         excluded; the stored path is never returned.
+
+        Folders 7 (leave) and 8 (overtime) list the files attached to the employee's leave
+        applications and overtime requests, newest first, read-only. Each item has `source`
+        (`leave` or `overtime`), `source_reference` (the LV or OT number), `source_label`,
+        `read_only: true` and a `download_path` (use it instead of `/documents/{id}/download`).
+        They cannot be renamed, archived or uploaded into here; they stay where the Leave and
+        Overtime modules keep them.
       tags: [compliance-records]
       x-context: compliance-records
       security: [{ bearerAuth: [] }]
@@ -2608,6 +2667,32 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/archive/{source}/{request_id}/{file_id}/download:
+    get:
+      operationId: downloadArchivedSourceDocument
+      summary: Download a leave or overtime document shown in folder 7 or 8
+      description: |
+        Roles: HR_ROLES, or the employee the leave application or overtime request belongs to.
+        `source` is `leave` (`file_id` is the attachment id) or `overtime` (`file_id` is `memo`).
+        The download is recorded in the audit trail as ARCHIVED_DOCUMENT_DOWNLOADED.
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: source, in: path, required: true, schema: { type: string, enum: [leave, overtime] } }
+        - { name: request_id, in: path, required: true, schema: { type: integer } }
+        - { name: file_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Not found, or the file is missing from storage. }
         '500': { $ref: '#/components/responses/Internal' }
 
   /documents:
@@ -2702,6 +2787,153 @@ paths:
       responses:
         '200': { description: File bytes as an attachment. }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /notifications:
+    get:
+      operationId: listNotifications
+      summary: List my notifications
+      description: |
+        Roles: any signed-in account. Returns only the caller's own, not-dismissed notifications,
+        newest first, with `unread_count`. Query: `status` (all | unread), `category`, `priority`,
+        `page`, `per_page` (default 10, at most 50). Shape: { data, page, per_page, total, total_pages, unread_count }.
+      tags: [communications]
+      x-context: communications
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [all, unread] } }
+        - { name: category, in: query, schema: { type: string, enum: [leave, overtime, pass_slip, dtr_correction, announcement, security, system] } }
+        - { name: priority, in: query, schema: { type: string, enum: [low, normal, high, urgent] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: per_page, in: query, schema: { type: integer, minimum: 1, maximum: 50 } }
+      responses:
+        '200': { description: Result. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /notifications/unread-count:
+    get:
+      operationId: getNotificationUnreadCount
+      summary: Unread badge count
+      description: |
+        Roles: any signed-in account. The account is taken from the token, never from the
+        request, so a notification that belongs to someone else is answered with 404.
+        Shape: { unread_count }.
+      tags: [communications]
+      x-context: communications
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Result. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /notifications/read-all:
+    put:
+      operationId: markAllNotificationsRead
+      summary: Mark all my notifications as read
+      description: |
+        Roles: any signed-in account. The account is taken from the token, never from the
+        request, so a notification that belongs to someone else is answered with 404.
+        Optional body `{ category }` limits it to one category. Shape: { updated, unread_count }.
+      tags: [communications]
+      x-context: communications
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Result. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /notifications/broadcast:
+    post:
+      operationId: broadcastNotification
+      summary: Send a notification to everyone, some roles or one department
+      description: |
+        Roles: Super Administrator or HR Administrator (enforced by the server).
+        Body: { title, message, priority (low|normal|high|urgent), audience (all | roles | department),
+        roles[] (valid account roles), department, action_url (a page inside the system) }.
+        One row is created per active recipient and the send is audited (NOTIFICATION_BROADCAST).
+      tags: [communications]
+      x-context: communications
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: 'Shape: { sent } (number of recipients).' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /notifications/{id}/read:
+    put:
+      operationId: markNotificationRead
+      summary: Mark one notification as read
+      description: |
+        Roles: any signed-in account. The account is taken from the token, never from the
+        request, so a notification that belongs to someone else is answered with 404.
+        Shape: the notification with `unread_count`.
+      tags: [communications]
+      x-context: communications
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Result. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /notifications/{id}/unread:
+    put:
+      operationId: markNotificationUnread
+      summary: Mark one notification as unread
+      description: |
+        Roles: any signed-in account. The account is taken from the token, never from the
+        request, so a notification that belongs to someone else is answered with 404.
+        Shape: the notification with `unread_count`.
+      tags: [communications]
+      x-context: communications
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Result. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /notifications/{id}/dismiss:
+    put:
+      operationId: dismissNotification
+      summary: Dismiss one notification
+      description: |
+        Roles: any signed-in account. The account is taken from the token, never from the
+        request, so a notification that belongs to someone else is answered with 404.
+        The row is kept on record (retention rules); it only leaves the caller's list.
+        Shape: { dismissed, unread_count }.
+      tags: [communications]
+      x-context: communications
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Result. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
 

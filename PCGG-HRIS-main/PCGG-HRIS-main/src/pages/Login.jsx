@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { prefersReducedMotion } from '../motion/tokens'
-import InteractiveFlag from './login/InteractiveFlag'
 import './Login.css'
 
 const IconUser = () => (
@@ -68,30 +67,68 @@ function useManilaClock() {
   return now
 }
 
-// ── The photograph, with the flag as cloth you can grab ───────────────────────
-// The canvas draws the flag over a copy of the photo with the flag removed
-// (building-flagless.jpg), so dragging never uncovers a frozen flag. If the canvas is not
-// available, the original photo (with its flag) is shown instead.
-function canvasSupported() {
-  try {
-    return typeof document !== 'undefined' && Boolean(document.createElement('canvas').getContext?.('2d'))
-  } catch {
-    return false
-  }
-}
+// ── The photograph, with the flag waving in place ────────────────────────────
+// Coordinates are in the photo's own space (building.jpg shown at 2576 × 1447).
+const FLAG_OUTLINE = '1196,258 1240,280 1420,418 1700,598 1985,760 2172,874 2170,985 2112,1102 2068,1252 2048,1442 1958,1402 1800,1292 1600,1122 1400,962 1200,792 1018,652 944,600 1000,538 1100,418'
 
-function FlagScene({ paused, reducedMotion }) {
-  // Decided before the first render, so only one of the two photos is ever downloaded.
-  const [interactive, setInteractive] = useState(canvasSupported)
+function FlagScene({ animate, paused }) {
+  const svg = useRef(null)
+
+  useEffect(() => {
+    const element = svg.current
+    if (!element || typeof element.pauseAnimations !== 'function') return
+    if (paused) element.pauseAnimations()
+    else element.unpauseAnimations()
+  }, [paused, animate])
+
   return (
-    <div className="login-scene" role="img" aria-label="The Philippine flag flying in front of the PCGG building" data-testid="login-scene">
-      <div className="login-scene__drift">
-        {interactive
-          ? <img className="login-scene__photo" src="/building-flagless.jpg" alt="" data-testid="login-flagless" />
-          : <img className="login-scene__photo" src="/building.jpg" alt="" data-testid="login-photo" />}
-        {interactive && <InteractiveFlag paused={paused} reducedMotion={reducedMotion} onSupport={setInteractive} />}
-      </div>
-    </div>
+    <svg
+      ref={svg}
+      className="login-scene"
+      viewBox="0 0 2576 1447"
+      preserveAspectRatio="xMidYMid slice"
+      role="img"
+      aria-label="The Philippine flag flying in front of the PCGG building"
+      data-testid="login-scene"
+    >
+      <defs>
+        <clipPath id="login-flag-clip">
+          <polygon points={FLAG_OUTLINE} />
+        </clipPath>
+        {animate && (
+          <>
+            {/* Low-frequency noise pushes the cloth's pixels about; it drifts so the ripple keeps moving. */}
+            <filter id="login-flag-wave" filterUnits="userSpaceOnUse" x="900" y="190" width="1320" height="1290">
+              <feTurbulence type="turbulence" baseFrequency="0.0032 0.0105" numOctaves="2" seed="7" result="noise">
+                <animate attributeName="baseFrequency" dur="8s" repeatCount="indefinite"
+                  values="0.0032 0.0105; 0.0044 0.0135; 0.0036 0.0115; 0.0032 0.0105" />
+              </feTurbulence>
+              <feDisplacementMap in="SourceGraphic" in2="noise" scale="24" xChannelSelector="R" yChannelSelector="G">
+                <animate attributeName="scale" dur="5s" repeatCount="indefinite" values="18; 30; 22; 18" />
+              </feDisplacementMap>
+            </filter>
+            {/* Light and shade bands travel from the pole to the fly end, like folds in the wind. */}
+            <linearGradient id="login-flag-folds" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="230" y2="152" spreadMethod="repeat">
+              <stop offset="0" stopColor="#ffffff" stopOpacity="0" />
+              <stop offset="0.28" stopColor="#ffffff" stopOpacity="0.32" />
+              <stop offset="0.52" stopColor="#ffffff" stopOpacity="0" />
+              <stop offset="0.78" stopColor="#000000" stopOpacity="0.3" />
+              <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+              <animateTransform attributeName="gradientTransform" type="translate" from="0 0" to="230 152" dur="2.6s" repeatCount="indefinite" />
+            </linearGradient>
+          </>
+        )}
+      </defs>
+      <g className="login-scene__drift">
+        <image href="/building.jpg" x="0" y="0" width="2576" height="1447" preserveAspectRatio="none" />
+        {animate && (
+          <g clipPath="url(#login-flag-clip)">
+            <image href="/building.jpg" x="0" y="0" width="2576" height="1447" preserveAspectRatio="none" filter="url(#login-flag-wave)" />
+            <rect x="900" y="190" width="1320" height="1290" fill="url(#login-flag-folds)" className="login-scene__folds" />
+          </g>
+        )}
+      </g>
+    </svg>
   )
 }
 
@@ -307,7 +344,7 @@ export default function Login() {
       </div>
 
       <div className="login-art">
-        <FlagScene reducedMotion={reducedMotion} paused={paused} />
+        <FlagScene animate={!reducedMotion} paused={paused} />
         <div className="login-art__shade" aria-hidden="true" />
         <QuoteRotator paused={paused} />
         <div className="login-art__footer">

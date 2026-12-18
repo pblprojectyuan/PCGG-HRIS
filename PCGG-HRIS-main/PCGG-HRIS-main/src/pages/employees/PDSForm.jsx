@@ -704,6 +704,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
             </tbody>
           </table>
         </div>
+        {!importMode && <PDSProofPanel employee={emp} slot={5} summary={documentSummary} editing={editing} canUpload={canUploadProof} onChanged={onDocumentsChanged} />}
       </SectionCard>
 
       {/* ===== IV. CIVIL SERVICE ELIGIBILITY ===== */}
@@ -924,6 +925,7 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
               : <p>{pds.government_id?.date_accomplished || '—'}</p>}
           </div>
         </div>
+        {!importMode && <PDSProofPanel employee={emp} slot={6} summary={documentSummary} editing={editing} canUpload={canUploadProof} onChanged={onDocumentsChanged} />}
       </SectionCard>
     </>
   )

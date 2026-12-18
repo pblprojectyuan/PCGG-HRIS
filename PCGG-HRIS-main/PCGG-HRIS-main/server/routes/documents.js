@@ -10,6 +10,7 @@
  * GET  /api/documents/employees/:emp_id/folders/:slot/documents — files in a subfolder
  * GET  /api/documents/subfolders                             — subfolder names
  * POST /api/documents/upload                                 — HR upload or own PDS proof
+ * GET  /api/documents/archive/:source/:request_id/:file_id/download — a leave or overtime document shown in folders 7 and 8 (HR or owner)
  * GET  /api/documents/:id/download                           — download (HR or owner)
  * PUT  /api/documents/:id                                    — rename (HR)
  * PUT  /api/documents/:id/archive                            — archive (HR); files are never deleted
@@ -27,12 +28,21 @@ const { createDocumentService } = require('../modules/compliance-records/documen
 const { createDocumentStorage } = require('../modules/compliance-records/document-storage');
 const { createEmployeeDocumentFolderService } = require('../modules/compliance-records/employee-document-folder-service');
 const { createPdsComplianceService } = require('../modules/compliance-records/pds-compliance-service');
+const { createArchivedSourceDocuments } = require('../modules/compliance-records/archived-source-documents');
 const { MAX_FILE_SIZE, ALLOWED_TYPES_LABEL, getFileType } = require('../modules/compliance-records/document-file-rules');
 
 // Private storage root: never mounted as static content (see AGENTS.md §5).
 const storage = createDocumentStorage({ rootDir: path.join(__dirname, '..', 'uploads', 'documents') });
 const folderService = createEmployeeDocumentFolderService({ pool, storage });
-const documentService = createDocumentService({ pool, folderService, storage });
+// Leave documents and overtime memos stay where those modules store them; folders 7 and 8 only read them.
+const archivedSources = createArchivedSourceDocuments({
+  pool,
+  directories: {
+    leave: path.join(__dirname, '..', 'uploads', 'leave-applications'),
+    overtime: path.join(__dirname, '..', 'uploads', 'overtime-memos'),
+  },
+});
+const documentService = createDocumentService({ pool, folderService, storage, archivedSources });
 const complianceService = createPdsComplianceService({ pool, storage });
 
 // Uploads land in a private temp directory first; the service validates the
@@ -159,6 +169,21 @@ router.post('/upload', authenticate, receiveUpload, async (req, res) => {
 // GET /api/documents/types/all - Document type categories
 router.get('/types/all', authenticate, async (req, res) => {
   res.json(documentService.listDocumentTypes());
+});
+
+// GET /api/documents/archive/:source/:request_id/:file_id/download - Leave / overtime document (folders 7, 8)
+router.get('/archive/:source/:request_id/:file_id/download', authenticate, async (req, res) => {
+  try {
+    const { filename, filePath } = await documentService.getArchivedDownload(
+      req.user, req.params.source, req.params.request_id, req.params.file_id
+    );
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.download(filePath, filename, err => {
+      if (err && !res.headersSent) sendError(res, err, 'GET /documents/archive/:source/:request_id/:file_id/download');
+    });
+  } catch (err) {
+    sendError(res, err, 'GET /documents/archive/:source/:request_id/:file_id/download');
+  }
 });
 
 // GET /api/documents/:id/download - Download document (logged)

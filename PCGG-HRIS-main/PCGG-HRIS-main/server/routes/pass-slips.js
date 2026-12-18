@@ -9,6 +9,8 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { createRequestEventPublisher } = require('../utils/request-events');
+const events = createRequestEventPublisher(require('../db'));
 const { createPassSlipService } = require('../modules/attendance/pass-slip-service');
 
 const passSlipService = createPassSlipService(pool);
@@ -38,6 +40,7 @@ router.get('/', authenticate, async (req, res) => {
 router.post('/', authenticate, async (req, res) => {
   try {
     const passSlip = await passSlipService.createPassSlip(req.user, req.body);
+    await events.request('pass_slip', 'filed', passSlip, req.user);
     res.status(201).json(passSlip);
   } catch (err) {
     handleError(res, err, 'POST /pass-slips');
@@ -51,7 +54,9 @@ router.put(
   requireRole('Super Administrator', 'HR Administrator', 'Department Supervisor'),
   async (req, res) => {
     try {
-      res.json(await passSlipService.reviewPassSlip(req.user, req.params.id, req.body));
+      const reviewed = await passSlipService.reviewPassSlip(req.user, req.params.id, req.body);
+      await events.request('pass_slip', 'reviewed', reviewed, req.user, req.body?.remarks);
+      res.json(reviewed);
     } catch (err) {
       handleError(res, err, 'PUT /pass-slips/:id/approve');
     }

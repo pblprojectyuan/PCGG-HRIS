@@ -8,6 +8,7 @@ import EmployeeTable from '../../components/EmployeeTable'
 import useVisibleRefresh from '../../hooks/useVisibleRefresh'
 import RequestEmployeeSelect from '../../components/RequestEmployeeSelect'
 import TimePicker from '../../components/TimePicker'
+import UploadProgress, { afterUploadSettles, useUploadProgress } from '../../components/UploadProgress'
 import ProcessedRequestDetails from '../../components/ProcessedRequestDetails'
 
 function getStatusBadgeClass(status) {
@@ -301,6 +302,7 @@ function OvertimeRequestModal({ empId, isSuper, onClose, onSuccess }) {
   })
   const [memoFile, setMemoFile] = useState(null)
   const [memoError, setMemoError] = useState('')
+  const memoUpload = useUploadProgress()
   const [loading, setLoading] = useState(false)
   const { modal, showError } = useModal()
 
@@ -336,7 +338,8 @@ function OvertimeRequestModal({ empId, isSuper, onClose, onSuccess }) {
       // CTO Filing has been removed — overtime is always paid out in cash.
       payload.append('compensation_type', 'Pay')
       payload.append('memo', memoFile)
-      await apiPost('/overtime', payload)
+      await memoUpload.upload('/overtime', payload)
+      await afterUploadSettles()
       onSuccess()
     } catch (err) {
       showError(err.message)
@@ -415,9 +418,12 @@ function OvertimeRequestModal({ empId, isSuper, onClose, onSuccess }) {
                 onChange={e => {
                   const file = e.target.files?.[0] || null
                   setMemoFile(file)
+                  memoUpload.attach(file)
                   setMemoError(file ? memoProblem(file) : '')
                 }}
               />
+              {!memoError && <UploadProgress file={memoFile} status={memoUpload.status === 'idle' ? 'ready' : memoUpload.status}
+                loaded={memoUpload.loaded} total={memoUpload.total || undefined} />}
               <div id="overtime-memo-help" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
                 Attach the memo that authorizes this overtime. PDF, DOC, DOCX, JPG or PNG, up to 10 MB.
               </div>

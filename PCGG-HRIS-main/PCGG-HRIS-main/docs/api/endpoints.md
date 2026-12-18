@@ -106,6 +106,7 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 |---|---|---|
 | GET | `/` | bearer |
 | POST | `/` | bearer+HR_ROLES |
+| PUT | `/:id` | bearer+HR_ROLES |
 | PUT | `/:id/active` | bearer+HR_ROLES |
 
 ### `/api/audit`  (`server/routes/audit.js`)
@@ -193,6 +194,7 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 | GET | `/employee/:emp_id` | bearer |
 | POST | `/upload` | bearer |
 | GET | `/types/all` | bearer |
+| GET | `/archive/:source/:request_id/:file_id/download` | bearer |
 | GET | `/:id/download` | bearer |
 | GET | `/:id/access-log` | bearer+HR_ROLES |
 | GET | `/:id` | bearer |
@@ -321,7 +323,7 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 | PUT | `/:id/review` | bearer+HR_ROLES |
 | PUT | `/:id/cancel` | bearer |
 
-### `/api/issuing-authorities` and `/api/license-types`  (`server/routes/license-lookups.js`)
+### `/api/license-types` and `/api/issuing-authorities`  (`server/routes/license-lookups.js`)
 
 | Method | Path | Auth |
 |---|---|---|
@@ -342,6 +344,18 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 | POST | `/` | bearer |
 | PUT | `/:id` | bearer |
 | DELETE | `/:id` | bearer |
+
+### `(no app.use mount found — check index.js)`  (`server/routes/notifications.js`)
+
+| Method | Path | Auth |
+|---|---|---|
+| GET | `/unread-count` | bearer |
+| GET | `/` | bearer |
+| PUT | `/read-all` | bearer |
+| POST | `/broadcast` | bearer+HR_ROLES |
+| PUT | `/:id/read` | bearer |
+| PUT | `/:id/unread` | bearer |
+| PUT | `/:id/dismiss` | bearer |
 
 ### `/api/overtime`  (`server/routes/overtime.js`)
 
