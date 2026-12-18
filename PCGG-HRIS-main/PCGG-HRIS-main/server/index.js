@@ -61,6 +61,8 @@ app.use(helmet({
       connectSrc: ["'self'", ...allowedOrigins],
       fontSrc: ["'self'", 'data:'],
       objectSrc: ["'none'"],
+      // In-app preview of uploaded PDFs (overtime memos) renders a same-origin blob: URL in an iframe.
+      frameSrc: ["'self'", 'blob:'],
       baseUri: ["'self'"],
       formAction: ["'self'"],
       frameAncestors: ["'self'"],
@@ -189,6 +191,7 @@ app.use('/api/pds-records', pdsRecordRoutes);
 app.use('/api/profile-photo', require('./routes/profile-photo'));
 app.use('/api/attendance/simulation', require('./routes/attendance-simulation'));
 app.use('/api/attendance', attendanceRoutes);
+app.use('/api/attendance-statuses', require('./routes/attendance-statuses'));
 app.use('/api/payroll', payrollRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/training', trainingRoutes);

@@ -19,6 +19,7 @@ import WorkforceDemographics from './WorkforceDemographics'
 import { useTheme } from '../context/ThemeContext'
 import { CHART_THEMES } from '../utils/chart-theme'
 import PdsComplianceNotice from '../components/PdsComplianceNotice'
+import { isAttendedStatus, isOnTimeStatus } from '../modules/attendance/attendance-presence'
 
 ChartJS.register(ArcElement, CategoryScale, LinearScale, Title, Tooltip, Legend)
 ChartJS.defaults.font.family = "'Mulish Variable', 'Mulish', system-ui, sans-serif"
@@ -171,7 +172,9 @@ function EmployeeDashboard({ user }) {
   const [requests, setRequests] = useState([])
   const [activityError, setActivityError] = useState('')
   const [recordsError, setRecordsError] = useState('')
+  const [leaveCredits, setLeaveCredits] = useState(null)
   const activitySequence = useRef(0)
+  const leaveSequence = useRef(0)
 
   useEffect(() => {
     let active = true
@@ -226,7 +229,23 @@ function EmployeeDashboard({ user }) {
 
   useVisibleRefresh(loadActivity, 20000, ['dtr', 'overtime', 'pass-slips'], Boolean(activityError))
 
-  const presentDays = attendance.filter(a => a.status === 'Present' || a.status === 'Late').length
+  // Leave credits come from the live leave summary; the credits saved at sign-in are the fallback.
+  const loadLeaveCredits = async () => {
+    const sequence = ++leaveSequence.current
+    try {
+      const summary = await apiGet('/leave/summary')
+      if (sequence === leaveSequence.current && summary?.balances) setLeaveCredits(summary.balances)
+    } catch {
+      // Keep showing the credits from sign-in; the Leave page reports errors.
+    }
+  }
+  useEffect(() => {
+    loadLeaveCredits()
+    return () => { leaveSequence.current++ }
+  }, [user.emp_id])
+  useVisibleRefresh(loadLeaveCredits, 30000, ['leave'], false)
+
+  const presentDays = attendance.filter(a => isAttendedStatus(a.status)).length
   const lateDays = attendance.filter(a => a.status === 'Late').length
 
   return (
@@ -265,19 +284,23 @@ function EmployeeDashboard({ user }) {
         />
         <MetricCard
           icon={<CalendarIcon />} 
-          value={user.leave_balances?.vacation_leave ?? 0} 
+          value={leaveCredits?.vacation_leave ?? user.leave_balances?.vacation_leave ?? 0} 
           label="Vacation Leave Balance"
           subtitle="days remaining"
           status="info"
         />
         <MetricCard 
           icon={<HeartIcon />} 
-          value={user.leave_balances?.sick_leave ?? 0} 
+          value={leaveCredits?.sick_leave ?? user.leave_balances?.sick_leave ?? 0} 
           label="Sick Leave Balance"
           subtitle="days remaining"
           status="info"
         />
       </div>
+
+      <p style={{ margin: '4px 0 16px' }}>
+        <Link to="/leave">View leave credits and history</Link>
+      </p>
 
       <h2 className="employee-activity-heading">Recent activity</h2>
 
@@ -677,7 +700,7 @@ function SupervisorDashboard({ user }) {
   }, [reconnectVersion])
 
   const teamSize = employees.filter(e => e.department === user.department && e.status === 'Active').length
-  const presentToday = teamAttendance.filter(a => a.status === 'Present').length
+  const presentToday = teamAttendance.filter(a => isOnTimeStatus(a.status)).length
   const lateToday = teamAttendance.filter(a => a.status === 'Late').length
 
   return (

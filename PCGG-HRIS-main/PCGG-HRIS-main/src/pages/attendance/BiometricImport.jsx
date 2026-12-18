@@ -239,7 +239,7 @@ export default function BiometricImport() {
         <>
           <div className="alert alert-info" style={{ marginBottom: 16 }}>
             <strong>How it works:</strong> Export the attendance report from your ZKTeco device as an Excel file,
-            then upload it here. The system will match employees by name or biometric ID and import the attendance records.
+            then upload it here. Each row is matched to an employee by the identical Biometric ID. If the row has no ID, or the ID is not in the system, it is matched by the employee's full name ("First Last" or "Last, First"). Rows that cannot be matched, or match more than one employee, are skipped and listed with the reason.
           </div>
 
           {/* Drop zone */}
@@ -336,6 +336,12 @@ export default function BiometricImport() {
                   ))}
                 </div>
 
+                {(result.summary.matched_by_biometric_id > 0 || result.summary.matched_by_name > 0) && (
+                  <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: -8, marginBottom: 16 }}>
+                    Matched by Biometric ID: {result.summary.matched_by_biometric_id ?? 0} rows. Matched by name: {result.summary.matched_by_name ?? 0} rows.
+                  </p>
+                )}
+
                 {/* Unmapped employees */}
                 {result.summary.unmapped.length > 0 && (
                   <div style={{ marginBottom: 16 }}>
@@ -348,8 +354,8 @@ export default function BiometricImport() {
                       ))}
                     </div>
                     <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
-                      Make sure the employee's first name in the ZKTeco device matches their name in the HRIS,
-                      or set their Biometric ID to match the device's employee number.
+                      Set the employee's Biometric ID in their profile to the device's employee number, or make sure
+                      the name in the file matches the employee's full name in the HRIS. Rows are never matched by guessing.
                     </p>
                   </div>
                 )}
@@ -387,8 +393,8 @@ export default function BiometricImport() {
                   </thead>
                   <tbody>
                     {[
-                      ['A (Col 1)', 'Employee ID (device number)', '1', 'Used for matching if name fails'],
-                      ['B (Col 2)', 'First Name', 'Juan', 'Yes — must match HRIS first name'],
+                      ['A (Col 1)', 'Employee ID (device number)', '1', 'Matched to the identical Biometric ID; may be blank if the name is given'],
+                      ['B (Col 2)', 'Name', 'Juan Dela Cruz', 'Full name ("First Last" or "Last, First"); may be blank if the ID is given. A first name alone works only if no other employee shares it'],
                       ['C (Col 3)', 'Date', '01/05/2026', 'Yes — DD/MM/YYYY format'],
                       ['D (Col 4)', 'Weekday', 'Friday', 'Informational only'],
                       ['E (Col 5)', 'Timetable', 'Regular Day', 'Informational only'],

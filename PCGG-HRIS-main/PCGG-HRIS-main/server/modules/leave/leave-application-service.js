@@ -77,12 +77,12 @@ function createLeaveApplicationService({ pool, roles, now = () => new Date() }) 
     const { rows } = await db.query(
       `SELECT e.emp_id, e.first_name, e.last_name, e.department, e.position,
               COALESCE(sg.monthly_salary, NULLIF(e.salary, 0)) AS salary,
-              u.role AS employee_role, pds.middle_name
+              u.role AS employee_role, pds.middle_name, pds.sex
        FROM employees e
        LEFT JOIN salary_grades sg ON sg.id = e.salary_grade_id
        LEFT JOIN users u ON u.emp_id = e.emp_id
        LEFT JOIN LATERAL (
-         SELECT data->'personal'->>'middle_name' AS middle_name FROM pds_records
+         SELECT data->'personal'->>'middle_name' AS middle_name, data->'personal'->>'sex' AS sex FROM pds_records
          WHERE emp_id = e.emp_id ORDER BY imported_at DESC NULLS LAST LIMIT 1
        ) pds ON TRUE
        WHERE e.emp_id = $1`,
@@ -155,12 +155,60 @@ function createLeaveApplicationService({ pool, roles, now = () => new Date() }) 
       holidays,
       usedThisYear: used,
       balances,
+      sex: employee.sex,
     });
     return { empId, employee, balances, evaluation, filingDate, used };
   }
 
+  // Conflicts that only the database can show, reported in the dry run so the form blocks them
+  // before submitting. fileApplication repeats these checks inside its transaction.
+  async function conflictsFor(empId, evaluation, body) {
+    const errors = [];
+    const flags = [];
+    const type = evaluation.type;
+    if (!type) return { errors, flags };
+    if (type.unit === 'none') {
+      const pending = await pool.query(
+        `SELECT leave_id FROM leave_requests
+         WHERE emp_id = $1 AND leave_code IN ('MONETIZATION', 'TERMINAL') AND status = 'Pending'
+           AND archived_at IS NULL LIMIT 1`,
+        [empId]
+      );
+      if (pending.rows.length) {
+        errors.push(`Application ${pending.rows[0].leave_id} for monetization/terminal leave is still pending.`);
+      }
+      return { errors, flags };
+    }
+    if (rules.isDateString(body.start_date) && rules.isDateString(body.end_date) && body.end_date >= body.start_date) {
+      const overlap = await pool.query(
+        `SELECT leave_id FROM leave_requests
+         WHERE emp_id = $1 AND status IN ('Pending', 'Approved') AND archived_at IS NULL
+           AND start_date <= $3::date AND end_date >= $2::date
+         LIMIT 1`,
+        [empId, body.start_date, body.end_date]
+      );
+      if (overlap.rows.length) errors.push(`These dates overlap leave application ${overlap.rows[0].leave_id}.`);
+      if (evaluation.workingDates.length) {
+        const worked = await pool.query(
+          `SELECT date::text AS date FROM attendance
+           WHERE emp_id = $1 AND archived_at IS NULL AND time_in IS NOT NULL
+             AND date = ANY($2::date[]) ORDER BY date LIMIT 5`,
+          [empId, evaluation.workingDates]
+        );
+        if (worked.rows.length) {
+          flags.push({
+            code: 'ATTENDANCE_ON_LEAVE_DATES',
+            message: `Attendance is already recorded on ${worked.rows.map(item => item.date).join(', ')}. HR cannot approve the leave until the DTR or these dates are corrected.`,
+          });
+        }
+      }
+    }
+    return { errors, flags };
+  }
+
   async function validate(user, body) {
     const { empId, balances, evaluation, filingDate, used } = await evaluate(pool, user, body);
+    const conflicts = await conflictsFor(empId, evaluation, body);
     return {
       emp_id: empId,
       filing_date: filingDate,
@@ -171,8 +219,8 @@ function createLeaveApplicationService({ pool, roles, now = () => new Date() }) 
       days_without_pay: evaluation.withoutPay,
       used_this_year: used,
       balances: { vacation_leave: balances.VL, sick_leave: balances.SL },
-      errors: evaluation.errors,
-      flags: evaluation.flags,
+      errors: [...evaluation.errors, ...conflicts.errors],
+      flags: [...evaluation.flags, ...conflicts.flags],
       documents: evaluation.documents,
     };
   }
@@ -293,7 +341,8 @@ function createLeaveApplicationService({ pool, roles, now = () => new Date() }) 
     return decorate(user, row);
   }
 
-  async function fileApplication(user, body = {}) {
+  // files: [{ kind, filename, originalname, size, mimetype }] uploaded with the application.
+  async function fileApplication(user, body = {}, files = []) {
     if (body.commutation !== undefined && !COMMUTATION.includes(body.commutation)) {
       throw createError('Commutation must be "Requested" or "Not Requested".', 400);
     }
@@ -332,6 +381,31 @@ function createLeaveApplicationService({ pool, roles, now = () => new Date() }) 
         }
       }
 
+      // A leave that needs supporting documents cannot be submitted without them.
+      const allowedKinds = new Set([...evaluation.documents.map(item => item.kind), 'other']);
+      for (const file of files) {
+        if (!allowedKinds.has(file.kind)) {
+          throw createError(`"${file.kind}" is not a document this type of leave accepts.`, 400);
+        }
+      }
+      if (files.length > MAX_ATTACHMENTS) throw createError(`At most ${MAX_ATTACHMENTS} documents can be attached.`, 400);
+      const attachedKinds = new Set(files.map(file => file.kind));
+      const missing = evaluation.documents.filter(item => item.required && !attachedKinds.has(item.kind));
+      if (missing.length) {
+        throw createError(`Attach the required documents: ${missing.map(item => item.label).join('; ')}.`, 400,
+          { missing_documents: missing });
+      }
+      const attachments = files.map(file => ({
+        id: randomUUID(),
+        kind: file.kind,
+        stored_name: file.filename,
+        original_name: String(file.originalname || 'document').slice(0, 200),
+        size: file.size,
+        mime: file.mimetype,
+        uploaded_by: user.emp_id,
+        uploaded_at: now().toISOString(),
+      }));
+
       const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, '0')}`;
       const leaveId = `LV${empId.split('-').pop().slice(-6)}${suffix}`.toUpperCase().slice(0, 20);
       const { rows } = await client.query(
@@ -340,7 +414,7 @@ function createLeaveApplicationService({ pool, roles, now = () => new Date() }) 
             leave_details, start_date, end_date, days, reason, commutation, status, date_filed,
             working_dates, filing_flags, required_documents, attachments, filed_by, filed_by_role, created_at, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'Pending', $14,
-                 $15, $16, $17, '[]'::jsonb, $18, $19, NOW(), NOW())
+                 $15, $16, $17, $20::jsonb, $18, $19, NOW(), NOW())
          RETURNING id`,
         [
           leaveId, empId, employee.department, employee.position, employee.salary,
@@ -348,13 +422,14 @@ function createLeaveApplicationService({ pool, roles, now = () => new Date() }) 
           body.start_date || null, body.end_date || null, evaluation.days,
           (body.reason || '').trim() || null, body.commutation || 'Not Requested', filingDate,
           JSON.stringify(evaluation.workingDates), JSON.stringify(evaluation.flags),
-          JSON.stringify(evaluation.documents), user.emp_id, user.role,
+          JSON.stringify(evaluation.documents), user.emp_id, user.role, JSON.stringify(attachments),
         ]
       );
       const row = await findApplication(client, rows[0].id);
       await audit(client, row, 'LEAVE_APPLICATION_FILED', {
         leave_code: type.code, start_date: row.start_date, end_date: row.end_date, days: evaluation.days,
         flags: evaluation.flags.map(flag => flag.code),
+        documents: attachments.map(item => item.kind),
       }, user);
       return decorate(user, row);
     });
@@ -611,12 +686,101 @@ function createLeaveApplicationService({ pool, roles, now = () => new Date() }) 
     const forcedTaken = rows
       .filter(row => row.status === 'Approved' && ['VL', 'FL'].includes(leaveCodeOf(row)))
       .reduce((total, row) => total + Number(row.days), 0);
+    // Leave without pay approved for the year: HRIS applications (HR's 7.C split) plus approved HRDD records.
+    const lwop = await pool.query(
+      `SELECT
+         COALESCE((SELECT SUM(NULLIF(hr_action->>'approved_days_without_pay', '')::numeric)
+                     FROM leave_requests
+                    WHERE emp_id = $1 AND status = 'Approved' AND archived_at IS NULL
+                      AND start_date >= make_date($2, 1, 1) AND start_date < make_date($2 + 1, 1, 1)), 0) AS hris_days,
+         COALESCE((SELECT SUM(days_without_pay)
+                     FROM external_leave_records
+                    WHERE emp_id = $1 AND status = 'Approved'
+                      AND start_date >= make_date($2, 1, 1) AND start_date < make_date($2 + 1, 1, 1)), 0) AS external_days`,
+      [empId, year]
+    );
+    const hrisLwop = Number(lwop.rows[0]?.hris_days) || 0;
+    const externalLwop = Number(lwop.rows[0]?.external_days) || 0;
+
+    // Compensatory time off is owned by HRDD and only displayed here (hours; 8 hours = 1 day).
+    let cto = null;
+    try {
+      const ctoResult = await pool.query('SELECT balance_hours, updated_at FROM cto_balances WHERE emp_id = $1', [empId]);
+      if (ctoResult.rows[0]) {
+        const hours = Number(ctoResult.rows[0].balance_hours) || 0;
+        cto = { balance_hours: hours, balance_days: round3(hours / 8), updated_at: ctoResult.rows[0].updated_at, source: 'HRDD' };
+      }
+    } catch (error) {
+      if (error.code !== '42P01') throw error; // table not created on this database yet
+    }
+
     return {
       emp_id: empId,
       year,
       balances: { vacation_leave: balances.VL, sick_leave: balances.SL },
       usage,
       forced_leave: { required: 5, taken: Math.min(5, forcedTaken), remaining: Math.max(0, 5 - forcedTaken) },
+      lwop: { year, days: round3(hrisLwop + externalLwop), hris_days: round3(hrisLwop), external_days: round3(externalLwop) },
+      cto,
+    };
+  }
+
+  /**
+   * Credit history: one row per VL/SL balance change (approval deductions, cancellation
+   * restores), newest first. Same visibility as the summary: own history for everyone,
+   * others' for viewers of all, or a Department Supervisor for their own department.
+   */
+  async function listLedger(user, query = {}) {
+    const empId = query.emp_id || user.emp_id;
+    if (typeof empId !== 'string' || empId.length > 20) throw createError('Invalid employee filter.', 400);
+    if (empId !== user.emp_id && !VIEW_ALL.has(user.role)) {
+      const employee = await loadEmployee(pool, empId);
+      if (!(user.role === 'Department Supervisor' && user.department && employee.department === user.department)) {
+        throw createError('Employee not found.', 404);
+      }
+    }
+    const page = query.page === undefined ? 1 : Number(query.page);
+    const perPage = query.per_page === undefined ? 25 : Number(query.per_page);
+    if (!Number.isInteger(page) || page < 1) throw createError('page must be a positive whole number.', 400);
+    if (!Number.isInteger(perPage) || perPage < 1 || perPage > 200) throw createError('per_page must be from 1 to 200.', 400);
+    const params = [empId];
+    let creditFilter = '';
+    if (query.credit_type !== undefined && query.credit_type !== '') {
+      if (!['VL', 'SL'].includes(query.credit_type)) throw createError('credit_type must be VL or SL.', 400);
+      params.push(query.credit_type);
+      creditFilter = ` AND l.credit_type = $${params.length}`;
+    }
+    const counted = await pool.query(
+      `SELECT COUNT(*) AS total FROM leave_credit_ledger l WHERE l.emp_id = $1${creditFilter}`,
+      params
+    );
+    const total = Number(counted.rows[0]?.total) || 0;
+    const { rows } = await pool.query(
+      `SELECT l.id, l.credit_type, l.change_days, l.balance_before, l.balance_after, l.reason, l.created_at,
+              lr.leave_id, lr.leave_type
+         FROM leave_credit_ledger l
+         LEFT JOIN leave_requests lr ON lr.id = l.leave_request_id
+        WHERE l.emp_id = $1${creditFilter}
+        ORDER BY l.created_at DESC, l.id DESC
+        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, perPage, (page - 1) * perPage]
+    );
+    return {
+      data: rows.map(row => ({
+        id: row.id,
+        credit_type: row.credit_type,
+        change_days: Number(row.change_days),
+        balance_before: Number(row.balance_before),
+        balance_after: Number(row.balance_after),
+        reason: row.reason,
+        leave_id: row.leave_id || null,
+        leave_type: row.leave_type || null,
+        created_at: row.created_at,
+      })),
+      page,
+      per_page: perPage,
+      total,
+      total_pages: Math.max(1, Math.ceil(total / perPage)),
     };
   }
 
@@ -666,6 +830,7 @@ function createLeaveApplicationService({ pool, roles, now = () => new Date() }) 
     reviewApplication,
     cancelApplication,
     getSummary,
+    listLedger,
     listPayrollRecords,
   };
 }

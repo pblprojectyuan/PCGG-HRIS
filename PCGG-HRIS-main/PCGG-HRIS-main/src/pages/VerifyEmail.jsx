@@ -35,7 +35,7 @@ export default function VerifyEmail() {
             return
           } catch (refreshError) {
             console.error('Could not refresh the verified session:', refreshError)
-            logout()
+            await logout()
           }
         }
         navigate('/login', { replace: true, state: { verified: true } })

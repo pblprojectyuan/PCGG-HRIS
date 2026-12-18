@@ -43,6 +43,15 @@ test('averages unique employees over recorded weekdays, includes Late, never inv
   expect(result.days[6]).toMatchObject({ weekend: true, attendees: 1, recorded: true })
 })
 
+test('Work From Home counts as attended, like Present', () => {
+  const result = summarizeAttendanceMonth([
+    row('2026-11-02', 'A', 'Work From Home'),
+    row('2026-11-02', 'B', 'Absent'),
+  ], '2026-11')
+  expect(result.days[1]).toMatchObject({ attendees: 1, absentees: 1, recorded: true })
+  expect(result.excluded).toBe(0)
+})
+
 test('empty months have no averages; invalid and unrelated records are explicitly counted', () => {
   const result = summarizeAttendanceMonth([
     row('2026-11-31', 'A', 'Present'),

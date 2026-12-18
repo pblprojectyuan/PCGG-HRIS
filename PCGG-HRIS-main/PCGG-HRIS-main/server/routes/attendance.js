@@ -4,6 +4,7 @@
  * GET    /api/attendance            — Get attendance records (filters: emp_id, month, date, from+to)
  * GET    /api/attendance/months     — Months that hold attendance (newest first)
  * POST   /api/attendance            — Add new attendance record
+ * PUT    /api/attendance/:id/status   — Set a record's status from the attendance status list (HR only)
  * PUT    /api/attendance/:id/archive  — Archive a single record + its DTR corrections (HR only)
  * PUT    /api/attendance/bulk-archive — Archive all records for a date or month (HR only)
  */
@@ -18,6 +19,9 @@ const { createAttendanceCsvService } = require('../modules/attendance/attendance
 const { createTimeClockService } = require('../modules/attendance/time-clock-service');
 const multer = require('multer');
 
+const { createAttendanceStatusService } = require('../modules/attendance/attendance-status-service');
+
+const attendanceStatusService = createAttendanceStatusService(pool);
 const attendanceService = createAttendanceService(pool);
 const attendanceCsvService = createAttendanceCsvService(pool);
 const timeClockService = createTimeClockService(pool, wfhAttendance);
@@ -165,8 +169,15 @@ router.post('/', authenticate, requireRole(...HR_ROLES), async (req, res) => {
   }
 
   try {
+    let resolvedStatus = status;
+    if (status !== undefined && status !== null && status !== '') {
+      resolvedStatus = await attendanceStatusService.resolveAssignable(status);
+      if (!resolvedStatus) {
+        return res.status(400).json({ error: 'Unknown attendance status. Choose one from the attendance status list.' });
+      }
+    }
     const record = await attendanceService.createAttendance(
-      { emp_id, date, time_in, time_out, status, source },
+      { emp_id, date, time_in, time_out, status: resolvedStatus, source },
       req.user.emp_id
     );
     res.status(201).json(record);
@@ -200,6 +211,27 @@ router.put(
     }
   }
 );
+
+// PUT /api/attendance/:id/status — set a record's status (HR roles only)
+router.put('/:id/status', authenticate, requireRole(...HR_ROLES), async (req, res) => {
+  try {
+    if (!/^\d+$/.test(req.params.id)) return res.status(404).json({ error: 'Attendance record not found.' });
+    const status = await attendanceStatusService.resolveAssignable(req.body?.status);
+    if (!status) {
+      return res.status(400).json({ error: 'Unknown attendance status. Choose one from the attendance status list.' });
+    }
+    if (status === 'Late') {
+      return res.status(400).json({ error: '"Late" is calculated from the time-in and cannot be set by hand.' });
+    }
+    const record = await attendanceService.updateStatus(Number(req.params.id), status, req.user.emp_id);
+    if (!record) return res.status(404).json({ error: 'Attendance record not found.' });
+    res.json(record);
+  } catch (err) {
+    if (err.status === 400) return res.status(400).json({ error: err.message });
+    console.error('PUT /attendance/:id/status error:', err);
+    res.status(500).json({ error: 'An internal server error occurred.' });
+  }
+});
 
 // PUT /api/attendance/:id/archive — archive a single record (HR only)
 router.put(

@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react'
 import { apiPost, apiGet, setToken, clearToken, getToken } from '../utils/api'
+import { useSessionTransition } from '../motion/SessionTransition'
 
 const AuthContext = createContext(null)
 
@@ -7,6 +8,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
   const [restoreError, setRestoreError] = useState('')
+  const transition = useSessionTransition()
 
   useEffect(() => {
     let active = true
@@ -73,12 +75,18 @@ export function AuthProvider({ children }) {
     sessionStorage.setItem('hris_user', JSON.stringify(data.user))
   }
 
-  const login = async (empId, password) => {
+  // options.origin: where the sign-in curtain opens from (the button that was pressed).
+  const login = async (empId, password, options = {}) => {
     try {
       const data = await apiPost('/auth/login', { emp_id: empId, password })
 
       if (data.success && data.token) {
+        // Cover the screen first, then switch the session underneath, then lift the curtain.
+        const covered = transition
+          ? await transition.cover('login', { name: data.user?.first_name, origin: options.origin }).catch(() => false)
+          : false
         applySession(data)
+        if (covered) transition.reveal()
         return {
           success: true,
           emailVerificationRequired: Boolean(data.emailVerificationRequired),
@@ -102,10 +110,20 @@ export function AuthProvider({ children }) {
     return apiPost('/auth/resend-verification', options)
   }
 
-  const logout = () => {
+  const clearSession = () => {
     setUser(null)
     clearToken()
     sessionStorage.removeItem('hris_user')
+  }
+
+  // Resolves once the session is cleared; with the transition mounted that happens under the
+  // curtain, so callers that navigate afterwards do so while the screen is still covered.
+  const logout = () => {
+    if (!transition) {
+      clearSession()
+      return Promise.resolve()
+    }
+    return transition.run('logout', clearSession, { name: user?.first_name })
   }
 
   const hasRole = (...roles) => user && roles.includes(user.role)

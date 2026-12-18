@@ -103,6 +103,29 @@ describe('dashboard modules', () => {
     expect(container.querySelector('.dashboard-attendance-table').textContent).toContain('Time out')
   })
 
+  test('employee leave credits come from the live leave summary and link to the Leave page', async () => {
+    auth.user = { ...user, role: 'Regular Employee' }
+    apiGet.mockImplementation(url => Promise.resolve(url === '/leave/summary'
+      ? { balances: { vacation_leave: 7.5, sick_leave: 4 } }
+      : []))
+    openDashboard()
+    // The credits saved at sign-in say 12 and 10; the live summary says 7.5 and 4.
+    const vacation = (await screen.findByText('Vacation Leave Balance')).closest('div[style]').parentElement
+    await waitFor(() => expect(within(vacation).getByText('7.5')).toBeTruthy())
+    expect(within(screen.getByText('Sick Leave Balance').closest('div[style]').parentElement).getByText('4')).toBeTruthy()
+    expect(apiGet).toHaveBeenCalledWith('/leave/summary')
+    expect(screen.getByRole('link', { name: 'View leave credits and history' }).getAttribute('href')).toBe('/leave')
+  })
+
+  test('employee leave credits fall back to the credits saved at sign-in when the summary cannot load', async () => {
+    auth.user = { ...user, role: 'Regular Employee' }
+    apiGet.mockImplementation(url => (url === '/leave/summary' ? Promise.reject(new Error('offline')) : Promise.resolve([])))
+    openDashboard()
+    const vacation = (await screen.findByText('Vacation Leave Balance')).closest('div[style]').parentElement
+    await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/leave/summary'))
+    expect(within(vacation).getByText('12')).toBeTruthy()
+  })
+
   test('employee request activity updates without reopening the dashboard', async () => {
     let refresh
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')

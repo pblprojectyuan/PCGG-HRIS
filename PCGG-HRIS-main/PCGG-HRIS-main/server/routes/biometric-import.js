@@ -7,8 +7,8 @@
  *   and inserts attendance records into the attendance table.
  *
  * Expected Excel columns (ZKTeco export format):
- *   Col 0: Employee ID (device numeric ID — used as fallback)
- *   Col 1: First Name
+ *   Col 0: Employee ID (the device's number; matched to employees.biometric_id)
+ *   Col 1: Name ("First Last" or "Last, First"; matched when no ID is given or the ID is unknown)
  *   Col 2: Date (DD/MM/YYYY)
  *   Col 3: Weekday
  *   Col 4: Timetable (shift name, blank on rest days)

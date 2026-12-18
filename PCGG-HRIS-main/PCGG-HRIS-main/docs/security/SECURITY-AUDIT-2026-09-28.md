@@ -75,6 +75,14 @@ whitelists, not request data.
 4. `server/seed-*.js` demo passwords (`pcgg1234`) must not be run against a
    production database.
 
+### CSP change log
+
+- 2026-12-18: added `frame-src 'self' blob:` (`server/index.js`) so uploaded overtime
+  memos (PDF) preview in-app through an iframe pointing at a same-origin `blob:` URL
+  built from an authenticated download. `object-src` stays `'none'`, `default-src`
+  is unchanged, and the blob's MIME type is fixed client-side from the validated
+  file extension.
+
 ## Verification performed
 
 - `node --check` passed on all modified JS files (server routes, middleware,

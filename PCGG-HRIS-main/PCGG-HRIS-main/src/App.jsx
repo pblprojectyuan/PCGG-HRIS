@@ -9,6 +9,7 @@ import Login from './pages/Login'
 import PasswordReset from './pages/PasswordReset'
 import VerifyEmail from './pages/VerifyEmail'
 import PasswordChangeForm from './components/PasswordChangeForm'
+import { SessionTransitionProvider } from './motion/SessionTransition'
 
 // Route-level code splitting: each page is its own chunk, fetched on first
 // navigation (Layout wraps <Outlet/> in <Suspense>). Login and the shell stay
@@ -152,6 +153,7 @@ function AppRoutes() {
 export default function App() {
   return (
     <BrowserRouter>
+      <SessionTransitionProvider>
       <AuthProvider>
         <ProfilePhotoProvider>
         <PdsComplianceProvider>
@@ -161,6 +163,7 @@ export default function App() {
         </PdsComplianceProvider>
         </ProfilePhotoProvider>
       </AuthProvider>
+      </SessionTransitionProvider>
     </BrowserRouter>
   )
 }

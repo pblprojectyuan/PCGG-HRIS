@@ -86,8 +86,8 @@ test('unverified sign-in automatically triggers email delivery', async () => {
     <Route path="/login" element={<Login />} />
     <Route path="/verify-email" element={<VerifyEmail />} />
   </Routes></BrowserRouter>)
-  fireEvent.change(screen.getByPlaceholderText('Enter your ID'), { target: { value: 'EMP-1' } })
-  fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'password' } })
+  fireEvent.change(screen.getByLabelText('Employee ID'), { target: { value: 'EMP-1' } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password' } })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
   expect(await screen.findByRole('status')).toBeTruthy()
   expect(mocks.resendVerification).toHaveBeenCalledTimes(1)

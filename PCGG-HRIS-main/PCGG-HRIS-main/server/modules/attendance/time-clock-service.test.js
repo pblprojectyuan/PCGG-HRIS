@@ -61,7 +61,7 @@ test.each(['regular', 'wfh'])('%s saves shift-aware punches and audit atomically
   const punchedIn = await service.clockIn('EMP-1', mode, now);
   expect(punchedIn).toMatchObject({
     date: '2026-10-05', manilaTime: '09:30', canClockIn: false, canClockOut: false,
-    record: { emp_id: 'EMP-1', time_in: '09:30', status: 'Present', source: mode === 'wfh' ? clock.WFH_SOURCE : REGULAR_SOURCE },
+    record: { emp_id: 'EMP-1', time_in: '09:30', status: mode === 'wfh' ? 'Work From Home' : 'Present', source: mode === 'wfh' ? clock.WFH_SOURCE : REGULAR_SOURCE },
   });
   const shiftCall = client.query.mock.calls.find(([sql]) => /FROM employee_shifts/.test(sql));
   expect(shiftCall[1]).toEqual(['EMP-1', '2026-10-05']);
@@ -210,11 +210,12 @@ test.each(['regular', 'wfh'])('%s edits own completed live times and audits befo
   const original = { ...state.records[0] };
   const edited = await service.editRecord('EMP-1', '7', mode, '10:00', '17:00', now);
   expect(edited.record).toMatchObject({ id: original.id, emp_id: original.emp_id,
-    date: original.date, source: original.source, time_in: '10:00', time_out: '17:00', status: 'Late' });
+    date: original.date, source: original.source, time_in: '10:00', time_out: '17:00',
+    status: mode === 'wfh' ? 'Work From Home' : 'Late' });
   const audit = client.query.mock.calls.find(([sql]) => sql.includes("'LIVE_TIME_CLOCK_EDIT'"));
   expect(JSON.parse(audit[1][2])).toMatchObject({
     before: { time_in: '09:30', time_out: '09:30' },
-    after: { time_in: '10:00', time_out: '17:00', status: 'Late' },
+    after: { time_in: '10:00', time_out: '17:00', status: mode === 'wfh' ? 'Work From Home' : 'Late' },
     actual_timestamp: now.toISOString(), is_test_edit: true,
   });
   state.failAudit = true;
@@ -242,3 +243,12 @@ test.each([['bad', '08:00', '17:00'], ['7', '24:00', '17:00'], ['7', '18:00', '1
     await expect(service.editRecord('EMP-1', id, 'regular', timeIn, timeOut)).rejects.toMatchObject({ status: 400 });
     expect(pool.connect).not.toHaveBeenCalled();
   });
+
+test('regular clock-ins keep Present/Late while WFH clock-ins are always Work From Home', async () => {
+  const regular = fixture();
+  await regular.service.clockIn('EMP-1', 'regular', now);
+  expect(regular.state.records[0].status).toBe('Present');
+  const wfh = fixture();
+  await wfh.service.clockIn('EMP-1', 'wfh', now);
+  expect(wfh.state.records[0].status).toBe('Work From Home');
+});

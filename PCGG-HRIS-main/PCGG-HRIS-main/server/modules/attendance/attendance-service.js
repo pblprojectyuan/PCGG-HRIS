@@ -267,10 +267,44 @@ function createAttendanceService(pool) {
     }
   }
 
+  // Sets the status of one attendance record (HR roles; the route checks the role
+  // and resolves the name against the attendance status list first).
+  async function updateStatus(id, status, performedBy) {
+    const found = await pool.query(
+      'SELECT id, emp_id, date::text AS date, time_in, time_out, status FROM attendance WHERE id = $1 AND archived_at IS NULL',
+      [id]
+    );
+    const row = found.rows[0];
+    if (!row) return null;
+    if (status === 'Absent' && (row.time_in || row.time_out)) {
+      const err = new Error('This record has clock times, so it cannot be marked Absent. Correct the time record first.');
+      err.status = 400;
+      throw err;
+    }
+    if (row.status === status) return row;
+    const updated = await pool.query(
+      'UPDATE attendance SET status = $2 WHERE id = $1 AND archived_at IS NULL RETURNING *',
+      [id, status]
+    );
+    if (!updated.rows.length) return null;
+    try {
+      await pool.query(
+        `INSERT INTO audit_trail (emp_id, action, entity_type, entity_id, details, performed_by, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
+        [row.emp_id, 'ATTENDANCE_STATUS_CHANGED', 'attendance', String(id),
+          JSON.stringify({ date: row.date, previous_status: row.status, status }), performedBy]
+      );
+    } catch (auditError) {
+      console.error('Error logging audit trail:', auditError);
+    }
+    return updated.rows[0];
+  }
+
   return {
     listAttendance,
     listMonths,
     createAttendance,
+    updateStatus,
     bulkArchive,
     archiveAttendance,
   };

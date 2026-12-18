@@ -1,4 +1,5 @@
 const { randomBytes } = require('node:crypto');
+const { statusForMode } = require('./time-clock-policy');
 
 const REGULAR_SOURCE = 'Web Time Clock';
 const EARLIEST_CLOCK_IN_MINUTES = 6 * 60 + 55;
@@ -130,7 +131,7 @@ function createTimeClockService(pool, clock) {
            ORDER BY es.effective_date DESC, es.id DESC LIMIT 1`,
           [empId, date]
         );
-        const attendanceStatus = clock.determineStatus(status.manilaTime, shift.rows[0]);
+        const attendanceStatus = statusForMode(mode, status.manilaTime, shift.rows[0]);
         if (status.record) {
           result = await client.query(
             `UPDATE attendance SET time_in = $1, status = $2
@@ -220,7 +221,7 @@ function createTimeClockService(pool, clock) {
         WHERE es.emp_id = $1 AND es.archived_at IS NULL AND st.archived_at IS NULL AND st.is_active
           AND es.effective_date <= $2::date AND (es.end_date IS NULL OR es.end_date >= $2::date)
         ORDER BY es.effective_date DESC, es.id DESC LIMIT 1`, [empId, date]);
-      const status = clock.determineStatus(timeIn, shift.rows[0]);
+      const status = statusForMode(mode, timeIn, shift.rows[0]);
       const result = await client.query(`UPDATE attendance SET time_in = $1, time_out = $2, status = $3
         WHERE id = $4 AND emp_id = $5 AND source = $6 AND NOT is_simulated AND archived_at IS NULL RETURNING *`,
       [timeIn, timeOut, status, id, empId, source]);

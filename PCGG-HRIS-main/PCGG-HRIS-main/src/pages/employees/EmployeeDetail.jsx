@@ -254,7 +254,7 @@ export default function EmployeeDetail() {
       emailVerificationRequired = result?.email_verification_required
       if (result?.email_verification_required) {
         if (employeeId === user.emp_id) {
-          logout()
+          await logout()
           navigate('/login', { state: { emailChanged: true, verificationWarning: result.verification_warning } })
           return
         }
@@ -541,7 +541,7 @@ export default function EmployeeDetail() {
               <tbody>
                 {attendance.slice(0,6).map(a=>(
                   <tr key={a.log_id}><td>{a.date}</td><td>{a.time_in||'—'}</td><td>{a.time_out||'—'}</td>
-                    <td><span className={`badge badge-${a.status==='Present'?'success':a.status==='Late'?'warning':'danger'}`}>{a.status}</span></td>
+                    <td><span className={`badge badge-${a.status==='Present'?'success':a.status==='Late'?'warning':a.status==='Absent'?'danger':'info'}`}>{a.status}</span></td>
                   </tr>
                 ))}
                 {attendance.length===0&&<tr><td colSpan="4" style={{textAlign:'center',color:'var(--text-muted)',padding:20}}>No records.</td></tr>}

@@ -607,14 +607,54 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
     post:
       operationId: createOvertime
-      summary: File an overtime request
-      description: HR and Super Administrators can file for a selected employee; other users file for themselves.
+      summary: File an overtime request with its supporting memo
+      description: >-
+        HR and Super Administrators can file for a selected employee; other users file for themselves.
+        The request is multipart/form-data and must include the supporting memo (PDF, DOC, DOCX, JPG or PNG,
+        up to 10 MB; content must match the extension). A filing without a memo is rejected with 400.
+        The employee must also have an attendance record with a time-in on overtime_date; otherwise the filing is rejected with 400.
+        Requests filed before this requirement have no memo.
       x-context: attendance
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [emp_id, overtime_date, planned_hours, reason, memo]
+              properties:
+                emp_id: { type: string }
+                overtime_date: { type: string, format: date }
+                planned_hours: { type: number, exclusiveMinimum: 0, maximum: 3 }
+                reason: { type: string }
+                work_description: { type: string }
+                compensation_type: { type: string, enum: [Pay] }
+                remarks: { type: string }
+                memo: { type: string, format: binary }
       responses:
-        '201': { description: Pending request with recorded filer and role. }
-        '400': { $ref: '#/components/responses/BadRequest' }
+        '201': { description: "Pending request with recorded filer and role. `memo` carries the attachment's original_name, size, mime, uploaded_by and uploaded_at (never the stored file name); it is null on requests filed before memos were required." }
+        '400': { description: Validation failed, no attendance with a time-in on the overtime date, or the memo is missing, too large (10 MB) or of a disallowed type. }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /overtime/{id}/memo:
+    get:
+      operationId: downloadOvertimeMemo
+      summary: Download an overtime request's supporting memo
+      description: The employee concerned, whoever filed the request, Super Administrator, HR Administrator, and a Department Supervisor for their own department.
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Supporting memo.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { description: Request not found, not visible to the caller, or filed without a memo. }
+        '500': { $ref: '#/components/responses/Internal' }
   /overtime/payroll-pending:
     get:
       operationId: listPayrollPendingOvertime
@@ -1427,6 +1467,138 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '413': { description: Result exceeds the row budget for this query shape. }
         '503': { description: Database capacity temporarily exhausted (bounded pool); includes Retry-After. }
+        '500': { $ref: '#/components/responses/Internal' }
+    post:
+      operationId: createAttendance
+      summary: Add an attendance record (HR roles only)
+      description: |
+        `status`, when given, must be "Late" or an active entry of the attendance
+        status list (`GET /attendance-statuses`); it is stored with the list's
+        spelling. Anything else is rejected with 400.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [emp_id, date]
+              properties:
+                emp_id: { type: string }
+                date: { type: string, format: date }
+                time_in: { type: string, nullable: true }
+                time_out: { type: string, nullable: true }
+                status: { type: string, maxLength: 20 }
+                source: { type: string }
+      responses:
+        '201': { description: Created attendance row. }
+        '400': { description: Missing or invalid field, or unknown attendance status. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /attendance/{id}/status:
+    put:
+      operationId: setAttendanceRecordStatus
+      summary: Set the status of an attendance record (HR roles only)
+      description: |
+        `status` must be an active entry of the attendance status list (`GET /attendance-statuses`).
+        "Late" cannot be set by hand (it is calculated from the time-in), and a record that has
+        clock times cannot be marked Absent. The previous status is written to the audit trail.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, maxLength: 20 }
+      responses:
+        '200': { description: Updated attendance row. }
+        '400': { description: Unknown status, "Late", or Absent on a record with clock times. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Record not found or archived. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /attendance-statuses:
+    get:
+      operationId: listAttendanceStatuses
+      summary: Attendance statuses (DTR remarks)
+      description: |
+        Active statuses by default: the five standard ones (Present, Absent, Work From Home,
+        Leave, Official Business) plus any HR added. `include_inactive=true` returns
+        deactivated ones too, for HR roles only (ignored for other callers).
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: include_inactive
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '200': { description: "Array of { id, name, description, is_system, is_active, created_by, created_at }." }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/Internal' }
+    post:
+      operationId: createAttendanceStatus
+      summary: Add an attendance status (HR roles only)
+      description: Name 2–20 characters (letters, numbers, spaces, hyphens, slashes, &), unique ignoring case; "Late" is reserved.
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 20 }
+                description: { type: string, maxLength: 200 }
+      responses:
+        '201': { description: Created status. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: A status with that name already exists. }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /attendance-statuses/{id}/active:
+    put:
+      operationId: setAttendanceStatusActive
+      summary: Activate or deactivate a custom attendance status (HR roles only)
+      description: Statuses are never deleted. The five standard statuses cannot be deactivated (409).
+      tags: [attendance]
+      x-context: attendance
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [is_active]
+              properties:
+                is_active: { type: boolean }
+      responses:
+        '200': { description: Updated status. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: A standard status cannot be deactivated. }
         '500': { $ref: '#/components/responses/Internal' }
 
   /attendance/csv-import:
@@ -2736,7 +2908,32 @@ paths:
         - { name: emp_id, in: query, schema: { type: string } }
         - { name: year, in: query, schema: { type: integer } }
       responses:
-        '200': { description: '{ emp_id, year, balances: { vacation_leave, sick_leave }, usage[], forced_leave }' }
+        '200': { description: '{ emp_id, year, balances: { vacation_leave, sick_leave }, usage[] (every leave type with a yearly limit: code, label, cap, approved, pending), forced_leave, lwop: { year, days, hris_days, external_days } (approved days without pay for the year, HRIS applications plus approved HRDD records), cto: { balance_hours, balance_days, updated_at, source } or null (HRDD-owned, 8 hours = 1 day) }' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /leave/ledger:
+    get:
+      operationId: listLeaveCreditLedger
+      summary: VL/SL credit history (every balance change), newest first
+      description: |
+        One row per change: deductions when leave is approved and restores when approved leave
+        is cancelled. Own history for everyone; another employee's for Super Administrator,
+        HR Administrator, Payroll Officer, or a Department Supervisor in the same department.
+        `reason` is APPLICATION_APPROVED or APPLICATION_CANCELLED.
+      tags: [leave]
+      x-context: leave
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: emp_id, in: query, schema: { type: string } }
+        - { name: credit_type, in: query, schema: { type: string, enum: [VL, SL] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: per_page, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 25 } }
+      responses:
+        '200':
+          description: "{ data: [{ id, credit_type, change_days, balance_before, balance_after, reason, leave_id, leave_type, created_at }], page, per_page, total, total_pages }"
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -2751,8 +2948,15 @@ paths:
         (working days exclude weekends and non-archived holidays; calendar
         leave counts every day), the default with/without-pay split against
         current VL/SL credits, rule errors, advisory flags (late notice,
-        emergency filing, late rehabilitation filing, sick leave in advance)
-        and the supporting documents this application requires.
+        emergency filing, late rehabilitation filing, sick leave in advance,
+        attendance already recorded on the leave dates, eligibility that could
+        not be verified from the PDS) and the supporting documents this
+        application requires. Errors include conflicts only the database can
+        show: overlap with a pending/approved leave and a pending
+        monetization/terminal application. Dates more than a year before or
+        after today are rejected as a probable wrong year; Maternity, Special
+        Leave Benefits for Women and Paternity Leave are refused when the PDS
+        shows the other sex.
       tags: [leave]
       x-context: leave
       security: [{ bearerAuth: [] }]
@@ -2825,8 +3029,18 @@ paths:
         salary are snapshotted from the employee record (items 1–5). Rules
         violations return 400 with `errors[]`. Overlapping pending/approved
         dated leave, or a second pending monetization/terminal application,
-        returns 409. Supporting documents are attached afterwards with
-        `POST /leave/{id}/documents`.
+        returns 409.
+
+        A leave that needs supporting documents (see `required` in
+        `POST /leave/validate`'s `documents[]`) cannot be filed without them:
+        send `multipart/form-data` with the application as JSON text in
+        `payload` and one file part per document, the part name being the
+        document `kind`. A missing required document returns 400 with
+        `missing_documents[]` and nothing is saved. Each file must be a PDF,
+        JPG or PNG of at most 10 MB whose content matches its extension, at
+        most 10 files per request. A leave with no required documents may be
+        sent as plain JSON. More documents can be added while the application
+        is pending with `POST /leave/{id}/documents`.
       tags: [leave]
       x-context: leave
       security: [{ bearerAuth: [] }]
@@ -2835,13 +3049,25 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/LeaveApplicationInput' }
+          multipart/form-data:
+            schema:
+              type: object
+              required: [payload]
+              properties:
+                payload:
+                  type: string
+                  description: The LeaveApplicationInput as JSON text.
+              additionalProperties:
+                type: string
+                format: binary
+                description: One part per document; the part name is the document kind (e.g. proof_of_delivery).
       responses:
         '201':
           description: Filed application.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/LeaveApplication' }
-        '400': { $ref: '#/components/responses/BadRequest' }
+        '400': { description: "Rules violation (`errors[]`), missing required documents (`missing_documents[]`), a document the leave type does not accept, an invalid or oversized file, or an unreadable payload." }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }

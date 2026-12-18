@@ -256,7 +256,16 @@
     "purpose": "Import supported ZKTeco attendance exports or convert an Anviz backup into a standalone spreadsheet.",
     "workflows": [
       {
-        "name": "Converting an Anviz backup to Excel",
+        "name": "Importing a ZKTeco attendance report",
+    "steps": [
+      "Upload the Excel export on the Import tab",
+      "Each row is matched to an employee by the identical Biometric ID; the file's ID may be written as 15, 015 or 15.0",
+      "If the row has no ID, or the ID is not in the system, it is matched by full name (First Last or Last, First; capitals, accents and punctuation are ignored). A first name alone works only when no other employee has it",
+      "Rows with an unknown ID or name, an ID or name that matches more than one employee, an unreadable or out-of-order time, or a future date are skipped and listed with the reason",
+      "To fix unmatched rows, set the employee's Biometric ID in their profile to the device number, then import again; days already imported are skipped as duplicates"]
+  },
+  {
+    "name": "Converting an Anviz backup to Excel",
         "steps": [
           "Open Anviz to Excel and select the BAK.KQ backup from the device.",
           "Select Download Excel to save a workbook with User ID, Timestamp, and Type.",
@@ -334,46 +343,44 @@
 ,
   "dtr-view": {
     "title": "Daily Time Record (DTR)",
-    "purpose": "View and print official Daily Time Record (CS Form No. 48) for employees.",
+    "purpose": "View and print an employee's Daily Time Record for the whole month, the 1st-15th or the 16th to end of month.",
     "workflows": [
       {
-        "name": "Viewing Employee DTR",
+        "name": "Viewing and printing a DTR",
         "steps": [
-          "Navigate from employee profile or attendance log",
-          "DTR displays full month with AM/PM time entries",
-          "Review attendance summary (Present, Late, Absent counts)",
-          "Click 'Print DTR' to generate official form"
+          "Open the DTR from the Attendance page using Generate DTR",
+          "Choose the Period: Whole month, 1st - 15th, or 16th - end of month",
+          "Check each day's In and Out times, Hour, Late, Undertime (UT), Overtime (OT) and Remarks",
+          "Check the TOTAL row, then click Print DTR",
+          "The employee signs and the in-charge verifies the prescribed office hours"
         ]
       }
     ],
     "features": [
       {
-        "name": "CS Form 48 Format",
-        "description": "Official Civil Service Commission DTR format with proper headers and signatures"
+        "name": "Remarks",
+        "description": "Each working day reads Present, Absent, Work From Home, Leave or Official Business, plus any status HR has added under Attendance Statuses. Late arrivals still read Present and show in the Late column. Weekends and holidays are left blank, and days that have not happened yet are not marked Absent."
       },
       {
-        "name": "Monthly View",
-        "description": "Complete month display with all working days and weekends"
+        "name": "Late and Undertime",
+        "description": "Calculated with the same rules payroll uses for the employee's shift. The Conv columns convert the minutes to a fraction of a working day (8 hours = 1.000) using the Civil Service Commission conversion; totals are converted from the total minutes."
       },
       {
-        "name": "Attendance Summary",
-        "description": "Quick statistics showing days present, late arrivals, and absences"
+        "name": "Overtime",
+        "description": "Shows the actual hours recorded on approved overtime requests for that date."
       },
       {
-        "name": "Print-Optimized",
-        "description": "Clean print layout with PCGG branding and signature blocks"
+        "name": "Hour",
+        "description": "Time worked from first In to last Out, less the shift's break (60 minutes by default)."
       }
     ],
     "warnings": [],
     "notes": [
       {
-        "message": "DTR follows the standard 8:00 AM - 5:00 PM official hours with 12:00-1:00 PM lunch break"
+        "message": "Leave comes from approved leave applications. Pending or rejected leave is not shown."
       },
       {
-        "message": "Weekends are clearly marked and excluded from attendance calculations"
-      },
-      {
-        "message": "Signature blocks are provided for employee and HR Administrator approval"
+        "message": "The middle In/Out columns stay blank because the biometric devices record one In and one Out per day."
       }
     ]
   }
@@ -1615,6 +1622,17 @@
     "purpose": "View and manage daily attendance records captured from biometric devices. The expandable table search offers live employee name/ID suggestions, A-Z or attendance-date sorting, and internal scrolling. Changing table search or sorting does not refetch attendance records.",
     "workflows": [
       {
+        "name": "Managing attendance statuses",
+        "requiredRole": "HR Administrator",
+        "steps": [
+          "Click Attendance Statuses above the attendance table",
+          "Review the five standard statuses: Present, Absent, Work From Home, Leave and Official Business",
+          "To add another status, enter a name (2 to 20 characters) and an optional description, then click Add status",
+          "Use Deactivate to stop a status you added from being chosen for new records; Activate brings it back. Statuses are never deleted and the standard ones cannot be deactivated",
+          "To mark a day with a status, click Change status on that attendance row, pick the status and click Save status. Late is calculated from the time-in and cannot be picked, and a record with clock times cannot be marked Absent. The change is recorded in the audit trail"
+        ]
+      },
+      {
         "name": "Viewing Attendance Records",
         "steps": [
           "Select a year and month using the separate Year and Month filters",
@@ -1625,11 +1643,11 @@
         ]
       },
       {
-        "name": "Recording regular attendance",
+        "name": "Recording work-from-home attendance",
         "steps": [
-          "Select Time In / Out to open the Regular Time Clock",
+          "Select Time In / Out to open the WFH Time Clock (the same page as WFH Time Clock in the sidebar)",
           "Record your own time in and time out using the server clock",
-          "For work-from-home attendance, use WFH Time Clock from the sidebar instead; its day restriction remains disabled"
+          "Attendance recorded on this page is saved with the status Work From Home; late and undertime are still worked out from the times"
         ]
       },
       {
@@ -1857,6 +1875,28 @@
       },
       {
         "message": "Inline editing is only enabled for HR Administrators - other users see read-only cells"
+      }
+    ]
+  },
+  "leave-applications": {
+    "title": "Leave",
+    "purpose": "Apply for leave on CS Form No. 6, track HR action on your applications, and check your Vacation Leave and Sick Leave credits.",
+    "workflows": [
+      {
+        "name": "Checking your leave credits",
+        "steps": [
+          "The cards at the top of the Leave page show your Vacation Leave and Sick Leave credits, forced leave taken out of 5, your CTO balance, and your leave without pay for the year (your Dashboard shows the Vacation and Sick Leave credits)",
+          "CTO is in hours (8 hours = 1 day) and comes from HRDD; it is only displayed here. Leave without pay counts the approved days HR did not pay, which are deducted from salary at payroll",
+          "Other leave entitlements lists leaves with a yearly limit, such as Special Privilege, Solo Parent, VAWC and Special Emergency Leave, with the days approved, pending and remaining. These are not charged to Vacation or Sick Leave credits",
+          "Open Credit history on the Leave page to see every change: credits are deducted when HR approves a leave charged to Vacation or Sick Leave, and restored if that approved leave is cancelled",
+          "Each row shows the date, the leave it came from, the change in days (+ restored, − deducted) and your balance afterwards",
+          "Use the Credit filter to show only Vacation Leave or Sick Leave, and Previous / Next to move through older changes"
+        ]
+      }
+    ],
+    "notes": [
+      {
+        "message": "Credits only go down when HR approves leave and come back when approved leave is cancelled. Monthly credit earnings are not added automatically yet, so ask HR if your balance looks wrong."
       }
     ]
   }

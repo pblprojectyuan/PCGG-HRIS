@@ -157,6 +157,12 @@ const CLEARANCE_CALENDAR_DAYS = 30;
 const MAX_RANGE_DAYS = 400;
 const CALAMITY_WINDOW_DAYS = 30;
 const REHAB_FILING_WINDOW_DAYS = 7;
+// Typo guard: a leave starting more than a year before/after the filing date is almost certainly a wrong year.
+const MAX_PAST_DAYS = 365;
+const MAX_FUTURE_DAYS = 365;
+// Leaves the law restricts by sex (R.A. 11210, R.A. 9710, R.A. 8187).
+const SEX_RESTRICTED = { ML: 'female', SLBW: 'female', PL: 'male' };
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
 const TYPES_BY_CODE = new Map(LEAVE_TYPES.map(type => [type.code, type]));
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -283,7 +289,20 @@ function evaluateApplication(input) {
     }
   }
   for (const field of type.fields) {
-    if (field.type === 'text' && details[field.key].length > 500) errors.push(`${field.label} must be 500 characters or fewer.`);
+    if (field.type !== 'text') continue;
+    if (details[field.key].length > 500) errors.push(`${field.label} must be 500 characters or fewer.`);
+    if (CONTROL_CHARACTERS.test(details[field.key])) errors.push(`${field.label} contains characters that are not allowed.`);
+  }
+
+  // Eligibility by sex, from the PDS when it has one. Unknown is flagged for HR, never guessed.
+  if (SEX_RESTRICTED[type.code]) {
+    const required = SEX_RESTRICTED[type.code];
+    const sex = String(input.sex || '').trim().toLowerCase();
+    if (sex === 'male' || sex === 'female') {
+      if (sex !== required) errors.push(`${type.label} is available to ${required} employees only.`);
+    } else {
+      flags.push({ code: 'ELIGIBILITY_UNVERIFIED', message: `${type.label} is for ${required} employees. The employee's sex is not in the PDS, so HR will verify eligibility.` });
+    }
   }
 
   let filedInAdvance = false;
@@ -306,6 +325,7 @@ function evaluateApplication(input) {
       }
     } else if (type.code === 'TERMINAL') {
       result.days = Math.floor(balances.VL) + Math.floor(balances.SL);
+      if (result.days <= 0) errors.push('There are no leave credits to convert to terminal leave pay.');
     }
   } else {
     const { startDate, endDate } = input;
@@ -322,6 +342,8 @@ function evaluateApplication(input) {
       result.days = type.unit === 'calendar' ? calendarDays : workingDates.length;
       filedInAdvance = startDate > filingDate;
       if (!workingDates.length && type.unit === 'working') errors.push('The inclusive dates contain no working days.');
+      if (diffDays(startDate, filingDate) > MAX_PAST_DAYS) errors.push('The start date is more than a year in the past. Check the year.');
+      if (diffDays(filingDate, startDate) > MAX_FUTURE_DAYS) errors.push('The start date is more than a year from today. Check the year.');
 
       if (type.maxDays && result.days > type.maxDays) {
         errors.push(`${type.label} is limited to ${type.maxDays} ${type.unit} days per application.`);
@@ -349,6 +371,7 @@ function evaluateApplication(input) {
         }
       }
       if (type.code === 'SEL' && isDateString(details.calamity_date)) {
+        if (details.calamity_date > filingDate) errors.push('The calamity date cannot be in the future.');
         if (startDate < details.calamity_date) errors.push('Special Emergency Leave cannot start before the calamity occurred.');
         if (diffDays(details.calamity_date, endDate) >= CALAMITY_WINDOW_DAYS) {
           errors.push('Special Emergency Leave must be taken within thirty (30) days from the calamity.');
@@ -356,6 +379,7 @@ function evaluateApplication(input) {
       }
       if (type.code === 'RL' && isDateString(details.accident_date)) {
         if (details.accident_date > filingDate) errors.push('The accident date cannot be in the future.');
+        else if (startDate < details.accident_date) errors.push('Rehabilitation Privilege cannot start before the date of the accident.');
         else if (diffDays(details.accident_date, filingDate) > REHAB_FILING_WINDOW_DAYS) {
           flags.push({ code: 'LATE_REHAB_FILING', message: 'Filed more than one (1) week after the accident; justify why a longer period is warranted.' });
         }

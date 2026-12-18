@@ -129,3 +129,92 @@ describe('attachment uploads', () => {
     expect(await fs.promises.readFile(result.body.path)).toEqual(fixtures['.pdf']);
   });
 });
+
+describe('several documents in one request (many)', () => {
+  let base;
+  let app;
+  let directory;
+
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const pdf = Buffer.from('%PDF-1.7');
+  const stored = () => fs.promises.readdir(directory).catch(() => []);
+
+  beforeEach(async () => {
+    base = await fs.promises.mkdtemp(path.join(__dirname, '.attachment-many-'));
+    directory = path.join(base, 'leave');
+    const upload = createAttachmentUpload({
+      directory, fileTypes: DTR_FILE_TYPES, maxFileSize: 1024, invalidTypeMessage: 'Invalid file type.',
+    });
+    app = express();
+    app.post('/files', upload.many({ maxFiles: 2 }), (req, res) => res.json({
+      body: req.body,
+      files: (req.files || []).map(file => ({ field: file.fieldname, mime: file.mimetype, name: file.originalname })),
+    }));
+    app.use((err, req, res, next) => res.status(400).json({ error: err.message, code: err.code }));
+  });
+
+  afterEach(() => fs.promises.rm(base, { recursive: true, force: true }));
+
+  test('accepts several valid files, keeping each part\'s field name and the text fields', async () => {
+    const response = await request(app).post('/files')
+      .field('payload', '{"leave_code":"PL"}')
+      .attach('proof_of_delivery', pdf, 'birth.pdf')
+      .attach('marriage_contract', png, 'marriage.png');
+    expect(response.status).toBe(200);
+    expect(response.body.body.payload).toBe('{"leave_code":"PL"}');
+    expect(response.body.files).toEqual([
+      { field: 'proof_of_delivery', mime: 'application/pdf', name: 'birth.pdf' },
+      { field: 'marriage_contract', mime: 'image/png', name: 'marriage.png' },
+    ]);
+    expect(await stored()).toHaveLength(2);
+  });
+
+  test('a request with no files passes straight through', async () => {
+    const response = await request(app).post('/files').send({ leave_code: 'VL' });
+    expect(response.status).toBe(200);
+    expect(response.body.files).toEqual([]);
+  });
+
+  test('one file whose content does not match its extension rejects the request and removes every file', async () => {
+    const response = await request(app).post('/files')
+      .attach('proof_of_delivery', pdf, 'birth.pdf')
+      .attach('marriage_contract', Buffer.from('MZ not a png'), 'marriage.png');
+    expect(response.status).toBe(400);
+    expect(response.body.error).toContain('File content must match its extension');
+    expect(await stored()).toEqual([]);
+  });
+
+  test('a disallowed type is rejected and nothing is left behind', async () => {
+    const response = await request(app).post('/files')
+      .attach('proof_of_delivery', pdf, 'birth.pdf')
+      .attach('marriage_contract', Buffer.from('x'), 'marriage.exe');
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe('Invalid file type.');
+    expect(await stored()).toEqual([]);
+  });
+
+  test('a file over the size limit rejects the request and removes the others', async () => {
+    const response = await request(app).post('/files')
+      .attach('proof_of_delivery', pdf, 'birth.pdf')
+      .attach('marriage_contract', Buffer.concat([png, Buffer.alloc(2048)]), 'marriage.png');
+    expect(response.status).toBe(400);
+    expect(response.body.code).toBe('LIMIT_FILE_SIZE');
+    expect(await stored()).toEqual([]);
+  });
+
+  test('more files than allowed is rejected', async () => {
+    const response = await request(app).post('/files')
+      .attach('a', pdf, 'a.pdf').attach('b', pdf, 'b.pdf').attach('c', pdf, 'c.pdf');
+    expect(response.status).toBe(400);
+    expect(response.body.code).toBe('LIMIT_FILE_COUNT');
+    expect(await stored()).toEqual([]);
+  });
+
+  test('stored names are random and never contain the client path', async () => {
+    await request(app).post('/files').attach('proof_of_delivery', pdf, '../../etc/passwd.pdf');
+    const [name] = await stored();
+    expect(name).toMatch(/^[0-9a-f]{32}-/);
+    expect(name).not.toContain('..');
+    expect(name).not.toContain('/');
+  });
+});

@@ -28,6 +28,10 @@ server/uploads/credentials/*
 server/uploads/credentials/**
 server/uploads/documents/*
 server/uploads/documents/**
+server/uploads/leave-applications/*
+server/uploads/leave-applications/**
+server/uploads/overtime-memos/*
+server/uploads/overtime-memos/**
 server/uploads/dtr-corrections/*
 server/uploads/dtr-corrections/**
 server/uploads/profile-photos/*

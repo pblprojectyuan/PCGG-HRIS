@@ -6,10 +6,13 @@ import { CheckCircleIcon, ClockIcon, CalendarIcon } from '../../components/Icons
 import PageGuide from '../../components/PageGuide'
 import EmployeeTable from '../../components/EmployeeTable'
 import AttendanceAnalytics from '../AttendanceAnalytics'
+import AttendanceStatusManager from './AttendanceStatusManager'
+import AttendanceStatusChange from './AttendanceStatusChange'
 import { apiPost } from '../../utils/api'
 import { saveBlob } from '../../utils/download'
 import { useModal } from '../../components/AppModals'
 import useReconnectVersion from '../../hooks/useReconnectVersion'
+import { isOnTimeStatus } from '../../modules/attendance/attendance-presence'
 
 const csvTemplateColumns = ['emp_id', 'date', 'time_in', 'time_out']
 const csvExportColumns = [...csvTemplateColumns, 'status', 'remarks']
@@ -22,6 +25,13 @@ function downloadCsv(filename, rows, columns) {
   }
   const csv = [columns.join(','), ...rows.map(row => columns.map(key => cell(row[key])).join(','))].join('\r\n')
   saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), filename)
+}
+
+function statusBadgeClass(status) {
+  if (status === 'Present') return 'badge badge-success'
+  if (status === 'Late') return 'badge badge-warning'
+  if (status === 'Absent') return 'badge badge-danger'
+  return 'badge badge-info'
 }
 
 export default function AttendanceLog() {
@@ -45,6 +55,8 @@ export default function AttendanceLog() {
   const searchRef = useRef(null)
   const csvInputRef = useRef(null)
   const [importingCsv, setImportingCsv] = useState(false)
+  const [showStatuses, setShowStatuses] = useState(false)
+  const [editingRecord, setEditingRecord] = useState(null)
   const [loadedFilter, setLoadedFilter] = useState('')
 
   useEffect(() => {
@@ -171,7 +183,7 @@ export default function AttendanceLog() {
     }
   }
 
-  const present = records.filter(r => r.status === 'Present').length
+  const present = records.filter(r => isOnTimeStatus(r.status)).length
   const late = records.filter(r => r.status === 'Late').length
   const absent = records.filter(r => r.status === 'Absent').length
   const hasSimulationRecords = records.some(record => record.is_simulated)
@@ -188,6 +200,19 @@ export default function AttendanceLog() {
     <>
       <PageGuide pageId="attendance-log" />
       {modal}
+      {showStatuses && <AttendanceStatusManager onClose={() => setShowStatuses(false)} />}
+      {editingRecord && (
+        <AttendanceStatusChange
+          record={editingRecord}
+          employeeName={getEmpName(editingRecord.emp_id)}
+          onClose={() => setEditingRecord(null)}
+          onChanged={updated => {
+            setRecords(current => current.map(item => (item.id === updated.id ? { ...item, status: updated.status } : item)))
+            showAlert(`Status for ${getEmpName(updated.emp_id)} on ${updated.date} is now ${updated.status}.`, 'Status changed')
+            setEditingRecord(null)
+          }}
+        />
+      )}
       
       <div className="page-header">
         <div className="page-header-left">
@@ -195,7 +220,7 @@ export default function AttendanceLog() {
           <p>Employee attendance records</p>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
-          <Link to="/attendance/time-clock" className="btn btn-primary">
+          <Link to="/attendance/wfh-clock" className="btn btn-primary">
             Time In / Out
           </Link>
           {isHR() && (
@@ -207,6 +232,7 @@ export default function AttendanceLog() {
               <Link to="/attendance/simulator" className="btn btn-secondary">
                 Import / Clear Data
               </Link>
+              <button className="btn btn-secondary" onClick={() => setShowStatuses(true)}>Attendance Statuses</button>
             </>
           )}
           {selectedMonth && (selectedEmpId || !isHR()) && (
@@ -363,6 +389,7 @@ export default function AttendanceLog() {
                 {isHR() && <th>Employee</th>}
                 <th>Date</th><th>Time In</th><th>Time Out</th><th>Status</th>
                 {hasSimulationRecords && <th>Confirmed Hours</th>}
+                {isHR() && <th><span style={{ position: 'absolute', left: -9999 }}>Actions</span></th>}
               </tr>
             </thead>
             <tbody>
@@ -372,13 +399,25 @@ export default function AttendanceLog() {
                   <td>{r.date}</td>
                   <td>{r.time_in || <span className="text-muted">—</span>}</td>
                   <td>{r.time_out || <span className="text-muted">—</span>}</td>
-                  <td><span className={`badge badge-${r.status === 'Present' ? 'success' : r.status === 'Late' ? 'warning' : 'danger'}`}>{r.status}</span>
+                  <td><span className={statusBadgeClass(r.status)}>{r.status}</span>
                     {r.is_simulated && <span className="badge badge-warning">SIMULATED</span>}</td>
                   {hasSimulationRecords && <td>{r.is_simulated ? `${(Number(r.simulation_minutes) / 60).toFixed(2)} hours` : '—'}</td>}
+                  {isHR() && (
+                    <td style={{ textAlign: 'right' }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        aria-label={`Change status for ${getEmpName(r.emp_id)} on ${r.date}`}
+                        onClick={() => setEditingRecord(r)}
+                      >
+                        Change status
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan={(isHR() ? 5 : 4) + Number(hasSimulationRecords)} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+                <tr><td colSpan={(isHR() ? 6 : 4) + Number(hasSimulationRecords)} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
                   No attendance records for this selection.
                 </td></tr>
               )}

@@ -48,8 +48,15 @@ test('super administrator files overtime for a selected employee', async () => {
   fireEvent.change(modal.querySelector('input[type="date"]'), { target: { value: '2999-01-01' } })
   fireEvent.change(modal.querySelector('input[type="time"]'), { target: { value: '02:30' } })
   fireEvent.change(within(modal).getByPlaceholderText('Why is overtime needed?'), { target: { value: 'Work' } })
+  fireEvent.change(within(modal).getByLabelText('Supporting Memo *'), {
+    target: { files: [new File(['%PDF-1.4'], 'memo.pdf', { type: 'application/pdf' })] },
+  })
   fireEvent.click(within(modal).getByRole('button', { name: 'Submit Request' }))
-  await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/overtime', expect.objectContaining({ emp_id: 'EMP-2', planned_hours: 2.5 })))
+  await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/overtime', expect.any(FormData)))
+  const body = apiPost.mock.calls.find(([path]) => path === '/overtime')[1]
+  expect(body.get('emp_id')).toBe('EMP-2')
+  expect(body.get('planned_hours')).toBe('2.5')
+  expect(body.get('memo').name).toBe('memo.pdf')
 })
 
 test('super administrator files an O.B. slip for a selected employee', async () => {

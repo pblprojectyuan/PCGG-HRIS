@@ -5,6 +5,7 @@ import { saveBlob } from '../../utils/download'
 import PageGuide from '../../components/PageGuide'
 import { generateFormalReport } from '../../utils/printTemplates'
 import EmployeeTable from '../../components/EmployeeTable'
+import { isOnTimeStatus } from '../../modules/attendance/attendance-presence'
 
 export default function Reports() {
   const { getEmployees, getPayrollRecords, getAttendance } = useData()
@@ -102,7 +103,7 @@ export default function Reports() {
             emp_id: emp.emp_id,
             name: `${emp.first_name} ${emp.last_name}`,
             department: emp.department,
-            present: att.filter(a => a.status === 'Present').length,
+            present: att.filter(a => isOnTimeStatus(a.status)).length,
             late: att.filter(a => a.status === 'Late').length,
             absent: att.filter(a => a.status === 'Absent').length
           })),
@@ -116,7 +117,7 @@ export default function Reports() {
           ],
           summary: {
             'Total Employees': dtrData.length,
-            'Total Present Days': dtrData.reduce((s, { att }) => s + att.filter(a => a.status === 'Present').length, 0),
+            'Total Present Days': dtrData.reduce((s, { att }) => s + att.filter(a => isOnTimeStatus(a.status)).length, 0),
             'Total Late Instances': dtrData.reduce((s, { att }) => s + att.filter(a => a.status === 'Late').length, 0),
             'Total Absences': dtrData.reduce((s, { att }) => s + att.filter(a => a.status === 'Absent').length, 0)
           }
@@ -406,7 +407,7 @@ export default function Reports() {
                   <tr key={e.emp_id}>
                     <td><div style={{ fontWeight: 500 }}>{e.first_name} {e.last_name}</div><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{e.emp_id}</div></td>
                     <td>{e.department}</td>
-                    <td style={{ color: 'var(--success)', fontWeight: 600 }}>{att.filter(a => a.status === 'Present').length}</td>
+                    <td style={{ color: 'var(--success)', fontWeight: 600 }}>{att.filter(a => isOnTimeStatus(a.status)).length}</td>
                     <td style={{ color: 'var(--warning)', fontWeight: 600 }}>{att.filter(a => a.status === 'Late').length}</td>
                     <td style={{ color: 'var(--danger)', fontWeight: 600 }}>{att.filter(a => a.status === 'Absent').length}</td>
                     <td><a href={`/attendance/dtr/${e.emp_id}/${att.length > 0 ? att[0].date.substring(0, 7) : '2026-04'}`} className="btn btn-secondary btn-sm">View DTR</a></td>

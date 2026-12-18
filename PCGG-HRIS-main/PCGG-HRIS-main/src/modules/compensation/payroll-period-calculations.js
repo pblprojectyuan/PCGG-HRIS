@@ -5,6 +5,7 @@ import {
   calculateLWOPDeduction,
   calculateHolidayPay,
 } from './pay-components'
+import { isAttendedStatus } from '../attendance/attendance-presence'
 
 export function calculateAttendanceSummary(monthlySalary, attendanceRecords, shift, holidayMap) {
   // Analyze attendance for undertime and late
@@ -26,7 +27,7 @@ export function calculateAttendanceSummary(monthlySalary, attendanceRecords, shi
   // An employee "worked" on a holiday if they have a Present/Late attendance record on that date
   const holidayDaysWorked = []
   attendanceRecords.forEach(record => {
-    if (record.status === 'Present' || record.status === 'Late') {
+    if (isAttendedStatus(record.status)) {
       const holiday = holidayMap[record.date]
       if (holiday) {
         holidayDaysWorked.push({ holiday_type: holiday.holiday_type, holiday_name: holiday.holiday_name, date: record.date })

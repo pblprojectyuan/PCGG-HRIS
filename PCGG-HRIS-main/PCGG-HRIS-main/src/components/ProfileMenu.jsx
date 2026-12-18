@@ -62,8 +62,7 @@ export default function ProfileMenu() {
 
   const handleLogout = () => {
     setOpen(false)
-    logout()
-    navigate('/login')
+    Promise.resolve(logout()).then(() => navigate('/login'))
   }
 
   return (

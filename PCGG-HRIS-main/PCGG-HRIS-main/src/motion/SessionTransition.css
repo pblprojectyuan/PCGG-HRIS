@@ -1,0 +1,170 @@
+/* Sign-in / sign-out curtain. Timings match SESSION_TRANSITION_MS in SessionTransition.jsx. */
+.session-transition {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  pointer-events: none;
+  --st-x: 50%;
+  --st-y: 50%;
+  --st-navy: #0a1f33;
+  --st-navy-2: #0f2f4f;
+  --st-gold: #d9b12e;
+}
+
+.session-transition[data-phase='cover'],
+.session-transition[data-phase='hold'],
+.session-transition[data-phase='reveal'] {
+  pointer-events: auto;
+  cursor: progress;
+}
+
+.session-transition__curtain {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at var(--st-x) var(--st-y), rgba(217, 177, 46, 0.18), transparent 38%),
+    radial-gradient(120% 90% at 50% 110%, var(--st-navy-2), var(--st-navy) 60%);
+  clip-path: circle(150% at var(--st-x) var(--st-y));
+}
+
+/* A gold rim travels with the opening edge. */
+.session-transition__curtain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-top: 3px solid var(--st-gold);
+  opacity: 0;
+}
+
+.session-transition[data-phase='cover'] .session-transition__curtain {
+  animation: st-open 650ms cubic-bezier(0.77, 0, 0.175, 1) both;
+}
+
+.session-transition[data-phase='reveal'] .session-transition__curtain {
+  animation: st-lift 700ms cubic-bezier(0.77, 0, 0.175, 1) both;
+}
+
+.session-transition[data-phase='reveal'] .session-transition__curtain::after {
+  animation: st-rim 700ms ease-out both;
+}
+
+.session-transition__content {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  color: #fff;
+  text-align: center;
+  font-family: var(--font-family, inherit);
+}
+
+.session-transition[data-phase='cover'] .session-transition__content {
+  animation: st-content-in 420ms 260ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.session-transition[data-phase='reveal'] .session-transition__content {
+  animation: st-content-out 260ms cubic-bezier(0.55, 0, 1, 0.45) both;
+}
+
+.session-transition__seal {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 14px;
+}
+
+.session-transition__seal img {
+  position: absolute;
+  inset: 8px;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.session-transition__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--st-gold), rgba(217, 177, 46, 0.05) 45%, var(--st-gold) 70%, rgba(217, 177, 46, 0.05));
+  -webkit-mask: radial-gradient(circle, transparent 44px, #000 45px);
+  mask: radial-gradient(circle, transparent 44px, #000 45px);
+  animation: st-spin 1.6s linear infinite;
+}
+
+.session-transition__title {
+  margin: 0;
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.session-transition__detail {
+  margin: 0;
+  font-size: 14px;
+  color: #cbd5e1;
+}
+
+.session-transition__progress {
+  position: relative;
+  width: 160px;
+  height: 3px;
+  margin-top: 16px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.session-transition__progress span {
+  position: absolute;
+  inset: 0;
+  background: var(--st-gold);
+  transform-origin: left center;
+  animation: st-progress 1450ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@keyframes st-open {
+  from { clip-path: circle(0% at var(--st-x) var(--st-y)); }
+  to { clip-path: circle(150% at var(--st-x) var(--st-y)); }
+}
+
+@keyframes st-lift {
+  from { clip-path: inset(0 0 0 0); }
+  to { clip-path: inset(0 0 100% 0); }
+}
+
+@keyframes st-rim {
+  0% { opacity: 0; transform: translateY(100%); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(0); }
+}
+
+@keyframes st-content-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes st-content-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-18px); }
+}
+
+@keyframes st-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes st-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-transition *,
+  .session-transition *::after {
+    animation: none !important;
+  }
+}

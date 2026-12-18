@@ -51,6 +51,8 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 |---|---|---|
 | GET | `/` | bearer |
 | GET | `/types` | bearer |
+| GET | `/review-requests` | bearer |
+| PUT | `/review-requests/:id` | bearer |
 | GET | `/:id` | bearer |
 | POST | `/` | bearer |
 | PUT | `/:id` | bearer |
@@ -79,9 +81,32 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 | GET | `/wfh/today` | bearer |
 | POST | `/wfh/clock-in` | bearer |
 | POST | `/wfh/clock-out` | bearer |
+| GET | `/clock/today` | bearer |
+| POST | `/clock/clock-in` | bearer |
+| POST | `/clock/clock-out` | bearer |
+| PUT | `/clock/records/:id` | bearer |
 | POST | `/` | bearer+HR_ROLES |
 | PUT | `/bulk-archive` | bearer+HR_ROLES |
+| PUT | `/:id/status` | bearer+HR_ROLES |
 | PUT | `/:id/archive` | bearer+HR_ROLES |
+
+### `(no app.use mount found — check index.js)`  (`server/routes/attendance-simulation.js`)
+
+| Method | Path | Auth |
+|---|---|---|
+| GET | `/today` | bearer |
+| POST | `/clock-in` | bearer |
+| POST | `/clock-out` | bearer |
+| POST | `/reset` | bearer |
+| PUT | `/sessions/:id` | bearer |
+
+### `(no app.use mount found — check index.js)`  (`server/routes/attendance-statuses.js`)
+
+| Method | Path | Auth |
+|---|---|---|
+| GET | `/` | bearer |
+| POST | `/` | bearer+HR_ROLES |
+| PUT | `/:id/active` | bearer+HR_ROLES |
 
 ### `/api/audit`  (`server/routes/audit.js`)
 
@@ -106,32 +131,13 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 | GET | `/me` | bearer |
 | POST | `/request-reset` | public? |
 | POST | `/reset-password` | public? |
+| POST | `/verify-password-change-code` | bearer |
 | POST | `/change-password` | bearer |
 | POST | `/password-change-code` | bearer |
-| POST | `/verify-password-change-code` | bearer |
 | GET | `/password-reset-requests` | bearer+HR_ROLES |
 | POST | `/password-reset-requests/:id/review` | bearer+HR_ROLES |
-
-Password changes require three steps: `/password-change-code` sends a code
-after checking `current_password`; `/verify-password-change-code` accepts
-`current_password` and the six-digit `code`, returning `verification_token`;
-`/change-password` accepts `current_password`, `verification_token`,
-`new_password`, and matching `confirm_password`. Raw email codes cannot be used
-to change a password directly. Verification expires with the original 15-minute
-challenge and is invalidated by resending a code, completing the change, or a
-session-version change.
-
-### `/api/auth`  (`server/routes/auth-mfa.js`)
-
-| Method | Path | Auth |
-|---|---|---|
-| POST | `/login/mfa-verify` | public? |
 | POST | `/verify-email` | public? |
 | POST | `/resend-verification` | bearer |
-| GET | `/mfa/setup` | bearer |
-| POST | `/mfa/enable` | bearer |
-| POST | `/mfa/disable` | bearer |
-| GET | `/mfa/status` | bearer |
 
 ### `/api/biometric-import`  (`server/routes/biometric-import.js`)
 
@@ -139,6 +145,12 @@ session-version change.
 |---|---|---|
 | POST | `/upload` | bearer+HR_ROLES |
 | GET | `/template` | bearer+HR_ROLES |
+
+### `(no app.use mount found — check index.js)`  (`server/routes/dashboard.js`)
+
+| Method | Path | Auth |
+|---|---|---|
+| GET | `/updates` | bearer+HR_ROLES |
 
 ### `/api/deductions`  (`server/routes/deductions.js`)
 
@@ -150,7 +162,7 @@ session-version change.
 | PUT | `/types/:id` | bearer |
 | DELETE | `/types/:id` | bearer |
 | GET | `/employee/all` | bearer+PAYROLL_ROLES |
-| GET | `/employee/:emp_id` | bearer (owner-or-HR) |
+| GET | `/employee/:emp_id` | bearer |
 | POST | `/employee` | bearer |
 | PUT | `/employee/:id` | bearer |
 | DELETE | `/employee/:id` | bearer |
@@ -171,13 +183,15 @@ session-version change.
 
 | Method | Path | Auth |
 |---|---|---|
+| GET | `/compliance` | bearer |
+| GET | `/compliance/overdue` | bearer+HR_ROLES |
 | GET | `/employees` | bearer+HR_ROLES |
 | GET | `/employees/:emp_id/folders` | bearer |
 | GET | `/employees/:emp_id/folders/:slot/documents` | bearer |
 | GET | `/subfolders` | bearer |
 | GET | `/` | bearer |
 | GET | `/employee/:emp_id` | bearer |
-| POST | `/upload` | bearer+HR_ROLES |
+| POST | `/upload` | bearer |
 | GET | `/types/all` | bearer |
 | GET | `/:id/download` | bearer |
 | GET | `/:id/access-log` | bearer+HR_ROLES |
@@ -205,7 +219,7 @@ session-version change.
 | PUT | `/types/:id` | bearer |
 | DELETE | `/types/:id` | bearer |
 | GET | `/employee/all` | bearer+PAYROLL_ROLES |
-| GET | `/employee/:emp_id` | bearer (owner-or-HR) |
+| GET | `/employee/:emp_id` | bearer |
 | POST | `/employee` | bearer |
 | PUT | `/employee/:id` | bearer |
 | DELETE | `/employee/:id` | bearer |
@@ -214,32 +228,18 @@ session-version change.
 
 | Method | Path | Auth |
 |---|---|---|
-| POST | `/pds-import/preview` | bearer+HR_ROLES |
 | GET | `/` | bearer |
 | GET | `/next-id` | bearer+HR_ROLES |
 | GET | `/pds-suggestions` | bearer |
+| POST | `/pds-import/preview` | bearer+HR_ROLES |
 | GET | `/:id` | bearer |
 | POST | `/` | bearer+HR_ROLES |
 | POST | `/deploy` | bearer+HR_ROLES |
+| PATCH | `/:id/contact` | bearer |
 | PUT | `/:id` | bearer |
 | DELETE | `/:id` | bearer+HR_ROLES |
 
-### `/api/pds-records`  (`server/routes/pds-records.js`)
-
-| Method | Path | Auth |
-|---|---|---|
-| POST | `/import` | bearer+HR_ROLES |
-| GET | `/:id` | bearer+HR_ROLES |
-| GET | `/employee/:empId` | bearer (owner-or-HR) |
-
-### `/api/employment-history`  (`server/routes/employment-history.js`)
-
-| Method | Path | Auth |
-|---|---|---|
-| GET | `/:emp_id` | bearer |
-| POST | `/` | bearer+HR_ROLES |
-
-### `/api/employment-actions`  (`server/routes/employment-actions.js`)
+### `(no app.use mount found — check index.js)`  (`server/routes/employment-actions.js`)
 
 | Method | Path | Auth |
 |---|---|---|
@@ -248,9 +248,12 @@ session-version change.
 | PUT | `/:id/checklist` | bearer+HR_ROLES |
 | POST | `/:id/cancel` | bearer+HR_ROLES |
 
-Offboarding can be scheduled for its effective date. Promotions use the 15th or
-30th (February uses the 28th); the new position and salary step apply from the
-next payroll period. Due actions are applied by the server worker.
+### `/api/employment-history`  (`server/routes/employment-history.js`)
+
+| Method | Path | Auth |
+|---|---|---|
+| GET | `/:emp_id` | bearer |
+| POST | `/` | bearer+HR_ROLES |
 
 ### `/api/employment-types`  (`server/routes/employment-types.js`)
 
@@ -263,27 +266,6 @@ next payroll period. Due actions are applied by the server worker.
 | DELETE | `/:id` | bearer+MANAGE_ROLES |
 
 ### `/api/holidays`  (`server/routes/holidays.js`)
-
-`GET /` defaults to the current year when no `year` or `date_from`/`date_to` is given. Rule-based Philippine holidays for the current year and the next two are generated automatically at startup and every 6 hours (`modules/attendance/holiday-calendar-sync.js`); lunar and proclamation-only holidays (Eid'l Fitr, Eid'l Adha, Chinese New Year) are entered manually.
-
-Manual holiday writes require a real `holiday_date` (`YYYY-MM-DD`), a trimmed
-nonblank `holiday_name` (maximum 200 characters), and a supported `holiday_type`:
-`Regular Holiday`, `Special Non-Working Holiday`, `Special Working Holiday`, or
-`Local Holiday`. Creation no longer defaults a missing type. Dates may be
-historical; the UI limits date selection to the year being edited.
-`description` is optional: blank/whitespace or null clears it, and omission on
-update preserves it. `is_nationwide` accepts a boolean, defaults to true on
-creation, and permits false for local coverage. Updates remain partial but
-explicitly blank/null required fields are invalid. Invalid input returns 400;
-duplicate dates return 409. Writes require Super Administrator or
-HR Administrator authorization.
-
-`POST /suspensions` requires a real `suspension_date` (`YYYY-MM-DD`), an explicit
-`suspension_type` (`Weather`, `Emergency`, `Government Order`, or `Other`), and
-nonblank text for both `reason` and `affected_areas`. Text is trimmed before
-saving; missing, null, non-text, and whitespace-only values are rejected with
-HTTP 400. Dates may be historical; the form restricts them to the year being
-viewed. Existing suspension records and archiving are unchanged.
 
 | Method | Path | Auth |
 |---|---|---|
@@ -312,7 +294,34 @@ viewed. Existing suspension records and archiving are unchanged.
 | POST | `/leave-record` | hrddApiKey |
 | GET | `/leave-records` | bearer |
 
-### `/api/license-types` and `/api/issuing-authorities`  (`server/routes/license-lookups.js`)
+### `/api/internal-reports`  (`server/routes/internal-reports.js`)
+
+| Method | Path | Auth |
+|---|---|---|
+| GET | `/subjects` | bearer |
+| GET | `/review` | bearer |
+| GET | `/` | bearer |
+| POST | `/` | bearer |
+| PUT | `/:id/review` | bearer |
+
+### `(no app.use mount found — check index.js)`  (`server/routes/leave.js`)
+
+| Method | Path | Auth |
+|---|---|---|
+| GET | `/policy` | bearer |
+| GET | `/summary` | bearer |
+| GET | `/ledger` | bearer |
+| POST | `/validate` | bearer |
+| GET | `/payroll-records` | bearer+PAYROLL_ROLES |
+| GET | `/` | bearer |
+| POST | `/` | bearer |
+| GET | `/:id` | bearer |
+| POST | `/:id/documents` | bearer |
+| GET | `/:id/documents/:documentId` | bearer |
+| PUT | `/:id/review` | bearer+HR_ROLES |
+| PUT | `/:id/cancel` | bearer |
+
+### `/api/issuing-authorities` and `/api/license-types`  (`server/routes/license-lookups.js`)
 
 | Method | Path | Auth |
 |---|---|---|
@@ -326,40 +335,13 @@ viewed. Existing suspension records and archiving are unchanged.
 | Method | Path | Auth |
 |---|---|---|
 | GET | `/` | bearer+HR_ROLES |
-| GET | `/pds-eligibility/:empId` | bearer+HR_ROLES |
+| GET | `/pds-eligibility/:empId` | bearer |
+| GET | `/review-requests` | bearer+HR_ROLES |
+| PUT | `/review-requests/:id` | bearer |
 | GET | `/:id` | bearer+HR_ROLES |
-| POST | `/` | bearer+HR_ROLES |
-| PUT | `/:id` | bearer+HR_ROLES |
-| DELETE | `/:id` | bearer+HR_ROLES |
-
-`GET /api/licenses` automatically includes named PDS Section IV eligibility entries,
-even when no renewal metadata has been saved. These rows have `id: null`,
-`pds_linked: true`, and `status: null` (shown as "Not tracked"); they are not
-assumed active or verified. Use `status=Untracked` to show only these entries.
-Saving renewal details with `POST /api/licenses` and the employee's
-`pds_eligibility_id` adds metadata to that entry; the list still returns it once.
-Linked name, number, validity, expiry classification, date filters and ordering
-use the current PDS fields, including blank validity dates. Edits to the PDS
-are reflected on the next list request; the read endpoint does not create records.
-Existing unlinked renewal records remain visible until HR reconciles them.
-Deleting renewal metadata does not delete or hide the PDS entry.
-
-**Renewal input validation:** New records require `emp_id`,
-`pds_eligibility_id`, `issuing_authority`, `issue_date`, and a selected `status`
-(`Active`, `Expired`, `Suspended`, or `Revoked`). The PDS entry supplies license
-type, number, and expiry; clients cannot override those linked fields through
-the renewal payload. Issuing authority and any unlinked legacy license type must
-be recognized lookup choices. Existing inactive choices may be retained.
-
-Dates must be real `YYYY-MM-DD` dates. Issue date may be in the past. Expiry is
-optional for non-expiring entries; when supplied for new/changed date pairs it
-must be strictly after both the Manila current date and issue date. Unchanged
-historical date pairs may be kept on edits to the same source entry, but expiry
-must still follow issue date. Changing the linked PDS entry revalidates dates.
-Partial updates retain omitted fields; explicit blank/null required selections
-are invalid. `notes` accepts string or null; empty/whitespace notes normalize to
-null, explicit null clears existing notes, and omitted update notes stay intact.
-Invalid selections/dates return HTTP 400 with `{ error }`.
+| POST | `/` | bearer |
+| PUT | `/:id` | bearer |
+| DELETE | `/:id` | bearer |
 
 ### `/api/overtime`  (`server/routes/overtime.js`)
 
@@ -368,6 +350,7 @@ Invalid selections/dates return HTTP 400 with `{ error }`.
 | GET | `/` | bearer |
 | POST | `/` | bearer |
 | GET | `/payroll-pending` | bearer |
+| GET | `/:id/memo` | bearer |
 | PUT | `/:id/approve` | bearer |
 | PUT | `/:id/actual-hours` | bearer |
 
@@ -383,6 +366,7 @@ Invalid selections/dates return HTTP 400 with `{ error }`.
 
 | Method | Path | Auth |
 |---|---|---|
+| GET | `/mine` | bearer |
 | GET | `/` | bearer |
 | GET | `/summary` | bearer |
 | GET | `/archived` | bearer+PAYROLL_ROLES |
@@ -403,21 +387,28 @@ Invalid selections/dates return HTTP 400 with `{ error }`.
 | PUT | `/:id` | bearer+HR_ROLES |
 | PUT | `/:id/archive` | bearer+HR_ROLES |
 
-### `/api/positions`  (`server/routes/positions.js`)
+### `/api/pds-records`  (`server/routes/pds-records.js`)
 
-Read-only legacy lookup used by the employee pages; position management is in `/api/plantilla`.
+| Method | Path | Auth |
+|---|---|---|
+| POST | `/import` | bearer+HR_ROLES |
+| GET | `/employee/:empId` | bearer |
+| GET | `/:id/source.xlsx` | bearer |
+| GET | `/:id` | bearer |
+
+### `/api/positions`  (`server/routes/positions.js`)
 
 | Method | Path | Auth |
 |---|---|---|
 | GET | `/` | bearer+POSITION_LIST_ROLES |
 
-### `/api/reports`  (`server/routes/reports.js`)
+### `(no app.use mount found — check index.js)`  (`server/routes/profile-photo.js`)
 
 | Method | Path | Auth |
 |---|---|---|
-| GET | `/salary-distribution` | bearer+REPORT_ROLES |
-| GET | `/position-assignments` | bearer+REPORT_ROLES |
-| GET | `/payroll-cost` | bearer+REPORT_ROLES |
+| GET | `/` | bearer |
+| GET | `/image` | bearer |
+| PUT | `/` | bearer |
 
 ### `/api/salary-grades`  (`server/routes/salary-grades.js`)
 
@@ -484,8 +475,7 @@ Read-only legacy lookup used by the employee pages; position management is in `/
 
 ### `/api/training`  (`server/routes/training.js`)
 
-Read-only overview of Learning & Development entries from employee PDS (`pds.learning_development`). Non-HR users only receive their own entries.
-
 | Method | Path | Auth |
 |---|---|---|
 | GET | `/` | bearer |
+

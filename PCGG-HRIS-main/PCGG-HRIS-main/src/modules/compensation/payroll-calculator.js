@@ -11,6 +11,7 @@ import {
   calculateEmployeeDeductions,
   calculateTaxDistributionDeduction,
 } from './payroll-deduction-calculations'
+import { isAttendedStatus } from '../attendance/attendance-presence'
 
 /**
  * Main payroll computation function
@@ -121,7 +122,7 @@ export function computePayroll(employee, attendanceRecords, leaveRecords, period
       total_undertime_minutes: totalUndertimeMinutes,
       lwop_days: lwopDays,
       absent_days: absentDays,
-      working_days_present: attendanceRecords.filter(r => r.status === 'Present' || r.status === 'Late').length,
+      working_days_present: attendanceRecords.filter(r => isAttendedStatus(r.status)).length,
       overtime_hours: overtimeHoursTotal,
       overtime_pay: overtimePayTotal,
       salary_grade: employee.grade || null,

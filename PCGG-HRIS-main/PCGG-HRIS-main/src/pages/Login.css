@@ -1,0 +1,665 @@
+/* Sign-in page. Scoped under .login-v2 so the older .login-* rules in index.css do not apply. */
+.login-page.login-v2 {
+  --lg-navy: #0a1f33;
+  --lg-navy-2: #0f2f4f;
+  --lg-gold: #d9b12e;
+  --lg-gold-2: #e8c040;
+  --lg-text: #ffffff;
+  --lg-muted: #a9b6c8;
+  --lg-field: rgba(15, 47, 79, 0.85);
+  --lg-line: rgba(148, 163, 184, 0.24);
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+  height: 100vh;
+  height: 100dvh;
+  font-family: var(--font-family);
+  background: var(--lg-navy);
+  color: var(--lg-text);
+  overflow: hidden;
+}
+
+/* ── Left column ─────────────────────────────────────────────────────────── */
+.login-v2 .login-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  overflow-y: auto;
+  background:
+    radial-gradient(90% 60% at 0% 0%, rgba(217, 177, 46, 0.1), transparent 60%),
+    linear-gradient(to right, var(--lg-navy) 0%, var(--lg-navy-2) 100%);
+  z-index: 1;
+}
+
+/* A slow light that drifts behind the form. */
+.login-v2 .login-panel::before {
+  content: '';
+  position: absolute;
+  width: 520px;
+  height: 520px;
+  left: -180px;
+  bottom: -220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(56, 120, 190, 0.22), transparent 65%);
+  animation: login-glow 18s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+.login-panel__inner {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.login-brand {
+  margin-bottom: 22px;
+}
+
+.login-brand__seal {
+  position: relative;
+  display: block;
+  width: 80px;
+  height: 80px;
+  margin-bottom: 16px;
+  border-radius: 50%;
+}
+
+.login-brand__seal img {
+  display: block;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid rgba(217, 177, 46, 0.45);
+}
+
+/* Gold halo that breathes around the seal. */
+.login-brand__seal::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid rgba(217, 177, 46, 0.35);
+  animation: login-halo 4s ease-in-out infinite;
+}
+
+.login-brand h1 {
+  margin: 0 0 6px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--lg-text);
+}
+
+.login-brand p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--lg-muted);
+}
+
+.login-brand__rule {
+  display: block;
+  width: 48px;
+  height: 3px;
+  margin-top: 14px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--lg-gold), var(--lg-gold-2), var(--lg-gold));
+  background-size: 200% 100%;
+  transform-origin: left center;
+  animation: login-rule-in 900ms 300ms cubic-bezier(0.23, 1, 0.32, 1) both, login-sheen 3.5s 1.2s linear infinite;
+}
+
+.login-welcome {
+  margin-bottom: 20px;
+}
+
+.login-welcome h2 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--lg-text);
+}
+
+.login-clock {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--lg-muted);
+}
+
+.login-clock__time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+.login-clock__pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.6);
+  animation: login-pulse 2s ease-out infinite;
+}
+
+.login-welcome__lead {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--lg-muted);
+}
+
+.login-message {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.login-message.is-success {
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  color: #86efac;
+}
+
+.login-message.is-error {
+  background: rgba(220, 38, 38, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+  animation: login-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.login-field label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.login-field__control {
+  position: relative;
+}
+
+.login-field__icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  display: flex;
+  transform: translateY(-50%);
+  color: #7c8ba1;
+  transition: color 0.2s;
+  pointer-events: none;
+}
+
+.login-v2 .login-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px 12px 44px;
+  background: var(--lg-field);
+  border: 1px solid var(--lg-line);
+  border-radius: 10px;
+  color: var(--lg-text);
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+}
+
+.login-v2 .login-input.has-toggle {
+  padding-right: 48px;
+}
+
+.login-v2 .login-input::placeholder {
+  color: #8796ab;
+}
+
+.login-v2 .login-input:hover {
+  border-color: rgba(148, 163, 184, 0.4);
+}
+
+.login-v2 .login-input:focus {
+  border-color: var(--lg-gold);
+  box-shadow: 0 0 0 3px rgba(217, 177, 46, 0.2);
+  background-color: rgba(15, 47, 79, 1);
+}
+
+.login-v2 .login-input[aria-invalid='true'] {
+  border-color: rgba(248, 113, 113, 0.7);
+}
+
+.login-field__control:focus-within .login-field__icon {
+  color: var(--lg-gold);
+}
+
+.login-field__toggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  transform: translateY(-50%);
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: #8796ab;
+  cursor: pointer;
+}
+
+.login-field__toggle:hover {
+  color: #e2e8f0;
+}
+
+.login-field__toggle:focus-visible,
+.login-field__aside a:focus-visible,
+.login-motion-toggle:focus-visible,
+.login-quote__dot:focus-visible {
+  outline: 2px solid var(--lg-gold);
+  outline-offset: 2px;
+}
+
+.login-field__aside {
+  margin-top: 8px;
+  text-align: right;
+}
+
+.login-field__aside a {
+  color: #b9c5d6;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.login-field__aside a:hover {
+  color: var(--lg-gold-2);
+  text-decoration: underline;
+}
+
+.login-v2 .login-submit-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 13px;
+  border: none;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--lg-gold);
+  color: var(--lg-navy);
+  font: 700 15px/1.2 var(--font-family);
+  cursor: pointer;
+  transition: background-color 0.15s, transform 0.1s, box-shadow 0.2s;
+}
+
+/* A light sheen sweeps across the button on hover. */
+.login-v2 .login-submit-btn::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -60%;
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(105deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: skewX(-18deg);
+  pointer-events: none;
+}
+
+.login-v2 .login-submit-btn:hover:not(:disabled) {
+  background: var(--lg-gold-2);
+  box-shadow: 0 8px 22px rgba(217, 177, 46, 0.28);
+}
+
+.login-v2 .login-submit-btn:hover:not(:disabled)::after {
+  animation: login-sweep 800ms ease-out;
+}
+
+.login-v2 .login-submit-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.login-v2 .login-submit-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.login-v2 .login-submit-btn:disabled {
+  background: #b8941f;
+  cursor: progress;
+}
+
+.login-submit-btn__spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(10, 31, 51, 0.3);
+  border-top-color: var(--lg-navy);
+  animation: login-spin 0.7s linear infinite;
+}
+
+.login-footer {
+  margin-top: auto;
+  padding-top: 32px;
+  text-align: center;
+  font-size: 11px;
+  color: rgba(169, 182, 200, 0.6);
+}
+
+/* Page entrance: each block rises in turn. */
+.login-rise {
+  animation: login-rise 640ms calc(var(--d, 0) * 90ms + 80ms) cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+/* ── Right side: the photograph ──────────────────────────────────────────── */
+.login-v2 .login-art {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  background: #c9d6e2;
+}
+
+.login-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* Very slow push-in and pan. The photo and the flag canvas move together, so the flag stays on
+   its pole; pointer positions are mapped back through this scale in InteractiveFlag.jsx. */
+.login-scene__drift {
+  position: absolute;
+  inset: 0;
+  transform-origin: 55% 45%;
+  animation: login-drift 36s ease-in-out infinite alternate;
+}
+
+.login-scene__photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.login-flag-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.login-flag-hint {
+  position: absolute;
+  transform: translate(14px, -130%);
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(10, 31, 51, 0.78);
+  color: #fff;
+  font: 600 12px/1.2 var(--font-family);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: login-hint 2.6s ease both;
+}
+
+@keyframes login-hint {
+  0% { opacity: 0; transform: translate(14px, -100%); }
+  12%, 80% { opacity: 1; transform: translate(14px, -130%); }
+  100% { opacity: 0; transform: translate(14px, -140%); }
+}
+
+.login-art__shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to right, var(--lg-navy) 0%, rgba(10, 31, 51, 0.4) 8%, transparent 16%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.35) 0%, transparent 22%),
+    linear-gradient(to top, rgba(10, 31, 51, 0.45) 0%, transparent 18%);
+}
+
+/* Quotes, top right */
+.login-quote {
+  position: absolute;
+  top: 32px;
+  right: 32px;
+  width: min(340px, 42%);
+  padding: 18px 20px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 12px 30px rgba(10, 31, 51, 0.16);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  text-align: right;
+  animation: login-rise 700ms 400ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.login-quote__stage {
+  position: relative;
+  display: grid;
+}
+
+.login-quote__text {
+  grid-area: 1 / 1;
+  margin: 0;
+  color: #0f2f4f;
+  font-size: 14.5px;
+  font-style: italic;
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+.login-quote__word {
+  display: inline-block;
+  white-space: pre;
+  animation: login-word 520ms calc(var(--i) * 45ms) cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.login-quote__text.is-leaving {
+  animation: login-quote-out 520ms cubic-bezier(0.55, 0, 1, 0.45) both;
+}
+
+.login-quote__dots {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.login-quote__dot {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(10, 31, 51, 0.28);
+  cursor: pointer;
+  transition: width 0.3s cubic-bezier(0.23, 1, 0.32, 1), background-color 0.2s;
+}
+
+/* The active dot stretches into a bar that fills until the next quote. */
+.login-quote__dot.is-active {
+  width: 34px;
+  background: rgba(10, 31, 51, 0.22);
+}
+
+.login-quote__progress {
+  position: absolute;
+  inset: 0;
+  background: var(--lg-gold);
+  transform-origin: left center;
+  animation: login-progress var(--quote-ms, 7000ms) linear both;
+}
+
+.login-quote.is-held .login-quote__progress {
+  animation-play-state: paused;
+}
+
+.login-art__footer {
+  position: absolute;
+  left: 36px;
+  right: 24px;
+  bottom: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 11.5px;
+  letter-spacing: 0.05em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.login-motion-toggle {
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  background: rgba(10, 31, 51, 0.45);
+  color: #fff;
+  font: 600 12px/1.2 var(--font-family);
+  letter-spacing: 0;
+  cursor: pointer;
+}
+
+.login-motion-toggle:hover {
+  background: rgba(10, 31, 51, 0.65);
+}
+
+.sr-only-login {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* "Pause animations" stops every looping motion on the page (the flag's SVG animation is paused
+   in script). One-off entrances are left to finish. */
+.login-v2.is-paused .login-scene__drift,
+.login-v2.is-paused .login-panel::before,
+.login-v2.is-paused .login-brand__seal::after,
+.login-v2.is-paused .login-brand__rule,
+.login-v2.is-paused .login-clock__pulse,
+.login-v2.is-paused .login-quote__progress {
+  animation-play-state: paused !important;
+}
+
+@keyframes login-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes login-word {
+  from { opacity: 0; transform: translateY(0.6em); filter: blur(3px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+
+@keyframes login-quote-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-0.8em); }
+}
+
+@keyframes login-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes login-drift {
+  from { transform: scale(1.02) translate(0, 0); }
+  to { transform: scale(1.06) translate(-10px, 5px); }
+}
+
+@keyframes login-glow {
+  from { transform: translate(0, 0) scale(1); opacity: 0.7; }
+  to { transform: translate(160px, -140px) scale(1.25); opacity: 1; }
+}
+
+@keyframes login-halo {
+  0%, 100% { transform: scale(1); opacity: 0.55; }
+  50% { transform: scale(1.08); opacity: 0.1; }
+}
+
+@keyframes login-rule-in {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes login-sheen {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@keyframes login-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.6); }
+  100% { box-shadow: 0 0 0 8px rgba(74, 222, 128, 0); }
+}
+
+@keyframes login-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+}
+
+@keyframes login-sweep {
+  from { left: -60%; }
+  to { left: 130%; }
+}
+
+@keyframes login-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Phones: the form alone (the photo is hidden by the shared rule in index.css). */
+@media screen and (max-width: 767px) {
+  .login-v2 .login-panel {
+    width: 100%;
+  }
+
+  .login-panel__inner {
+    margin: 0 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-v2 *,
+  .login-v2 *::before,
+  .login-v2 *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.login-flag-canvas.is-pole {
+  pointer-events: none;
+}

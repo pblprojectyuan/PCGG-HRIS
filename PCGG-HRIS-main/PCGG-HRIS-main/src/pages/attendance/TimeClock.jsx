@@ -18,6 +18,7 @@ function getStatusBadgeClass(status) {
   switch (status) {
     case 'CLOCKED_OUT':
     case 'Present': return 'badge badge-success'
+    case 'Work From Home': return 'badge badge-info'
     case 'CLOCKED_IN':
     case 'Late':    return 'badge badge-warning'
     case 'INCOMPLETE':

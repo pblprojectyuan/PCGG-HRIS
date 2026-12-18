@@ -134,5 +134,5 @@ test('logout from the profile menu signs out and returns to login', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Account menu for Sample User' }))
   fireEvent.click(screen.getByRole('menuitem', { name: 'Logout' }))
   expect(logout).toHaveBeenCalledTimes(1)
-  expect(screen.getByText('Sample login')).toBeTruthy()
+  return screen.findByText('Sample login')
 })

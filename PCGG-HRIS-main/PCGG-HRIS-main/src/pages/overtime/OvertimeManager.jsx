@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { apiGet, apiPost, apiPut } from '../../utils/api'
+import MemoViewer from './MemoViewer'
 import { useAuth } from '../../context/AuthContext'
 import PageGuide from '../../components/PageGuide'
 import { useModal } from '../../components/AppModals'
@@ -26,6 +27,33 @@ function getCompensationBadgeClass(type) {
     case 'Pay': return 'badge badge-default'
     default:    return 'badge badge-default'
   }
+}
+
+const MEMO_ACCEPT = '.pdf,.doc,.docx,.jpg,.jpeg,.png'
+const MEMO_MAX_BYTES = 10 * 1024 * 1024
+const MEMO_EXTENSIONS = ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png']
+
+function memoProblem(file) {
+  if (!file) return 'Attach the memo that supports this overtime request.'
+  const extension = file.name.split('.').pop().toLowerCase()
+  if (!MEMO_EXTENSIONS.includes(extension)) return 'The memo must be a PDF, DOC, DOCX, JPG or PNG file.'
+  if (file.size > MEMO_MAX_BYTES) return 'The memo must be 10 MB or smaller.'
+  return ''
+}
+
+function MemoLink({ request }) {
+  const [open, setOpen] = useState(false)
+  if (!request.memo) return <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>No memo</span>
+  return (
+    <>
+      <button type="button" className="btn btn-sm" style={{ fontSize: 11 }}
+        aria-label={`View memo for ${request.overtime_id}`}
+        onClick={() => setOpen(true)}>
+        View memo
+      </button>
+      {open && <MemoViewer request={request} onClose={() => setOpen(false)} />}
+    </>
+  )
 }
 
 function formatDate(dateStr) {
@@ -78,7 +106,7 @@ export default function OvertimeManager() {
 
   // Column count helper for empty-row colspan
   const colCount = () => {
-    let count = 8 // base columns: id, date, planned, actual, comp type, status, approver, (actions if canApprove)
+    let count = 9 // base columns: id, date, planned, actual, comp type, memo, status, approver, (actions if canApprove)
     if (showEmployeeCol) count += 1
     if (canApprove) count += 1
     return count
@@ -118,6 +146,7 @@ export default function OvertimeManager() {
                 <th style={{ textAlign: 'right' }}>Planned Hrs</th>
                 <th style={{ textAlign: 'right' }}>Actual Hrs</th>
                 <th style={{ textAlign: 'center' }}>Compensation</th>
+                <th style={{ textAlign: 'center' }}>Memo</th>
                 <th style={{ textAlign: 'center' }}>Status</th>
                 <th>Approver</th>
                 {canApprove && <th style={{ textAlign: 'center' }}>Actions</th>}
@@ -160,6 +189,9 @@ export default function OvertimeManager() {
                     <span className={getCompensationBadgeClass(req.compensation_type)}>
                       {req.compensation_type || 'Pay'}
                     </span>
+                  </td>
+                  <td style={{ textAlign: 'center' }}>
+                    <MemoLink request={req} />
                   </td>
                   <td style={{ textAlign: 'center' }}>
                     <span className={getStatusBadgeClass(req.status)}>
@@ -267,6 +299,8 @@ function OvertimeRequestModal({ empId, isSuper, onClose, onSuccess }) {
     reason: '',
     work_description: '',
   })
+  const [memoFile, setMemoFile] = useState(null)
+  const [memoError, setMemoError] = useState('')
   const [loading, setLoading] = useState(false)
   const { modal, showError } = useModal()
 
@@ -286,17 +320,22 @@ function OvertimeRequestModal({ empId, isSuper, onClose, onSuccess }) {
       showError('Planned hours cannot exceed 3 hours.')
       return
     }
+    const problem = memoProblem(memoFile)
+    if (problem) {
+      setMemoError(problem)
+      return
+    }
     setLoading(true)
     try {
-      const payload = {
-        emp_id: targetEmpId,
-        overtime_date: formData.overtime_date,
-        planned_hours: plannedHours,
-        reason: formData.reason,
-        work_description: formData.work_description || null,
-        // CTO Filing has been removed — overtime is always paid out in cash.
-        compensation_type: 'Pay',
-      }
+      const payload = new FormData()
+      payload.append('emp_id', targetEmpId)
+      payload.append('overtime_date', formData.overtime_date)
+      payload.append('planned_hours', String(plannedHours))
+      payload.append('reason', formData.reason)
+      if (formData.work_description) payload.append('work_description', formData.work_description)
+      // CTO Filing has been removed — overtime is always paid out in cash.
+      payload.append('compensation_type', 'Pay')
+      payload.append('memo', memoFile)
       await apiPost('/overtime', payload)
       onSuccess()
     } catch (err) {
@@ -326,6 +365,9 @@ function OvertimeRequestModal({ empId, isSuper, onClose, onSuccess }) {
                 onChange={e => setFormData({ ...formData, overtime_date: e.target.value })}
                 required
               />
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                The employee must have an attendance record (time-in) on this date.
+              </div>
             </div>
 
             <div className="form-group">
@@ -360,6 +402,28 @@ function OvertimeRequestModal({ empId, isSuper, onClose, onSuccess }) {
                 rows="3"
                 placeholder="Describe the work to be done during overtime (optional)"
               />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="overtime-memo">Supporting Memo *</label>
+              <input
+                id="overtime-memo"
+                type="file"
+                accept={MEMO_ACCEPT}
+                aria-describedby="overtime-memo-help overtime-memo-error"
+                aria-invalid={memoError ? 'true' : undefined}
+                onChange={e => {
+                  const file = e.target.files?.[0] || null
+                  setMemoFile(file)
+                  setMemoError(file ? memoProblem(file) : '')
+                }}
+              />
+              <div id="overtime-memo-help" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                Attach the memo that authorizes this overtime. PDF, DOC, DOCX, JPG or PNG, up to 10 MB.
+              </div>
+              <div id="overtime-memo-error" role="alert" style={{ fontSize: 12, color: 'var(--danger, #b00020)', marginTop: 4 }}>
+                {memoError}
+              </div>
             </div>
 
           </div>
@@ -426,6 +490,7 @@ function ApproveModal({ request, action, unavailable, onClose, onSuccess }) {
               <div><strong>Planned Hours:</strong> {parseFloat(request.planned_hours).toFixed(2)}</div>
               <div><strong>Compensation:</strong> {request.compensation_type || 'Pay'}</div>
               {request.reason && <div><strong>Reason:</strong> {request.reason}</div>}
+              <div style={{ marginTop: 6 }}><strong>Memo:</strong> <MemoLink request={request} /></div>
             </div>
 
             {isApprove && <div className="form-group">

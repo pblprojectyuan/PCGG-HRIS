@@ -1,3 +1,4 @@
+import { isAttendedStatus } from '../attendance/attendance-presence'
 export function attendanceMonthDays(month) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new RangeError('Invalid attendance month')
   const first = new Date(`${month}-01T00:00:00Z`)
@@ -64,7 +65,7 @@ function summarizeDays(records, days, from, to) {
   for (const record of records) {
     const date = String(record.date || '').slice(0, 10)
     const daily = byDate.get(date)
-    if (!daily || !record.emp_id || !['Present', 'Late', 'Absent'].includes(record.status)) {
+    if (!daily || !record.emp_id || !(isAttendedStatus(record.status) || record.status === 'Absent')) {
       excluded++
       continue
     }

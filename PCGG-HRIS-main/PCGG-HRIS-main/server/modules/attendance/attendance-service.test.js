@@ -173,4 +173,34 @@ describe('attendance service', () => {
     expect(client.query).toHaveBeenCalledWith('ROLLBACK');
     expect(client.release).toHaveBeenCalledTimes(1);
   });
+
+  describe('updateStatus', () => {
+    const row = { id: 8, emp_id: 'EMP-1', date: '2026-10-02', time_in: null, time_out: null, status: 'Absent' };
+
+    test('changes the status and records the previous value in the audit trail', async () => {
+      pool.query
+        .mockResolvedValueOnce({ rows: [row] })
+        .mockResolvedValueOnce({ rows: [{ ...row, status: 'Official Business' }] })
+        .mockResolvedValueOnce({ rows: [] });
+      await expect(service.updateStatus(8, 'Official Business', 'HR-1')).resolves.toMatchObject({ status: 'Official Business' });
+      expect(pool.query.mock.calls[1][1]).toEqual([8, 'Official Business']);
+      expect(pool.query.mock.calls[1][0]).toContain('archived_at IS NULL');
+      expect(pool.query.mock.calls[2][1][1]).toBe('ATTENDANCE_STATUS_CHANGED');
+      expect(JSON.parse(pool.query.mock.calls[2][1][4])).toEqual({ date: '2026-10-02', previous_status: 'Absent', status: 'Official Business' });
+    });
+
+    test('is a no-op when the status is unchanged, and null for a missing or archived record', async () => {
+      pool.query.mockResolvedValueOnce({ rows: [row] });
+      await expect(service.updateStatus(8, 'Absent', 'HR-1')).resolves.toEqual(row);
+      expect(pool.query).toHaveBeenCalledTimes(1);
+      pool.query.mockResolvedValueOnce({ rows: [] });
+      await expect(service.updateStatus(99, 'Present', 'HR-1')).resolves.toBeNull();
+    });
+
+    test('refuses to mark a record that has clock times as Absent', async () => {
+      pool.query.mockResolvedValueOnce({ rows: [{ ...row, time_in: '08:00', status: 'Present' }] });
+      await expect(service.updateStatus(8, 'Absent', 'HR-1')).rejects.toMatchObject({ status: 400 });
+      expect(pool.query).toHaveBeenCalledTimes(1);
+    });
+  });
 });

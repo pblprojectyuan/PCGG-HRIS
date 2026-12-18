@@ -3,6 +3,7 @@
  *
  * GET  /api/leave/policy                    — Leave types, details, documents and rules
  * GET  /api/leave/summary                   — VL/SL balances and yearly usage
+ * GET  /api/leave/ledger                    — VL/SL credit history (paged, newest first)
  * POST /api/leave/validate                  — Dry-run an application (days, pay split, documents)
  * GET  /api/leave/payroll-records           — Approved leave in payroll's LWOP shape
  * GET  /api/leave                           — List applications (scoped by role)
@@ -55,6 +56,11 @@ function removeUpload(file) {
   });
 }
 
+function removeUploads(req) {
+  removeUpload(req.file);
+  (req.files || []).forEach(removeUpload);
+}
+
 router.get('/policy', authenticate, (req, res) => {
   res.json(leaveService.policy());
 });
@@ -64,6 +70,14 @@ router.get('/summary', authenticate, async (req, res) => {
     res.json(await leaveService.getSummary(req.user, req.query));
   } catch (err) {
     handleError(res, err, 'GET /leave/summary');
+  }
+});
+
+router.get('/ledger', authenticate, async (req, res) => {
+  try {
+    res.json(await leaveService.listLedger(req.user, req.query));
+  } catch (err) {
+    handleError(res, err, 'GET /leave/ledger');
   }
 });
 
@@ -91,10 +105,28 @@ router.get('/', authenticate, async (req, res) => {
   }
 });
 
-router.post('/', authenticate, async (req, res) => {
+// JSON for leave that needs no documents; multipart (`payload` JSON text + one file part per
+// document, named by its kind) when documents come with the application.
+router.post('/', authenticate, upload.many({ maxFiles: 10 }), async (req, res) => {
   try {
-    res.status(201).json(await leaveService.fileApplication(req.user, req.body));
+    let body = req.body;
+    if (req.is('multipart/form-data')) {
+      try {
+        body = JSON.parse(req.body?.payload);
+      } catch {
+        body = null;
+      }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        removeUploads(req);
+        return res.status(400).json({ error: 'The application could not be read. Send the application as JSON in the "payload" field.' });
+      }
+    }
+    const files = (req.files || []).map(file => ({
+      kind: file.fieldname, filename: file.filename, originalname: file.originalname, size: file.size, mimetype: file.mimetype,
+    }));
+    res.status(201).json(await leaveService.fileApplication(req.user, body, files));
   } catch (err) {
+    removeUploads(req);
     handleError(res, err, 'POST /leave');
   }
 });
@@ -149,7 +181,8 @@ router.put('/:id/cancel', authenticate, async (req, res) => {
 
 // Multer errors (size/type) from the document upload route.
 router.use((err, req, res, next) => {
-  removeUpload(req.file);
+  removeUploads(req);
+  if (err.code === 'LIMIT_FILE_COUNT') return res.status(400).json({ error: 'At most 10 documents can be attached.' });
   if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'File size must not exceed 10 MB.' });
   if (err.status === 400) return res.status(400).json({ error: err.message });
   next(err);

@@ -13,6 +13,17 @@ import './LeaveApplications.css'
 
 const STATUS_BADGE = { Pending: 'badge-warning', Approved: 'badge-success', Rejected: 'badge-danger', Cancelled: 'badge-default' }
 const FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png'
+const FILE_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png']
+const MAX_FILE_BYTES = 10 * 1024 * 1024
+
+// Checked as soon as a file is chosen; the server checks the file's contents again.
+function fileProblem(file) {
+  const extension = file.name.split('.').pop().toLowerCase()
+  if (!FILE_EXTENSIONS.includes(extension)) return 'This file must be a PDF, JPG or PNG.'
+  if (file.size === 0) return 'This file is empty.'
+  if (file.size > MAX_FILE_BYTES) return 'This file is larger than 10 MB.'
+  return ''
+}
 
 const number = value => Number(value ?? 0).toLocaleString('en-PH', { maximumFractionDigits: 3 })
 
@@ -33,21 +44,178 @@ async function downloadDocument(app, document, showError) {
 
 function SummaryCards({ summary }) {
   if (!summary) return null
-  const usage = Object.fromEntries(summary.usage.map(item => [item.code, item]))
+  const cto = summary.cto
+  const lwop = summary.lwop
   const cards = [
-    ['Vacation Leave credits', number(summary.balances.vacation_leave)],
-    ['Sick Leave credits', number(summary.balances.sick_leave)],
-    [`Forced leave taken (${summary.year})`, `${number(summary.forced_leave.taken)} / ${summary.forced_leave.required}`],
-    ['Special Privilege Leave used', `${number((usage.SPL?.approved || 0) + (usage.SPL?.pending || 0))} / ${usage.SPL?.cap ?? 3}`],
+    ['Vacation Leave credits', number(summary.balances.vacation_leave), 'days'],
+    ['Sick Leave credits', number(summary.balances.sick_leave), 'days'],
+    [`Forced leave taken (${summary.year})`, `${number(summary.forced_leave.taken)} / ${summary.forced_leave.required}`, 'days'],
+    ['CTO balance', cto ? `${number(cto.balance_hours)} hrs` : '—', cto ? `about ${number(cto.balance_days)} day(s) · from HRDD` : 'No balance from HRDD yet'],
+    [`Leave without pay (${summary.year})`, lwop ? `${number(lwop.days)}` : '—', lwop ? 'approved days, deducted from salary' : ''],
   ]
   return (
     <div className="stat-grid" style={{ marginBottom: 'var(--space-md)' }}>
-      {cards.map(([label, value]) => (
+      {cards.map(([label, value, note]) => (
         <div className="stat-card" key={label}>
           <div className="stat-card-header"><div className="stat-card-label">{label}</div></div>
           <div className="stat-card-value">{value}</div>
+          {note && <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>{note}</div>}
         </div>
       ))}
+    </div>
+  )
+}
+
+// Leave types with a yearly limit (other than forced leave, shown above): days used out of the limit.
+function Entitlements({ summary }) {
+  if (!summary) return null
+  const rows = (summary.usage || []).filter(item => item.code !== 'FL')
+  if (!rows.length) return null
+  return (
+    <div className="card" style={{ marginBottom: 'var(--space-md)' }}>
+      <div className="leave-card-header">
+        <div>
+          <h3>Other leave entitlements ({summary.year})</h3>
+          <p className="leave-card-note">
+            These leaves are not charged to your Vacation or Sick Leave credits. Each has its own yearly limit.
+          </p>
+        </div>
+      </div>
+      <div className="table-wrapper">
+        <table>
+          <caption className="sr-only" style={{ position: 'absolute', left: -9999 }}>Leave entitlements with a yearly limit</caption>
+          <thead>
+            <tr>
+              <th scope="col">Leave</th>
+              <th scope="col" style={{ textAlign: 'right' }}>Approved</th>
+              <th scope="col" style={{ textAlign: 'right' }}>Pending</th>
+              <th scope="col" style={{ textAlign: 'right' }}>Yearly limit</th>
+              <th scope="col" style={{ textAlign: 'right' }}>Remaining</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(item => (
+              <tr key={item.code}>
+                <td>{item.label}</td>
+                <td style={{ textAlign: 'right' }}>{number(item.approved)}</td>
+                <td style={{ textAlign: 'right' }}>{number(item.pending)}</td>
+                <td style={{ textAlign: 'right' }}>{number(item.cap)}</td>
+                <td style={{ textAlign: 'right', fontWeight: 600 }}>{number(Math.max(0, item.cap - item.approved - item.pending))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+const LEDGER_REASONS = {
+  APPLICATION_APPROVED: 'Leave approved',
+  APPLICATION_CANCELLED: 'Approved leave cancelled (credits restored)',
+}
+const LEDGER_PAGE_SIZE = 10
+
+function signed(value) {
+  const amount = Number(value)
+  if (amount > 0) return `+${number(amount)}`
+  if (amount < 0) return `\u2212${number(Math.abs(amount))}`
+  return number(amount)
+}
+
+// Every change to the employee's VL/SL credits, newest first, with the balance after it.
+function CreditHistory({ balances }) {
+  const [page, setPage] = useState(1)
+  const [credit, setCredit] = useState('')
+  const [result, setResult] = useState(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const request = useRef(0)
+
+  const load = useCallback(async () => {
+    const current = ++request.current
+    setLoading(true)
+    const params = new URLSearchParams({ page: String(page), per_page: String(LEDGER_PAGE_SIZE) })
+    if (credit) params.set('credit_type', credit)
+    try {
+      const data = await apiGet(`/leave/ledger?${params}`)
+      if (current !== request.current) return
+      if (!Array.isArray(data?.data)) throw new Error('unexpected response from the server')
+      setResult(data)
+      setError('')
+    } catch (err) {
+      if (current === request.current) setError(`The credit history could not be loaded: ${err.message}`)
+    } finally {
+      if (current === request.current) setLoading(false)
+    }
+  }, [page, credit])
+
+  // Reload when the page or filter changes, and when the balances change (leave approved or cancelled).
+  useEffect(() => { load() }, [load, balances?.vacation_leave, balances?.sick_leave])
+
+  return (
+    <div className="card" style={{ marginBottom: 'var(--space-md)' }}>
+      <div className="leave-card-header">
+        <div>
+          <h3>Credit history</h3>
+          <p className="leave-card-note">Every change to your Vacation and Sick Leave credits, newest first.</p>
+        </div>
+        <label className="leave-filter">Credit
+          <select aria-label="Credit" value={credit} onChange={event => { setCredit(event.target.value); setPage(1) }}>
+            <option value="">All credits</option>
+            <option value="VL">Vacation Leave</option>
+            <option value="SL">Sick Leave</option>
+          </select>
+        </label>
+      </div>
+      {error && (
+        <p role="alert" className="leave-card-message">
+          {error} <button type="button" className="btn btn-sm" onClick={load}>Retry</button>
+        </p>
+      )}
+      {!error && loading && !result && <p role="status" className="leave-card-message">Loading credit history...</p>}
+      {!error && result && (
+        result.total === 0 ? (
+          <p className="leave-card-message">
+            No credit changes yet. Credits are deducted when HR approves a leave that is charged to Vacation or Sick Leave, and restored if that leave is cancelled.
+          </p>
+        ) : (
+          <>
+            <div className="table-wrapper">
+              <table>
+                <caption className="sr-only" style={{ position: 'absolute', left: -9999 }}>Vacation and Sick Leave credit changes, newest first</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Leave</th>
+                    <th scope="col">Credit</th>
+                    <th scope="col" style={{ textAlign: 'right' }}>Change (days)</th>
+                    <th scope="col" style={{ textAlign: 'right' }}>Balance after</th>
+                    <th scope="col">Reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.data.map(entry => (
+                    <tr key={entry.id}>
+                      <td>{String(entry.created_at).slice(0, 10)}</td>
+                      <td>{entry.leave_id ? `${entry.leave_id}${entry.leave_type ? ` · ${entry.leave_type}` : ''}` : '—'}</td>
+                      <td>{entry.credit_type === 'VL' ? 'Vacation Leave' : 'Sick Leave'}</td>
+                      <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{signed(entry.change_days)}</td>
+                      <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{number(entry.balance_after)}</td>
+                      <td>{LEDGER_REASONS[entry.reason] || entry.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="leave-card-pager">
+              <span aria-live="polite">Page {result.page} of {result.total_pages} ({result.total} changes)</span>
+              <button type="button" className="btn btn-sm" disabled={page <= 1 || loading} onClick={() => setPage(page - 1)}>Previous</button>
+              <button type="button" className="btn btn-sm" disabled={page >= result.total_pages || loading} onClick={() => setPage(page + 1)}>Next</button>
+            </div>
+          </>
+        )
+      )}
     </div>
   )
 }
@@ -112,6 +280,8 @@ export default function LeaveApplications() {
       </div>
 
       <SummaryCards summary={summary} />
+      <Entitlements summary={summary} />
+      <CreditHistory balances={summary?.balances} />
 
       <div className="card">
         <div className="filter-bar" style={{ display: 'flex', gap: 12, padding: '12px 16px', flexWrap: 'wrap' }}>
@@ -138,7 +308,7 @@ export default function LeaveApplications() {
                   <th>Days</th>
                   <th style={{ textAlign: 'center' }}>Status</th>
                   <th>Pay</th>
-                  <th style={{ textAlign: 'center' }}>Actions</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -169,21 +339,22 @@ export default function LeaveApplications() {
                         : app.status === 'Rejected' ? <span style={{ color: 'var(--text-muted)' }}>{app.hr_action?.disapproval_reason || '—'}</span> : '—'}
                     </td>
                     <td>
-                      <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
+                      {/* Four fixed slots keep every button in the same column on every row. */}
+                      <div className="leave-actions">
                         <button type="button" className="btn btn-secondary btn-sm" aria-label={`Print CS Form 6 for ${app.leave_id}`}
                           onClick={() => setDialog({ kind: 'print', app })}>Print form</button>
-                        {(app.can_upload || (app.can_view_documents && app.attachments?.length > 0)) && (
+                        {(app.can_upload || (app.can_view_documents && app.attachments?.length > 0)) ? (
                           <button type="button" className="btn btn-secondary btn-sm" aria-label={`Documents for ${app.leave_id}`}
                             onClick={() => setDialog({ kind: 'documents', app })}>Documents ({app.attachments?.length || 0})</button>
-                        )}
-                        {app.can_review && (
+                        ) : <span className="leave-actions-empty" aria-hidden="true" />}
+                        {app.can_review ? (
                           <button type="button" className="btn btn-primary btn-sm" aria-label={`Review ${app.leave_id}`}
                             onClick={() => setDialog({ kind: 'review', app })}>Review</button>
-                        )}
-                        {app.can_cancel && (
-                          <button type="button" className="btn btn-danger btn-sm" aria-label={`Cancel ${app.leave_id}`}
+                        ) : <span className="leave-actions-empty" aria-hidden="true" />}
+                        {app.can_cancel ? (
+                          <button type="button" className="btn btn-sm leave-cancel" aria-label={`Cancel ${app.leave_id}`}
                             onClick={() => setDialog({ kind: 'cancel', app })}>Cancel</button>
-                        )}
+                        ) : <span className="leave-actions-empty" aria-hidden="true" />}
                       </div>
                     </td>
                   </tr>
@@ -263,6 +434,7 @@ function FileLeaveModal({ policy, user, canFileForOthers, onClose, onFiled }) {
   const [dates, setDates] = useState({ start_date: '', end_date: '' })
   const [commutation, setCommutation] = useState('Not Requested')
   const [files, setFiles] = useState({})
+  const [fileErrors, setFileErrors] = useState({})
   const [preview, setPreview] = useState(null)
   const [attempted, setAttempted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -295,7 +467,8 @@ function FileLeaveModal({ policy, user, canFileForOthers, onClose, onFiled }) {
   const errors = preview?.errors || []
   const shownErrors = attempted ? errors : errors.filter(message => !isIncompleteMessage(message))
   const shownMissing = attempted ? missingFiles : []
-  const blocked = !code || !preview || errors.length > 0 || missingFiles.length > 0
+  const blocked = !code || !preview || errors.length > 0 || missingFiles.length > 0 || Object.keys(fileErrors).length > 0
+  const dateInvalid = errors.some(message => /date|working days|year|span/i.test(message)) && attempted
   const unitLabel = type?.unit === 'calendar' ? 'calendar day(s)' : type?.unit === 'none' ? 'day(s) of credits' : 'working day(s)'
 
   const submit = async event => {
@@ -304,21 +477,16 @@ function FileLeaveModal({ policy, user, canFileForOthers, onClose, onFiled }) {
     if (blocked) return
     setSubmitting(true)
     try {
-      const filed = await apiPost('/leave', payload)
-      const failures = []
-      for (const [kind, file] of Object.entries(files)) {
-        const form = new FormData()
-        form.append('kind', kind)
-        form.append('file', file)
-        try {
-          await apiPost(`/leave/${filed.id}/documents`, form)
-        } catch (error) {
-          failures.push(`${file.name}: ${error.message}`)
-        }
+      // The application and its documents go in one request, so a leave that needs documents is
+      // never filed without them.
+      let body = payload
+      if (Object.keys(files).length) {
+        body = new FormData()
+        body.append('payload', JSON.stringify(payload))
+        Object.entries(files).forEach(([kind, file]) => body.append(kind, file))
       }
-      onFiled(failures.length
-        ? `Leave application ${filed.leave_id} was filed, but some documents did not upload. Add them from "Documents".\n${failures.join('\n')}`
-        : `Leave application ${filed.leave_id} was filed and is pending HR action.`)
+      const filed = await apiPost('/leave', body)
+      onFiled(`Leave application ${filed.leave_id} was filed and is pending HR action.`)
     } catch (error) {
       showError(error.message)
     } finally {
@@ -341,7 +509,7 @@ function FileLeaveModal({ policy, user, canFileForOthers, onClose, onFiled }) {
               <div className="form-group">
                 <label htmlFor="leave-type">6.A Type of leave *</label>
                 <select id="leave-type" value={code} onChange={event => {
-                  setCode(event.target.value); setDetails({}); setFiles({}); setPreview(null); setAttempted(false)
+                  setCode(event.target.value); setDetails({}); setFiles({}); setFileErrors({}); setPreview(null); setAttempted(false)
                 }}>
                   <option value="">Select type of leave…</option>
                   {policy.types.map(item => <option key={item.code} value={item.code}>{item.label}</option>)}
@@ -366,12 +534,12 @@ function FileLeaveModal({ policy, user, canFileForOthers, onClose, onFiled }) {
                 <div className="leave-dates">
                   <div className="form-group">
                     <label htmlFor="leave-start">From *</label>
-                    <input id="leave-start" type="date" value={dates.start_date}
+                    <input id="leave-start" type="date" value={dates.start_date} aria-invalid={dateInvalid || undefined}
                       onChange={event => setDates(current => ({ start_date: event.target.value, end_date: current.end_date || event.target.value }))} />
                   </div>
                   <div className="form-group">
                     <label htmlFor="leave-end">To *</label>
-                    <input id="leave-end" type="date" min={dates.start_date || undefined} value={dates.end_date}
+                    <input id="leave-end" type="date" min={dates.start_date || undefined} value={dates.end_date} aria-invalid={dateInvalid || undefined}
                       onChange={event => setDates(current => ({ ...current, end_date: event.target.value }))} />
                   </div>
                 </div>
@@ -401,18 +569,30 @@ function FileLeaveModal({ policy, user, canFileForOthers, onClose, onFiled }) {
                   <div className="form-group" key={document.kind}>
                     <label htmlFor={`leave-file-${document.kind}`}>{document.label}{document.required ? ' *' : ' (optional)'}</label>
                     <input id={`leave-file-${document.kind}`} type="file" accept={FILE_ACCEPT}
+                      aria-invalid={fileErrors[document.kind] ? 'true' : undefined}
+                      aria-describedby={fileErrors[document.kind] ? `leave-file-${document.kind}-error` : undefined}
                       onChange={event => {
                         const file = event.target.files?.[0]
+                        const problem = file ? fileProblem(file) : ''
+                        setFileErrors(current => {
+                          const next = { ...current }
+                          if (problem) next[document.kind] = problem
+                          else delete next[document.kind]
+                          return next
+                        })
                         setFiles(current => {
                           const next = { ...current }
-                          if (file) next[document.kind] = file
+                          if (file && !problem) next[document.kind] = file
                           else delete next[document.kind]
                           return next
                         })
                       }} />
+                    {fileErrors[document.kind] && (
+                      <div id={`leave-file-${document.kind}-error`} role="alert" className="leave-field-error">{fileErrors[document.kind]}</div>
+                    )}
                   </div>
                 ))}
-                <p className="leave-hint">PDF, JPG or PNG, up to 10 MB each.</p>
+                <p className="leave-hint">PDF, JPG or PNG, up to 10 MB each. Documents marked * must be attached before you can submit.</p>
               </section>
             )}
 

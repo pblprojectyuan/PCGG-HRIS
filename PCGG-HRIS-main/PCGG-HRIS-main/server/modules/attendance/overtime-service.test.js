@@ -1,5 +1,7 @@
 const { createOvertimeService } = require('./overtime-service');
 
+const memoFile = { filename: 'abc-memo.pdf', originalname: 'memo.pdf', size: 1234, mimetype: 'application/pdf' };
+
 describe('attendance overtime service', () => {
   let pool;
   let service;
@@ -50,25 +52,89 @@ describe('attendance overtime service', () => {
       .rejects.toMatchObject({ status: 400, message: 'overtime_date is required.' });
     await expect(service.createRequest(user, { emp_id: 'EMP-1', overtime_date: '2026-10-01', reason: 'Work' }))
       .rejects.toMatchObject({ status: 400, message: 'planned_hours is required.' });
-    await expect(service.createRequest(user, { emp_id: 'EMP-1', overtime_date: '2026-10-01', planned_hours: 2, reason: 'Work', compensation_type: 'CTO' }))
+    await expect(service.createRequest(user, { emp_id: 'EMP-1', overtime_date: '2026-10-01', planned_hours: 2, reason: 'Work', compensation_type: 'CTO' }, memoFile))
       .rejects.toMatchObject({ status: 400, message: "compensation_type must be 'Pay'." });
   });
 
   test('creates a pending Pay request and records an audit entry', async () => {
     const resultRow = { id: 9, overtime_id: 'OT000123456789', emp_id: 'EMP-0001', status: 'Pending' };
-    pool.query.mockResolvedValueOnce({ rows: [resultRow] }).mockResolvedValueOnce({ rows: [] });
+    pool.query.mockResolvedValueOnce({ rows: [{ '?column?': 1 }] }).mockResolvedValueOnce({ rows: [resultRow] }).mockResolvedValueOnce({ rows: [] });
     const dateNow = jest.spyOn(Date, 'now').mockReturnValue(123456789);
 
     const result = await service.createRequest({ emp_id: 'EMP-0001', role: 'Regular Employee' }, {
       emp_id: 'EMP-0001', overtime_date: '2026-10-01', planned_hours: 2, reason: 'Urgent work',
-    });
+    }, memoFile);
 
-    expect(result).toEqual(resultRow);
-    expect(pool.query.mock.calls[0][1]).toEqual([
+    expect(result).toEqual({ ...resultRow, memo: null });
+    expect(pool.query.mock.calls[0][1]).toEqual(['EMP-0001', '2026-10-01']);
+    const params = pool.query.mock.calls[1][1];
+    expect(params.slice(0, 10)).toEqual([
       'OT000123456789', 'EMP-0001', '2026-10-01', 2, 'Urgent work', null, 'Pay', null, 'EMP-0001', 'Regular Employee',
     ]);
-    expect(pool.query.mock.calls[1][1][1]).toBe('OVERTIME_SUBMITTED');
+    expect(JSON.parse(params[10])).toMatchObject({
+      stored_name: 'abc-memo.pdf', original_name: 'memo.pdf', size: 1234, mime: 'application/pdf', uploaded_by: 'EMP-0001',
+    });
+    expect(pool.query.mock.calls[2][1][1]).toBe('OVERTIME_SUBMITTED');
     dateNow.mockRestore();
+  });
+
+  test('rejects filing for a date with no attendance time-in', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [] });
+    await expect(service.createRequest({ emp_id: 'EMP-1', role: 'Regular Employee' },
+      { emp_id: 'EMP-1', overtime_date: '2026-10-01', planned_hours: 2, reason: 'Work' }, memoFile))
+      .rejects.toMatchObject({ status: 400, message: expect.stringContaining('No attendance record was found') });
+    const [sql, params] = pool.query.mock.calls[0];
+    expect(sql).toContain('FROM attendance');
+    expect(sql).toContain('time_in IS NOT NULL');
+    expect(sql).toContain('archived_at IS NULL');
+    expect(params).toEqual(['EMP-1', '2026-10-01']);
+    expect(pool.query).toHaveBeenCalledTimes(1);
+  });
+
+  test('requires a supporting memo before filing', async () => {
+    const user = { emp_id: 'EMP-1', role: 'Regular Employee' };
+    await expect(service.createRequest(user, { emp_id: 'EMP-1', overtime_date: '2026-10-01', planned_hours: 2, reason: 'Work' }))
+      .rejects.toMatchObject({ status: 400, message: 'Attach the memo that supports this overtime request.' });
+    expect(pool.query).not.toHaveBeenCalled();
+  });
+
+  test('lists requests with memo metadata but never the stored file name', async () => {
+    pool.query.mockResolvedValue({ rows: [{ id: 1, emp_id: 'EMP-1', status: 'Pending',
+      memo_attachment: { stored_name: 'secret-on-disk.pdf', original_name: 'memo.pdf', size: 10, mime: 'application/pdf' } }] });
+    const rows = await service.listRequests({ emp_id: 'EMP-1', role: 'Regular Employee' });
+    expect(rows[0].memo).toMatchObject({ original_name: 'memo.pdf', size: 10 });
+    expect(JSON.stringify(rows)).not.toContain('secret-on-disk');
+    expect(rows[0].memo_attachment).toBeUndefined();
+  });
+
+  describe('memo access', () => {
+    const attachment = { stored_name: 'x.pdf', original_name: 'memo.pdf' };
+    const row = { emp_id: 'EMP-1', filed_by: 'EMP-1', department: 'Finance', memo_attachment: attachment };
+
+    test.each([
+      [{ emp_id: 'EMP-1', role: 'Regular Employee' }],
+      [{ emp_id: 'HR-1', role: 'HR Administrator' }],
+      [{ emp_id: 'SUP-1', role: 'Department Supervisor', department: 'Finance' }],
+    ])('allows %j', async user => {
+      pool.query.mockResolvedValue({ rows: [row] });
+      await expect(service.getMemo(user, 5)).resolves.toBe(attachment);
+      expect(pool.query.mock.calls[0][1]).toEqual([5]);
+    });
+
+    test.each([
+      [{ emp_id: 'EMP-2', role: 'Regular Employee' }],
+      [{ emp_id: 'SUP-2', role: 'Department Supervisor', department: 'Legal' }],
+      [{ emp_id: 'PAY-1', role: 'Payroll Officer' }],
+    ])('hides the memo from %j', async user => {
+      pool.query.mockResolvedValue({ rows: [row] });
+      await expect(service.getMemo(user, 5)).rejects.toMatchObject({ status: 404 });
+    });
+
+    test('reports a legacy request without a memo', async () => {
+      pool.query.mockResolvedValue({ rows: [{ ...row, memo_attachment: null }] });
+      await expect(service.getMemo({ emp_id: 'EMP-1', role: 'Regular Employee' }, 5))
+        .rejects.toMatchObject({ status: 404, message: 'This overtime request has no memo attached.' });
+    });
   });
 
   test('limits planned hours for new requests to a positive maximum of three', async () => {
@@ -79,9 +145,9 @@ describe('attendance overtime service', () => {
         .rejects.toMatchObject({ status: 400, message: 'Planned hours must be greater than zero and cannot exceed 3 hours.' });
     }
     expect(pool.query).not.toHaveBeenCalled();
-    pool.query.mockResolvedValueOnce({ rows: [{ id: 1 }] }).mockResolvedValueOnce({ rows: [] });
-    await expect(service.createRequest(user, { ...data, planned_hours: 3 })).resolves.toEqual({ id: 1 });
-    expect(pool.query.mock.calls[0][1][3]).toBe(3);
+    pool.query.mockResolvedValueOnce({ rows: [{ '?column?': 1 }] }).mockResolvedValueOnce({ rows: [{ id: 1 }] }).mockResolvedValueOnce({ rows: [] });
+    await expect(service.createRequest(user, { ...data, planned_hours: 3 }, memoFile)).resolves.toEqual({ id: 1, memo: null });
+    expect(pool.query.mock.calls[1][1][3]).toBe(3);
   });
 
   test('lists approved unpaid Pay requests for payroll', async () => {
@@ -101,7 +167,7 @@ describe('attendance overtime service', () => {
 
     const result = await service.reviewRequest('1', { emp_id: 'HR-1', role: 'HR Administrator' }, { status: 'Approved', remarks: 'Approved', actual_hours: 3 });
 
-    expect(result).toEqual({ id: 1, status: 'Approved' });
+    expect(result).toMatchObject({ id: 1, status: 'Approved' });
     expect(pool.query.mock.calls[1][1]).toEqual(['1', 'Approved', 'HR-1', 'Approved', 3]);
     expect(pool.query.mock.calls[2][1][1]).toBe('OVERTIME_APPROVED');
   });
@@ -142,7 +208,7 @@ describe('attendance overtime service', () => {
       .mockResolvedValueOnce({ rows: [updated] })
       .mockResolvedValueOnce({ rows: [] });
 
-    await expect(service.recordActualHours('1', { emp_id: 'HR-1', role: 'HR Administrator' }, 3)).resolves.toEqual(updated);
+    await expect(service.recordActualHours('1', { emp_id: 'HR-1', role: 'HR Administrator' }, 3)).resolves.toMatchObject(updated);
 
     expect(pool.query.mock.calls[1][1]).toEqual(['1', 3]);
     expect(pool.query.mock.calls[1][0]).toContain('is_paid = FALSE');

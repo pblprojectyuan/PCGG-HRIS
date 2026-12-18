@@ -123,6 +123,8 @@ const STARTUP_MIGRATIONS = [
   'link-pds-records-to-employees.sql',
   'remove-obsolete-model-tables.sql',
   'add-leave-applications.sql',       // CS Form 6 leave filing/approval + VL/SL credit ledger
+  'add-overtime-memo.sql',            // supporting memo attachment on overtime filings
+  'add-attendance-statuses.sql',      // managed attendance status list (DTR remarks)
 ];
 
 async function runStartupMigrations() {

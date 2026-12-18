@@ -187,3 +187,115 @@
 .leave-credits td:first-child {
   text-align: left;
 }
+
+/* Actions column: four fixed slots (Print form, Documents, Review, Cancel) so buttons line up in
+   columns on every row, all the same height, never wrapping. */
+.leave-actions {
+  display: grid;
+  grid-template-columns: 88px 124px 76px 76px;
+  gap: 8px;
+  align-items: center;
+  justify-content: start;
+}
+
+.leave-actions .btn {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 8px;
+  white-space: nowrap;
+  justify-content: center;
+}
+
+/* Cancel is a destructive action: outlined, so it does not shout louder than Review. */
+.leave-actions .leave-cancel {
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+}
+
+.leave-actions .leave-cancel:hover {
+  background: var(--danger-bg, rgba(220, 38, 38, 0.08));
+}
+
+@media (max-width: 720px) {
+  .leave-actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .leave-actions .btn {
+    width: auto;
+    min-width: 76px;
+  }
+
+  .leave-actions-empty {
+    display: none;
+  }
+}
+
+/* Section cards on the Leave page (credit history, entitlements): one header pattern. */
+.leave-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+}
+
+.leave-card-header h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.leave-card-note {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.leave-card-body {
+  padding: 0 20px 16px;
+}
+
+.leave-card-message {
+  margin: 0;
+  padding: 0 20px 20px;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.leave-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.leave-filter select {
+  width: auto;
+  min-width: 150px;
+  height: 36px;
+  padding: 0 32px 0 12px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.leave-card-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 20px 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.leave-field-error {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--danger);
+}

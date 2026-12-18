@@ -66,6 +66,114 @@ function parseTime(raw) {
   return null;
 }
 
+// ── Employee matching ───────────────────────────────────────────────────────
+
+/** Case, accent, punctuation and spacing insensitive form of a name. */
+function normalizeName(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[.,]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Biometric IDs are whole numbers. Accepts what spreadsheets produce for the same
+ * number (15, "15", " 015 ", "15.0") and returns an integer, or null if the value
+ * is not a whole number.
+ */
+function parseBiometricId(value) {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  if (!/^\d+(\.0+)?$/.test(text)) return null;
+  const number = Number(text.replace(/\.0+$/, ''));
+  return Number.isSafeInteger(number) ? number : null;
+}
+
+function addToIndex(index, key, empId) {
+  if (!key) return;
+  const list = index.get(key) || [];
+  if (!list.includes(empId)) list.push(empId);
+  index.set(key, list);
+}
+
+/**
+ * Matches import rows to employees.
+ *   1. Biometric ID: the identical number in employees.biometric_id.
+ *   2. Name: "First Last" or "Last, First" (case/accent/punctuation insensitive);
+ *      a single word matches only if exactly one employee has that first name.
+ * A row with an ID that is not in the system but a name that is will match by name.
+ * Nothing is ever guessed: duplicates and ambiguous names are reported with the
+ * employees involved instead of silently picking one.
+ */
+function createEmployeeMatcher(employees) {
+  const byBiometricId = new Map();
+  const byFullName = new Map();
+  const byFirstName = new Map();
+  for (const employee of employees) {
+    const id = parseBiometricId(employee.biometric_id);
+    if (id !== null) addToIndex(byBiometricId, id, employee.emp_id);
+    addToIndex(byFullName, normalizeName(`${employee.first_name} ${employee.last_name}`), employee.emp_id);
+    addToIndex(byFullName, normalizeName(`${employee.last_name} ${employee.first_name}`), employee.emp_id);
+    addToIndex(byFirstName, normalizeName(employee.first_name), employee.emp_id);
+  }
+
+  function matchName(name) {
+    const key = normalizeName(name);
+    if (!key) return { none: true };
+    let candidates = byFullName.get(key) || [];
+    if (!candidates.length && !key.includes(' ')) candidates = byFirstName.get(key) || [];
+    if (candidates.length === 1) return { empId: candidates[0] };
+    if (candidates.length > 1) return { ambiguous: candidates };
+    return { none: true };
+  }
+
+  return function resolve({ deviceId, name }) {
+    const rawId = String(deviceId ?? '').trim();
+    const rawName = String(name ?? '').trim();
+    let idProblem = null;
+
+    if (rawId) {
+      const id = parseBiometricId(rawId);
+      if (id === null) {
+        idProblem = `Biometric ID "${rawId}" is not a whole number`;
+      } else {
+        const candidates = byBiometricId.get(id) || [];
+        if (candidates.length === 1) return { empId: candidates[0], matchedBy: 'biometric_id' };
+        if (candidates.length > 1) {
+          return {
+            error: `Biometric ID ${id} is assigned to more than one employee (${candidates.join(', ')}) — fix the Biometric IDs in the Employee Profiles`,
+          };
+        }
+        idProblem = `Biometric ID ${id} was not found`;
+      }
+    }
+
+    if (rawName) {
+      const found = matchName(rawName);
+      if (found.empId) return { empId: found.empId, matchedBy: 'name' };
+      if (found.ambiguous) {
+        return {
+          error: `${idProblem ? `${idProblem} and name` : 'Name'} "${rawName}" matches more than one employee (${found.ambiguous.join(', ')}) — use the Biometric ID instead`,
+        };
+      }
+      return {
+        error: rawId
+          ? `No employee match for Biometric ID ${rawId} or name "${rawName}" — set the Biometric ID in the Employee Profile`
+          : `No employee match for name "${rawName}" — check the spelling or set the employee's Biometric ID`,
+      };
+    }
+
+    return {
+      error: idProblem === null || idProblem.endsWith('not found')
+        ? `No employee match for Biometric ID ${rawId} — set the Biometric ID in the Employee Profile`
+        : `${idProblem} — no name was given to match by instead`,
+    };
+  };
+}
+
 /**
  * Determine attendance status using the flexi-time rule:
  *   - No clock-in → Absent
@@ -81,7 +189,9 @@ function createImportError(message, payload = {}) {
   return error;
 }
 
-function createBiometricImportService(pool, xlsx) {
+function createBiometricImportService(pool, xlsx, options = {}) {
+  const today = () => (options.today ? options.today() : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }));
+
   async function importBuffer(buffer, performedBy, fileName) {
     // ── 1. Parse the Excel file ──────────────────────────────────────────
     const workbook = xlsx.read(buffer, { type: 'buffer', cellDates: false });
@@ -109,36 +219,13 @@ function createBiometricImportService(pool, xlsx) {
       }
     }
 
-    // ── 3. Load all employees for name→emp_id mapping ───────────────────
+    // ── 3. Load active employees and build the matcher ───────────────────
     const empResult = await pool.query(
       `SELECT emp_id, first_name, last_name, biometric_id, status
        FROM employees
        WHERE status = 'Active'`
     );
-
-    // Build lookup maps — priority: biometric_id > full name > first name
-    const byBiometricId = {};  // device numeric ID → emp_id  (most reliable)
-    const byFullName = {};  // "firstname lastname" lowercase → emp_id
-    const byLastFirst = {};  // "lastname firstname" lowercase → emp_id (some devices store reversed)
-    const byFirstName = {};  // lowercase first name → emp_id (last match wins — least reliable)
-
-    empResult.rows.forEach(e => {
-      if (e.biometric_id) {
-        byBiometricId[String(e.biometric_id).trim()] = e.emp_id;
-      }
-      const full = `${e.first_name} ${e.last_name}`.toLowerCase().trim();
-      const reversed = `${e.last_name} ${e.first_name}`.toLowerCase().trim();
-      byFullName[full] = e.emp_id;
-      byLastFirst[reversed] = e.emp_id;
-      const fn = e.first_name.toLowerCase().trim();
-      // First name only — only use if no collision
-      if (!byFirstName[fn]) {
-        byFirstName[fn] = e.emp_id;
-      } else {
-        // Mark as ambiguous — two employees share this first name
-        byFirstName[fn] = '__AMBIGUOUS__';
-      }
-    });
+    const resolveEmployee = createEmployeeMatcher(empResult.rows);
 
     // ── 4. Parse rows ────────────────────────────────────────────────────
     const parsed = [];
@@ -164,27 +251,24 @@ function createBiometricImportService(pool, xlsx) {
       const date = parseDate(rawDate, xlsx);
       if (!date) { skipped.push({ row: i + 1, reason: `Unparseable date: ${rawDate}` }); continue; }
 
-      // Resolve emp_id — priority order:
-      // 1. Biometric device ID (most reliable — unique number assigned by device)
-      // 2. Full name "First Last" match
-      // 3. Full name "Last First" match (some devices store reversed)
-      // 4. First name only (only if unambiguous — no two employees share it)
-      const nameKey = firstName.toLowerCase().trim();
-      const empId = byBiometricId[deviceId]
-        || byFullName[nameKey]
-        || byLastFirst[nameKey]
-        || (byFirstName[nameKey] !== '__AMBIGUOUS__' ? byFirstName[nameKey] : null);
+      if (date > today()) { skipped.push({ row: i + 1, reason: `Date ${date} is in the future` }); continue; }
 
-      if (!empId) {
-        unmapped.add(firstName ? `${firstName} (device ID: ${deviceId})` : `Device ID: ${deviceId}`);
-        skipped.push({ row: i + 1, reason: `No employee match for "${firstName || deviceId}" — set Biometric ID in Employee Profile` });
+      const match = resolveEmployee({ deviceId, name: firstName });
+      if (match.error) {
+        unmapped.add(firstName && deviceId ? `${firstName} (device ID: ${deviceId})` : firstName || `Device ID: ${deviceId}`);
+        skipped.push({ row: i + 1, reason: match.error });
         continue;
       }
 
       const timeIn = parseTime(rawTimeIn);
       const timeOut = parseTime(rawTimeOut);
+      const isBlank = value => value === '' || value === null || value === undefined;
+      if (!isBlank(rawTimeIn) && timeIn === null) { skipped.push({ row: i + 1, reason: `Unreadable clock-in time: ${rawTimeIn}` }); continue; }
+      if (!isBlank(rawTimeOut) && timeOut === null) { skipped.push({ row: i + 1, reason: `Unreadable clock-out time: ${rawTimeOut}` }); continue; }
+      if (timeOut && !timeIn) { skipped.push({ row: i + 1, reason: 'Clock-out without a clock-in' }); continue; }
+      if (timeIn && timeOut && timeOut < timeIn) { skipped.push({ row: i + 1, reason: `Clock-out ${timeOut} is before clock-in ${timeIn}` }); continue; }
       const status = determineStatus(timeIn);
-      parsed.push({ empId, date, timeIn, timeOut, status });
+      parsed.push({ empId: match.empId, matchedBy: match.matchedBy, date, timeIn, timeOut, status });
     }
 
     if (parsed.length === 0) {
@@ -250,6 +334,8 @@ function createBiometricImportService(pool, xlsx) {
         skipped: skipped.length,
         errors: errors.length,
         unmapped: [...unmapped],
+        matched_by_biometric_id: parsed.filter(rec => rec.matchedBy === 'biometric_id').length,
+        matched_by_name: parsed.filter(rec => rec.matchedBy === 'name').length,
       },
       skipped,
       errors,
@@ -280,5 +366,8 @@ module.exports = {
   parseDate,
   parseTime,
   determineStatus,
+  normalizeName,
+  parseBiometricId,
+  createEmployeeMatcher,
   createBiometricImportService,
 };

@@ -30,6 +30,16 @@ describe('payroll input calculation functions', () => {
     })
   })
 
+  test('a Work From Home day on a holiday counts as a holiday worked and is not absent', () => {
+    const result = calculateAttendanceSummary(22000, [
+      { date: '2026-10-01', time_in: '08:00', time_out: '17:00', status: 'Work From Home' },
+    ], null, {
+      '2026-10-01': { holiday_type: 'Special Non-Working Holiday', holiday_name: 'Test Day' },
+    })
+    expect(result.absentDays).toBe(0)
+    expect(result.holidayDaysWorked).toHaveLength(1)
+  })
+
   test('calculates attendance and LWOP deduction amounts', () => {
     expect(calculateAttendanceDeductions(22000, 60, 30, 1.5)).toEqual({
       lateDeduction: 125,
