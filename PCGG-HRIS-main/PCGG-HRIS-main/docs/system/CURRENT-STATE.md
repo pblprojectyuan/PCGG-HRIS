@@ -83,6 +83,22 @@ describe only THIS checkout. Keep it updated as state changes.
   retired simulation fixture/observation tables. Employee, attendance, payroll
   and CrossChex data are unaffected.
 
+## QMODSIM test analytics
+
+- Workforce Analytics includes a separate, HR/Super Administrator-only QMODSIM
+  panel directly below the predictive retirement forecast. It combines the
+  versioned `qmodsim_test_scenarios` fixture with bounded attendance aggregates,
+  active headcount, and seeded model observations. It runs all seven QMODSIM
+  models; M4 risk scenarios and M6 biometric entropy/ROC use generated
+  synthetic samples and illustrative assumptions. The panel does not modify
+  employee, attendance, payroll, or biometric records and does not load
+  biometric templates or scanner samples.
+- `docs/qmodsim/QMODSIM-ANALYTICS.md` documents the local Python setup, pinned model
+  dependencies, container packaging, bounded model runner and test-data
+  restrictions. The canonical QMODSIM package remains at the repository root;
+  Docker, Compose and Render build from that root so the backend and models are
+  packaged together.
+
 ## Employee updates and temporary retirements
 
 - Live updates reconnect automatically after an outage without reloading the
@@ -289,14 +305,18 @@ describe only THIS checkout. Keep it updated as state changes.
   proof and the due date there. The header now has a notification bell (2026-12-19); there is no
   page-wide reminder. HR and Super Administrators can filter overdue records in
   the incomplete PDS certification proof table on Workforce Updates.
+
+  proof and the due date there. There is no header notification link or
+  page-wide reminder. HR and Super Administrators retain a separate overdue
+  follow-up panel on Updates and Document Repository.
 - Missing/complete follows the existing per-entry proof rules in all four
   repository sections, including the existing empty-section proof requirement.
   An unrelated file, outdated key, archived file or missing private file does
   not fulfill an entry. This adds no new mandatory-field validation or HR
   certification of the whole PDS; the existing PDS sanitizer is unchanged.
-- The Workforce Updates proof table includes incomplete and overdue active
-  employees, with a status filter. It does not inflate approval queue totals.
-  Other roles cannot retrieve other employees' overdue details.
+- HR and Super Administrator Updates and Document Repository display a separate,
+  paginated overdue list for active employees. It does not inflate approval
+  queue totals. Other roles cannot retrieve other employees' overdue details.
 - Reads, logins, edits and late uploads never reset the deadline. New or archived
   proof requirements use the original account deadline. Late uploads remain
   allowed, and accounts are never blocked for an overdue requirement.

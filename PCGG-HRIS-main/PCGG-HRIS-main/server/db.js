@@ -135,6 +135,8 @@ const STARTUP_MIGRATIONS = [
   'add-document-folders-education-ids-archives.sql', // 201-file folders 5-9: education, government IDs, leave/overtime/other archives
   'add-foreign-key-indexes.sql',      // join-path FK indexes (audit 2026-12-19 D-03)
   'add-hr-record-archive-columns.sql', // cases/licences/SALN/announcements archive instead of DELETE (S-10)
+  'add-qmodsim-test-scenario.sql',
+  'add-qmodsim-observations.sql',
 ];
 
 // With split database roles (MIGRATION_DATABASE_URL), the app role has no DELETE

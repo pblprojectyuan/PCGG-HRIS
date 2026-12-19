@@ -11,6 +11,9 @@
 **/database
 **/uploads/**
 **/__pycache__
+qmodsim/docs
+qmodsim/tests
+qmodsim/qmodsim_output
 PCGG-HRIS-main/PCGG-HRIS-main/docs
 PCGG-HRIS-main/PCGG-HRIS-main/scripts
 PCGG-HRIS-main/PCGG-HRIS-main/server/seed*.js

@@ -23,6 +23,15 @@ vi.mock('../context/DataContext', () => ({ useData: () => data }))
 vi.mock('../components/PageGuide', () => ({ default: () => null }))
 vi.mock('../components/PdsComplianceNotice', () => ({ default: () => <p>PDS dashboard reminder</p> }))
 vi.mock('../components/PdsOverduePanel', () => ({ default: () => <p>Overdue compliance follow-up</p> }))
+vi.mock('./QmodsimCharts', () => ({
+  ArrivalsChart: () => null,
+  AttendanceChart: () => null,
+  BiometricCharts: () => null,
+  BufferChart: () => null,
+  QueueCharts: () => null,
+  RiskCharts: () => null,
+  StrategyCharts: () => null,
+}))
 vi.mock('../utils/api', async importOriginal => ({
   ...await importOriginal(),
   apiGet: vi.fn(),
@@ -69,11 +78,59 @@ beforeEach(() => {
     status: 'Present' }])
   data.getPayrollRecords.mockResolvedValue([payroll])
   data.getPayrollSummary.mockResolvedValue({ draft_count: 1, released_count: 2, released_net_total: 30000, recent: [payroll] })
-  apiGet.mockResolvedValue({
+  apiGet.mockImplementation(url => url === '/dashboard/qmodsim'
+    ? Promise.resolve({
+      scenario: { id: 'pcgg-demo-v2', version: 2, source: 'database_observations' },
+      provenance: { arrivals: 'Synthetic test observations', m6: 'Synthetic embeddings only' },
+      model_inputs: { seed: 20261124 },
+      results: {
+        m1: { expected_arrivals: 10, peak_rate_per_min: 5, service_mean_seconds: 8 },
+        m2: { terminals: 4, capacity: 12, mean_wait_minutes: 0.1, blocking_probability: 0.01 },
+        m3: { stationary_state_share: { 'On-Time': 0.7 } },
+        m4: {
+          iterations: 20000,
+          scenarios: [{
+            name: 'Payroll / DTR tampering',
+            analytic_ale_php: 1515000,
+            estimated_ale_php: 1510000,
+            ale_ci95_php: [1490000, 1530000],
+            var95_php: 4390000,
+            cvar95_php: 6090000,
+            ale_after_controls_php: 682000,
+            rosi: 1.38,
+            loss_exceedance_curve: [{ annual_loss_php: 1000000, probability: 0.6 }],
+          }],
+        },
+        m5: {
+          synthetic_employee_strategy_mix: { Honest: 1 },
+          synthetic_control_strategy_mix: { 'Standard 2D': 1 },
+          illustrative_game_value_php: 0,
+          equilibrium_deviation_gain_php: 0,
+        },
+        m6: {
+          quantised_marginal_entropy_bits: 32,
+          nominal_embedding_entropy_bits: 64,
+          participation_ratio_effective_dim: 12,
+          eer: 0.01,
+          operating_point: { target_fmr: 0.001, fmr: 0.001, fnmr: 0.02 },
+          roc_curve: [{ fmr: 0.01, genuine_accept_rate: 0.98 }],
+          token_entropy_bits_secure: { measured: 128, nominal: 128 },
+          token_entropy_bits_weak: { measured: 24, nominal: 36.5 },
+          probability_success_1000_guesses: 0.63,
+        },
+        m7: {
+          single_unit_chain_availability: 0.99,
+          illustrative_two_unit_chain_availability: 0.999,
+          buffer_hours: 72,
+          buffered_sync_probability: 0.995,
+        },
+      },
+    })
+    : Promise.resolve({
     pending_total: 0,
     queues: ['pass-slips', 'overtime', 'shift-changes', 'dtr-corrections', 'internal-reports', 'administrative-cases', 'licenses'].map(key => ({ key, total: 0, rows: [] })),
     incomplete_proofs: { total: 0, page: 1, per_page: 5, rows: [] },
-  })
+    }))
 })
 afterEach(() => { cleanup(); localStorage.clear(); delete document.documentElement.dataset.theme })
 
@@ -281,7 +338,7 @@ describe('dashboard modules', () => {
     expect(screen.getAllByTestId('pie-chart').length).toBeGreaterThan(0)
     expect(screen.queryByText('Total Headcount')).toBeNull()
     expect(screen.queryByText('Draft Payrolls')).toBeNull()
-    expect(apiGet).not.toHaveBeenCalled()
+    expect(apiGet).toHaveBeenCalledWith('/dashboard/qmodsim')
   })
 
   test('Active Employees reads sensibly before any employees load', async () => {
@@ -407,7 +464,9 @@ describe('dashboard presentation', () => {
     expect(details.classList.contains('workforce-chart')).toBe(true)
     expect(details.querySelectorAll('.retirement-stat')).toHaveLength(2)
     expect(details.contains(region)).toBe(true)
-    expect(retirementCard.parentElement.nextElementSibling).toBe(details)
+    const models = retirementCard.parentElement.nextElementSibling
+    expect(models.getAttribute('aria-label')).toBe('Attendance and biometric predictive models')
+    expect(models.nextElementSibling).toBe(details)
   })
 
   test.each([
