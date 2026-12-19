@@ -1,0 +1,199 @@
+/* Internal Reports (InternalReports.jsx) and the HR review panel
+   (components/InternalReportReview.jsx). Uses the tokens in index.css. */
+
+.ir-page { display: grid; gap: 16px; }
+.ir-page > .page-header { margin-bottom: 0; }
+.ir-page > .alert { margin: 0; }
+
+.ir-muted { color: var(--text-muted); font-size: 13px; line-height: 1.5; margin: 0; }
+
+/* ── Summary strip ─────────────────────────────────────────────── */
+.ir-summary {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 12px;
+}
+
+.ir-summary__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.ir-summary__item--pending { border-left-color: var(--warning); }
+.ir-summary__item--opened  { border-left-color: var(--info, #2563eb); }
+.ir-summary__item--closed  { border-left-color: var(--success); }
+
+.ir-summary__value {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.ir-summary__label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* ── Cards ─────────────────────────────────────────────────────── */
+.ir-card { margin: 0; overflow: hidden; }
+.ir-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 18px 20px 12px;
+}
+.ir-card__head h3 { margin: 0 0 4px; font-size: 16px; }
+.ir-card__head .badge { align-self: center; }
+.ir-card__alert,
+.ir-card__note { margin: 0 20px 12px; }
+
+/* ── Table ─────────────────────────────────────────────────────── */
+.ir-table { width: 100%; table-layout: fixed; }
+.ir-col-date { width: 130px; }
+.ir-col-status { width: 140px; }
+.ir-col-action { width: 96px; }
+.ir-col-person { width: 22%; }
+
+.ir-table td { vertical-align: middle; }
+.ir-title {
+  display: block;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.ir-ref { display: block; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.ir-date { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ir-th-action,
+.ir-td-action { text-align: right; }
+.ir-empty { text-align: center; padding: 40px 16px !important; color: var(--text-muted); }
+
+/* ── Detail & form dialogs ─────────────────────────────────────── */
+.ir-modal { width: min(640px, 94vw); max-width: 640px; }
+.ir-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.ir-detail-title { margin: 0; font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
+
+.ir-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 10px 16px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface2);
+}
+.ir-facts__wide { grid-column: 1 / -1; }
+.ir-facts dt {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.ir-facts dd { margin: 2px 0 0; color: var(--text); overflow-wrap: anywhere; }
+
+.ir-description {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  padding: 2px 2px 0;
+}
+
+.ir-form-note { margin-bottom: 16px; }
+.ir-help { display: block; margin: 0 0 8px; }
+.ir-count { display: block; text-align: right; margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+.ir-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; }
+.ir-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface2);
+  font-size: 13px;
+}
+.ir-chip__id { color: var(--text-muted); font-size: 12px; }
+.ir-chip__remove {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ir-chip__remove:hover { background: var(--border); color: var(--text); }
+.ir-chip__remove:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* ── HR review panel ───────────────────────────────────────────── */
+.ir-review-list { list-style: none; margin: 0; padding: 0 20px 16px; display: grid; gap: 10px; }
+.ir-review-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.ir-review-item--pending { border-left: 4px solid var(--warning); }
+.ir-review-item__meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.ir-review-item__actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.ir-review-empty { padding: 0 20px 20px; }
+
+/* ── Small screens: rows become stacked cards ──────────────────── */
+@media screen and (max-width: 720px) {
+  .ir-table colgroup { display: none; }
+  .ir-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .ir-table, .ir-table tbody, .ir-table tr, .ir-table td { display: block; width: 100%; }
+  .ir-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .ir-table td { padding: 0 !important; border: none !important; }
+  .ir-table td:first-child { grid-column: 1 / -1; }
+  .ir-table .ir-date { color: var(--text-muted); font-size: 12px; }
+  .ir-table .ir-td-action { grid-column: 1 / -1; text-align: left; margin-top: 6px; }
+  .ir-table .ir-empty { grid-column: 1 / -1; }
+  .ir-review-item { grid-template-columns: 1fr; }
+  .ir-review-item__actions { justify-content: flex-start; }
+}
+
+/* ── Print: the list on paper, without controls ────────────────── */
+@media print {
+  .ir-page .page-header .btn,
+  .ir-page .ir-th-action,
+  .ir-page .ir-td-action,
+  .ir-page .ir-col-action,
+  .ir-review-item__actions { display: none !important; }
+  .ir-summary { grid-template-columns: repeat(4, 1fr); }
+  .ir-summary__item, .ir-card, .ir-review-item { break-inside: avoid; box-shadow: none; }
+}

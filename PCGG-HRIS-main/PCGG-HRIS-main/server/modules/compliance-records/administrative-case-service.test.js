@@ -21,10 +21,20 @@ describe('compliance-records administrative case service', () => {
     expect(pool.query.mock.calls[0][0]).toContain('ac.filed_date <= $5');
   });
 
-  test('listCases without filters has no WHERE clause', async () => {
+  test('listCases without filters only hides archived cases', async () => {
     pool.query.mockResolvedValue({ rows: [] });
     await service.listCases();
-    expect(pool.query.mock.calls[0][0]).not.toContain('WHERE');
+    expect(pool.query.mock.calls[0][0]).toContain('WHERE ac.archived_at IS NULL');
+    expect(pool.query.mock.calls[0][1]).toEqual([]);
+  });
+
+  test('deleting a case archives it (records retention); nothing is hard-deleted', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ id: 7 }] });
+    await service.deleteCase({ emp_id: 'HR-1' }, 7);
+    const [sql, params] = pool.query.mock.calls[1];
+    expect(sql).toContain('UPDATE administrative_cases SET archived_at = NOW()');
+    expect(sql).not.toMatch(/DELETE FROM/);
+    expect(params).toEqual([7, 'HR-1']);
   });
 
   test('case reads and writes exclude the reporter and named employees of linked reports', async () => {
@@ -33,7 +43,8 @@ describe('compliance-records administrative case service', () => {
     await expect(service.getCase(7, user)).rejects.toMatchObject({ status: 404 });
     await expect(service.updateCase(user, 7, {})).rejects.toMatchObject({ status: 404 });
     await expect(service.deleteCase(user, 7)).rejects.toMatchObject({ status: 404 });
-    for (const [sql, params] of pool.query.mock.calls.filter(([sql]) => !sql.startsWith('DELETE FROM'))) {
+    // The archive UPDATE runs only after the restriction check above it passed.
+    for (const [sql, params] of pool.query.mock.calls.filter(([sql]) => !sql.includes('SET archived_at'))) {
       expect(sql).toContain('ir.filed_by');
       expect(sql).toContain('ANY(ir.subject_emp_ids)');
       expect(params).toContain('HR-1');

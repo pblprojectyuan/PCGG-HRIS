@@ -12,7 +12,19 @@ const pageMotion = {
   exit: { opacity: 0, transition: { duration: exitDuration(DURATION.enter), ease: EASE_IN } },
 }
 
-const loading = <div className="page-loading" role="status" aria-live="polite">Loading…</div>
+// Skeleton in the page's own shape (title, tiles, panel), shown only if the
+// page chunk takes longer than ~150 ms (styles: motion/motion-controls.css).
+const loading = (
+  <div className="page-loading page-skeleton" role="status" aria-live="polite">
+    <span className="doc-sr-only">Loading…</span>
+    <div className="skeleton page-skeleton__title" />
+    <div className="skeleton page-skeleton__subtitle" />
+    <div className="page-skeleton__row">
+      <div className="skeleton page-skeleton__tile" /><div className="skeleton page-skeleton__tile" /><div className="skeleton page-skeleton__tile" />
+    </div>
+    <div className="skeleton page-skeleton__panel" />
+  </div>
+)
 
 // popLayout measures the outgoing page, so the frame must forward its ref.
 const PageFrame = forwardRef(function PageFrame({ children }, ref) {

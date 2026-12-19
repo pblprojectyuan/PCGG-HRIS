@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { animate, stagger } from 'framer-motion'
 import {
-  DURATION, EASE_IN_OUT, EASE_OUT, POPOVER_SCALE, PRESS_SCALE, STAGGER, STAGGER_LIMIT,
+  DURATION, EASE_IN_OUT, EASE_OUT, POPOVER_SCALE, PRESS_SCALE, PRESS_SQUASH, RELEASE_SPRING, STAGGER, STAGGER_LIMIT,
   offsetFromCenter, prefersReducedMotion, recentPointerOrigin, trackPointerOrigin,
 } from './tokens'
 
@@ -65,11 +65,17 @@ function pulse(element) {
   }, { duration: DURATION.pulse, ease: EASE_OUT })
 }
 
+// Small, frequently used controls get a plain, quick press (frequency of use);
+// regular buttons squash while held and spring back with a little overshoot.
+const SUBTLE_PRESS = '.btn-sm, .close-btn, .hamburger-btn, .sidebar-expand-btn, .action-menu__trigger'
+
 function pressFeedback(root) {
   let pressed = null
   const release = () => {
     if (!pressed) return
-    animate(pressed, { scale: 1 }, { duration: DURATION.dropdown, ease: EASE_OUT })
+    // A new press on the same element interrupts this tween mid-flight.
+    if (pressed.matches(SUBTLE_PRESS)) animate(pressed, { scale: 1 }, { duration: DURATION.dropdown, ease: EASE_OUT })
+    else animate(pressed, { scaleX: 1, scaleY: 1 }, RELEASE_SPRING)
     pressed = null
   }
   const onDown = event => {
@@ -78,7 +84,8 @@ function pressFeedback(root) {
     if (!target || target.disabled || target.getAttribute('aria-disabled') === 'true' || isSkipped(target)) return
     pressed = target
     // Snap to the pressed pose and hold it; nothing tweens while the pointer is down.
-    animate(target, { scale: PRESS_SCALE }, { duration: DURATION.press, ease: EASE_OUT })
+    if (target.matches(SUBTLE_PRESS)) animate(target, { scale: PRESS_SCALE }, { duration: DURATION.press, ease: EASE_OUT })
+    else animate(target, PRESS_SQUASH, { duration: DURATION.press, ease: EASE_OUT })
   }
   root.addEventListener('pointerdown', onDown)
   window.addEventListener('pointerup', release)

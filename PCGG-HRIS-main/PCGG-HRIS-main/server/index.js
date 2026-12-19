@@ -112,13 +112,17 @@ const allowedOriginPatterns = allowedOrigins.map(
   (o) => new RegExp('^' + o.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$')
 );
 
+// Private-network and localhost origins are a development convenience only;
+// in production every allowed origin must be listed in CORS_ORIGINS / APP_URL.
+const allowPrivateNetworkOrigins = process.env.NODE_ENV !== 'production';
+
 app.use(cors({
   origin: function(origin, callback) {
     // Allow requests with no origin (mobile apps, curl, Postman, same-origin SPA)
     if (!origin) return callback(null, true);
-    // Allow any origin on the local network (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
-    // and localhost for development
-    const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/.test(origin);
+    // Development only: any origin on the local network (192.168.x.x, 10.x.x.x,
+    // 172.16-31.x.x) and localhost.
+    const isLocal = allowPrivateNetworkOrigins && /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/.test(origin);
     if (isLocal || allowedOriginPatterns.some((p) => p.test(origin))) return callback(null, true);
     callback(new Error('Not allowed by CORS'));
   },
@@ -132,10 +136,34 @@ app.get('/api/live-updates', requireDatabaseReady, apiLimiter, authenticate, liv
 app.use('/api', requireDatabaseReady, apiLimiter,
   createConcurrencyGate(integerSetting(process.env, 'HTTP_MAX_ACTIVE_REQUESTS', 32, 1, 200)));
 
-// ---- Request Logger (simple, like MySQL general log) ----
+// ---- API responses carry personal data: never store them in any cache ----
+// (nginx adds the same header in the Docker stack; this covers every deploy.)
+app.use('/api', (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
+
+// ---- Request log: one JSON line per request, written when it finishes ----
+// Path only (no query string or body, which can hold search terms or personal
+// data); a request id is echoed back as X-Request-Id for support tracing.
+const { randomUUID } = require('crypto');
 app.use((req, res, next) => {
-  const timestamp = new Date().toLocaleTimeString();
-  console.log(`[${timestamp}] ${req.method} ${req.path}`);
+  const started = process.hrtime.bigint();
+  const requestId = randomUUID();
+  res.set('X-Request-Id', requestId);
+  res.on('finish', () => {
+    console.log(JSON.stringify({
+      ts: new Date().toISOString(),
+      level: res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info',
+      msg: 'request',
+      request_id: requestId,
+      method: req.method,
+      path: req.path,
+      status: res.statusCode,
+      duration_ms: Number((process.hrtime.bigint() - started) / 1000000n),
+      emp_id: req.user?.emp_id,
+    }));
+  });
   next();
 });
 
@@ -189,7 +217,11 @@ const { divisionsRouter, plantillaRouter, subUnitsRouter, organizationRouter } =
 app.use('/api/employees', employeeRoutes);
 app.use('/api/pds-records', pdsRecordRoutes);
 app.use('/api/profile-photo', require('./routes/profile-photo'));
-app.use('/api/attendance/simulation', require('./routes/attendance-simulation'));
+// The attendance simulator is a demo/test tool: off in production unless
+// explicitly enabled (it is Super Administrator-only either way).
+if (process.env.NODE_ENV !== 'production' || process.env.ATTENDANCE_SIMULATION_ENABLED === 'true') {
+  app.use('/api/attendance/simulation', require('./routes/attendance-simulation'));
+}
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/attendance-statuses', require('./routes/attendance-statuses'));
 app.use('/api/payroll', payrollRoutes);
@@ -357,6 +389,35 @@ server.on('close', () => {
   integrationsCrosschex.service.stopPoller();
   rateLimits.close();
 });
+
+// ---- Graceful shutdown (docker stop / Render restart / Ctrl+C) ----
+// Stop taking new connections, let in-flight requests finish, then close the
+// database pool. The 'close' handler above stops the background workers.
+// Forced exit after 25 s stays inside compose's 30 s stop_grace_period.
+let shuttingDown = false;
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(JSON.stringify({ ts: new Date().toISOString(), level: 'info', msg: 'shutdown', signal }));
+  const force = setTimeout(() => {
+    console.error(JSON.stringify({ ts: new Date().toISOString(), level: 'error', msg: 'shutdown timed out; forcing exit' }));
+    process.exit(1);
+  }, 25_000);
+  force.unref();
+  server.close(async () => {
+    try {
+      await databasePool.end?.();
+    } catch (err) {
+      console.error('[HRIS] Error closing the database pool:', err.message);
+    } finally {
+      process.exit(0);
+    }
+  });
+  // Idle keep-alive sockets would otherwise hold close() open until they time out.
+  server.closeIdleConnections?.();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
 async function startServer() {
   try {

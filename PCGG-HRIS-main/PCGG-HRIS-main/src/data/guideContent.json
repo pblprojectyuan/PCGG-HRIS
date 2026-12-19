@@ -1022,7 +1022,7 @@
   },
   "department-manager": {
     "title": "Department Management",
-    "purpose": "Create and manage organizational departments for employee grouping and reporting.",
+    "purpose": "Create and manage departments and the divisions / offices under each one. Each department is one row; open it to see its divisions.",
     "workflows": [
       {
         "name": "Adding a Department",
@@ -1039,10 +1039,21 @@
       {
         "name": "Editing a Department",
         "steps": [
-          "Click 'Edit' button on department row",
+          "Open the ⋯ (More actions) menu on the department row",
+          "Choose 'Edit department'",
           "Update name, description, or active status",
           "Click 'Update Department' to save changes",
           "Changes reflect immediately in employee dropdowns"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Working with divisions",
+        "steps": [
+          "Click a department name to show or hide its divisions (or use 'Expand all')",
+          "Each division shows its code, sub units (click the count to list them), and official / deployed head counts",
+          "Click 'Roster' on a division to see who is assigned there",
+          "Use '+ Add division to …' under the list, or 'Add division' in the ⋯ menu, to create one"
         ],
         "requiredRole": "HR Administrator"
       }
@@ -1077,10 +1088,13 @@
     ],
     "notes": [
       {
-        "message": "Deleting a department is only allowed if no employees are assigned to it"
+        "message": "Archiving a department (⋯ menu → Archive department) removes it from lists; its records are kept. It is only allowed if no employees are assigned to it."
       },
       {
         "message": "Department names should follow PCGG organizational structure"
+      },
+      {
+        "message": "Inactive departments are hidden by default; tick 'Show inactive' to see them."
       }
     ]
   },
@@ -2005,6 +2019,65 @@
     "tips": [
       "The bell updates by itself while you are online; if live updates are unavailable it checks again every minute.",
       "Dismissed notifications leave your list but are kept on record."
+    ]
+  },
+  "shift-manager": {
+    "title": "Shift Management",
+    "purpose": "Set up work schedules (shifts), assign employees to them, and check the month at a glance. Attendance, the DTR and payroll use the shift in effect on each day.",
+    "workflows": [
+      {
+        "name": "Creating a shift",
+        "steps": [
+          "Click '+ New shift'",
+          "Enter a name and short code (the code cannot be changed later)",
+          "Choose Fixed (set start and end time) or Flexi-time (clock-in window and required hours)",
+          "Check the preview, which shows the time range and paid hours",
+          "Click 'Create shift'"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Assigning employees",
+        "steps": [
+          "Click 'Assign shift' for one employee, or 'Batch assign' for many",
+          "Pick the shift and the start date; leave the end date blank for an ongoing assignment",
+          "Save. The employee's card count and the summary update right away"
+        ],
+        "requiredRole": "HR Administrator"
+      },
+      {
+        "name": "Finding employees without a shift",
+        "steps": [
+          "The summary shows how many employees use the default 8:00 AM – 5:00 PM schedule",
+          "Click 'Review list' (or 'View list' on the Assignments tab) to see them and assign a shift"
+        ],
+        "requiredRole": "HR Administrator"
+      }
+    ],
+    "features": [
+      {
+        "name": "Shift cards",
+        "description": "Each shift shows its time range, type, paid or required hours, break and how many employees are on it today. Edit is on the card; Deactivate and Archive are in the ⋯ menu."
+      },
+      {
+        "name": "Calendar",
+        "description": "A month view of who is on which shift, grouped by department and coloured by shift."
+      }
+    ],
+    "warnings": [
+      {
+        "type": "important",
+        "message": "A shift cannot be archived while employees are still assigned to it. End or archive their assignments first."
+      },
+      {
+        "type": "info",
+        "message": "Deactivated shifts stay on existing assignments but cannot be assigned to anyone new."
+      }
+    ],
+    "notes": [
+      {
+        "message": "Times are Asia/Manila. A Fixed shift allows a 10-minute grace period before Late; a Flexi-time shift is Late only after its latest clock-in time."
+      }
     ]
   }
 }

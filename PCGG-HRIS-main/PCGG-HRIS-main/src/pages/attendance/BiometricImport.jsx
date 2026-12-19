@@ -255,12 +255,12 @@ export default function BiometricImport() {
                 onDrop={handleDrop}
                 onClick={() => fileInputRef.current?.click()}
                 style={{
-                  border: `2px dashed ${dragOver ? 'var(--primary)' : file ? 'var(--success)' : 'var(--border)'}`,
+                  border: `2px dashed ${dragOver || file ? 'var(--upload-accent)' : 'var(--border)'}`,
                   borderRadius: 8,
                   padding: '32px 24px',
                   textAlign: 'center',
                   cursor: 'pointer',
-                  background: dragOver ? 'var(--primary-bg, #eff6ff)' : file ? 'var(--success-bg)' : 'var(--surface2)',
+                  background: dragOver || file ? 'var(--upload-fill)' : 'var(--surface2)',
                   transition: 'all 0.15s',
                 }}
               >
@@ -271,12 +271,12 @@ export default function BiometricImport() {
                   style={{ display: 'none' }}
                   onChange={e => handleFileSelect(e.target.files[0])}
                 />
-                <div style={{ color: file ? 'var(--success)' : 'var(--text-muted)', marginBottom: 8 }}>
+                <div style={{ color: file ? 'var(--upload-ink)' : 'var(--text-muted)', marginBottom: 8 }}>
                   {file ? <IconCheck /> : <IconUpload />}
                 </div>
                 {file ? (
                   <>
-                    <p style={{ fontWeight: 600, color: 'var(--success)', margin: '0 0 4px' }}>
+                    <p style={{ fontWeight: 600, color: 'var(--upload-ink)', margin: '0 0 4px' }}>
                       <IconFile /> {file.name}
                     </p>
                     <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0 }}>

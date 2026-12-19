@@ -6,7 +6,7 @@ import OvertimeManager from './overtime/OvertimeManager'
 import DTRCorrection from './attendance/DTRCorrection'
 import { apiGet, apiPost } from '../utils/api'
 
-vi.mock('../utils/api', () => ({ apiGet: vi.fn(), apiPost: vi.fn(), apiPut: vi.fn(), apiBlob: vi.fn() }))
+vi.mock('../utils/api', () => { const apiPost = vi.fn(); return { apiGet: vi.fn(), apiPost, apiPut: vi.fn(), apiBlob: vi.fn(), apiUpload: (url, body) => apiPost(url, body) } })
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ user: { emp_id: 'SUPER-1', role: 'Super Administrator' }, isHR: () => true, isSupervisor: () => false }),
 }))

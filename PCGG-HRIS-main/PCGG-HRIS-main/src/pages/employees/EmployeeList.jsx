@@ -36,7 +36,8 @@ function Modal({ onClose, onSave, departments, existingEmails }) {
   useEffect(() => {
     apiGet('/employees/next-id')
       .then(({ emp_id, biometric_id }) => setForm(f => ({ ...f, emp_id, biometric_id })))
-      .catch(() => {})
+      // Suggestion only: the fields stay editable and the server assigns/validates the ID.
+      .catch(err => console.error('Next employee ID suggestion failed:', err))
     Promise.all([
       apiGet('/divisions').catch(() => []),
       apiGet('/sub-units').catch(() => []),

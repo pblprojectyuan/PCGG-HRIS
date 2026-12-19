@@ -1,0 +1,358 @@
+/* ==========================================================================
+   Component motion: checkboxes, radios, sliders, button ripple, loading.
+   Loaded once in main.jsx; behaviour that needs JS is in control-motion.js.
+
+   Rules followed throughout:
+   - Only transform and opacity animate (GPU, 60 fps). Colours/shadows use short
+     transitions only where they cannot be avoided.
+   - Transitions, not keyframes, for state changes, so a second click mid-way
+     simply redirects the motion (interruptible).
+   - Everyday controls stay subtle and quick (frequency of use, 120–260 ms).
+   - prefers-reduced-motion: movement is removed, state changes stay visible.
+   Opt out on any element with data-motion="off".
+   ========================================================================== */
+
+:root {
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-slow: 320ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);          /* slow out: decelerate into place */
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-overshoot: cubic-bezier(0.34, 1.56, 0.64, 1); /* follow-through: pass the mark, settle */
+  --control-size: 18px;
+  --control-accent: var(--primary);
+}
+:root[data-theme="dark"] { --control-accent: var(--accent); }
+
+/* ── Checkboxes & radios ───────────────────────────────────────────────────
+   Squash & stretch: pressing squashes the box (anticipation); releasing lets it
+   spring past full size and settle (follow-through).
+   Exaggeration (tasteful): the tick pops in slightly oversized, then settles.
+   Fitts: an invisible 10px halo enlarges the hit area without moving layout. */
+input[type="checkbox"]:not(.motion-switch-input):not(.doc-sr-only):not([data-motion="off"]),
+input[type="radio"]:not(.doc-sr-only):not([data-motion="off"]) {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: 0 0 var(--control-size);
+  width: var(--control-size) !important;
+  height: var(--control-size) !important;
+  min-width: var(--control-size);
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--text-muted);
+  border-radius: 5px;
+  background: var(--surface);
+  vertical-align: -0.2em;
+  cursor: pointer;
+  box-shadow: none;
+  transition:
+    transform var(--motion-base) var(--ease-overshoot),
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease;
+}
+input[type="radio"]:not(.doc-sr-only):not([data-motion="off"]) { border-radius: 50%; }
+
+/* Fitts's law: bigger target, same footprint. */
+input[type="checkbox"]:not(.motion-switch-input):not(.doc-sr-only):not([data-motion="off"])::after,
+input[type="radio"]:not(.doc-sr-only):not([data-motion="off"])::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
+
+input[type="checkbox"]:not(.motion-switch-input):not(.doc-sr-only):not([data-motion="off"]):hover:not(:disabled),
+input[type="radio"]:not(.doc-sr-only):not([data-motion="off"]):hover:not(:disabled) {
+  border-color: var(--control-accent);
+}
+
+/* Anticipation / squash on press. */
+input[type="checkbox"]:not(.motion-switch-input):not(.doc-sr-only):not([data-motion="off"]):active:not(:disabled),
+input[type="radio"]:not(.doc-sr-only):not([data-motion="off"]):active:not(:disabled) {
+  transform: scale(0.84);
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--ease-out);
+}
+
+input[type="checkbox"]:not(.motion-switch-input):not(.doc-sr-only):not([data-motion="off"]):checked,
+input[type="checkbox"]:not(.motion-switch-input):not(.doc-sr-only):not([data-motion="off"]):indeterminate,
+input[type="radio"]:not(.doc-sr-only):not([data-motion="off"]):checked {
+  border-color: var(--control-accent);
+  background: var(--control-accent);
+}
+input[type="radio"]:not(.doc-sr-only):not([data-motion="off"]):checked { background: var(--surface); }
+
+/* The tick: an L rotated 45°, scaled from nothing with overshoot. */
+input[type="checkbox"]:not(.motion-switch-input):not(.doc-sr-only):not([data-motion="off"])::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: 5px;
+  height: 9px;
+  border: solid #ffffff;
+  border-width: 0 2.2px 2.2px 0;
+  transform: translate(-50%, -50%) rotate(45deg) scale(0);
+  opacity: 0;
+  transition: transform var(--motion-base) var(--ease-overshoot), opacity var(--motion-fast) ease;
+}
+:root[data-theme="dark"] input[type="checkbox"]:not(.motion-switch-input):not(.doc-sr-only):not([data-motion="off"])::before { border-color: #0b1220; }
+input[type="checkbox"]:not(.motion-switch-input):not(.doc-sr-only):not([data-motion="off"]):checked::before {
+  transform: translate(-50%, -50%) rotate(45deg) scale(1);
+  opacity: 1;
+}
+/* Indeterminate: a dash instead of a tick. */
+input[type="checkbox"]:not(.motion-switch-input):not(.doc-sr-only):not([data-motion="off"]):indeterminate::before {
+  top: 50%;
+  width: 9px;
+  height: 0;
+  border-width: 0 0 2.2px 0;
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 1;
+}
+
+/* Radio dot. */
+input[type="radio"]:not(.doc-sr-only):not([data-motion="off"])::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--control-accent);
+  transform: scale(0);
+  transition: transform var(--motion-base) var(--ease-overshoot);
+}
+input[type="radio"]:not(.doc-sr-only):not([data-motion="off"]):checked::before { transform: scale(1); }
+
+input[type="checkbox"]:not(.motion-switch-input):not(.doc-sr-only):not([data-motion="off"]):focus-visible,
+input[type="radio"]:not(.doc-sr-only):not([data-motion="off"]):focus-visible {
+  outline: 2px solid var(--control-accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+input[type="checkbox"]:not(.motion-switch-input):not(.doc-sr-only):not([data-motion="off"]):disabled,
+input[type="radio"]:not(.doc-sr-only):not([data-motion="off"]):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Secondary action: the row/label of a ticked box gently confirms the change. */
+label:has(> input[type="checkbox"]:checked),
+label:has(> input[type="radio"]:checked) { color: var(--text); }
+
+/* ── Range sliders ─────────────────────────────────────────────────────────
+   Slow in/out on the fill, a thumb that grows on hover/drag (Fitts + staging),
+   follow-through when released, and rubber banding past the ends
+   (control-motion.js nudges the track with elastic resistance).
+   --range-fill (0–100%) is kept up to date by control-motion.js. */
+input[type="range"]:not([data-motion="off"]) {
+  --range-fill: 50%;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 28px;                 /* generous hit area, thin visible track */
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  box-shadow: none;
+  touch-action: pan-y;
+  transition: transform var(--motion-slow) var(--ease-overshoot);
+}
+input[type="range"]:not([data-motion="off"]):focus { box-shadow: none; }
+
+input[type="range"]:not([data-motion="off"])::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--control-accent) 0 var(--range-fill), var(--border) var(--range-fill) 100%);
+}
+input[type="range"]:not([data-motion="off"])::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+}
+input[type="range"]:not([data-motion="off"])::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--control-accent);
+}
+
+input[type="range"]:not([data-motion="off"])::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border-radius: 50%;
+  border: 3px solid var(--control-accent);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(7, 31, 59, 0.25);
+  transition: transform var(--motion-base) var(--ease-overshoot), box-shadow var(--motion-base) ease;
+}
+input[type="range"]:not([data-motion="off"])::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 3px solid var(--control-accent);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(7, 31, 59, 0.25);
+  transition: transform var(--motion-base) var(--ease-overshoot), box-shadow var(--motion-base) ease;
+}
+
+input[type="range"]:not([data-motion="off"]):hover::-webkit-slider-thumb { transform: scale(1.12); }
+input[type="range"]:not([data-motion="off"]):hover::-moz-range-thumb { transform: scale(1.12); }
+/* Dragging: thumb grows with a soft halo (secondary action). Releasing springs
+   back through the overshoot curve (follow-through). */
+input[type="range"]:not([data-motion="off"]):active::-webkit-slider-thumb {
+  transform: scale(1.28);
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--control-accent) 18%, transparent);
+}
+input[type="range"]:not([data-motion="off"]):active::-moz-range-thumb {
+  transform: scale(1.28);
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--control-accent) 18%, transparent);
+}
+input[type="range"]:not([data-motion="off"]):focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--control-accent);
+}
+input[type="range"]:not([data-motion="off"]):focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--control-accent);
+}
+/* While stretched past an end the track resists; no transition so it tracks
+   the pointer 1:1 (the class is set by control-motion.js). */
+input[type="range"].is-rubber-banding { transition: none; }
+
+/* ── Buttons ───────────────────────────────────────────────────────────────
+   Press squash/stretch and release overshoot run in MotionEnhancer.jsx.
+   Here: the ripple (secondary action + origin awareness: it starts exactly
+   where the pointer pressed), hover depth, and Fitts-friendly sizes. */
+.btn { min-height: 40px; }
+.btn-sm { min-height: 34px; }
+
+.btn.has-ripple { overflow: hidden; isolation: isolate; }
+.btn-ripple {
+  position: absolute;
+  z-index: -1;
+  left: var(--ripple-x);
+  top: var(--ripple-y);
+  width: var(--ripple-size);
+  height: var(--ripple-size);
+  margin: calc(var(--ripple-size) / -2) 0 0 calc(var(--ripple-size) / -2);
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.18;
+  transform: scale(0);
+  pointer-events: none;
+  animation: btn-ripple 520ms var(--ease-out) forwards;
+}
+@keyframes btn-ripple {
+  to { transform: scale(1); opacity: 0; }
+}
+
+/* Depth on hover (shadow only: transform belongs to the press animation). */
+.btn-primary:not(:disabled):hover,
+.btn-danger:not(:disabled):hover {
+  box-shadow: 0 4px 12px rgba(7, 31, 59, 0.22);
+}
+
+/* Von Restorff: the page's main action is the one that stands out. */
+.page-header .btn-primary {
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12), 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow var(--motion-base) ease;
+}
+.page-header .btn-primary:not(:disabled):hover,
+.page-header .btn-primary:focus-visible {
+  box-shadow: 0 6px 16px rgba(7, 31, 59, 0.25), 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* ── Loading ───────────────────────────────────────────────────────────────
+   Top progress bar (NetworkProgress.jsx): appears only if a request the user
+   started takes longer than the Doherty threshold (~400 ms), creeps toward
+   80% with a decelerating curve while waiting (slow out), then finishes in a
+   quick, satisfying sweep and fades (peak-end). */
+.net-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2000;
+  height: 3px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 240ms ease 120ms;
+}
+.net-progress.is-active { opacity: 1; transition-delay: 0ms; }
+.net-progress__bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #ffffff));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 70%, transparent);
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+}
+.net-progress.is-active .net-progress__bar {
+  transform: scaleX(0.8);
+  transition: transform 6s cubic-bezier(0.1, 0.6, 0.2, 1);
+}
+.net-progress.is-done .net-progress__bar {
+  transform: scaleX(1);
+  transition: transform 180ms var(--ease-out);
+}
+
+/* Skeletons: immediate feedback while a page chunk or list loads. */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--surface2);
+}
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent);
+  animation: skeleton-sweep 1.3s ease-in-out infinite;
+}
+@keyframes skeleton-sweep { to { transform: translateX(100%); } }
+
+.page-skeleton { display: grid; gap: 16px; padding: 4px 0; }
+.page-skeleton__title { height: 28px; width: min(320px, 60%); }
+.page-skeleton__subtitle { height: 14px; width: min(420px, 75%); }
+.page-skeleton__row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.page-skeleton__tile { height: 76px; border-radius: var(--radius); }
+.page-skeleton__panel { height: 240px; border-radius: var(--radius); }
+/* Staggered: the placeholders appear top to bottom, not all at once. */
+.page-skeleton > * { opacity: 0; animation: skeleton-in 260ms var(--ease-out) forwards; }
+.page-skeleton > :nth-child(2) { animation-delay: 40ms; }
+.page-skeleton > :nth-child(3) { animation-delay: 80ms; }
+.page-skeleton > :nth-child(4) { animation-delay: 120ms; }
+/* Don't flash a skeleton for chunks that load almost instantly. */
+.page-skeleton { animation: skeleton-wait 0s linear 150ms both; visibility: hidden; }
+@keyframes skeleton-wait { to { visibility: visible; } }
+@keyframes skeleton-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* ── Layout staging ────────────────────────────────────────────────────────
+   The field being edited is the one that stands out: its label takes the
+   accent colour while the rest of the form stays quiet. */
+.form-group:focus-within > label { color: var(--primary); transition: color var(--motion-fast) ease; }
+:root[data-theme="dark"] .form-group:focus-within > label { color: var(--accent); }
+
+/* ── Reduced motion ─────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="checkbox"]::before,
+  input[type="radio"]::before,
+  input[type="range"],
+  input[type="range"]::-webkit-slider-thumb,
+  input[type="range"]::-moz-range-thumb { transition: none !important; transform: none; }
+  input[type="checkbox"]:checked::before { transform: translate(-50%, -50%) rotate(45deg) !important; }
+  input[type="checkbox"]:indeterminate::before { transform: translate(-50%, -50%) !important; }
+  input[type="radio"]:checked::before { transform: none !important; }
+  input[type="radio"]:not(:checked)::before { transform: scale(0) !important; }
+  .btn-ripple { display: none; }
+  .skeleton::after { animation: none; }
+  .page-skeleton > * { animation: none; opacity: 1; }
+  .net-progress.is-active .net-progress__bar { transition: none; transform: scaleX(0.8); }
+}
+
+/* The page already has padding; the skeleton sits where the page will. */
+.page-loading.page-skeleton { padding: 0; }

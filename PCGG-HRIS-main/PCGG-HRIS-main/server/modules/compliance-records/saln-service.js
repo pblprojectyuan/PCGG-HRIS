@@ -22,7 +22,8 @@ function createSalnService(pool) {
   async function listRecords(user, filters = {}) {
     const { emp_id, year, status } = filters;
 
-    const conditions = [];
+    // Archived records are kept for retention but never listed.
+    const conditions = ['sr.archived_at IS NULL'];
     const params = [];
 
     if (emp_id) {
@@ -110,7 +111,7 @@ function createSalnService(pool) {
          e.last_name
        FROM saln_records sr
        JOIN employees e ON e.emp_id = sr.emp_id
-       WHERE sr.id = $1`,
+       WHERE sr.id = $1 AND sr.archived_at IS NULL`,
       [id]
     );
 
@@ -223,7 +224,7 @@ function createSalnService(pool) {
     } = data;
 
     const oldResult = await pool.query(
-      'SELECT * FROM saln_records WHERE id = $1',
+      'SELECT * FROM saln_records WHERE id = $1 AND archived_at IS NULL',
       [id]
     );
 
@@ -267,7 +268,7 @@ function createSalnService(pool) {
            reviewed_by              = CASE WHEN $10 IN ('Approved', 'Rejected') THEN $12 ELSE reviewed_by END,
            reviewed_date            = CASE WHEN $10 IN ('Approved', 'Rejected') THEN CURRENT_DATE ELSE reviewed_date END,
            updated_at               = NOW()
-       WHERE id = $1
+       WHERE id = $1 AND archived_at IS NULL
        RETURNING *`,
       [
         id,
@@ -305,10 +306,12 @@ function createSalnService(pool) {
   }
 
   // NOTE: hard delete preserved from the original route (out of scope to convert)
+  // "Delete" archives the record (records retention): kept, but no longer read.
   async function deleteRecord(user, id) {
     const result = await pool.query(
-      'DELETE FROM saln_records WHERE id = $1 RETURNING *',
-      [id]
+      `UPDATE saln_records SET archived_at = NOW(), archived_by = $2
+       WHERE id = $1 AND archived_at IS NULL RETURNING *`,
+      [id, user?.emp_id || null]
     );
 
     if (result.rows.length === 0) {

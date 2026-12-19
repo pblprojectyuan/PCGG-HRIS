@@ -210,6 +210,12 @@ describe('dashboard modules', () => {
     expect(document.body.style.overflow).toBe('hidden')
     expect(within(panel).getByText('Inactive Person')).toBeTruthy()
     expect(within(panel).getByRole('table').querySelectorAll('tbody tr')).toHaveLength(3)
+    // Status pills narrow the list; the footer says how many are shown.
+    fireEvent.click(within(panel).getByRole('button', { name: /^Active/ }))
+    expect(within(panel).getByRole('table').querySelectorAll('tbody tr')).toHaveLength(2)
+    expect(within(panel).getByText('Showing 2 of 3')).toBeTruthy()
+    fireEvent.click(within(panel).getByRole('button', { name: /^All/ }))
+    expect(within(panel).getByRole('link', { name: /Open Employee List/ }).getAttribute('href')).toBe('/employees')
     fireEvent.mouseLeave(total.parentElement)
     expect(screen.getByRole('dialog')).toBe(panel)
     fireEvent.click(within(panel).getByRole('button', { name: 'Close Total Headcount details' }))

@@ -3,7 +3,7 @@
  * signed-in account (req.user.emp_id); no route takes a recipient id.
  *
  * GET  /api/notifications                  — My notifications (page, per_page, status, category, priority) + unread_count
- * GET  /api/notifications/unread-count     — Badge count
+ * GET  /api/notifications/unread-count     — Badge count + unread counts per module (sidebar dots)
  * PUT  /api/notifications/read-all         — Mark all (optionally one category) as read
  * PUT  /api/notifications/:id/read         — Mark one as read
  * PUT  /api/notifications/:id/unread       — Mark one as unread
@@ -27,7 +27,10 @@ function sendError(res, err, label) {
 
 router.get('/unread-count', authenticate, async (req, res) => {
   try {
-    res.json({ unread_count: await notificationService.unreadCount(req.user) });
+    res.json({
+      unread_count: await notificationService.unreadCount(req.user),
+      unread_modules: await notificationService.unreadModules(req.user),
+    });
   } catch (err) { sendError(res, err, 'GET /notifications/unread-count'); }
 });
 

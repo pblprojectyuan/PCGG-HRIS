@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { apiGet, apiPost } from '../../utils/api'
 import { useModal } from '../../components/AppModals'
 import DivisionRosterModal from './DivisionRosterModal'
+import SubmitButton from '../../components/SubmitButton'
 import useReconnectVersion from '../../hooks/useReconnectVersion'
 import './Organization.css'
 
@@ -59,9 +60,7 @@ export function AddDivisionModal({ department, onClose, onSuccess }) {
           </div>
           <div className="modal-footer">
             <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={loading || !formData.name}>
-              {loading ? 'Saving...' : 'Create Division'}
-            </button>
+            <SubmitButton loading={loading} disabled={!formData.name} loadingLabel="Creating division">Create Division</SubmitButton>
           </div>
         </form>
       </div>
@@ -122,12 +121,12 @@ export default function OrgStructure() {
         return (
           <div className="card" key={dept.id} style={{ marginBottom:16 }}>
             <div className="card-header">
-              <h3>{dept.name}</h3>
+              <h3>{dept.name} {dept.code && <span className="org-code org-code--inline">{dept.code}</span>}</h3>
               <button className="btn btn-secondary btn-sm" onClick={() => setDivisionFor(dept)}>
                 + Add Division
               </button>
             </div>
-            <DivisionTable divisions={divs} onViewRoster={setRosterFor} />
+            <DivisionTable divisions={divs} onViewRoster={setRosterFor} departmentName={dept.name} />
           </div>
         )
       })}
@@ -135,51 +134,53 @@ export default function OrgStructure() {
   )
 }
 
-// View-only division table; shared with Department Management.
-export function DivisionTable({ divisions, onViewRoster }) {
+// Divisions under one department; shared with Department Management.
+// One row per division: name with its code underneath, sub units as a count that
+// expands to the list, head counts, and a single Roster action.
+export function DivisionTable({ divisions, onViewRoster, departmentName }) {
+  if (!divisions.length) {
+    return <p className="org-div-empty">No divisions under {departmentName || 'this department'} yet.</p>
+  }
   return (
-    <div className="table-wrapper table-gray">
-      <table>
+    <div className="table-wrapper table-gray org-div-table-wrap">
+      <table className="org-div-table">
+        <colgroup><col /><col className="org-col-sub" /><col className="org-col-num" /><col className="org-col-num" /><col className="org-col-act" /></colgroup>
         <thead>
           <tr>
-            <th>Division / Office</th>
-            <th>Code</th>
-            <th>Sub Units</th>
-            <th style={{ textAlign:'center' }}>Official</th>
-            <th style={{ textAlign:'center' }}>Deployed</th>
-            <th style={{ textAlign:'center' }}>Actions</th>
+            <th scope="col">Division / Office</th>
+            <th scope="col">Sub units</th>
+            <th scope="col" className="org-num">Official</th>
+            <th scope="col" className="org-num">Deployed</th>
+            <th scope="col" className="org-act"><span className="doc-sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody>
-          {divisions.map(dv => (
-            <tr key={dv.id}>
-              <td style={{ fontWeight:500 }}>{dv.name}</td>
-              <td><code>{dv.code || '—'}</code></td>
-              <td style={{ fontSize:13 }}>
-                {dv.sub_units?.length
-                  ? dv.sub_units.map(s => (
-                      <div key={s.id} style={{ marginBottom:4 }}>
-                        {s.description || s.name}
-                      </div>
-                    ))
-                  : '—'}
-              </td>
-              <td style={{ textAlign:'center' }}>{dv.official_count}</td>
-              <td style={{ textAlign:'center' }}>{dv.deployed_count}</td>
-              <td style={{ textAlign:'center' }}>
-                <button className="btn btn-secondary btn-sm" onClick={() => onViewRoster(dv)}>
-                  View Division Roster
-                </button>
-              </td>
-            </tr>
-          ))}
-          {divisions.length === 0 && (
-            <tr>
-              <td colSpan="6" style={{ textAlign:'center', padding:24, color:'var(--text-muted)' }}>
-                No divisions under this department.
-              </td>
-            </tr>
-          )}
+          {divisions.map(dv => {
+            const subUnits = dv.sub_units || []
+            return (
+              <tr key={dv.id}>
+                <td>
+                  <span className="org-div-name">{dv.name}</span>
+                  {dv.code && <span className="org-code">{dv.code}</span>}
+                </td>
+                <td>
+                  {subUnits.length === 0 ? <span className="org-muted">None</span> : (
+                    <details className="org-subunits">
+                      <summary>{subUnits.length} sub unit{subUnits.length === 1 ? '' : 's'}</summary>
+                      <ul>{subUnits.map(unit => <li key={unit.id}>{unit.description || unit.name}</li>)}</ul>
+                    </details>
+                  )}
+                </td>
+                <td className="org-num">{dv.official_count ?? 0}</td>
+                <td className="org-num">{dv.deployed_count ?? 0}</td>
+                <td className="org-act">
+                  <button className="btn btn-secondary btn-sm" onClick={() => onViewRoster(dv)} aria-label={`View roster for ${dv.name}`}>
+                    Roster
+                  </button>
+                </td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>

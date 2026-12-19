@@ -114,8 +114,8 @@ router.delete(
   requireRole('Super Administrator', 'HR Administrator'),
   async (req, res) => {
     try {
-      await announcementService.deleteAnnouncement(req.params.id);
-      res.json({ message: 'Announcement deleted.' });
+      await announcementService.deleteAnnouncement(req.params.id, req.user);
+      res.json({ message: 'Announcement archived.' });
     } catch (err) {
       sendError(res, err, 'DELETE /announcements/:id');
     }

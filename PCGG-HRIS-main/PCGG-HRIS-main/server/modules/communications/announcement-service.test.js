@@ -228,4 +228,15 @@ describe('communications announcement service', () => {
     });
     expect(legacy.originalName).toBe('C:\\folder\\report\u0000.pdf');
   });
+
+  test('deleting an announcement archives it (records retention); lists skip archived ones', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [{ id: 5 }] });
+    await service.deleteAnnouncement(5, { emp_id: 'HR-1' });
+    const [sql, params] = pool.query.mock.calls.at(-1);
+    expect(sql).toContain('UPDATE announcements SET archived_at = NOW()');
+    expect(sql).not.toMatch(/DELETE FROM/);
+    expect(params).toEqual([5, 'HR-1']);
+    pool.query.mockResolvedValueOnce({ rows: [] });
+    await expect(service.deleteAnnouncement(5)).rejects.toMatchObject({ status: 404 });
+  });
 });

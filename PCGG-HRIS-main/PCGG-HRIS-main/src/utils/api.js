@@ -15,6 +15,20 @@
 //      vite.config.js). This avoids hardcoding a port/protocol and works over HTTPS.
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 const PDS_COMPLIANCE_CHANGED = 'hris:pds-compliance-changed';
+// Every request announces its start and end (detail: { id, phase }), so the
+// shell can show a progress bar for slow, user-started requests.
+const REQUEST_ACTIVITY = 'hris:request-activity';
+let requestSeq = 0;
+
+function trackRequest(promise) {
+  if (typeof window === 'undefined' || typeof CustomEvent === 'undefined') return promise;
+  const id = ++requestSeq;
+  const emit = phase => window.dispatchEvent(new CustomEvent(REQUEST_ACTIVITY, { detail: { id, phase } }));
+  emit('start');
+  // then(end, end) rather than finally(): never creates an unhandled rejection.
+  promise.then(() => emit('end'), () => emit('end'));
+  return promise;
+}
 
 function getToken() {
   return sessionStorage.getItem('hris_token');
@@ -28,7 +42,11 @@ function clearToken() {
   sessionStorage.removeItem('hris_token');
 }
 
-async function api(endpoint, options = {}) {
+function api(endpoint, options = {}) {
+  return trackRequest(apiRequest(endpoint, options));
+}
+
+async function apiRequest(endpoint, options = {}) {
   const token = getToken();
 
   const config = {
@@ -97,7 +115,11 @@ async function api(endpoint, options = {}) {
  * a Blob instead of parsed JSON. For file downloads (templates, documents,
  * exports). Callers create an object URL and trigger the download.
  */
-async function apiBlob(endpoint, options = {}) {
+function apiBlob(endpoint, options = {}) {
+  return trackRequest(apiBlobRequest(endpoint, options));
+}
+
+async function apiBlobRequest(endpoint, options = {}) {
   const token = getToken();
   const response = await fetch(`${API_BASE}${endpoint}`, {
     ...options,
@@ -152,7 +174,7 @@ async function apiStream(endpoint, options = {}) {
  */
 function apiUpload(endpoint, body, { method = 'POST', onProgress, headers = {} } = {}) {
   const token = getToken();
-  return new Promise((resolve, reject) => {
+  return trackRequest(new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(method, `${API_BASE}${endpoint}`);
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
@@ -193,7 +215,7 @@ function apiUpload(endpoint, body, { method = 'POST', onProgress, headers = {} }
       resolve(data);
     };
     xhr.send(body instanceof FormData || typeof body === 'string' ? body : JSON.stringify(body ?? {}));
-  });
+  }));
 }
 
 // Convenience methods
@@ -205,7 +227,7 @@ const apiPut = (endpoint, body) => api(endpoint, { method: 'PUT', body });
 
 const apiDelete = (endpoint) => api(endpoint, { method: 'DELETE' });
 
-export { api, apiGet, apiPost, apiPut, apiDelete, apiBlob, apiStream, apiUpload, getToken, setToken, clearToken, API_BASE, PDS_COMPLIANCE_CHANGED };
+export { api, apiGet, apiPost, apiPut, apiDelete, apiBlob, apiStream, apiUpload, getToken, setToken, clearToken, API_BASE, PDS_COMPLIANCE_CHANGED, REQUEST_ACTIVITY };
 
 /**
  * Format a date value (ISO timestamp or date string) to YYYY-MM-DD

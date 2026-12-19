@@ -21,10 +21,18 @@ describe('compliance-records SALN service', () => {
     expect(pool.query.mock.calls[0][0]).toContain('sr.emp_id = $4');
   });
 
-  test('listRecords does not scope HR users', async () => {
+  test('listRecords does not scope HR users (only archived records are hidden)', async () => {
     pool.query.mockResolvedValue({ rows: [] });
     await service.listRecords(hr, {});
-    expect(pool.query.mock.calls[0][0]).not.toContain('WHERE');
+    expect(pool.query.mock.calls[0][0]).toContain('WHERE sr.archived_at IS NULL');
+    expect(pool.query.mock.calls[0][0]).not.toContain('sr.emp_id =');
+  });
+
+  test('deleting a SALN record archives it; nothing is hard-deleted', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [{ id: 3 }] });
+    await service.deleteRecord(hr, 3);
+    expect(pool.query.mock.calls[0][0]).toContain('UPDATE saln_records SET archived_at = NOW()');
+    expect(pool.query.mock.calls[0][0]).not.toMatch(/DELETE FROM/);
   });
 
   test('getComplianceReport validates the year', async () => {

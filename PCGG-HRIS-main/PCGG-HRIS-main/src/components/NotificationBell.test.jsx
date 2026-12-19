@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import NotificationBell from './NotificationBell'
+import { NotificationsProvider } from '../context/NotificationsContext'
 
 const { apiGet, apiPut } = vi.hoisted(() => ({ apiGet: vi.fn(), apiPut: vi.fn() }))
 vi.mock('../utils/api', () => ({ apiGet, apiPut }))
@@ -15,7 +16,7 @@ const page = (data, unread = data.filter(entry => !entry.is_read).length) => ({ 
 
 function renderBell() {
   return render(<MemoryRouter initialEntries={['/dashboard']}>
-    <NotificationBell />
+    <NotificationsProvider><NotificationBell /></NotificationsProvider>
     <Routes><Route path="*" element={<p>route</p>} /></Routes>
   </MemoryRouter>)
 }
@@ -29,7 +30,7 @@ afterEach(() => { cleanup(); sessionStorage.clear() })
 test('the bell shows the unread count in its name and badge', async () => {
   apiGet.mockResolvedValue(page([item(1), item(2), item(3, { is_read: true })]))
   renderBell()
-  expect(await screen.findByRole('button', { name: 'Notifications, 2 unread, new' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Notifications, 2 unread' })).toBeTruthy()
 })
 
 test('shows a skeleton, then an empty state', async () => {
@@ -104,28 +105,22 @@ test('escape closes the panel and returns focus to the bell', async () => {
   expect(document.activeElement).toBe(bell)
 })
 
-test('the bell keeps ringing until the new notification is seen, then rings again for a newer one', async () => {
-  apiGet.mockResolvedValue(page([]))
-  const { container } = renderBell()
-  await screen.findByRole('button', { name: 'Notifications, none unread' })
-  const ringing = () => Boolean(container.querySelector('.notif-bell__icon.is-ringing'))
-  expect(ringing()).toBe(false)
-
+test('the bell rings only when a new notification arrives, never just for loading the page', async () => {
   apiGet.mockResolvedValue(page([item(1)]))
-  window.dispatchEvent(new Event('hris:notifications-changed'))
-  await screen.findByRole('button', { name: 'Notifications, 1 unread, new' })
-  expect(ringing()).toBe(true)
-
-  // Opening the bell shows it: ringing stops, though it is still unread.
-  fireEvent.click(screen.getByRole('button', { name: /Notifications/ }))
-  await waitFor(() => expect(ringing()).toBe(false))
-  expect(sessionStorage.getItem('hris_notif_seen_id')).toBe('1')
-  fireEvent.keyDown(document, { key: 'Escape' })
-  expect(await screen.findByRole('button', { name: 'Notifications, 1 unread' })).toBeTruthy()
+  const { container } = renderBell()
+  await screen.findByRole('button', { name: 'Notifications, 1 unread' })
+  const ringing = () => Boolean(container.querySelector('.notif-bell__icon.is-ringing'))
   expect(ringing()).toBe(false)
 
   apiGet.mockResolvedValue(page([item(2), item(1)]))
   window.dispatchEvent(new Event('hris:notifications-changed'))
-  await screen.findByRole('button', { name: 'Notifications, 2 unread, new' })
+  await screen.findByRole('button', { name: 'Notifications, 2 unread' })
   expect(ringing()).toBe(true)
+
+  // Reading one lowers the count: no new ring (the finished one stays at rest).
+  const icon = container.querySelector('.notif-bell__icon')
+  apiGet.mockResolvedValue(page([item(2), item(1, { is_read: true })]))
+  window.dispatchEvent(new Event('hris:notifications-changed'))
+  await screen.findByRole('button', { name: 'Notifications, 1 unread' })
+  expect(container.querySelector('.notif-bell__icon')).toBe(icon)
 })

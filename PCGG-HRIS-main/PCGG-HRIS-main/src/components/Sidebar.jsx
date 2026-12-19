@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'framer-motion'
 import { DURATION, EASE_IN, EASE_IN_OUT, EASE_OUT, STAGGER, exitDuration } from '../motion/tokens'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { useNotifications } from '../context/NotificationsContext'
+import { rollupUnread, sidebarRoutes, unreadByModule, unreadLabel } from '../modules/notifications/sidebar-notifications'
 
 const Icon = ({ name }) => {
   const icons = {
@@ -183,21 +185,46 @@ const NODE_EASE = [0.3, 1.35, 0.5, 1]
 const POINTER_SLIDE = 0.32
 const POINTER_MORPH = 0.24
 
-function RailNode() {
+// Unread notification counts per sidebar route (from the shared notification
+// state); empty outside the app shell.
+const UnreadContext = createContext({ counts: {}, armed: { current: false } })
+
+// Bumps once each time a module's unread count rises, to replay the dot's
+// one-shot pulse (never an endless blink).
+// `armed` turns on only after the first load, so opening a page never pulses.
+function usePulseKey(count) {
+  const { armed } = useContext(UnreadContext)
+  const previous = useRef(count)
+  const [key, setKey] = useState(0)
+  useEffect(() => {
+    if (armed.current && count > previous.current) setKey(value => value + 1)
+    previous.current = count
+  }, [count, armed])
+  return key
+}
+
+// Hollow circle on the rail; an unread module shows a red dot inside it.
+function RailNode({ unread = 0 }) {
+  const pulse = usePulseKey(unread)
   return (
-    <svg className="sidebar-node" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+    <svg className={`sidebar-node${unread ? ' has-unread' : ''}`} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
       <path d={NODE_CIRCLE} />
+      <circle key={pulse} className={`sidebar-node__dot${pulse ? ' is-new' : ''}`} cx="6" cy="8" r="2.6" />
     </svg>
   )
 }
 
 // One shared pointer: when the page changes it slides along the rail (as a dot) from the
 // old item to the new one, then opens into a ">" pointing at the label.
-function RailPointer() {
+// `merge`: the module has unread notifications. Once the pointer lands, the
+// red dot pops up on it and is drawn into the arrow (the arrow flushes red,
+// then settles back to gold); the label dot then stays as the indicator.
+// Timing lives in CSS (--merge-delay / --merge-duration in index.css).
+function RailPointer({ merge = false }) {
   const reduce = useReducedMotion()
   return (
     // Layout (slide) animations only run on HTML elements, so the SVG rides inside a span.
-    <motion.span className="sidebar-pointer" layoutId="sidebar-pointer" aria-hidden="true"
+    <motion.span className={`sidebar-pointer${merge ? ' is-merging' : ''}`} layoutId="sidebar-pointer" aria-hidden="true"
       transition={{ layout: { duration: reduce ? 0 : POINTER_SLIDE, ease: EASE_IN_OUT } }}>
       <svg viewBox="0 0 16 16" focusable="false">
         <motion.path
@@ -205,16 +232,24 @@ function RailPointer() {
           animate={{ d: NODE_ARROW }}
           transition={{ duration: reduce ? 0 : POINTER_MORPH, delay: reduce ? 0 : POINTER_SLIDE, ease: NODE_EASE }}
         />
+        {merge && <circle className="sidebar-pointer__merge" cx="6" cy="8" r="2.6" />}
       </svg>
     </motion.span>
   )
 }
 
-const linkContent = (link, label = link.label) => ({ isActive }) => <>
-  <RailNode />
-  {isActive && <RailPointer />}
+const linkContent = (link, unread = 0, label = link.label) => ({ isActive }) => <>
+  <RailNode unread={unread} />
+  {isActive && <RailPointer merge={unread > 0} />}
   <Icon name={link.icon} />
-  <span className="sidebar-link-text">{label}</span>
+  {/* Collapsed (icon-only) sidebar: the dot sits on the icon's top-right corner. */}
+  {unread > 0 && <span className="sidebar-icon-dot" aria-hidden="true" />}
+  <span className="sidebar-link-text">
+    {label}
+    {/* Active module with unread items: a small dot beside the label, since the arrow covers the node. */}
+    {unread > 0 && isActive && <span className="sidebar-label-dot" aria-hidden="true" />}
+  </span>
+  {unread > 0 && <span className="doc-sr-only">, {unreadLabel(unread)}</span>}
 </>
 
 const sublinkReveal = {
@@ -232,8 +267,14 @@ const sublinkItem = {
 
 function SidebarLink({ link, collapsed, nested = false }) {
   const location = useLocation()
+  const { counts } = useContext(UnreadContext)
   // Keep the group open when the user is already somewhere inside it.
   const [expanded, setExpanded] = useState(() => (link.children || []).some(child => containsPath(child, location.pathname)))
+  // A closed group (or the icon-only sidebar) rolls its children's unread up
+  // onto the parent; an open group shows each child's own dot instead.
+  const showsChildren = expanded && !collapsed
+  const unread = link.children?.length && !showsChildren ? rollupUnread(link, counts) : (counts[link.to] || 0)
+  const tip = unread ? `${link.label} · ${unreadLabel(unread)}` : link.label
 
   if (link.retired) {
     return <span className="sidebar-link sidebar-link-retired" aria-disabled="true" title={`${link.label} (temporarily retired)`}>
@@ -245,8 +286,8 @@ function SidebarLink({ link, collapsed, nested = false }) {
 
   if (!link.children?.length) {
     return (
-      <NavLink end={link.end} to={link.to} className={({ isActive }) => `sidebar-link ${nested ? 'sidebar-sublink' : ''} ${isActive ? 'active' : ''}`} data-tip={link.label}>
-        {linkContent(link)}
+      <NavLink end={link.end} to={link.to} className={({ isActive }) => `sidebar-link ${nested ? 'sidebar-sublink' : ''} ${isActive ? 'active' : ''}`} data-tip={tip}>
+        {linkContent(link, unread)}
       </NavLink>
     )
   }
@@ -255,15 +296,15 @@ function SidebarLink({ link, collapsed, nested = false }) {
     <>
       <div className="sidebar-link-row">
         {/* `end` so a child route (e.g. /licenses/reference-data) doesn't also light up the parent */}
-        <NavLink end to={link.to} className={({ isActive }) => `sidebar-link ${nested ? 'sidebar-sublink' : ''} ${isActive ? 'active' : ''}`} data-tip={link.label}>
-          {linkContent(link)}
+        <NavLink end to={link.to} className={({ isActive }) => `sidebar-link ${nested ? 'sidebar-sublink' : ''} ${isActive ? 'active' : ''}`} data-tip={tip}>
+          {linkContent(link, unread)}
         </NavLink>
         <button
           type="button"
           className={`sidebar-expand-btn ${expanded ? 'expanded' : ''}`}
           onClick={() => setExpanded(v => !v)}
           aria-expanded={expanded}
-          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${link.label} submenu`}
+          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${link.label} submenu${!showsChildren && unread > (counts[link.to] || 0) ? `, ${unreadLabel(unread - (counts[link.to] || 0))} inside` : ''}`}
         >
           <motion.svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" initial={false}
             animate={{ rotate: expanded ? 90 : 0 }} transition={{ duration: DURATION.dropdown, ease: EASE_IN_OUT }}>
@@ -366,6 +407,18 @@ export default function Sidebar({ collapsed, mobile = false, open = false, onClo
       : link
   }
 
+  // Map the shared unread groups onto the routes this role can see.
+  const { state: notifications, status: notificationStatus } = useNotifications()
+  // Parent effects run after children's: the first loaded counts become the
+  // baseline, and only later increases pulse.
+  const pulseArmed = useRef(false)
+  useEffect(() => { if (notificationStatus === 'ready') pulseArmed.current = true }, [notificationStatus])
+  const visibleSections = navConfig.map(section => ({ ...section, links: section.links.map(visibleLink).filter(Boolean) }))
+  const routeKey = sidebarRoutes(visibleSections).join('|')
+  const counts = useMemo(() => unreadByModule(notifications.modules, routeKey.split('|')),
+    [notifications.modules, routeKey])
+  const unreadValue = useMemo(() => ({ counts, armed: pulseArmed }), [counts])
+
   return (
     <motion.aside id="primary-navigation" layoutScroll
       className={`sidebar ${collapsed ? 'collapsed' : ''} ${resizing ? 'resizing' : ''} ${mobile && open ? 'mobile-open' : ''}`}
@@ -386,6 +439,7 @@ export default function Sidebar({ collapsed, mobile = false, open = false, onClo
 
       {/* The rail runs down the whole list; every link puts its node on it. */}
       <nav className="sidebar-nav" aria-label="Modules">
+      <UnreadContext.Provider value={unreadValue}>
       <LayoutGroup id="sidebar">
       {navConfig.map(section => {
         const visibleLinks = section.links.map(visibleLink).filter(Boolean)
@@ -400,6 +454,7 @@ export default function Sidebar({ collapsed, mobile = false, open = false, onClo
         )
       })}
       </LayoutGroup>
+      </UnreadContext.Provider>
       </nav>
       {tooltip}
     </motion.aside>

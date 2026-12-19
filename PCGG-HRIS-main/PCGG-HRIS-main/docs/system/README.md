@@ -18,6 +18,9 @@ The project documentation is organized under `docs/`:
 - [Converge deployment](../deployment/DEPLOY-CONVERGE.md) — production Docker Compose
   deployment runbook (single-origin app, PostgreSQL, Redis and NGINX).
 - [Demo database setup](../setup/DATABASE-DEMO-DATA.md) — the dummy database.
+- [Full-system audit, 2026-12-19](2026-12-19_SYSTEM_AUDIT.md) — security, database,
+  backend, frontend, Docker and architecture findings with a prioritized fix plan
+  (pass 1; §9 lists what pass 2 still has to cover).
 
 This README used to be a handover guide; it described retired pages and the old
 single-service deploy and has been reduced to this index. Do not add content

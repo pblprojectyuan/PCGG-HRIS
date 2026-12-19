@@ -65,7 +65,6 @@ describe('notification service', () => {
       expect(await service.setRead(employee, '7', true)).toMatchObject({ id: 7, is_read: true, unread_count: 4 });
     });
   });
-
   describe('sending', () => {
     test('notifyUsers skips excluded people and inserts one row each with a dedupe key', async () => {
       pool.query.mockResolvedValue({ rows: [{ id: 1 }] });
@@ -127,6 +126,38 @@ describe('notification service', () => {
       await expect(service.broadcast(hr, { title: 'T', message: 'M', audience: 'department' })).rejects.toMatchObject({ status: 400 });
       await expect(service.broadcast(hr, { title: 'T', message: 'M', audience: 'moon' })).rejects.toMatchObject({ status: 400 });
       await expect(service.broadcast(hr, { title: '', message: 'M' })).rejects.toMatchObject({ status: 400 });
+    });
+  });
+
+  describe('per-module unread counts and resolving reviews', () => {
+    test('unread modules are grouped by category and link, scoped to the caller and bounded', async () => {
+      pool.query.mockResolvedValueOnce({ rows: [{ category: 'leave', action_url: '/leave', count: 2 }, { category: 'system', action_url: '', count: 1 }] });
+      const rows = await service.unreadModules(employee);
+      const [sql, params] = pool.query.mock.calls[0];
+      expect(sql).toContain('emp_id = $1');
+      expect(sql).toContain('is_read = FALSE');
+      expect(sql).toContain('dismissed_at IS NULL');
+      expect(sql).toContain('GROUP BY category, action_url');
+      expect(sql).toContain('LIMIT 50');
+      expect(params).toEqual(['EMP-1']);
+      expect(rows).toEqual([{ category: 'leave', action_url: '/leave', count: 2 }, { category: 'system', action_url: null, count: 1 }]);
+    });
+
+    test('list includes unread_modules', async () => {
+      const result = await service.list(employee, {});
+      expect(result).toHaveProperty('unread_modules');
+    });
+
+    test('resolving a request marks only its pending-review notices as read, with bound parameters', async () => {
+      pool.query.mockResolvedValueOnce({ rows: [], rowCount: 3 });
+      await expect(service.resolveRequestReviews(pool, 'leave', 42)).resolves.toBe(3);
+      const [sql, params] = pool.query.mock.calls[0];
+      expect(sql).toContain('UPDATE notifications SET is_read = TRUE');
+      expect(sql).toContain("dedupe_key LIKE '%:review'");
+      expect(sql).toContain("metadata->>'kind' = $1");
+      expect(params).toEqual(['leave', '42']);
+      await expect(service.resolveRequestReviews(pool, 'leave', null)).resolves.toBe(0);
+      expect(pool.query).toHaveBeenCalledTimes(1);
     });
   });
 });

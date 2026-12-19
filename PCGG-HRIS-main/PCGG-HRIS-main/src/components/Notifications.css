@@ -23,17 +23,22 @@
   box-shadow: 0 12px 32px rgba(7, 31, 59, 0.22);
 }
 .notif-panel__head, .notif-panel__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
-.notif-panel__head { border-bottom: 1px solid var(--border); }
-.notif-panel__foot { border-top: 1px solid var(--border); justify-content: center; }
+/* Head and foot are set apart by a surface shift, not rules. */
+.notif-panel__head { background: var(--surface); }
+.notif-panel__foot { background: var(--surface2); justify-content: center; }
 .notif-panel__foot a { font-weight: 700; color: var(--primary-light); }
 .notif-panel .notif-list { overflow-y: auto; }
 
 .notif-list { list-style: none; margin: 0; padding: 0; }
 .notif-item {
   display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; align-items: start;
-  padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface);
+  padding: 12px 16px; background: var(--surface);
+  /* Inset divider: starts at the text, not under the unread dot (16 + 10 + 10). */
+  background-image: linear-gradient(var(--border), var(--border));
+  background-repeat: no-repeat; background-size: calc(100% - 36px) 1px; background-position: 36px 100%;
 }
-.notif-item--unread { background: var(--info-bg); }
+.notif-item:last-child { background-image: none; }
+.notif-item--unread { background-color: var(--info-bg); }
 .notif-item__dot { width: 10px; height: 10px; margin-top: 7px; border-radius: 50%; background: transparent; }
 .notif-item--unread .notif-item__dot { background: var(--info); }
 .notif-item--high .notif-item__dot { outline: 2px solid var(--warning); outline-offset: 1px; }
@@ -82,42 +87,40 @@
   .notif-panel { position: fixed; left: 16px; right: 16px; width: auto; top: calc(var(--header-h) + 4px); }
 }
 
-/* Bell ring: the bell swings from its top and the clapper lags behind. While a
-   new notification is unseen it repeats: a ~1 s burst, then a pause, every
-   --bell-ring-cycle. Opening the bell (or the Notifications page) stops it. */
-.notif-bell { --bell-ring-cycle: 3s; }
-.notif-bell__icon { overflow: visible; transform-origin: 50% 8%; }
+/* Bell ring: one crisp shake (~0.7 s) when a new notification arrives, pivoting
+   from the top centre where a bell hangs; the clapper lags behind and the badge
+   pops. Then it rests. See NotificationBell.jsx. */
+.notif-bell { --bell-ring-duration: 700ms; }
+.notif-bell__icon { overflow: visible; transform-origin: top center; }
 .notif-bell__icon.is-ringing {
-  animation: notif-bell-ring var(--bell-ring-cycle) cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+  animation: notif-bell-ring var(--bell-ring-duration) cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 .notif-bell__icon.is-ringing .notif-bell__clapper {
   transform-box: fill-box;
   transform-origin: 50% 0;
-  animation: notif-bell-clapper var(--bell-ring-cycle) cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+  animation: notif-bell-clapper var(--bell-ring-duration) cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 .notif-bell__badge.is-new { animation: notif-badge-pop 450ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
 
-/* The swing uses the first third of the cycle; the rest is the pause. */
 @keyframes notif-bell-ring {
   0%   { transform: rotate(0); }
-  3%   { transform: rotate(18deg); }
-  7%   { transform: rotate(-16deg); }
-  11%  { transform: rotate(12deg); }
-  15%  { transform: rotate(-9deg); }
-  19%  { transform: rotate(6deg); }
-  23%  { transform: rotate(-3deg); }
-  27%  { transform: rotate(1deg); }
-  31%, 100% { transform: rotate(0); }
+  12%  { transform: rotate(16deg); }
+  26%  { transform: rotate(-14deg); }
+  40%  { transform: rotate(10deg); }
+  54%  { transform: rotate(-7deg); }
+  68%  { transform: rotate(4deg); }
+  82%  { transform: rotate(-2deg); }
+  100% { transform: rotate(0); }
 }
 
 @keyframes notif-bell-clapper {
   0%   { transform: translateX(0); }
-  5%   { transform: translateX(-2px); }
-  9%   { transform: translateX(2px); }
-  13%  { transform: translateX(-1.5px); }
-  17%  { transform: translateX(1px); }
-  21%  { transform: translateX(-0.5px); }
-  31%, 100% { transform: translateX(0); }
+  16%  { transform: translateX(-2px); }
+  30%  { transform: translateX(2px); }
+  44%  { transform: translateX(-1.5px); }
+  58%  { transform: translateX(1px); }
+  72%  { transform: translateX(-0.5px); }
+  100% { transform: translateX(0); }
 }
 
 @keyframes notif-badge-pop {

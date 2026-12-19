@@ -89,7 +89,7 @@ router.delete(
   async (req, res) => {
     try {
       await salnService.deleteRecord(req.user, req.params.id);
-      res.json({ message: 'SALN record deleted successfully.' });
+      res.json({ message: 'SALN record archived. The record is kept for retention.' });
     } catch (err) {
       sendError(res, err, 'DELETE /saln/:id');
     }

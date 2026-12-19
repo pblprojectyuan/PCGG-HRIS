@@ -126,6 +126,31 @@ function createNotificationService(pool) {
     return rows[0].count;
   }
 
+  // Unread counts grouped by category and link, for the sidebar's per-module
+  // dots. Bounded: categories x distinct links is small; capped all the same.
+  async function unreadModules(user) {
+    const { rows } = await pool.query(
+      `SELECT category, COALESCE(action_url, '') AS action_url, COUNT(*)::int AS count
+       FROM notifications
+       WHERE emp_id = $1 AND is_read = FALSE AND dismissed_at IS NULL
+       GROUP BY category, action_url
+       ORDER BY count DESC
+       LIMIT 50`, [user.emp_id]);
+    return rows.map(row => ({ category: row.category, action_url: row.action_url || null, count: row.count }));
+  }
+
+  // A request was reviewed or cancelled: its "waiting for your review" notices
+  // are resolved for every reviewer, so they stop counting as unread.
+  async function resolveRequestReviews(db, kind, requestId) {
+    if (!kind || requestId === undefined || requestId === null || requestId === '') return 0;
+    const { rowCount } = await db.query(
+      `UPDATE notifications SET is_read = TRUE, read_at = NOW()
+       WHERE is_read = FALSE AND dedupe_key LIKE '%:review'
+         AND metadata->>'kind' = $1 AND metadata->>'request_id' = $2`,
+      [String(kind), String(requestId)]);
+    return rowCount;
+  }
+
   async function list(user, query = {}) {
     const page = Math.max(1, parseInt(query.page, 10) || 1);
     const perPage = Math.min(MAX_PER_PAGE, Math.max(1, parseInt(query.per_page, 10) || 10));
@@ -158,6 +183,7 @@ function createNotificationService(pool) {
       page, per_page: perPage, total,
       total_pages: Math.max(1, Math.ceil(total / perPage)),
       unread_count: await unreadCount(user),
+      unread_modules: await unreadModules(user),
     };
   }
 
@@ -244,7 +270,7 @@ function createNotificationService(pool) {
   }
 
   return {
-    list, unreadCount, setRead, markAllRead, dismiss, broadcast,
+    list, unreadCount, unreadModules, resolveRequestReviews, setRead, markAllRead, dismiss, broadcast,
     notifyUser, notifyUsers, notifyRole, notifyDepartment, notifyAll,
   };
 }

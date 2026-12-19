@@ -82,7 +82,12 @@ const STARTUP_MIGRATIONS = [
   'add-password-security.sql',
   'add-license-lookups.sql',
   'add-hrdd-leave-sync.sql',
-  'add-pds-strict-validation.sql',
+  // 'add-pds-strict-validation.sql' is intentionally NOT re-run at startup. It is
+  // a one-time 2026 cleanup that blanks government IDs not matching the old
+  // strict formats, resets citizenship and drops height. Its constraints were
+  // superseded by the hotfix/relax migrations below (e.g. relax-pds-tin-range.sql),
+  // and re-running it on current data either fails (it always did, rolling back)
+  // or would erase valid records. Kept in migrations/ for history only.
   'add-pds-hotfix-father-ext-and-hours.sql',
   'add-pds-hotfix-relaxed-ids-and-ranges.sql',
   'add-sub-units-rename.sql',  // must run BEFORE add-org-structure.sql
@@ -128,14 +133,27 @@ const STARTUP_MIGRATIONS = [
   'add-attendance-status-details.sql', // status code + display order
   'add-notifications.sql', // in-app notifications (+ live-refresh trigger)
   'add-document-folders-education-ids-archives.sql', // 201-file folders 5-9: education, government IDs, leave/overtime/other archives
+  'add-foreign-key-indexes.sql',      // join-path FK indexes (audit 2026-12-19 D-03)
+  'add-hr-record-archive-columns.sql', // cases/licences/SALN/announcements archive instead of DELETE (S-10)
 ];
+
+// With split database roles (MIGRATION_DATABASE_URL), the app role has no DELETE
+// on HR tables; these lookup tables are the only ones it may delete from.
+const APP_DELETABLE_TABLES = ['salary_grades', 'employment_types', 'license_types', 'issuing_authorities'];
 
 async function runStartupMigrations() {
   const fs = require('fs');
   const path = require('path');
+  // Least privilege (docs/system/2026-12-19_SYSTEM_AUDIT.md D-02): when
+  // MIGRATION_DATABASE_URL is set, schema changes run as that (owner) role and
+  // the app's own DATABASE_URL role only needs data access. Unset = same role
+  // as the app, exactly as before.
   const migrationPool = new Pool({
-    ...poolOptions, max: 1, statement_timeout: 120000, query_timeout: 125000,
+    ...poolOptions,
+    ...(process.env.MIGRATION_DATABASE_URL ? { connectionString: process.env.MIGRATION_DATABASE_URL } : {}),
+    max: 1, statement_timeout: 120000, query_timeout: 125000,
   });
+  const failed = [];
   try {
     for (const file of STARTUP_MIGRATIONS) {
       if (file.startsWith('seed-')) continue;
@@ -145,11 +163,31 @@ async function runStartupMigrations() {
         console.log(`[DB] Migration verified: ${file}`);
       } catch (err) {
         if (isTransientDatabaseError(err)) throw err;
+        failed.push(file);
         console.error(`[DB] Migration ${file} failed:`, err.message);
+      }
+    }
+    // Split roles: the app role may DELETE only from these lookup tables (unused
+    // reference rows). Granted after migrating, since some are created by migrations.
+    if (process.env.MIGRATION_DATABASE_URL) {
+      const appRole = (await pool.query('SELECT current_user AS role')).rows[0].role;
+      for (const table of APP_DELETABLE_TABLES) {
+        const exists = (await migrationPool.query('SELECT to_regclass($1) AS t', [`public.${table}`])).rows[0].t;
+        if (!exists) continue;
+        const grant = (await migrationPool.query("SELECT format('GRANT DELETE ON public.%I TO %I', $1::text, $2::text) AS sql", [table, appRole])).rows[0].sql;
+        await migrationPool.query(grant);
       }
     }
   } finally {
     await migrationPool.end();
+  }
+  // One clear, searchable line so a skipped migration is never silent.
+  pool.failedMigrations = failed;
+  if (failed.length) {
+    console.error(JSON.stringify({
+      ts: new Date().toISOString(), level: 'error', msg: 'startup migrations failed',
+      count: failed.length, files: failed,
+    }));
   }
 }
 

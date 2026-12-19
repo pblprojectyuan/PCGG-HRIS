@@ -1,10 +1,23 @@
-/* Attached-file card with upload progress (UploadProgress.jsx). Tweak: */
+/* Attached-file card with upload progress (UploadProgress.jsx).
+   Upload states are yellow (attached, sending, uploaded); only a real failure is
+   red. Text on yellow uses --upload-ink so it stays readable. Tweak: */
 :root {
   --upload-speed: 600ms;                          /* card entrance and bar movement */
   --upload-ease: cubic-bezier(0.23, 1, 0.32, 1);  /* ease-out: fast start, gentle stop */
-  --upload-bar: var(--primary);                   /* bar while sending */
-  --upload-bar-done: var(--success);
+  --upload-accent: #c99a06;                       /* bar, borders, tick (3:1 on white) */
+  --upload-accent-soft: #f5c542;                  /* bright end of the bar */
+  --upload-fill: #fef3c7;                         /* light yellow surfaces */
+  --upload-ink: #713f12;                          /* text/icons on yellow (≈9:1) */
+  --upload-bar: var(--upload-accent);
+  --upload-bar-done: var(--upload-accent);
   --upload-bar-error: var(--danger);
+}
+
+:root[data-theme="dark"] {
+  --upload-accent: #f5c542;
+  --upload-accent-soft: #fde68a;
+  --upload-fill: rgba(245, 197, 66, 0.16);
+  --upload-ink: #fde68a;
 }
 
 .upload-card {
@@ -40,7 +53,7 @@
 .upload-card[data-kind="PDF"] .upload-card__icon { background: #b91c1c; }
 .upload-card[data-kind="IMG"] .upload-card__icon { background: #7c3aed; }
 .upload-card[data-kind="CSV"] .upload-card__icon,
-.upload-card[data-kind="XLS"] .upload-card__icon { background: #15803d; }
+.upload-card[data-kind="XLS"] .upload-card__icon { background: var(--upload-fill); color: var(--upload-ink); box-shadow: inset 0 0 0 1px var(--upload-accent); }
 .upload-card[data-kind="DOC"] .upload-card__icon { background: #1d4ed8; }
 
 .upload-card__body {
@@ -113,7 +126,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: var(--upload-bar);
+  background: linear-gradient(90deg, var(--upload-accent-soft), var(--upload-bar));
   transform-origin: left center;
   transition: transform var(--upload-speed) var(--upload-ease), background-color 200ms ease;
 }
@@ -132,7 +145,11 @@
   to { transform: translateX(100%); }
 }
 
+.upload-card--uploading,
+.upload-card--done { border-color: var(--upload-accent); }
+.upload-card--done { background: var(--upload-fill); }
 .upload-card--done .upload-card__fill { background: var(--upload-bar-done); }
+.upload-card--done .upload-card__meta { color: var(--upload-ink); font-weight: 600; }
 .upload-card--error .upload-card__fill { background: var(--upload-bar-error); }
 .upload-card--error { border-color: var(--upload-bar-error); }
 

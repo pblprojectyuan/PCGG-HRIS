@@ -249,7 +249,7 @@ function createLicenseService(pool, { strictAudit = false } = {}) {
          WHERE NULLIF(btrim(eligibility_row->>'eligibility_id'), '') IS NOT NULL
            AND NULLIF(btrim(eligibility_row->>'eligibility_name'), '') IS NOT NULL
        ) pds_entry
-       FULL OUTER JOIN employee_licenses el
+       FULL OUTER JOIN (SELECT * FROM employee_licenses WHERE archived_at IS NULL) el
          ON el.emp_id = pds_entry.emp_id
          AND el.pds_eligibility_id = pds_entry.eligibility_row->>'eligibility_id'
        JOIN employees e ON e.emp_id = COALESCE(el.emp_id, pds_entry.emp_id)
@@ -277,7 +277,7 @@ function createLicenseService(pool, { strictAudit = false } = {}) {
        FROM employee_licenses el
        JOIN employees e ON e.emp_id = el.emp_id
        ${PDS_ELIGIBILITY_JOIN}
-       WHERE el.id = $1`,
+       WHERE el.id = $1 AND el.archived_at IS NULL`,
       [id]
     );
 
@@ -377,7 +377,7 @@ function createLicenseService(pool, { strictAudit = false } = {}) {
     } = data;
 
     const oldResult = await pool.query(
-      'SELECT * FROM employee_licenses WHERE id = $1',
+      'SELECT * FROM employee_licenses WHERE id = $1 AND archived_at IS NULL',
       [id]
     );
 
@@ -427,7 +427,7 @@ function createLicenseService(pool, { strictAudit = false } = {}) {
              ELSE COALESCE($11, pds_eligibility_id)
            END,
            updated_at        = NOW()
-       WHERE id = $1
+       WHERE id = $1 AND archived_at IS NULL
        RETURNING *`,
       [
         id,
@@ -482,9 +482,11 @@ function createLicenseService(pool, { strictAudit = false } = {}) {
 
   // NOTE: hard delete preserved from the original route (out of scope to convert)
   async function deleteLicense(user, id) {
+    // "Delete" archives the licence record (records retention): kept, not read.
     const result = await pool.query(
-      'DELETE FROM employee_licenses WHERE id = $1 RETURNING *',
-      [id]
+      `UPDATE employee_licenses SET archived_at = NOW(), archived_by = $2, updated_at = NOW()
+       WHERE id = $1 AND archived_at IS NULL RETURNING *`,
+      [id, user?.emp_id || null]
     );
 
     if (result.rows.length === 0) {

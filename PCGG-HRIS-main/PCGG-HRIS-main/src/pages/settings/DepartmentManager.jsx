@@ -5,21 +5,31 @@ import { useModal } from '../../components/AppModals'
 import DivisionRosterModal from '../organization/DivisionRosterModal'
 import { DivisionTable, AddDivisionModal } from '../organization/OrgStructure'
 import useReconnectVersion from '../../hooks/useReconnectVersion'
+import ActionMenu from '../../components/ActionMenu'
+import SubmitButton from '../../components/SubmitButton'
+import '../organization/Organization.css'
 
 // ── Department roster modal: official plantilla vs actually deployed ──
 function DepartmentRosterModal({ department, onClose }) {
   const [tab, setTab] = useState('deployed')
   const [roster, setRoster] = useState({ deployed: [], official: [] })
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    setLoading(true)
+    setLoadError('')
     Promise.all([
       apiGet(`/departments/${department.id}/employees?type=official`),
       apiGet(`/departments/${department.id}/employees?type=deployed`),
     ]).then(([off, dep]) => {
       setRoster({ official: off.employees, deployed: dep.employees })
-    }).catch(() => {}).finally(() => setLoading(false))
-  }, [department.id])
+    }).catch(err => {
+      console.error('Department roster load failed:', err)
+      setLoadError('The roster could not be loaded. Check your connection and try again.')
+    }).finally(() => setLoading(false))
+  }, [department.id, attempt])
 
   const rows = roster[tab]
   return (
@@ -42,7 +52,10 @@ function DepartmentRosterModal({ department, onClose }) {
             </button>
           </div>
           {loading ? (
-            <p style={{ color:'var(--text-muted)', fontSize:13 }}>Loading roster...</p>
+            <p role="status" style={{ color:'var(--text-muted)', fontSize:13 }}>Loading roster...</p>
+          ) : loadError ? (
+            <div className="alert alert-danger" role="alert">{loadError}{' '}
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAttempt(value => value + 1)}>Retry</button></div>
           ) : rows.length === 0 ? (
             <p style={{ color:'var(--text-muted)', fontSize:13, margin:'8px 0' }}>No employees in this list.</p>
           ) : (
@@ -86,11 +99,14 @@ export default function DepartmentManager() {
   const [departments, setDepartments] = useState([])
   const [divisions, setDivisions] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [showModal, setShowModal] = useState(false)
   const [editingDept, setEditingDept] = useState(null)
   const [rosterFor, setRosterFor] = useState(null)
   const [divisionRosterFor, setDivisionRosterFor] = useState(null)
   const [divisionFor, setDivisionFor] = useState(null)
+  const [expanded, setExpanded] = useState(() => new Set())
+  const [showInactive, setShowInactive] = useState(false)
   const { modal, showError, showConfirm } = useModal()
 
   useEffect(() => {
@@ -105,34 +121,55 @@ export default function DepartmentManager() {
       if (isActive()) {
         setDepartments(depts)
         setDivisions(divs)
+        setLoadError('')
+        // First visit: open everything when the list is short enough to scan.
+        setExpanded(current => (current.size || depts.length > 4 ? current : new Set(depts.map(d => d.id))))
       }
     } catch (err) {
-      if (isActive()) console.error('Error loading departments:', err)
+      if (isActive()) {
+        console.error('Error loading departments:', err)
+        setLoadError('Departments could not be loaded. Check your connection and try again.')
+      }
     } finally {
       if (isActive()) setLoading(false)
     }
   }
 
-  const handleDelete = (id) => {
+  const handleArchive = (dept) => {
     showConfirm({
-      title: 'Delete Department',
-      message: 'Are you sure you want to delete this department?',
-      confirmLabel: 'Delete',
+      title: 'Archive department',
+      message: `Archive ${dept.name}${dept.code ? ` (${dept.code})` : ''}? It will no longer appear in lists or dropdowns. Its records are kept.`,
+      confirmLabel: 'Archive',
       onConfirm: async () => {
         try {
-          await apiPut(`/departments/${id}/archive`)
+          await apiPut(`/departments/${dept.id}/archive`)
           loadDepartments()
         } catch (err) {
-          showError(err.message, 'Error Deleting Department')
+          showError(err.message, 'Department not archived')
         }
       }
     })
   }
 
-  if (loading) return <div className="page-content"><p>Loading...</p></div>
+  const toggle = id => setExpanded(current => {
+    const next = new Set(current)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    return next
+  })
+
+  if (loading) return <div className="page-content"><p role="status">Loading departments...</p></div>
+
+  const shown = departments.filter(dept => showInactive || dept.is_active)
+  const inactiveCount = departments.filter(dept => !dept.is_active).length
+  const totals = departments.filter(dept => dept.is_active).reduce((sum, dept) => ({
+    divisions: sum.divisions + Number(dept.division_count || 0),
+    subUnits: sum.subUnits + Number(dept.sub_unit_count || 0),
+    deployed: sum.deployed + Number(dept.deployed_count || 0),
+  }), { divisions: 0, subUnits: 0, deployed: 0 })
+  const allOpen = shown.length > 0 && shown.every(dept => expanded.has(dept.id))
 
   return (
-    <>
+    <div className="org-page">
       {modal}
       {rosterFor && <DepartmentRosterModal department={rosterFor} onClose={() => setRosterFor(null)} />}
       {divisionRosterFor && (
@@ -146,7 +183,7 @@ export default function DepartmentManager() {
         <AddDivisionModal
           department={divisionFor}
           onClose={() => setDivisionFor(null)}
-          onSuccess={() => { loadDepartments(); setDivisionFor(null) }}
+          onSuccess={() => { loadDepartments(); setExpanded(current => new Set(current).add(divisionFor.id)); setDivisionFor(null) }}
         />
       )}
       <PageGuide pageId="department-manager" />
@@ -154,54 +191,86 @@ export default function DepartmentManager() {
       <div className="page-header">
         <div className="page-header-left">
           <h2>Department Management</h2>
-          <p>Manage organizational departments and view their divisions</p>
+          <p>Departments and the divisions / offices under each one</p>
         </div>
         <button className="btn btn-primary" onClick={() => { setEditingDept(null); setShowModal(true) }}>
           + Add Department
         </button>
       </div>
 
-      {departments.map(dept => (
-        <div className="card" key={dept.id} style={{ marginBottom:16 }}>
-          <div className="card-header" style={{ gap:12, flexWrap:'wrap' }}>
-            <div>
-              <h3>
-                {dept.name}
-                {!dept.is_active && <span className="badge badge-default" style={{ marginLeft:8 }}>Inactive</span>}
-              </h3>
-              <p style={{ color:'var(--text-muted)', fontSize:13, margin:'2px 0 0' }}>
-                <code>{dept.code || '—'}</code>
-                {' · '}{dept.division_count || 0} divisions
-                {' · '}{dept.sub_unit_count || 0} sub units
-                {' · '}{dept.deployed_count || 0} deployed employees
-              </p>
-            </div>
-            <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-              <button className="btn btn-secondary btn-sm" onClick={() => setDivisionFor(dept)}>
-                + Add Division
-              </button>
-              <button className="btn btn-secondary btn-sm" onClick={() => setRosterFor(dept)}>
-                View Roster
-              </button>
-              <button className="btn btn-secondary btn-sm" onClick={() => { setEditingDept(dept); setShowModal(true) }}>
-                Edit
-              </button>
-              <button className="btn btn-danger btn-sm" onClick={() => handleDelete(dept.id)}>
-                Delete
-              </button>
-            </div>
-          </div>
-          <DivisionTable
-            divisions={divisions.filter(dv => dv.department_id === dept.id)}
-            onViewRoster={setDivisionRosterFor}
-          />
+      {loadError && (
+        <div className="alert alert-danger" role="alert">
+          {loadError}{' '}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => loadDepartments()}>Retry</button>
         </div>
-      ))}
-      {departments.length === 0 && (
-        <div className="card">
-          <p style={{ textAlign:'center', padding:40, color:'var(--text-muted)', margin:0 }}>
-            No departments found. Add your first department to get started.
-          </p>
+      )}
+
+      <ul className="org-summary" aria-label="Organization at a glance">
+        <li><span className="org-summary__value">{departments.length - inactiveCount}</span><span className="org-summary__label">Active departments</span></li>
+        <li><span className="org-summary__value">{totals.divisions}</span><span className="org-summary__label">Divisions / offices</span></li>
+        <li><span className="org-summary__value">{totals.subUnits}</span><span className="org-summary__label">Sub units</span></li>
+        <li><span className="org-summary__value">{totals.deployed}</span><span className="org-summary__label">Deployed employees</span></li>
+      </ul>
+
+      <div className="org-toolbar">
+        <button type="button" className="btn btn-secondary btn-sm" disabled={!shown.length}
+          onClick={() => setExpanded(allOpen ? new Set() : new Set(shown.map(dept => dept.id)))}>
+          {allOpen ? 'Collapse all' : 'Expand all'}
+        </button>
+        {inactiveCount > 0 && (
+          <label className="org-toggle">
+            <input type="checkbox" checked={showInactive} onChange={event => setShowInactive(event.target.checked)} />
+            Show inactive ({inactiveCount})
+          </label>
+        )}
+      </div>
+
+      <ul className="org-dept-list">
+        {shown.map(dept => {
+          const open = expanded.has(dept.id)
+          const panelId = `dept-${dept.id}-divisions`
+          return (
+            <li key={dept.id} className={`org-dept${open ? ' is-open' : ''}${dept.is_active ? '' : ' is-inactive'}`}>
+              <div className="org-dept__row">
+                <button type="button" className="org-dept__toggle" aria-expanded={open} aria-controls={panelId} onClick={() => toggle(dept.id)}>
+                  <svg className="org-dept__chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18" /></svg>
+                  <span className="org-dept__name">{dept.name}</span>
+                  {dept.code && <span className="org-code org-code--inline">{dept.code}</span>}
+                  {!dept.is_active && <span className="badge badge-default">Inactive</span>}
+                </button>
+                <dl className="org-dept__stats">
+                  <div><dt>Divisions</dt><dd>{dept.division_count || 0}</dd></div>
+                  <div><dt>Sub units</dt><dd>{dept.sub_unit_count || 0}</dd></div>
+                  <div><dt>Deployed</dt><dd>{dept.deployed_count || 0}</dd></div>
+                </dl>
+                <div className="org-dept__actions">
+                  <button className="btn btn-secondary btn-sm" onClick={() => setRosterFor(dept)} aria-label={`View roster for ${dept.name}`}>Roster</button>
+                  <ActionMenu label={`More actions for ${dept.name}`} items={[
+                    { label: 'Add division', onSelect: () => setDivisionFor(dept) },
+                    { label: 'Edit department', onSelect: () => { setEditingDept(dept); setShowModal(true) } },
+                    { label: 'Archive department', danger: true, onSelect: () => handleArchive(dept) },
+                  ]} />
+                </div>
+              </div>
+              {open && (
+                <div className="org-dept__panel" id={panelId}>
+                  <DivisionTable
+                    divisions={divisions.filter(dv => dv.department_id === dept.id)}
+                    onViewRoster={setDivisionRosterFor}
+                    departmentName={dept.name}
+                  />
+                  <button type="button" className="btn btn-secondary btn-sm org-dept__add" onClick={() => setDivisionFor(dept)}>
+                    + Add division to {dept.code || dept.name}
+                  </button>
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {shown.length === 0 && !loadError && (
+        <div className="card org-empty">
+          <p>No departments yet. Add your first department to get started.</p>
         </div>
       )}
 
@@ -215,7 +284,7 @@ export default function DepartmentManager() {
           }}
         />
       )}
-    </>
+    </div>
   )
 }
 
@@ -310,9 +379,9 @@ function DepartmentModal({ department, onClose, onSuccess }) {
           </div>
           <div className="modal-footer">
             <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={loading}>
-              {loading ? 'Saving...' : department ? 'Update Department' : 'Create Department'}
-            </button>
+            <SubmitButton loading={loading} loadingLabel="Saving department">
+              {department ? 'Update Department' : 'Create Department'}
+            </SubmitButton>
           </div>
         </form>
       </div>

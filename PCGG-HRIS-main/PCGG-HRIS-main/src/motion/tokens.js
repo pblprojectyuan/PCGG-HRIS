@@ -22,6 +22,10 @@ export const exitDuration = duration => +(duration * 0.8).toFixed(3)
 export const STAGGER = 0.03
 export const STAGGER_LIMIT = 15
 export const PRESS_SCALE = 0.97
+// Squash & stretch for a pressed button: a touch wider than tall while held.
+export const PRESS_SQUASH = { scaleX: 0.985, scaleY: 0.93 }
+// Release: spring back past rest and settle (follow-through), ~250 ms.
+export const RELEASE_SPRING = { type: 'spring', stiffness: 520, damping: 17, mass: 0.6 }
 export const POPOVER_SCALE = 0.95
 export const KNOB_STRETCH = 1.12
 export const RUBBER_BAND = 0.2

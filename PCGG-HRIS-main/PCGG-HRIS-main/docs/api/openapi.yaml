@@ -2153,6 +2153,27 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /administrative-cases/{id}:
+    delete:
+      operationId: archiveAdministrativeCase
+      summary: Archive an administrative case
+      description: |
+        Roles: Super Administrator, HR Administrator. Cases linked to an internal report the caller filed or is named in answer 404.
+        The record is never hard-deleted (records retention, RA 9470 / NAP): it is
+        archived (archived_at, archived_by) and no longer returned by any read.
+        Shape: { message }.
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Case archived. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
   /administrative-cases/review-requests:
     get:
       operationId: listCaseReviewRequests
@@ -2238,6 +2259,25 @@ paths:
         - { name: id, in: path, required: true, schema: { type: integer } }
       responses:
         '200': { description: License record. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+    delete:
+      operationId: archiveLicense
+      summary: Archive a license record
+      description: |
+        Roles: HR_ROLES. Name kept as DELETE for compatibility.
+        The record is never hard-deleted (records retention, RA 9470 / NAP): it is
+        archived (archived_at, archived_by) and no longer returned by any read.
+        Shape: { message }.
+      tags: [compliance-records]
+      x-context: compliance-records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: License record archived. }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -2737,6 +2777,27 @@ paths:
         '200': { description: 'Array of { value, label }.' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
 
+  /announcements/{id}:
+    delete:
+      operationId: archiveAnnouncement
+      summary: Archive an announcement
+      description: |
+        Roles: Super Administrator, HR Administrator. Attachments are kept with the archived record.
+        The record is never hard-deleted (records retention, RA 9470 / NAP): it is
+        archived (archived_at, archived_by) and no longer returned by any read.
+        Shape: { message }.
+      tags: [communications]
+      x-context: communications
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Announcement archived. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
   /announcements/{id}/upload:
     post:
       operationId: uploadAnnouncementAttachment
@@ -2797,7 +2858,9 @@ paths:
       description: |
         Roles: any signed-in account. Returns only the caller's own, not-dismissed notifications,
         newest first, with `unread_count`. Query: `status` (all | unread), `category`, `priority`,
-        `page`, `per_page` (default 10, at most 50). Shape: { data, page, per_page, total, total_pages, unread_count }.
+        `page`, `per_page` (default 10, at most 50). Shape: { data, page, per_page, total, total_pages, unread_count,
+        unread_modules }. `unread_modules` is [{ category, action_url, count }] — the caller's unread
+        notifications grouped by category and link (at most 50 groups), used for the sidebar's per-module dots.
       tags: [communications]
       x-context: communications
       security: [{ bearerAuth: [] }]
@@ -2822,7 +2885,7 @@ paths:
       description: |
         Roles: any signed-in account. The account is taken from the token, never from the
         request, so a notification that belongs to someone else is answered with 404.
-        Shape: { unread_count }.
+        Shape: { unread_count, unread_modules } (unread_modules as in listNotifications).
       tags: [communications]
       x-context: communications
       security: [{ bearerAuth: [] }]

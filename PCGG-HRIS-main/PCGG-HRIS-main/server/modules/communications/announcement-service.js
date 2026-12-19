@@ -80,7 +80,7 @@ function createAnnouncementService(pool, { deleteStoredFile = () => {} } = {}) {
       FROM announcements a
       LEFT JOIN employees e ON a.created_by = e.emp_id
       LEFT JOIN announcement_reads ar ON a.id = ar.announcement_id AND ar.emp_id = $1
-      WHERE 1=1
+      WHERE a.archived_at IS NULL
     `;
     const params = [user.emp_id];
     let idx = 2;
@@ -172,7 +172,7 @@ function createAnnouncementService(pool, { deleteStoredFile = () => {} } = {}) {
     } = data;
 
     const current = await pool.query(
-      'SELECT effective_date::text AS effective_date, expiry_date::text AS expiry_date FROM announcements WHERE id = $1',
+      'SELECT effective_date::text AS effective_date, expiry_date::text AS expiry_date FROM announcements WHERE id = $1 AND archived_at IS NULL',
       [id]
     );
     if (current.rows.length === 0) {
@@ -196,7 +196,7 @@ function createAnnouncementService(pool, { deleteStoredFile = () => {} } = {}) {
              ELSE published_date
            END,
            updated_at       = NOW()
-       WHERE id = $10
+       WHERE id = $10 AND archived_at IS NULL
        RETURNING *`,
       [
         title, content, announcement_type, priority,
@@ -213,11 +213,13 @@ function createAnnouncementService(pool, { deleteStoredFile = () => {} } = {}) {
     return result.rows[0];
   }
 
-  // NOTE: hard delete preserved from the original route (out of scope to convert)
-  async function deleteAnnouncement(id) {
+  // "Delete" archives the announcement (records retention): the row and its
+  // attachments are kept, and it disappears from every list and download.
+  async function deleteAnnouncement(id, user = null) {
     const result = await pool.query(
-      'DELETE FROM announcements WHERE id = $1 RETURNING *',
-      [id]
+      `UPDATE announcements SET archived_at = NOW(), archived_by = $2, updated_at = NOW()
+       WHERE id = $1 AND archived_at IS NULL RETURNING *`,
+      [id, user?.emp_id || null]
     );
     if (result.rows.length === 0) {
       throw createError('Announcement not found.', 404);
@@ -226,7 +228,7 @@ function createAnnouncementService(pool, { deleteStoredFile = () => {} } = {}) {
 
   async function loadAttachments(id) {
     const result = await pool.query(
-      'SELECT attachments FROM announcements WHERE id = $1',
+      'SELECT attachments FROM announcements WHERE id = $1 AND archived_at IS NULL',
       [id]
     );
 
@@ -239,7 +241,7 @@ function createAnnouncementService(pool, { deleteStoredFile = () => {} } = {}) {
 
   async function saveAttachments(id, attachments) {
     await pool.query(
-      'UPDATE announcements SET attachments = $1, updated_at = NOW() WHERE id = $2',
+      'UPDATE announcements SET attachments = $1, updated_at = NOW() WHERE id = $2 AND archived_at IS NULL',
       [JSON.stringify(attachments), id]
     );
   }
@@ -280,7 +282,7 @@ function createAnnouncementService(pool, { deleteStoredFile = () => {} } = {}) {
   async function getAttachment(user, id, idxParam) {
     const idx = Number(idxParam);
     const result = await pool.query(
-      `SELECT attachments FROM announcements a WHERE a.id = $1
+      `SELECT attachments FROM announcements a WHERE a.id = $1 AND a.archived_at IS NULL
        AND ($2::boolean OR (a.is_published = TRUE
          AND (a.expiry_date IS NULL OR a.expiry_date >= CURRENT_DATE)
          AND (a.target_audience = 'All Employees' OR a.department = $3)))`,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiGet, formatDate } from '../utils/api'
 import EmployeeTable, { RecordWarning } from '../components/EmployeeTable'
@@ -7,10 +7,31 @@ import { LIVE_REFRESH_EVENT } from '../utils/live-refresh-events'
 import { formatComplianceDeadline } from '../modules/compliance-records/document-rules'
 
 const QUEUES = [
-  { key: 'pass-slips', title: 'O.B. slips', className: 'dashboard-queue-ob', Icon: BriefcaseIcon },
-  { key: 'overtime', title: 'Overtime filings', className: 'dashboard-queue-ot', Icon: ClockIcon },
-  { key: 'dtr-corrections', title: 'DTR corrections', className: 'dashboard-queue-dtr', Icon: FileTextIcon },
+  { key: 'pass-slips', title: 'O.B. slips', short: 'O.B. slip', Icon: BriefcaseIcon },
+  { key: 'overtime', title: 'Overtime filings', short: 'Overtime', Icon: ClockIcon },
+  { key: 'dtr-corrections', title: 'DTR corrections', short: 'DTR correction', Icon: FileTextIcon },
 ]
+
+// "Eligibility: 1 missing; Learning and development: 2 missing" -> chips.
+// Matches both the short labels and the official CS Form 212 section names.
+const SECTION_SHORT = [
+  [/eligib/i, 'Eligibility'],
+  [/work experience/i, 'Work exp.'],
+  [/learning|l&d|training/i, 'L&D'],
+  [/voluntary/i, 'Voluntary'],
+  [/educational|education/i, 'Education'],
+  [/government id/i, 'IDs'],
+]
+const shortSection = name => SECTION_SHORT.find(([pattern]) => pattern.test(name))?.[1] || name
+export function missingProofChips(detail) {
+  return String(detail || '').split(';').map(part => part.trim()).filter(Boolean).map(part => {
+    const match = part.match(/^(.*?):\s*(\d+)\s*missing$/i)
+    if (!match) return { label: part, count: null, full: part }
+    const name = match[1].trim()
+    const count = Number(match[2])
+    return { label: shortSection(name), count, full: `${name}: ${count} missing` }
+  })
+}
 
 export default function DashboardRequests() {
   const [data, setData] = useState(null)
@@ -18,6 +39,8 @@ export default function DashboardRequests() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [proofStatus, setProofStatus] = useState('all')
+  const [queueTab, setQueueTab] = useState('all')
+  const approvalsRef = useRef(null)
   const proofRows = useMemo(() => {
     const rows = data?.incomplete_proofs.rows || []
     return proofStatus === 'all' ? rows : rows.filter(row => (row.status || 'incomplete') === proofStatus)
@@ -69,14 +92,38 @@ export default function DashboardRequests() {
   }, [reload])
 
   const ready = Boolean(data)
-  const pendingTotal = data
-    ? QUEUES.reduce((total, queue) => total + data.queues.find(item => item.key === queue.key).total, 0)
-    : 0
+  const queueTotal = key => data?.queues.find(item => item.key === key)?.total ?? 0
+  const pendingTotal = data ? QUEUES.reduce((total, queue) => total + queueTotal(queue.key), 0) : 0
+  const activeQueue = QUEUES.find(queue => queue.key === queueTab) || null
+  const approvalRows = useMemo(() => {
+    if (!data) return []
+    return QUEUES.filter(queue => queueTab === 'all' || queue.key === queueTab).flatMap(queue =>
+      (data.queues.find(item => item.key === queue.key)?.rows || []).map(row => ({ ...row, queue, rowKey: `${queue.key}-${row.id}` })))
+  }, [data, queueTab])
+  const openQueue = key => {
+    setQueueTab(key)
+    const target = approvalsRef.current
+    if (!target) return
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    target.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+    target.querySelector(`[data-tab="${key}"]`)?.focus({ preventScroll: true })
+  }
+  const tabs = [{ key: 'all', title: 'All', total: pendingTotal }, ...QUEUES.map(queue => ({ key: queue.key, title: queue.title, total: queueTotal(queue.key) }))]
+  const onTabKey = event => {
+    const index = tabs.findIndex(tab => tab.key === queueTab)
+    const next = event.key === 'ArrowRight' ? index + 1 : event.key === 'ArrowLeft' ? index - 1
+      : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null
+    if (next === null) return
+    event.preventDefault()
+    const tab = tabs[(next + tabs.length) % tabs.length]
+    setQueueTab(tab.key)
+    approvalsRef.current?.querySelector(`[data-tab="${tab.key}"]`)?.focus()
+  }
 
   return (
     <>
       <aside className="dashboard-pending-summary" aria-labelledby="pending-summary-title" aria-busy={loading}>
-        <p className="dashboard-section-eyebrow">QUICK SETUP</p>
+        <p className="dashboard-section-eyebrow">APPROVAL QUEUE</p>
         <h2 id="pending-summary-title">Pending Requests</h2>
         {loading && <p role="status">Loading requests...</p>}
         {error && (
@@ -95,15 +142,15 @@ export default function DashboardRequests() {
             </div>
             <ul className="dashboard-summary-list">
               {QUEUES.map(queue => {
-                const total = data.queues.find(item => item.key === queue.key).total
+                const total = queueTotal(queue.key)
                 return (
                 <li key={queue.key} className={total ? 'has-pending' : ''}>
-                  <Link to={`/${queue.key}`}>
+                  <button type="button" onClick={() => openQueue(queue.key)} aria-label={`Show pending ${queue.title} (${total})`}>
                     <span className="dashboard-summary-icon" aria-hidden="true"><queue.Icon /></span>
                     <span>{queue.title}</span>
                     <strong>{total}</strong>
                     <span className="dashboard-summary-chevron" aria-hidden="true"><ChevronRightIcon /></span>
-                  </Link>
+                  </button>
                 </li>
                 )
               })}
@@ -131,9 +178,10 @@ export default function DashboardRequests() {
                 <h2 id="missing-proofs-title">Incomplete PDS certification proof <span className="badge badge-warning">{data.incomplete_proofs.total}</span></h2>
                 <p>Eligibility and learning / development entries without matching documents, including empty sections. Overdue employees missed the 3-working-day deadline for any PDS supporting document; late uploads remain allowed.</p>
               </div>
-              <Link to="/documents">Document Repository</Link>
+              <Link to="/documents" className="dashboard-link">Document Repository</Link>
             </div>
-            <EmployeeTable rows={proofRows} label="incomplete PDS employees"
+            <EmployeeTable rows={proofRows} label="incomplete PDS employees" searchVariant="inline"
+              searchPlaceholder="Search employee, ID, or department..."
               dateKey="updated_at" dateLabel="employee record last updated (not PDS-specific)" loading={loading}
               toolbarExtra={<label className="employee-table-sort">
                 <span>Status</span>
@@ -144,8 +192,9 @@ export default function DashboardRequests() {
                 </select>
               </label>}>
               {rows => (
-              <table aria-label="Employees missing PDS certification proof">
-                <thead><tr><th>Employee</th><th>Status</th><th>Missing proof</th><th>Action</th></tr></thead>
+              <table aria-label="Employees missing PDS certification proof" className="dashboard-proof-table">
+                <colgroup><col className="col-employee" /><col className="col-status" /><col /><col className="col-action" /></colgroup>
+                <thead><tr><th scope="col">Employee</th><th scope="col">Status</th><th scope="col">Missing proof</th><th scope="col" className="col-action-head">Action</th></tr></thead>
                 <tbody>
                   {rows.map(employee => {
                     const overdue = employee.status === 'overdue'
@@ -155,8 +204,18 @@ export default function DashboardRequests() {
                       <td>{overdue
                         ? <><span className="badge badge-danger">Overdue</span>{employee.due_at && <small>Due {formatComplianceDeadline(employee.due_at)}</small>}</>
                         : <span className="badge badge-warning">Incomplete</span>}</td>
-                      <td><RecordWarning overdue={overdue} label={overdue ? 'Overdue PDS supporting documents' : 'Missing PDS certification proof'} />{employee.detail}</td>
-                      <td><Link to={`/employees/${encodeURIComponent(employee.emp_id)}?tab=documents`} aria-label={`View proof for ${employee.employee_name}`}>View proof</Link></td>
+                      <td>
+                        <div className="dashboard-proof-chips">
+                          <RecordWarning overdue={overdue} label={overdue ? 'Overdue PDS supporting documents' : 'Missing PDS certification proof'} />
+                          {missingProofChips(employee.detail).map(chip => (
+                            <span key={chip.full} className={`dashboard-proof-chip${overdue ? ' is-overdue' : ''}`} title={chip.full}>
+                              <span aria-hidden="true">{chip.label}{chip.count !== null && <>: <b>{chip.count}</b></>}</span>
+                              <span className="doc-sr-only">{chip.full}</span>
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="col-action-cell"><Link className="dashboard-link" to={`/employees/${encodeURIComponent(employee.emp_id)}?tab=documents`} aria-label={`View proof for ${employee.employee_name}`}>View proof</Link></td>
                     </tr>
                     )
                   })}
@@ -172,39 +231,56 @@ export default function DashboardRequests() {
             </EmployeeTable>
           </section>
 
-          {QUEUES.map(queue => {
-            const requests = data.queues.find(item => item.key === queue.key)
-            return (
-              <section key={queue.key} className={`card dashboard-request-card ${queue.className}`} aria-labelledby={`queue-${queue.key}`}>
-                <div className="dashboard-request-heading">
-                  <div>
-                    <p className="dashboard-section-eyebrow">PENDING APPROVAL</p>
-                    <h2 id={`queue-${queue.key}`}>{queue.title} <span className="badge badge-warning">{requests.total}</span></h2>
-                    <p>Search and sort pending requests without reloading.</p>
-                  </div>
-                  <Link to={`/${queue.key}`} aria-label={`View all ${queue.title}`}>View all</Link>
-                </div>
-                <EmployeeTable rows={requests.rows} label={queue.title} dateKey="created_at" dateLabel="request filed"
-                  defaultSort="oldest" loading={loading}>
-                  {rows => (
-                  <table aria-label={`Pending ${queue.title}`}>
-                    <thead><tr><th>Employee / request</th><th>Request date</th><th>Action</th></tr></thead>
-                    <tbody>
-                      {rows.map(request => (
-                        <tr key={request.id}>
-                          <td><strong>{request.employee_name}</strong><small>{request.emp_id} | {request.department || 'No office'}</small><span className="dashboard-request-detail">{request.detail}</span></td>
-                          <td>{formatDate(request.request_date)}</td>
-                          <td><Link to={`/${queue.key}`} aria-label={`Review ${queue.title} for ${request.employee_name}`}>Review</Link></td>
-                        </tr>
-                      ))}
-                      {!rows.length && <tr><td colSpan={3} className="dashboard-request-empty">No pending requests.</td></tr>}
-                    </tbody>
-                  </table>
-                  )}
-                </EmployeeTable>
-              </section>
-            )
-          })}
+          <section ref={approvalsRef} className="card dashboard-request-card dashboard-approvals" id="dashboard-approvals" aria-labelledby="approvals-title">
+            <div className="dashboard-request-heading">
+              <div>
+                <p className="dashboard-section-eyebrow">PENDING APPROVAL</p>
+                <h2 id="approvals-title">Pending approvals <span className="badge badge-warning">{pendingTotal}</span></h2>
+                <p>Search and sort pending requests without reloading.</p>
+              </div>
+              <div className="dashboard-viewall">
+                {(activeQueue ? [activeQueue] : QUEUES).map(queue => (
+                  <Link key={queue.key} className="dashboard-link" to={`/${queue.key}`} aria-label={`View all ${queue.title}`}>
+                    {activeQueue ? 'View all' : queue.short}
+                  </Link>
+                ))}
+              </div>
+            </div>
+            <div className="dashboard-tabs" role="tablist" aria-label="Pending approval type" onKeyDown={onTabKey}>
+              {tabs.map(tab => (
+                <button key={tab.key} type="button" role="tab" data-tab={tab.key} id={`approvals-tab-${tab.key}`}
+                  aria-selected={queueTab === tab.key} aria-controls="approvals-panel" tabIndex={queueTab === tab.key ? 0 : -1}
+                  className={`dashboard-tab${queueTab === tab.key ? ' is-active' : ''}`} onClick={() => setQueueTab(tab.key)}>
+                  {tab.title} <span className="dashboard-tab-count">{tab.total}</span>
+                </button>
+              ))}
+            </div>
+            <div id="approvals-panel" role="tabpanel" aria-labelledby={`approvals-tab-${queueTab}`}>
+              <EmployeeTable key={queueTab} rows={approvalRows} label={activeQueue ? activeQueue.title : 'pending approvals'}
+                searchVariant="inline" searchPlaceholder="Search employee, ID, or department..."
+                getSearchKey={row => row.rowKey} dateKey="created_at" dateLabel="request filed" defaultSort="oldest" loading={loading}>
+                {rows => (
+                <table aria-label={activeQueue ? `Pending ${activeQueue.title}` : 'Pending approvals'} className="dashboard-approvals-table">
+                  <colgroup><col /><col className="col-type" /><col className="col-date" /><col className="col-action" /></colgroup>
+                  <thead><tr><th scope="col">Employee / request</th><th scope="col">Type</th><th scope="col">Request date</th><th scope="col" className="col-action-head">Action</th></tr></thead>
+                  <tbody>
+                    {rows.map(request => (
+                      <tr key={request.rowKey}>
+                        <td><strong>{request.employee_name}</strong><small>{request.emp_id} | {request.department || 'No office'}</small><span className="dashboard-request-detail">{request.detail}</span></td>
+                        <td><span className={`dashboard-type-pill is-${request.queue.key}`}>{request.queue.short}</span></td>
+                        <td>{formatDate(request.request_date)}</td>
+                        <td className="col-action-cell"><Link className="dashboard-link" to={`/${request.queue.key}`} aria-label={`Review ${request.queue.title} for ${request.employee_name}`}>Review</Link></td>
+                      </tr>
+                    ))}
+                    {!rows.length && <tr><td colSpan={4} className="dashboard-request-empty">
+                      {approvalRows.length ? 'No pending requests match this search.' : activeQueue ? `No pending ${activeQueue.title}.` : 'No pending requests.'}
+                    </td></tr>}
+                  </tbody>
+                </table>
+                )}
+              </EmployeeTable>
+            </div>
+          </section>
         </>
       )}
     </>

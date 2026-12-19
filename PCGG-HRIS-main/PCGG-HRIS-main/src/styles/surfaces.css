@@ -1,0 +1,145 @@
+/* ==========================================================================
+   Surfaces, spacing and borders (loaded after index.css in main.jsx).
+
+   1. Whitespace, not lines, separates groups (--section-gap: 24px).
+   2. Grouping comes from surface shifts: cards (--surface) sit on the canvas
+      (--bg); quieter groups use --surface2.
+   3. One divider per level, and when a line is needed it is 6% (--border).
+   4. Row dividers in avatar lists start at the text edge (see .row-inset).
+   5. Tables: horizontal row dividers only, never vertical lines.
+   6. Borders carry meaning: focus, hover on controls, selected/active.
+   7. Inputs keep a real edge: --input-border is ≥ 3:1 against the surface.
+   Official printed forms (DTR, payslip, CS forms) keep their own rules.
+   ========================================================================== */
+
+/* ── Tokens ────────────────────────────────────────────────────────────── */
+:root {
+  --section-gap: 24px;
+  --border: rgba(15, 23, 42, 0.06);          /* the only static divider: 6% */
+  --border-strong: #cbd5e1;                  /* tracks, rare structural edges */
+  --input-border: #8592a3;                   /* ≈3.3:1 on white, ≈3.1:1 on --bg */
+  --input-border-hover: #64748b;
+  --focus-edge: var(--primary);
+}
+:root[data-theme="soft"] {
+  --border: rgba(23, 45, 75, 0.06);
+  --border-strong: #ccd7e6;
+  --input-border: #7b889c;                   /* ≈3.5:1 on #fbfcff */
+}
+:root[data-theme="deep"] {
+  --border: rgba(16, 36, 66, 0.06);
+  --border-strong: #becbde;
+  --input-border: #7e8ba0;
+}
+:root[data-theme="dark"] {
+  --border: rgba(255, 255, 255, 0.06);
+  --border-strong: #263140;
+  --input-border: #5f6b7a;                   /* ≈3.4:1 on #0c1118 */
+  --input-border-hover: #8a96a6;
+  --focus-edge: var(--accent);
+}
+
+/* Lists inside cards inherit the same soft divider. */
+:root { --table-gray-border: var(--border); --table-gray-hover: var(--surface2); }
+
+@media screen {
+  /* ── Cards & groups: surface shift instead of an outline ───────────── */
+  :root .card,
+  :root .stat-card {
+    border-color: transparent;
+  }
+  /* Card header sits on the card itself; spacing separates it from the body. */
+  :root .card-header {
+    border-bottom: 0;
+    padding-bottom: 8px;
+  }
+
+  /* ── Dialogs: header/body/footer separated by space, not rules ───────── */
+  :root .modal-header {
+    border-bottom: 0;
+    padding-bottom: 8px;
+  }
+  :root .modal-footer {
+    border-top: 0;
+    padding-top: 8px;
+  }
+
+  /* ── Section separators become whitespace ──────────────────────────── */
+  :root hr:not(:is([class*="print"], [class*="official"]) *) {
+    border: 0 !important;
+    height: 12px;
+    margin-block: 6px !important;
+    background: none;
+  }
+  :root .divider {
+    border-top: 0;
+    height: var(--section-gap);
+  }
+  /* Tab strips: the selected underline is the only line that matters. */
+  :root .tab-nav {
+    border-bottom: 0;
+    box-shadow: inset 0 -1px 0 var(--border);
+  }
+
+  /* ── Tables: horizontal row dividers only ──────────────────────────── */
+  :root :is(th, td):not(:is([class*="print"], [class*="official"], .cs-form, .dtr-sheet) *) {
+    border-left-width: 0;
+    border-right-width: 0;
+  }
+  /* The header band already ends the head; no extra line under it. */
+  :root thead th:not(:is([class*="print"], [class*="official"]) *) {
+    border-bottom-color: transparent;
+  }
+  /* The card edge closes the table; no divider under the last row. */
+  :root tbody tr:last-child > td { border-bottom: 0; }
+
+  /* ── Inset row dividers for avatar/icon lists ───────────────────────────
+     Put .row-inset on a <tbody> or list and set --row-inset to the text
+     edge (avatar + gap + padding). The divider starts there. */
+  :root .row-inset > :is(tr, li) > :is(td, *) { border-bottom: 0; }
+  :root .row-inset > :is(tr, li):not(:last-child) {
+    background-image: linear-gradient(var(--border), var(--border));
+    background-repeat: no-repeat;
+    background-size: calc(100% - var(--row-inset, 56px)) 1px;
+    background-position: var(--row-inset, 56px) 100%;
+  }
+
+  /* ── Inputs keep a real, ≥3:1 edge ─────────────────────────────────── */
+  :root :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+    select, textarea, .filter-select, .filter-select-compact) {
+    border-color: var(--input-border);
+  }
+  :root :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):hover:not(:disabled):not(:focus) {
+    border-color: var(--input-border-hover);
+  }
+  :root :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus {
+    border-color: var(--focus-edge);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-edge) 22%, transparent);
+  }
+  :root :is(input, select, textarea):disabled { border-style: dashed; }
+
+  /* ── Borders only for interaction ──────────────────────────────────── */
+  /* Secondary buttons: a quiet surface at rest, an edge on hover/focus. */
+  :root .btn-secondary {
+    border-color: transparent;
+    background: var(--surface2);
+  }
+  :root .btn-secondary:hover:not(:disabled) {
+    border-color: var(--input-border);
+    background: var(--surface2);
+  }
+  :root .btn:focus-visible {
+    outline: 2px solid var(--focus-edge);
+    outline-offset: 2px;
+  }
+  /* Selected / active states are where edges appear. */
+  :root :is([aria-selected="true"], [aria-pressed="true"]):is(.dashboard-tab, .metric-filter, .tab-nav-button) {
+    border-color: var(--focus-edge);
+  }
+
+  /* Drop zones are interactive, so they keep a visible dashed edge. */
+  :root .doc-dropzone { border-color: var(--input-border); }
+
+  /* Progress tracks need a visible groove, not a 6% hairline. */
+  :root .upload-card__track { background: var(--border-strong); }
+}

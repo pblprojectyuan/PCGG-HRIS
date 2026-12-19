@@ -12,7 +12,8 @@ function createAttachmentUpload({ directory, maxFileSize, fileTypes, invalidType
   });
   const upload = multer({
     storage,
-    limits: { fileSize: maxFileSize },
+    // Bounded multipart: one file plus the form's text fields (reasons, ids).
+    limits: { fileSize: maxFileSize, files: 1, fields: 20, fieldSize: 64 * 1024, parts: 24 },
     fileFilter: (req, file, cb) => {
       if (getFileType(file.originalname, fileTypes)) return cb(null, true);
       cb(Object.assign(new Error(invalidTypeMessage), { status: 400 }));
@@ -51,7 +52,7 @@ function createAttachmentUpload({ directory, maxFileSize, fileTypes, invalidType
     many({ maxFiles = 10 } = {}) {
       const manyUpload = multer({
         storage,
-        limits: { fileSize: maxFileSize, files: maxFiles },
+        limits: { fileSize: maxFileSize, files: maxFiles, fields: 10, fieldSize: 64 * 1024, parts: maxFiles + 10 },
         fileFilter: (req, file, cb) => {
           if (getFileType(file.originalname, fileTypes)) return cb(null, true);
           cb(Object.assign(new Error(invalidTypeMessage), { status: 400 }));
@@ -60,6 +61,7 @@ function createAttachmentUpload({ directory, maxFileSize, fileTypes, invalidType
       return (req, res, next) => manyUpload(req, res, async err => {
         if (err) {
           // Parts already written before the failure must not be left on disk.
+          // Best-effort cleanup of rejected temp files; a missing file is fine.
           await Promise.all((req.files || []).map(file => fs.promises.unlink(file.path).catch(() => {})));
           return next(err);
         }

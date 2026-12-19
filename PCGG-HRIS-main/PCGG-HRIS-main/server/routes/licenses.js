@@ -113,7 +113,7 @@ router.delete(
   async (req, res) => {
     try {
       await licenseService.deleteLicense(req.user, req.params.id);
-      res.json({ message: 'License deleted successfully.' });
+      res.json({ message: 'License record archived. The record is kept for retention.' });
     } catch (err) {
       sendError(res, err, 'DELETE /licenses/:id');
     }

@@ -26,11 +26,14 @@ test('shows a loading state instead of claiming there are no requests', () => {
   expect(screen.queryByText('No pending requests.')).toBeNull()
 })
 
-test('renders separate empty queues with module links', async () => {
+test('renders one pending-approvals card with tabs and module links', async () => {
   open()
   expect(await screen.findByText('No employees with missing certification proof.')).toBeTruthy()
-  expect(screen.getAllByText('No pending requests.')).toHaveLength(3)
-  expect(screen.getAllByRole('table')).toHaveLength(4)
+  expect(screen.getAllByText('No pending requests.')).toHaveLength(1)
+  expect(screen.getAllByRole('table')).toHaveLength(2)
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['All 0', 'O.B. slips 0', 'Overtime filings 0', 'DTR corrections 0'])
+  expect(screen.getByText('APPROVAL QUEUE')).toBeTruthy()
+  expect(screen.queryByText('QUICK SETUP')).toBeNull()
   expect(screen.getByRole('link', { name: 'View all O.B. slips' }).getAttribute('href')).toBe('/pass-slips')
   expect(screen.queryByRole('link', { name: 'View all Administrative cases' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'View all License renewals' })).toBeNull()
@@ -46,7 +49,9 @@ test('excludes removed queues from dashboard cards, summary links and pending to
   data.pending_total = 17
   apiGet.mockResolvedValue(data)
   open()
-  await screen.findByRole('table', { name: 'Pending Overtime filings' })
+  await screen.findByRole('table', { name: 'Pending approvals' })
+  expect(screen.getByRole('tab', { name: 'Overtime filings 2' })).toBeTruthy()
+  expect(screen.getByRole('tab', { name: 'All 2' })).toBeTruthy()
   expect(document.querySelector('.dashboard-pending-total').textContent).toBe('2')
   for (const title of ['Internal reports', 'Administrative cases', 'License renewals']) {
     expect(screen.queryByText(title)).toBeNull()
@@ -68,9 +73,17 @@ test('renders approval counts separately from PDS employees and links to the cor
   }
   apiGet.mockResolvedValue(data)
   open()
-  const requests = await screen.findByRole('table', { name: 'Pending O.B. slips' })
+  const all = await screen.findByRole('table', { name: 'Pending approvals' })
+  expect(within(all).getByText('Demo meeting')).toBeTruthy()
+  expect(within(all).getByText('O.B. slip')).toBeTruthy()
+  expect(within(all).getByRole('link', { name: /Review/ }).getAttribute('href')).toBe('/pass-slips')
+  // Summary rows switch the card to that queue.
+  fireEvent.click(screen.getByRole('button', { name: 'Show pending O.B. slips (8)' }))
+  const requests = screen.getByRole('table', { name: 'Pending O.B. slips' })
+  expect(screen.getByRole('tab', { name: /O.B. slips/ }).getAttribute('aria-selected')).toBe('true')
   expect(within(requests).getByText('Demo meeting')).toBeTruthy()
-  expect(within(requests).getByRole('link', { name: /Review/ }).getAttribute('href')).toBe('/pass-slips')
+  fireEvent.click(screen.getByRole('tab', { name: /DTR corrections/ }))
+  expect(screen.getByText('No pending DTR corrections.')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'View proof for Proof Employee' }).getAttribute('href')).toBe('/employees/DEMO-2?tab=documents')
   expect(document.querySelector('.dashboard-pending-total').textContent).toBe('8')
   expect(screen.getByText('Separate from approval requests.')).toBeTruthy()
@@ -88,6 +101,20 @@ test('shows every incomplete employee inside the table instead of page buttons',
   expect(within(table).getAllByRole('row')).toHaveLength(13)
   expect(screen.queryByTitle('Next page')).toBeNull()
   expect(apiGet).toHaveBeenLastCalledWith('/dashboard/updates?all_rows=true')
+})
+
+test('missing proof shows as short chips with the full wording kept for screen readers', async () => {
+  const data = emptyData()
+  data.incomplete_proofs = { total: 1, rows: [
+    { emp_id: 'DEMO-1', employee_name: 'Chip Person', detail: 'Civil Service Eligibility: 1 missing; Work experience: 2 missing; Learning and Development (L&D) Interventions / Training Programs: 1 missing; Voluntary Work or Involvement in Civic / Non-Government Organizations: 3 missing' },
+  ] }
+  apiGet.mockResolvedValue(data)
+  open()
+  const table = await screen.findByRole('table', { name: 'Employees missing PDS certification proof' })
+  const chips = [...table.querySelectorAll('.dashboard-proof-chip')]
+  expect(chips.map(chip => chip.querySelector('[aria-hidden]').textContent)).toEqual(['Eligibility: 1', 'Work exp.: 2', 'L&D: 1', 'Voluntary: 3'])
+  expect(chips[1].getAttribute('title')).toBe('Work experience: 2 missing')
+  expect(within(table).getByText('Work experience: 2 missing')).toBeTruthy()
 })
 
 test('filters PDS follow-up rows by incomplete or overdue status without refetching', async () => {
@@ -130,8 +157,9 @@ test('filters locally as the user types, preserves overall counts and clears wit
   ] }
   apiGet.mockResolvedValue(data)
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Search incomplete PDS employees' }))
-  const input = screen.getByRole('combobox', { name: 'Search incomplete PDS employees by name or ID' })
+  // The search field is always visible on the dashboard (no toggle button).
+  const input = await screen.findByRole('combobox', { name: 'Search incomplete PDS employees by name or ID' })
+  expect(screen.queryByRole('button', { name: 'Search incomplete PDS employees' })).toBeNull()
   fireEvent.change(input, { target: { value: 'Demo & ID' } })
   expect(await screen.findByText('No incomplete employees match this name or ID.')).toBeTruthy()
   expect(screen.getByRole('link', { name: '12 employees missing PDS proof' })).toBeTruthy()
@@ -151,7 +179,6 @@ test('updates visible data every 15 seconds without resetting search or scroll, 
   const { unmount } = open()
   await act(async () => {})
   expect(screen.queryByRole('button', { name: /Refresh/ })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Search incomplete PDS employees' }))
   const input = screen.getByRole('combobox', { name: /Search incomplete PDS/ })
   fireEvent.change(input, { target: { value: 'Juan' } })
   const region = screen.getByRole('region', { name: 'Scrollable incomplete PDS employees' })

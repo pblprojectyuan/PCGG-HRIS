@@ -25,7 +25,7 @@ const attendanceStatusService = createAttendanceStatusService(pool);
 const attendanceService = createAttendanceService(pool);
 const attendanceCsvService = createAttendanceCsvService(pool);
 const timeClockService = createTimeClockService(pool, wfhAttendance);
-const csvUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
+const csvUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 4, fieldSize: 8 * 1024, parts: 6 } });
 
 router.post('/csv-import', authenticate, requireRole(...HR_ROLES), (req, res, next) => {
   csvUpload.single('file')(req, res, error => {

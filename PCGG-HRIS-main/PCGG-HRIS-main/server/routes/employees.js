@@ -46,7 +46,7 @@ const employeeProfileService = createEmployeeProfileService(pool);
 const employeePdsXlsxImportService = createEmployeePdsXlsxImportService(XLSX);
 const pdsXlsxUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 2 * 1024 * 1024, files: 10 },
+  limits: { fileSize: 2 * 1024 * 1024, files: 10, fields: 4, fieldSize: 8 * 1024, parts: 16 },
   fileFilter: (req, file, callback) => {
     if (file.originalname.toLowerCase().endsWith('.xlsx')) return callback(null, true);
     callback(new Error('Only .xlsx files are accepted.'));

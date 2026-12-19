@@ -1,0 +1,75 @@
+/* Communications filter toolbar (AnnouncementBoard.jsx).
+   Desktop: one row — two compact dropdowns, a search field that grows to a
+   comfortable maximum, and the main action pinned to the right. Every control
+   shares one height. Tablet/phone: search takes the full width, the dropdowns
+   sit side by side, the action follows. */
+.comm-toolbar-card { margin-bottom: var(--space-xl); }
+
+.comm-toolbar {
+  --comm-control-h: 40px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.comm-toolbar__filters { display: flex; gap: 12px; flex: 0 0 auto; }
+
+.comm-toolbar__select {
+  flex: 0 0 auto;
+  width: 172px;
+  min-width: 150px;
+  max-width: 180px;
+  height: var(--comm-control-h);
+  padding-block: 0;
+}
+
+.comm-toolbar__search {
+  position: relative;
+  flex: 1 1 260px;
+  min-width: 200px;
+  max-width: 448px;
+}
+.comm-toolbar__search svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.comm-toolbar__search input {
+  width: 100%;
+  height: var(--comm-control-h);
+  padding-block: 0;
+  padding-left: 36px;
+}
+
+.comm-toolbar__new {
+  flex: 0 0 auto;
+  margin-left: auto;
+  height: var(--comm-control-h);
+  min-height: var(--comm-control-h);
+  padding-block: 0;
+  white-space: nowrap;
+  background: #d9b12e;
+  border-color: #d9b12e;
+  color: #0f2f4f;
+  font-weight: 600;
+}
+.comm-toolbar__new:hover { background: #e1bd45; border-color: #e1bd45; box-shadow: 0 4px 12px rgba(7, 31, 59, 0.18); }
+.comm-toolbar__new:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* Tablet & phone: search on its own full-width line, dropdowns share a line. */
+@media (max-width: 900px) {
+  .comm-toolbar__search { order: -1; flex: 1 1 100%; max-width: none; }
+  .comm-toolbar__filters { flex: 1 1 auto; }
+  .comm-toolbar__select { flex: 1 1 0; width: auto; max-width: none; }
+}
+@media (max-width: 520px) {
+  .comm-toolbar__filters { flex: 1 1 100%; }
+  .comm-toolbar__new { flex: 1 1 100%; margin-left: 0; justify-content: center; }
+}

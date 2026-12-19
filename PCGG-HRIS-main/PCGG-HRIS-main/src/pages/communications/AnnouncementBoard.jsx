@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import './AnnouncementBoard.css'
 import { saveBlob } from '../../utils/download'
 import { fileExtension } from '../../modules/compliance-records/document-rules'
 import { apiGet, apiPost, apiPut, apiDelete, apiUpload, apiBlob } from '../../utils/api'
@@ -224,56 +225,40 @@ export default function AnnouncementBoard() {
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="card" style={{ marginBottom: 'var(--space-xl)' }}>
-        <div className="card-body" style={{ padding: 'var(--space-md)' }}>
-          <div className="filter-bar" style={{ justifyContent: 'space-between', gap: 'var(--space-md)' }}>
-            {/* Left side: Type and Status filters */}
-            <div className="filter-bar" style={{ flex: '1 1 260px', minWidth: 0 }}>
-              <select className="filter-select" style={{ minWidth: 140 }} value={filterType} onChange={e => setFilterType(e.target.value)}>
-                <option value="">All Types</option>
-                <option value="Announcement">Announcements</option>
-                <option value="Memorandum">Memorandums</option>
-                <option value="Circular">Circulars</option>
-                <option value="Order">Orders</option>
+      {/* Filters: one row on desktop — type, status, search, then the action pinned right. */}
+      <div className="card comm-toolbar-card">
+        <div className="comm-toolbar" role="search" aria-label="Filter communications">
+          <div className="comm-toolbar__filters">
+            <select className="comm-toolbar__select" aria-label="Filter by type" value={filterType} onChange={e => setFilterType(e.target.value)}>
+              <option value="">All Types</option>
+              <option value="Announcement">Announcements</option>
+              <option value="Memorandum">Memorandums</option>
+              <option value="Circular">Circulars</option>
+              <option value="Order">Orders</option>
+            </select>
+            {hrUser && (
+              <select className="comm-toolbar__select" aria-label="Filter by status" value={filterPublished} onChange={e => setFilterPublished(e.target.value)}>
+                <option value="">Status: All</option>
+                <option value="true">Published</option>
+                <option value="false">Drafts</option>
               </select>
-              {hrUser && (
-                <select className="filter-select" style={{ minWidth: 120 }} value={filterPublished} onChange={e => setFilterPublished(e.target.value)}>
-                  <option value="">Status: All</option>
-                  <option value="true">Published</option>
-                  <option value="false">Drafts</option>
-                </select>
-              )}
-            </div>
-            
-            {/* Right side: Search and New Communication button */}
-            <div className="filter-bar" style={{ flex: '1 1 360px', minWidth: 0 }}>
-              <div className="search-input">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  placeholder="Search communications..."
-                />
-              </div>
-              {hrUser && (
-                <button
-                  className="btn"
-                  style={{
-                    background: '#D9B12E',
-                    color: '#0F2F4F',
-                    fontWeight: 600,
-                    border: 'none',
-                    whiteSpace: 'nowrap'
-                  }}
-                  onClick={() => { setEditing(null); setShowForm(true) }}
-                >
-                  + New Communication
-                </button>
-              )}
-            </div>
+            )}
           </div>
+          <div className="comm-toolbar__search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input
+              type="search"
+              aria-label="Search communications"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Search communications..."
+            />
+          </div>
+          {hrUser && (
+            <button type="button" className="btn comm-toolbar__new" onClick={() => { setEditing(null); setShowForm(true) }}>
+              + New Communication
+            </button>
+          )}
         </div>
       </div>
 
@@ -721,7 +706,7 @@ function DetailModal({ ann, hrUser, onClose, onRefresh }) {
                           width: 40,
                           height: 40,
                           borderRadius: 'var(--radius-sm)',
-                          background: isPDF ? '#dc2626' : isExcel ? '#16a34a' : isWord ? '#2563eb' : 'var(--primary)',
+                          background: isPDF ? '#dc2626' : isExcel ? 'var(--upload-accent)' : isWord ? '#2563eb' : 'var(--primary)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',

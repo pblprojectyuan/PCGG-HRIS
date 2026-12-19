@@ -5,10 +5,12 @@ import { useAuth } from '../context/AuthContext'
 import { useProfilePhoto } from '../context/ProfilePhotoContext'
 import ProfileMenu from './ProfileMenu'
 import NotificationBell from './NotificationBell'
+import { NotificationsProvider } from '../context/NotificationsContext'
 import { MenuIcon } from './Icons'
 import { startLiveUpdates } from '../utils/live-updates'
 import { AnimatedOutlet } from './PageTransition'
 import MotionEnhancer from '../motion/MotionEnhancer'
+import NetworkProgress from './NetworkProgress'
 import { CrossfadeIcon } from '../motion/primitives'
 
 // Panel icon whose chevron turns 180° to show which way the sidebar will move.
@@ -82,6 +84,7 @@ export default function Layout() {
   }, [mobile, menuOpen])
 
   return (
+    <NotificationsProvider>
     <div className="app-layout">
       <Sidebar collapsed={!mobile && collapsed} mobile={mobile} open={menuOpen} onClose={closeMenu} />
       {/* Always rendered on mobile so it can fade out as well as in. */}
@@ -113,7 +116,9 @@ export default function Layout() {
           <AnimatedOutlet />
         </main>
       </div>
+      <NetworkProgress />
       <MotionEnhancer />
     </div>
+    </NotificationsProvider>
   )
 }

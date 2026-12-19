@@ -84,6 +84,9 @@ function createNotificationEventHandlers({ pool, service }) {
       return;
     }
 
+    // Reviewed or cancelled: the pending-review notices for this request are done.
+    await service.resolveRequestReviews(pool, kind, p.request_id);
+
     if (action === 'reviewed') {
       const status = String(p.status || 'updated').toLowerCase();
       const rejected = status === 'rejected' || status === 'denied' || status === 'disapproved';

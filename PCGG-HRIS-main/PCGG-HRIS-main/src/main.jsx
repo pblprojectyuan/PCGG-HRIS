@@ -5,6 +5,11 @@ import App from './App.jsx'
 import { initializeTheme, ThemeProvider } from './context/ThemeContext'
 import '@fontsource-variable/mulish'
 import './index.css'
+import { installSubmitMorph } from './motion/submit-morph'
+import { installControlMotion } from './motion/control-motion'
+import './motion/motion-controls.css'
+// Spacing / surface / border rules; must load after the global styles.
+import './styles/surfaces.css'
 
 // Data is now served from PostgreSQL via the Express API.
 
@@ -22,6 +27,10 @@ window.addEventListener('vite:preloadError', (event) => {
 })
 
 initializeTheme()
+// Every form/action button morphs into a spinner while its request runs.
+installSubmitMorph()
+// Slider fill + rubber banding, and button ripples (motion-controls.css).
+installControlMotion()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

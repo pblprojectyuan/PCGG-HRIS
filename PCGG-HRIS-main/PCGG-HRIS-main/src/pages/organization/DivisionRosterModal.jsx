@@ -57,21 +57,28 @@ export default function DivisionRosterModal({ division, onClose, onDeleted }) {
   const [roster, setRoster] = useState({ deployed: [], official: [] })
   const [loading, setLoading] = useState(true)
   const [deleting, setDeleting] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   const { modal, showError, showConfirm } = useModal()
 
   useEffect(() => {
+    setLoading(true)
+    setLoadError('')
     Promise.all([
       apiGet(`/divisions/${division.id}/employees?type=official`),
       apiGet(`/divisions/${division.id}/employees?type=deployed`),
     ]).then(([off, dep]) => {
       setRoster({ official: off.employees, deployed: dep.employees })
-    }).catch(() => {}).finally(() => setLoading(false))
-  }, [division.id])
+    }).catch(err => {
+      console.error('Division roster load failed:', err)
+      setLoadError('The roster could not be loaded. Check your connection and try again.')
+    }).finally(() => setLoading(false))
+  }, [division.id, attempt])
 
   const handleDelete = () => showConfirm({
-    title: 'Delete Division',
-    message: `Delete "${division.name}"? This cannot be undone.`,
-    confirmLabel: 'Delete',
+    title: 'Archive division',
+    message: `Archive "${division.name}"? It will no longer be listed or assignable. Its records are kept.`,
+    confirmLabel: 'Archive',
     confirmClass: 'btn-danger',
     onConfirm: async () => {
       setDeleting(true)
@@ -80,7 +87,7 @@ export default function DivisionRosterModal({ division, onClose, onDeleted }) {
         onDeleted?.()
         onClose()
       } catch (err) {
-        showError(err.message, 'Cannot Delete Division')
+        showError(err.message, 'Division not archived')
       } finally {
         setDeleting(false)
       }
@@ -110,13 +117,16 @@ export default function DivisionRosterModal({ division, onClose, onDeleted }) {
             </div>
             {onDeleted && (
               <button className="btn btn-danger btn-sm" onClick={handleDelete} disabled={deleting}>
-                {deleting ? 'Deleting...' : 'Delete Division'}
+                {deleting ? 'Archiving...' : 'Archive division'}
               </button>
             )}
           </div>
           {loading
-            ? <p style={{ color:'var(--text-muted)', fontSize:13 }}>Loading roster...</p>
-            : <RosterTable employees={roster[tab]} />
+            ? <p role="status" style={{ color:'var(--text-muted)', fontSize:13 }}>Loading roster...</p>
+            : loadError
+              ? <div className="alert alert-danger" role="alert">{loadError}{' '}
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAttempt(value => value + 1)}>Retry</button></div>
+              : <RosterTable employees={roster[tab]} />
           }
         </div>
       </div>

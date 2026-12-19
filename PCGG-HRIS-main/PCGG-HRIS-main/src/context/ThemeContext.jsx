@@ -102,6 +102,8 @@ export function ThemeProvider({ children }) {
         const transition = document.startViewTransition(commit)
         const sequence = ++rippleSequence.current
         let animation
+        // A view transition is rejected when it is skipped or interrupted; the
+        // theme has already changed, so there is nothing to recover.
         transition.ready.then(() => { animation = animateRipple(root, ripple, soft) }).catch(() => {})
         Promise.resolve(transition.finished).catch(() => {}).finally(() => {
           animation?.cancel()

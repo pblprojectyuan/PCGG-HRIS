@@ -107,6 +107,11 @@ services:
       # No pooler in this stack, so the "direct" URL is the same server; it
       # carries the CrossChex sync session advisory lock (AGENTS.md §7.1).
       DATABASE_URL_DIRECT: postgresql://${POSTGRES_APP_USER:?}:${POSTGRES_APP_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+      # Optional least-privilege split (audit 2026-12-19 D-02): when the db
+      # service was initialised with POSTGRES_OWNER_USER, set this to the owner
+      # role's URL so startup migrations run as the owner and the app role keeps
+      # data-only rights. Leave empty to keep the single-role setup.
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-}
       # Traffic never leaves the isolated "backend" bridge network.
       DATABASE_SSL: "false"
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
@@ -162,6 +167,10 @@ services:
       CROSSCHEX_SYNC_MAX_RECORDS: ${CROSSCHEX_SYNC_MAX_RECORDS:-}
       CROSSCHEX_TIMEZONE: ${CROSSCHEX_TIMEZONE:-Asia/Manila}
       CROSSCHEX_REQUEST_TIMEOUT_MS: ${CROSSCHEX_REQUEST_TIMEOUT_MS:-}
+      # ---- Demo tools: the attendance simulator is off in production unless "true" ----
+      ATTENDANCE_SIMULATION_ENABLED: ${ATTENDANCE_SIMULATION_ENABLED:-false}
+      # ---- In-app notifications (outbox relay); set "false" to switch off ----
+      NOTIFICATIONS_ENABLED: ${NOTIFICATIONS_ENABLED:-}
     volumes:
       - uploads:/app/server/uploads
     networks:
@@ -186,6 +195,9 @@ services:
       # Least-privilege application role, created by db-init on first start.
       POSTGRES_APP_USER: ${POSTGRES_APP_USER:?POSTGRES_APP_USER is required}
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?}
+      # Optional schema-owner role (first start only; see db-init script).
+      POSTGRES_OWNER_USER: ${POSTGRES_OWNER_USER:-}
+      POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD:-}
       TZ: ${TZ:-Asia/Manila}
     # Sized for a 2 vCPU / 4 GB VPS shared with the app, NGINX and Redis; scale
     # the PG_* values with RAM (docs/architecture/PERFORMANCE-ARCHITECTURE.md §4.5).

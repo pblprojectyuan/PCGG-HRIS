@@ -14,7 +14,7 @@ const parser = createPdsXlsxParser(XLSX);
 const records = createPdsRecordService(pool);
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+  limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 4, fieldSize: 8 * 1024, parts: 6 },
   fileFilter: (req, file, callback) => {
     if (path.extname(file.originalname).toLowerCase() === '.xlsx') return callback(null, true);
     callback(new Error('Only .xlsx files are accepted.'));

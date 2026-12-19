@@ -39,7 +39,8 @@ function createAdministrativeCaseService(pool, { strictAudit = false } = {}) {
   async function listCases(filters = {}, user) {
     const { emp_id, status, severity, date_from, date_to } = filters;
 
-    const conditions = [];
+    // Archived cases are kept for records retention but never listed.
+    const conditions = ['ac.archived_at IS NULL'];
     const params = [];
     if (user) {
       params.push(user.emp_id);
@@ -97,7 +98,7 @@ function createAdministrativeCaseService(pool, { strictAudit = false } = {}) {
          e.last_name
        FROM administrative_cases ac
        JOIN employees e ON e.emp_id = ac.emp_id
-       WHERE ac.id = $1 AND NOT EXISTS (
+       WHERE ac.id = $1 AND ac.archived_at IS NULL AND NOT EXISTS (
          SELECT 1 FROM internal_reports ir WHERE ir.case_id = ac.id
          AND (ir.filed_by = $2 OR $2 = ANY(ir.subject_emp_ids)))`,
       [id, user?.emp_id || null]
@@ -306,7 +307,7 @@ function createAdministrativeCaseService(pool, { strictAudit = false } = {}) {
     const caseTypeName = provided(case_type) ? normalizeCaseTypeName(case_type) : undefined;
 
     const oldResult = await pool.query(
-      `SELECT * FROM administrative_cases ac WHERE id = $1 AND NOT EXISTS (
+      `SELECT * FROM administrative_cases ac WHERE id = $1 AND ac.archived_at IS NULL AND NOT EXISTS (
          SELECT 1 FROM internal_reports ir WHERE ir.case_id = ac.id
          AND (ir.filed_by = $2 OR $2 = ANY(ir.subject_emp_ids)))`,
       [id, user.emp_id]
@@ -335,7 +336,7 @@ function createAdministrativeCaseService(pool, { strictAudit = false } = {}) {
            is_confidential = COALESCE($13, is_confidential),
            case_type_id    = COALESCE($14, case_type_id),
            updated_at      = NOW()
-       WHERE id = $1
+       WHERE id = $1 AND archived_at IS NULL
        RETURNING *`,
       [
         id,
@@ -375,7 +376,8 @@ function createAdministrativeCaseService(pool, { strictAudit = false } = {}) {
     return updatedCase;
   }
 
-  // NOTE: hard delete preserved from the original route (out of scope to convert)
+  // "Delete" archives the case (records retention, RA 9470 / NAP): the row is
+  // kept with archived_at/archived_by and disappears from every read.
   async function deleteCase(user, id) {
     const restricted = await pool.query(
       `SELECT 1 FROM internal_reports ir WHERE ir.case_id = $1
@@ -383,8 +385,9 @@ function createAdministrativeCaseService(pool, { strictAudit = false } = {}) {
     );
     if (restricted.rows.length) throw createError('Administrative case not found.', 404);
     const result = await pool.query(
-      'DELETE FROM administrative_cases WHERE id = $1 RETURNING *',
-      [id]
+      `UPDATE administrative_cases SET archived_at = NOW(), archived_by = $2, updated_at = NOW()
+       WHERE id = $1 AND archived_at IS NULL RETURNING *`,
+      [id, user?.emp_id || null]
     );
 
     if (result.rows.length === 0) {

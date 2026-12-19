@@ -121,7 +121,7 @@ router.delete(
   async (req, res) => {
     try {
       await caseService.deleteCase(req.user, req.params.id);
-      res.json({ message: 'Administrative case deleted successfully.' });
+      res.json({ message: 'Administrative case archived. The record is kept for retention.' });
     } catch (err) {
       sendError(res, err, 'DELETE /administrative-cases/:id');
     }

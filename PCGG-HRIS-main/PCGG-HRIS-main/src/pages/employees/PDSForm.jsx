@@ -387,7 +387,8 @@ export default function PDSForm({ emp, form, setForm, editing, isHR = true, docu
     if (importMode) return
     apiGet('/employees/pds-suggestions')
       .then(data => setPdsSuggestions(data || {}))
-      .catch(() => {})
+      // Autocomplete hints only: typing still works without them.
+      .catch(err => console.error('PDS suggestions failed to load:', err))
   }, [importMode])
 
   // ── Date blur validators (RepeatingTable `validateOnBlur` hooks) ─────

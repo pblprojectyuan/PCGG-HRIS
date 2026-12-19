@@ -32,7 +32,7 @@ const biometricImportService = createBiometricImportService(pool, XLSX);
 // ── Multer: accept only Excel files, in memory ──────────────────────────────
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
+  limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 4, fieldSize: 8 * 1024, parts: 6 }, // 10 MB, one workbook
   fileFilter: (req, file, cb) => {
     const allowed = [
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx

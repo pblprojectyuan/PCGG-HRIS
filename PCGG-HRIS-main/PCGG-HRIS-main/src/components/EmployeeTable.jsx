@@ -17,10 +17,15 @@ export default function EmployeeTable({
   className = '', loading = false, searchPeople, searchText,
   searchInputLabel, searchPlaceholder = 'Employee name or ID...', suggestionLabel = 'Suggested employees',
   getSearchKey = defaultSearchKey, suggestionDetail = defaultSuggestionDetail, toolbarExtra = null,
+  // 'toggle' (default): magnifier button that reveals the field.
+  // 'inline': the field is always shown, with the icon inside it (dashboards).
+  searchVariant = 'toggle', tableLabel,
 }) {
+  const inline = searchVariant === 'inline'
   const [query, setQuery] = useState('')
   const [selectedEmployee, setSelectedEmployee] = useState(null)
-  const [expanded, setExpanded] = useState(false)
+  const [expandedState, setExpanded] = useState(false)
+  const expanded = inline || expandedState
   const [suggesting, setSuggesting] = useState(false)
   const [active, setActive] = useState(-1)
   const [sort, setSort] = useState(defaultSort)
@@ -28,7 +33,7 @@ export default function EmployeeTable({
   const buttonRef = useRef(null)
   const scrollRef = useRef(null)
   const id = useId()
-  useEffect(() => { if (expanded) inputRef.current?.focus() }, [expanded])
+  useEffect(() => { if (expandedState && !inline) inputRef.current?.focus() }, [expandedState, inline])
   const searchRows = useMemo(() => searchPeople
     ? rows.flatMap((row, index) => searchPeople(row).map(person => ({ ...row, ...person, sourceIndex: index })))
     : rows, [rows, searchPeople])
@@ -102,11 +107,15 @@ export default function EmployeeTable({
   return (
     <div className={`employee-table ${className}`} aria-busy={loading}>
       <div className="employee-table-toolbar">
-        <div className={`employee-table-search ${expanded ? 'is-expanded' : ''}`}
+        <div className={`employee-table-search ${expanded ? 'is-expanded' : ''}${inline ? ' is-inline' : ''}`}
           onBlur={event => {
             if (!event.currentTarget.contains(event.relatedTarget)) setSuggesting(false)
           }}>
-          <button ref={buttonRef} type="button" className="btn btn-secondary employee-search-toggle"
+          {inline ? (
+            <svg className="employee-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <circle cx="10.5" cy="10.5" r="7.5" /><path d="m16 16 5 5" />
+            </svg>
+          ) : <button ref={buttonRef} type="button" className="btn btn-secondary employee-search-toggle"
             aria-label={`Search ${label}`} aria-expanded={expanded} aria-controls={`${id}-search`}
             onClick={() => {
               setExpanded(!expanded)
@@ -114,7 +123,7 @@ export default function EmployeeTable({
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <circle cx="10.5" cy="10.5" r="7.5" /><path d="m16 16 5 5" />
             </svg>
-          </button>
+          </button>}
           <div className="employee-search-reveal" id={`${id}-search`} aria-hidden={!expanded}>
             <div className="employee-search-input-wrap">
               <input ref={inputRef} role="combobox" aria-label={searchInputLabel || `Search ${label} by name or ID`}
@@ -126,8 +135,10 @@ export default function EmployeeTable({
                 onKeyDown={event => {
                   if (event.key === 'Escape') {
                     setSuggesting(false)
-                    setExpanded(false)
-                    buttonRef.current?.focus()
+                    if (!inline) {
+                      setExpanded(false)
+                      buttonRef.current?.focus()
+                    }
                   }
                   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                     event.preventDefault()
@@ -158,11 +169,12 @@ export default function EmployeeTable({
         {query && <button type="button" className="btn btn-secondary btn-sm" onClick={() => updateQuery('')}>Clear search</button>}
         {toolbarExtra ? <div className="employee-table-controls">{toolbarExtra}{sortControl}</div> : sortControl}
         <span className="employee-table-count" role="status">{loading ? 'Updating results...' : `${sorted.length} ${query ? 'matching' : 'total'} records`}</span>
-        <small className="employee-table-date-note">Date order: {dateLabel}; undated records last.</small>
+        {!inline && <small className="employee-table-date-note">Date order: {dateLabel}; undated records last.</small>}
       </div>
-      <div ref={scrollRef} className="table-wrapper employee-table-scroll" tabIndex={0} role="region" aria-label={`Scrollable ${label}`}>
+      <div ref={scrollRef} className="table-wrapper employee-table-scroll" tabIndex={0} role="region" aria-label={`Scrollable ${tableLabel || label}`}>
         {children(sorted)}
       </div>
+      {inline && <small className="employee-table-caption">Date order: {dateLabel}; undated records last.</small>}
     </div>
   )
 }

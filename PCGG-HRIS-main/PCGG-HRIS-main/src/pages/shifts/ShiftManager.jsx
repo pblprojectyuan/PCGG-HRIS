@@ -3,6 +3,10 @@ import EmployeeTable, { RecordWarning } from '../../components/EmployeeTable'
 import { apiGet, apiPost, apiPut } from '../../utils/api'
 import PageGuide from '../../components/PageGuide'
 import EmployeeSelect from '../../components/EmployeeSelect'
+import ActionMenu from '../../components/ActionMenu'
+import SubmitButton from '../../components/SubmitButton'
+import { todayManila } from '../../utils/dates'
+import './ShiftManager.css'
 
 // Pure function: compute shift duration in minutes
 // (time_out - time_in in minutes) - break_duration
@@ -14,6 +18,37 @@ export function computeShiftDuration(timeIn, timeOut, breakDuration) {
   const outMinutes = outH * 60 + outM
   const duration = (outMinutes - inMinutes) - Number(breakDuration || 0)
   return duration
+}
+
+// "08:00" / "08:00:00" -> "8:00 AM"
+export function formatShiftTime(value) {
+  if (!value) return '—'
+  const [h, m] = value.split(':').map(Number)
+  if (Number.isNaN(h)) return '—'
+  const hour = h % 12 || 12
+  return `${hour}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
+}
+
+// 480 -> "8 h", 450 -> "7 h 30 m"
+export function formatMinutes(minutes) {
+  if (minutes == null || Number.isNaN(minutes)) return '—'
+  if (minutes <= 0) return '0 h'
+  const h = Math.floor(minutes / 60)
+  const m = Math.round(minutes % 60)
+  return m ? `${h} h ${m} m` : `${h} h`
+}
+
+export function shiftTimeRange(template) {
+  if (template.shift_type === 'FLEXI') {
+    return `In ${formatShiftTime(template.flexi_window_start)} – ${formatShiftTime(template.time_in)}`
+  }
+  return `${formatShiftTime(template.time_in)} – ${formatShiftTime(template.time_out)}`
+}
+
+const isActiveOn = (assignment, day) => {
+  const start = assignment.effective_date?.split('T')[0]
+  const end = assignment.end_date?.split('T')[0]
+  return Boolean(start) && start <= day && (!end || end >= day)
 }
 
 // Distinct colors for shift templates in the calendar
@@ -89,6 +124,9 @@ export default function ShiftManager() {
   // Batch assignment state
   const [showBatchModal, setShowBatchModal] = useState(false)
 
+  // Unfiltered assignments, for "assigned staff" counts on each shift card
+  const [allAssignments, setAllAssignments] = useState([])
+
   // Unassigned employees state
   const [unassigned, setUnassigned] = useState([])
   const [loadingUnassigned, setLoadingUnassigned] = useState(false)
@@ -107,8 +145,11 @@ export default function ShiftManager() {
 
   useEffect(() => {
     loadTemplates()
+    loadAllAssignments()
+    loadUnassigned()
     // Load employees for the filter dropdown
-    apiGet('/employees').then(data => setAllEmployees(data || [])).catch(() => {})
+    // Filter options only; the assignment list itself still loads without them.
+    apiGet('/employees').then(data => setAllEmployees(data || [])).catch(err => console.error('Employee filter list failed to load:', err))
   }, [])
 
   useEffect(() => {
@@ -156,6 +197,20 @@ export default function ShiftManager() {
     }
   }
 
+  const loadAllAssignments = async () => {
+    try {
+      setAllAssignments(await apiGet('/shifts/assignments') || [])
+    } catch (err) {
+      console.error('Error loading shift counts:', err)
+    }
+  }
+
+  const refreshAssignments = () => {
+    loadAssignments()
+    loadUnassigned()
+    loadAllAssignments()
+  }
+
   const loadUnassigned = async () => {
     setLoadingUnassigned(true)
     try {
@@ -200,9 +255,9 @@ export default function ShiftManager() {
 
   const handleDeleteTemplate = (id, name) => {
     setConfirmModal({
-      title: 'Delete Shift Template',
-      message: `Delete "${name}"? This cannot be undone.`,
-      confirmLabel: 'Delete',
+      title: 'Archive shift template',
+      message: `Archive "${name}"? It will no longer be listed or assignable. Past attendance keeps using it.`,
+      confirmLabel: 'Archive',
       confirmClass: 'btn-danger',
       onConfirm: async () => {
         setConfirmModal(null)
@@ -212,9 +267,9 @@ export default function ShiftManager() {
         } catch (err) {
           // Show blocked message as info modal instead of alert
           setInfoModal({
-            title: 'Cannot Delete Template',
+            title: 'Shift template not archived',
             message: err.message.includes('existing employee assignments')
-              ? 'This shift template cannot be deleted because employees are currently assigned to it. Remove all assignments first, then delete the template.'
+              ? 'Employees are still assigned to this shift. End or archive their assignments first, then archive the template.'
               : err.message
           })
         }
@@ -224,16 +279,15 @@ export default function ShiftManager() {
 
   const handleDeleteAssignment = (id) => {
     setConfirmModal({
-      title: 'Delete Shift Assignment',
-      message: 'Remove this shift assignment? The employee will fall back to the default 8:00 AM – 5:00 PM schedule.',
-      confirmLabel: 'Delete',
+      title: 'Archive shift assignment',
+      message: 'Archive this shift assignment? The employee will fall back to the default 8:00 AM – 5:00 PM schedule.',
+      confirmLabel: 'Archive',
       confirmClass: 'btn-danger',
       onConfirm: async () => {
         setConfirmModal(null)
         try {
           await apiPut(`/shifts/assignments/${id}/archive`)
-          loadAssignments()
-          loadUnassigned()
+          refreshAssignments()
         } catch (err) {
           setInfoModal({ title: 'Error', message: err.message })
         }
@@ -241,204 +295,122 @@ export default function ShiftManager() {
     })
   }
 
+  const today_ = todayManila()
+  const activeTemplates = templates.filter(t => t.is_active)
+  const currentAssignments = allAssignments.filter(a => isActiveOn(a, today_))
+  const onShiftToday = new Set(currentAssignments.map(a => a.emp_id)).size
+  const staffByShift = currentAssignments.reduce((map, a) => ({ ...map, [a.shift_id]: (map[a.shift_id] || 0) + 1 }), {})
+
   return (
-    <>
+    <div className="sm-page">
       <PageGuide pageId="shift-manager" />
 
       <div className="page-header">
         <div className="page-header-left">
           <h2>Shift Management</h2>
-          <p>Manage shift templates and employee shift assignments</p>
+          <p>Work schedules, who is on them, and the month at a glance</p>
         </div>
-        {activeTab === 'templates' ? (
-          <button
-            className="btn btn-primary"
-            onClick={() => { setEditingTemplate(null); setShowTemplateModal(true) }}
-          >
-            + Add Shift Template
-          </button>
-        ) : activeTab === 'assignments' ? (
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button
-              className="btn btn-secondary"
-              onClick={() => setShowBatchModal(true)}
-            >
-              Batch Assign
-            </button>
-            <button
-              className="btn btn-primary"
-              onClick={() => { setEditingAssignment(null); setShowAssignmentModal(true) }}
-            >
-              + Add Assignment
-            </button>
-          </div>
-        ) : null}
+        <div className="sm-actions">
+          <button className="btn btn-secondary" onClick={() => setShowBatchModal(true)}>Batch assign</button>
+          <button className="btn btn-secondary" onClick={() => { setEditingAssignment(null); setShowAssignmentModal(true) }}>Assign shift</button>
+          <button className="btn btn-primary" onClick={() => { setEditingTemplate(null); setShowTemplateModal(true) }}>+ New shift</button>
+        </div>
       </div>
 
+      <ul className="sm-summary" aria-label="Shifts at a glance">
+        <li><span className="sm-summary__value">{loadingTemplates ? '–' : activeTemplates.length}</span><span className="sm-summary__label">Active shifts</span></li>
+        <li><span className="sm-summary__value">{onShiftToday}</span><span className="sm-summary__label">Employees on a shift today</span></li>
+        <li className={unassigned.length ? 'is-warning' : ''}>
+          <span className="sm-summary__value">{loadingUnassigned ? '–' : unassigned.length}</span>
+          <span className="sm-summary__label">Using the default schedule</span>
+          {unassigned.length > 0 && (
+            <button type="button" className="sm-summary__link" onClick={() => { setActiveTab('assignments'); setShowUnassigned(true) }}>
+              Review list
+            </button>
+          )}
+        </li>
+        <li><span className="sm-summary__value">{loadingTemplates ? '–' : activeTemplates.filter(t => t.shift_type === 'FLEXI').length}</span><span className="sm-summary__label">Flexi-time shifts</span></li>
+      </ul>
+
       {/* Tab Switcher */}
-      <div className="tab-nav">
-        <button
-          className={`tab-nav-button${activeTab === 'templates' ? ' active' : ''}`}
-          onClick={() => setActiveTab('templates')}
-        >
-          Shift Templates
-        </button>
-        <button
-          className={`tab-nav-button${activeTab === 'assignments' ? ' active' : ''}`}
-          onClick={() => { setActiveTab('assignments'); loadAssignments() }}
-        >
-          Employee Assignments
-        </button>
-        <button
-          className={`tab-nav-button${activeTab === 'calendar' ? ' active' : ''}`}
-          onClick={() => setActiveTab('calendar')}
-        >
-          Shift Calendar
-        </button>
+      <div className="tab-nav" role="tablist" aria-label="Shift management views">
+        {[['templates', 'Shifts'], ['assignments', 'Assignments'], ['calendar', 'Calendar']].map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={activeTab === key}
+            className={`tab-nav-button${activeTab === key ? ' active' : ''}`}
+            onClick={() => { setActiveTab(key); if (key === 'assignments') loadAssignments() }}>
+            {label}
+          </button>
+        ))}
       </div>
 
       {/* Shift Templates Tab */}
       {activeTab === 'templates' && (
-        <>
-          {loadingTemplates ? (
-            <div className="page-content"><p>Loading...</p></div>
-          ) : (
-            <div className="card">
-              <div className="table-wrapper">
-                <table>
-                  <thead>
-                    <tr>
-                      <th style={{ minWidth: '120px' }}>Shift Name</th>
-                      <th style={{ width: '90px' }}>Code</th>
-                      <th style={{ width: '70px' }}>Type</th>
-                      <th style={{ minWidth: '100px' }}>Time In</th>
-                      <th style={{ minWidth: '100px' }}>Time Out</th>
-                      <th style={{ textAlign: 'center', width: '70px' }}>Break</th>
-                      <th style={{ textAlign: 'center', width: '80px' }}>Duration</th>
-                      <th style={{ textAlign: 'center', width: '80px' }}>Status</th>
-                      <th style={{ textAlign: 'center', width: '180px' }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {templates.map(tmpl => {
-                      const duration = computeShiftDuration(tmpl.time_in, tmpl.time_out, tmpl.break_duration)
-                      const isFlexiRow = tmpl.shift_type === 'FLEXI'
-                      return (
-                        <tr key={tmpl.id}>
-                          <td style={{ fontWeight: 500, fontSize: '13px' }}>{tmpl.shift_name}</td>
-                          <td><code style={{ fontSize: 11 }}>{tmpl.shift_code}</code></td>
-                          <td>
-                            <span className={`badge ${isFlexiRow ? 'badge-info' : 'badge-default'}`}
-                              style={{ fontSize: 11, padding: '2px 6px', ...(isFlexiRow ? { background: '#dbeafe', color: '#1d4ed8' } : {}) }}>
-                              {isFlexiRow ? 'Flexi' : 'Fixed'}
-                            </span>
-                          </td>
-                          <td style={{ fontSize: '12px' }}>
-                            {tmpl.time_in ? tmpl.time_in.slice(0, 5) : '—'}
-                            {isFlexiRow && tmpl.flexi_window_start && (
-                              <span style={{ fontSize: 10, color: 'var(--text-muted)', marginLeft: 4 }}>
-                                ({tmpl.flexi_window_start.slice(0, 5)})
-                              </span>
-                            )}
-                          </td>
-                          <td style={{ fontSize: '12px' }}>
-                            {isFlexiRow
-                              ? <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{tmpl.required_hours}h req</span>
-                              : (tmpl.time_out ? tmpl.time_out.slice(0, 5) : '—')
-                            }
-                          </td>
-                          <td style={{ textAlign: 'center', fontSize: '12px' }}>{tmpl.break_duration}</td>
-                          <td style={{ textAlign: 'center', fontSize: '12px', fontWeight: 500 }}>{duration != null ? duration : '—'}</td>
-                          <td style={{ textAlign: 'center' }}>
-                            <span className={`badge badge-${tmpl.is_active ? 'success' : 'default'}`} style={{ fontSize: 11, padding: '2px 6px' }}>
-                              {tmpl.is_active ? 'Active' : 'Inactive'}
-                            </span>
-                          </td>
-                          <td style={{ textAlign: 'center' }}>
-                            <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
-                              <button
-                                className="btn btn-secondary btn-sm"
-                                onClick={() => { setEditingTemplate(tmpl); setShowTemplateModal(true) }}
-                              >
-                                Edit
-                              </button>
-                              {tmpl.is_active && (
-                                <button
-                                  className="btn btn-secondary btn-sm"
-                                  onClick={() => handleDeactivateTemplate(tmpl)}
-                                >
-                                  Deactivate
-                                </button>
-                              )}
-                              <button
-                                className="btn btn-danger btn-sm"
-                                onClick={() => handleDeleteTemplate(tmpl.id, tmpl.shift_name)}
-                              >
-                                Delete
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      )
-                    })}
-                    {templates.length === 0 && (
-                      <tr>
-                        <td colSpan="9" style={{ textAlign: 'center', padding: 'var(--space-xxl)', color: 'var(--text-muted)' }}>
-                          No shift templates found. Add the first template to get started.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </>
+        loadingTemplates ? (
+          <div className="sm-grid" aria-busy="true">
+            {[0, 1, 2].map(key => <div key={key} className="sm-card sm-card--skeleton" />)}
+          </div>
+        ) : templates.length === 0 ? (
+          <div className="card sm-empty">
+            <h3>No shifts yet</h3>
+            <p>Create a shift such as "Regular 8–5" or a flexi-time schedule, then assign employees to it.</p>
+            <button className="btn btn-primary" onClick={() => { setEditingTemplate(null); setShowTemplateModal(true) }}>+ New shift</button>
+          </div>
+        ) : (
+          <ul className="sm-grid">
+            {[...templates].sort((x, y) => Number(y.is_active) - Number(x.is_active)).map((tmpl, index) => {
+              const duration = computeShiftDuration(tmpl.time_in, tmpl.time_out, tmpl.break_duration)
+              const isFlexiRow = tmpl.shift_type === 'FLEXI'
+              const staff = staffByShift[tmpl.id] || 0
+              return (
+                <li key={tmpl.id} className={`sm-card${tmpl.is_active ? '' : ' is-inactive'}`}
+                  style={{ '--shift-color': SHIFT_COLORS[templates.indexOf(tmpl) % SHIFT_COLORS.length] || SHIFT_COLORS[index % SHIFT_COLORS.length] }}>
+                  <div className="sm-card__top">
+                    <div className="sm-card__title">
+                      <h3>{tmpl.shift_name}</h3>
+                      <span className="sm-code">{tmpl.shift_code}</span>
+                    </div>
+                    <span className={`badge ${tmpl.is_active ? 'badge-success' : 'badge-default'}`}>{tmpl.is_active ? 'Active' : 'Inactive'}</span>
+                  </div>
+                  <p className="sm-card__time">{shiftTimeRange(tmpl)}</p>
+                  <dl className="sm-card__facts">
+                    <div><dt>Type</dt><dd>{isFlexiRow ? 'Flexi-time' : 'Fixed'}</dd></div>
+                    <div><dt>{isFlexiRow ? 'Required' : 'Paid hours'}</dt><dd>{isFlexiRow ? formatMinutes(Number(tmpl.required_hours) * 60) : formatMinutes(duration)}</dd></div>
+                    <div><dt>Break</dt><dd>{tmpl.break_duration} min</dd></div>
+                    <div><dt>Assigned</dt><dd>{staff} {staff === 1 ? 'employee' : 'employees'}</dd></div>
+                  </dl>
+                  <div className="sm-card__actions">
+                    <button className="btn btn-secondary btn-sm" onClick={() => { setEditingTemplate(tmpl); setShowTemplateModal(true) }}
+                      aria-label={`Edit ${tmpl.shift_name}`}>
+                      Edit
+                    </button>
+                    <ActionMenu label={`More actions for ${tmpl.shift_name}`} items={[
+                      tmpl.is_active && { label: 'Assign employees', onSelect: () => setShowBatchModal(true) },
+                      tmpl.is_active && { label: 'Deactivate', onSelect: () => handleDeactivateTemplate(tmpl) },
+                      { label: 'Archive shift', danger: true, onSelect: () => handleDeleteTemplate(tmpl.id, tmpl.shift_name) },
+                    ]} />
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )
       )}
 
       {/* Employee Assignments Tab */}
       {activeTab === 'assignments' && (
         <>
-          {/* Unassigned employees warning banner */}
+          {/* Unassigned employees notice */}
           {!loadingUnassigned && unassigned.length > 0 && (
-            <div
-              style={{
-                background: 'var(--warning-bg, #fffbeb)',
-                border: '1px solid var(--warning, #f59e0b)',
-                borderRadius: 8,
-                padding: '12px 16px',
-                marginBottom: 16,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 18 }}>⚠️</span>
-                <div>
-                  <strong style={{ color: 'var(--warning, #b45309)' }}>
-                    {unassigned.length} employee{unassigned.length > 1 ? 's' : ''} without a shift assignment
-                  </strong>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                    These employees will use the default 8:00 AM – 5:00 PM schedule for payroll and DTR.
-                  </div>
-                </div>
+            <div className="sm-notice" role="status">
+              <div>
+                <strong>{unassigned.length} employee{unassigned.length > 1 ? 's' : ''} without a shift</strong>
+                <span>They use the default 8:00 AM – 5:00 PM schedule for payroll and the DTR.</span>
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setShowUnassigned(v => !v)}
-                >
-                  {showUnassigned ? 'Hide List' : 'View List'}
+              <div className="sm-notice__actions">
+                <button className="btn btn-secondary btn-sm" onClick={() => setShowUnassigned(v => !v)} aria-expanded={showUnassigned}>
+                  {showUnassigned ? 'Hide list' : 'View list'}
                 </button>
-                <button
-                  className="btn btn-primary btn-sm"
-                  onClick={() => setShowBatchModal(true)}
-                >
-                  Assign Shift
-                </button>
+                <button className="btn btn-primary btn-sm" onClick={() => setShowBatchModal(true)}>Assign shift</button>
               </div>
             </div>
           )}
@@ -489,62 +461,47 @@ export default function ShiftManager() {
             </div>
           )}
           {/* Filter Bar */}
-          <div className="card" style={{ marginBottom: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottom: 'none' }}>
-            <div className="card-body" style={{ paddingBottom: 'var(--space-xs)' }}>
-              <div style={{ display: 'flex', gap: 'var(--space-sm)', alignItems: 'center' }}>
-                <EmployeeSelect
-                  employees={allEmployees}
-                  value={filterEmployee}
-                  onChange={setFilterEmployee}
-                  placeholder="Search employee..."
-                  allLabel="All Employees"
-                  style={{ width: 220, flexShrink: 0 }}
-                />
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <label style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 500 }}>From Date</label>
-                  <input
-                    type="date"
-                    className="filter-select"
-                    value={filterDateFrom}
-                    onChange={e => setFilterDateFrom(e.target.value)}
-                    style={{ width: 150, flexShrink: 0 }}
-                  />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <label style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 500 }}>To Date</label>
-                  <input
-                    type="date"
-                    className="filter-select"
-                    value={filterDateTo}
-                    onChange={e => setFilterDateTo(e.target.value)}
-                    style={{ width: 150, flexShrink: 0 }}
-                  />
-                </div>
-                {(filterEmployee || filterDateFrom || filterDateTo) && (
-                  <button
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => { setFilterEmployee(''); setFilterDateFrom(''); setFilterDateTo('') }}
-                    style={{ flexShrink: 0 }}
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
+          <div className="sm-filters" role="search" aria-label="Filter shift assignments">
+            <div className="sm-filter sm-filter--employee">
+              <label htmlFor="sm-filter-employee">Employee</label>
+              <EmployeeSelect
+                id="sm-filter-employee"
+                employees={allEmployees}
+                value={filterEmployee}
+                onChange={setFilterEmployee}
+                placeholder="Search employee..."
+                allLabel="All Employees"
+              />
             </div>
+            <div className="sm-filter">
+              <label htmlFor="sm-filter-from">From</label>
+              <input id="sm-filter-from" type="date" className="filter-select" value={filterDateFrom} onChange={e => setFilterDateFrom(e.target.value)} />
+            </div>
+            <div className="sm-filter">
+              <label htmlFor="sm-filter-to">To</label>
+              <input id="sm-filter-to" type="date" className="filter-select" value={filterDateTo} onChange={e => setFilterDateTo(e.target.value)} />
+            </div>
+            {(filterEmployee || filterDateFrom || filterDateTo) && (
+              <button className="btn btn-secondary btn-sm sm-filters__clear"
+                onClick={() => { setFilterEmployee(''); setFilterDateFrom(''); setFilterDateTo('') }}>
+                Clear filters
+              </button>
+            )}
           </div>
 
-            <div className="card" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
+            <div className="card sm-table-card">
               <EmployeeTable rows={assignments} label="shift assignments" dateKey="effective_date"
                 dateLabel="effective date" loading={loadingAssignments}>
                 {rows => (
-                <table>
+                <table className="sm-table">
+                  <colgroup><col /><col /><col className="sm-col-date" /><col className="sm-col-date" /><col className="sm-col-act" /></colgroup>
                   <thead>
                     <tr>
-                      <th>Employee</th>
-                      <th>Shift Name</th>
-                      <th>Effective Date</th>
-                      <th>End Date</th>
-                      <th style={{ textAlign: 'center' }}>Actions</th>
+                      <th scope="col">Employee</th>
+                      <th scope="col">Shift</th>
+                      <th scope="col">Starts</th>
+                      <th scope="col">Ends</th>
+                      <th scope="col" className="sm-th-act">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -558,31 +515,34 @@ export default function ShiftManager() {
                             {asgn.emp_id}
                           </div>
                         </td>
-                        <td>{asgn.shift_name || '—'}</td>
-                        <td>{asgn.effective_date ? asgn.effective_date.split('T')[0] : '—'}</td>
-                        <td>{asgn.end_date ? asgn.end_date.split('T')[0] : 'Ongoing'}</td>
-                        <td style={{ textAlign: 'center' }}>
-                          <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+                        <td>
+                          <div style={{ fontWeight: 500 }}>{asgn.shift_name || '—'}</div>
+                          {asgn.time_in && <div className="sm-sub">{formatShiftTime(asgn.time_in)} – {formatShiftTime(asgn.time_out)}</div>}
+                        </td>
+                        <td className="sm-date">{asgn.effective_date ? asgn.effective_date.split('T')[0] : '—'}</td>
+                        <td className="sm-date">{asgn.end_date ? asgn.end_date.split('T')[0] : <span className="badge badge-info">Ongoing</span>}</td>
+                        <td className="sm-td-act">
+                          <div className="sm-row-actions">
                             <button
                               className="btn btn-secondary btn-sm"
+                              aria-label={`Edit shift assignment for ${asgn.first_name} ${asgn.last_name}`}
                               onClick={() => { setEditingAssignment(asgn); setShowAssignmentModal(true) }}
                             >
                               Edit
                             </button>
-                            <button
-                              className="btn btn-danger btn-sm"
-                              onClick={() => handleDeleteAssignment(asgn.id)}
-                            >
-                              Delete
-                            </button>
+                            <ActionMenu label={`More actions for ${asgn.first_name} ${asgn.last_name}`} items={[
+                              { label: 'Archive assignment', danger: true, onSelect: () => handleDeleteAssignment(asgn.id) },
+                            ]} />
                           </div>
                         </td>
                       </tr>
                     ))}
                     {rows.length === 0 && (
                       <tr>
-                        <td colSpan="5" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
-                          No shift assignments found. Add the first assignment to get started.
+                        <td colSpan="5" className="sm-empty-row">
+                          {loadingAssignments ? 'Loading assignments...' : (filterEmployee || filterDateFrom || filterDateTo)
+                            ? 'No assignments match these filters.'
+                            : 'No shift assignments yet. Use "Assign shift" to add the first one.'}
                         </td>
                       </tr>
                     )}
@@ -610,8 +570,7 @@ export default function ShiftManager() {
           assignment={editingAssignment}
           onClose={() => setShowAssignmentModal(false)}
           onSuccess={() => {
-            loadAssignments()
-            loadUnassigned()
+            refreshAssignments()
             setShowAssignmentModal(false)
           }}
         />
@@ -622,8 +581,7 @@ export default function ShiftManager() {
           templates={templates.filter(t => t.is_active)}
           onClose={() => setShowBatchModal(false)}
           onSuccess={() => {
-            loadAssignments()
-            loadUnassigned()
+            refreshAssignments()
             setShowBatchModal(false)
           }}
         />
@@ -652,8 +610,8 @@ export default function ShiftManager() {
       {activeTab === 'calendar' && (
         <>
           {/* Month/Year selector */}
-          <div className="card" style={{ marginBottom: 16 }}>
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="sm-monthbar">
+            <div className="sm-monthbar__inner">
               <button
                 className="btn btn-secondary btn-sm"
                 onClick={() => {
@@ -698,7 +656,7 @@ export default function ShiftManager() {
           )}
         </>
       )}
-    </>
+    </div>
   )
 }
 
@@ -746,7 +704,7 @@ function ShiftTemplateModal({ template, onClose, onSuccess }) {
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>{template ? 'Edit Shift Template' : 'Add Shift Template'}</h3>
+          <h3>{template ? 'Edit shift' : 'New shift'}</h3>
           <button className="close-btn" onClick={onClose}>×</button>
         </div>
         <form onSubmit={handleSubmit}>
@@ -897,6 +855,17 @@ function ShiftTemplateModal({ template, onClose, onSuccess }) {
               </>
             )}
 
+            <div className="sm-preview" aria-live="polite">
+              <span className="sm-preview__label">Preview</span>
+              <strong>{formData.shift_name || 'Untitled shift'}</strong>
+              <span>{shiftTimeRange(formData)}</span>
+              <span className="sm-sub">
+                {isFlexiMode
+                  ? `${formatMinutes(Number(formData.required_hours) * 60)} required · ${formData.break_duration || 0} min break`
+                  : `${formatMinutes(computeShiftDuration(formData.time_in, formData.time_out, formData.break_duration))} paid · ${formData.break_duration || 0} min break`}
+              </span>
+            </div>
+
             <div className="form-group">
               <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
                 <input
@@ -916,9 +885,9 @@ function ShiftTemplateModal({ template, onClose, onSuccess }) {
             <button type="button" className="btn btn-secondary" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn btn-primary" disabled={loading}>
-              {loading ? 'Saving...' : template ? 'Update Template' : 'Create Template'}
-            </button>
+            <SubmitButton loading={loading} loadingLabel="Saving shift">
+              {template ? 'Update shift' : 'Create shift'}
+            </SubmitButton>
           </div>
         </form>
         {errorMsg && (
@@ -1026,7 +995,7 @@ function ShiftAssignmentModal({ assignment, onClose, onSuccess }) {
                 <option value="">— Select Shift —</option>
                 {shiftTemplates.map(tmpl => (
                   <option key={tmpl.id} value={tmpl.id}>
-                    {tmpl.shift_name} ({tmpl.shift_code}) — {tmpl.time_in ? tmpl.time_in.slice(0, 5) : ''} to {tmpl.time_out ? tmpl.time_out.slice(0, 5) : ''}
+                    {tmpl.shift_name} ({tmpl.shift_code}) — {shiftTimeRange(tmpl)}
                   </option>
                 ))}
               </select>
@@ -1057,9 +1026,9 @@ function ShiftAssignmentModal({ assignment, onClose, onSuccess }) {
           </div>
           <div className="modal-footer">
             <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={loading}>
-              {loading ? 'Saving...' : isEdit ? 'Update Assignment' : 'Create Assignment'}
-            </button>
+            <SubmitButton loading={loading} loadingLabel="Saving assignment">
+              {isEdit ? 'Update assignment' : 'Assign shift'}
+            </SubmitButton>
           </div>
         </form>
       </div>
@@ -1206,7 +1175,7 @@ function ShiftCalendar({ year, month, assignments, templates }) {
                             padding: '6px 12px',
                             position: 'sticky',
                             left: 0,
-                            background: 'white',
+                            background: 'var(--surface)',
                             zIndex: 1,
                             borderRight: '1px solid var(--border)',
                           }}
@@ -1231,11 +1200,11 @@ function ShiftCalendar({ year, month, assignments, templates }) {
                           return (
                             <td
                               key={dayNum}
-                              title={asgn ? `${asgn.shift_name} (${asgn.time_in?.slice(0,5)} – ${asgn.time_out?.slice(0,5)})` : ''}
+                              title={asgn ? `${asgn.shift_name} (${formatShiftTime(asgn.time_in)} – ${formatShiftTime(asgn.time_out)})` : ''}
                               style={{
                                 padding: '3px 2px',
                                 textAlign: 'center',
-                                background: isWeekend ? '#f8fafc' : 'white',
+                                background: isWeekend ? 'var(--surface2)' : 'var(--surface)',
                               }}
                             >
                               {asgn && !isWeekend && (
@@ -1392,7 +1361,7 @@ function BatchAssignModal({ templates, onClose, onSuccess }) {
                   <option value="">— Select Shift —</option>
                   {templates.map(t => (
                     <option key={t.id} value={t.id}>
-                      {t.shift_name} ({t.shift_code}) — {t.time_in?.slice(0,5)} to {t.time_out?.slice(0,5)}
+                      {t.shift_name} ({t.shift_code}) — {shiftTimeRange(t)}
                     </option>
                   ))}
                 </select>
@@ -1460,7 +1429,7 @@ function BatchAssignModal({ templates, onClose, onSuccess }) {
                             key={emp.emp_id}
                             style={{
                               borderTop: '1px solid var(--border)',
-                              background: selectedIds.includes(emp.emp_id) ? 'var(--primary-bg, #eff6ff)' : 'white',
+                              background: selectedIds.includes(emp.emp_id) ? 'var(--upload-fill, #fef3c7)' : 'var(--surface)',
                               cursor: 'pointer',
                             }}
                             onClick={() => toggleOne(emp.emp_id)}
@@ -1498,9 +1467,9 @@ function BatchAssignModal({ templates, onClose, onSuccess }) {
             </div>
             <div className="modal-footer">
               <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-              <button type="submit" className="btn btn-primary" disabled={loading || selectedIds.length === 0}>
-                {loading ? 'Assigning...' : `Assign to ${selectedIds.length} Employee${selectedIds.length !== 1 ? 's' : ''}`}
-              </button>
+              <SubmitButton loading={loading} disabled={selectedIds.length === 0} loadingLabel="Assigning shift">
+                {`Assign to ${selectedIds.length} Employee${selectedIds.length !== 1 ? 's' : ''}`}
+              </SubmitButton>
             </div>
           </form>
         )}

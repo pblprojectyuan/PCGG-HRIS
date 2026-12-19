@@ -8,6 +8,7 @@ function setup(owner = { emp_id: 'EMP-1', first_name: 'Ana', last_name: 'Cruz', 
     notifyRole: jest.fn().mockResolvedValue(1),
     notifyDepartment: jest.fn().mockResolvedValue(1),
     notifyAll: jest.fn().mockResolvedValue(1),
+    resolveRequestReviews: jest.fn().mockResolvedValue(0),
   };
   return { pool, service, handlers: createNotificationEventHandlers({ pool, service }) };
 }
@@ -81,6 +82,18 @@ describe('notification event matrix', () => {
     const dept = setup();
     await dept.handlers.handle(event('announcement.published', { announcement_id: 'MEMO2', title: 'x', target_audience: 'Department', department: 'IT' }));
     expect(dept.service.notifyDepartment.mock.calls[0][1]).toBe('IT');
+  });
+
+  test('reviewing or cancelling a request resolves its pending-review notices first; filing does not', async () => {
+    const { pool, service, handlers } = setup();
+    await handlers.handle(event('request.leave.filed', { request_id: 9, emp_id: 'EMP-1', filed_by: 'EMP-1', filed_by_role: 'Regular Employee' }));
+    expect(service.resolveRequestReviews).not.toHaveBeenCalled();
+    await handlers.handle(event('request.leave.reviewed', { request_id: 9, emp_id: 'EMP-1', status: 'Approved' }));
+    expect(service.resolveRequestReviews).toHaveBeenCalledWith(pool, 'leave', 9);
+    await handlers.handle(event('request.overtime.cancelled', { request_id: 3, emp_id: 'EMP-1', actor_emp_id: 'EMP-1' }));
+    expect(service.resolveRequestReviews).toHaveBeenLastCalledWith(pool, 'overtime', 3);
+    // The owner's cancellation notice to reviewers is created after the old ones are resolved.
+    expect(service.resolveRequestReviews.mock.invocationCallOrder.at(-1)).toBeLessThan(service.notifyRole.mock.invocationCallOrder.at(-1));
   });
 
   test('registers one handler per event type and unregisters cleanly', async () => {

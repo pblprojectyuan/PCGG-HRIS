@@ -143,7 +143,7 @@ describe('compliance-records license service', () => {
       status: null,
     });
     expect(pool.query).toHaveBeenCalledTimes(1);
-    expect(pool.query.mock.calls[0][0]).toContain('FULL OUTER JOIN employee_licenses');
+    expect(pool.query.mock.calls[0][0]).toContain('FULL OUTER JOIN (SELECT * FROM employee_licenses WHERE archived_at IS NULL) el');
   });
 
   test('listLicenses filters untracked entries separately from recorded license statuses', async () => {
