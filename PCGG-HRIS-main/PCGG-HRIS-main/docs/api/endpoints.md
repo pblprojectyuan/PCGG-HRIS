@@ -129,6 +129,7 @@ Current (3.3) → target (3.5, AGENTS.md §7.1):
 | Method | Path | Auth |
 |---|---|---|
 | POST | `/login` | public? |
+| POST | `/logout` | public? |
 | GET | `/me` | bearer |
 | POST | `/request-reset` | public? |
 | POST | `/reset-password` | public? |

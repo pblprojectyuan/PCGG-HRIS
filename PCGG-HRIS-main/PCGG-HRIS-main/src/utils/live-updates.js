@@ -1,4 +1,4 @@
-import { apiStream, getToken } from './api'
+import { apiStream, hasSession } from './api'
 import { publishLiveRefresh, publishReconnected, setLiveRefreshConnected } from './live-refresh-events'
 
 const TOPICS = new Set(['dtr', 'overtime', 'pass-slips', 'leave', 'compliance-review', 'internal-reports', 'announcements', 'password-resets', 'notifications'])
@@ -19,8 +19,7 @@ export function startLiveUpdates(onStatus) {
 
   const connect = async () => {
     if (stopped || document.visibilityState !== 'visible') return
-    const token = getToken()
-    if (!token) return
+    if (!hasSession()) return
     const current = new AbortController()
     controller = current
     const started = Date.now()

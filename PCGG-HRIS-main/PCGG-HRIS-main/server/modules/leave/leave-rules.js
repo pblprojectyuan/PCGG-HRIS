@@ -162,6 +162,7 @@ const MAX_PAST_DAYS = 365;
 const MAX_FUTURE_DAYS = 365;
 // Leaves the law restricts by sex (R.A. 11210, R.A. 9710, R.A. 8187).
 const SEX_RESTRICTED = { ML: 'female', SLBW: 'female', PL: 'male' };
+// eslint-disable-next-line no-control-regex -- detects control characters on purpose
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
 const TYPES_BY_CODE = new Map(LEAVE_TYPES.map(type => [type.code, type]));

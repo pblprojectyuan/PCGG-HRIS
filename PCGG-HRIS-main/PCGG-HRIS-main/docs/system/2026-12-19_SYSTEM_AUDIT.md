@@ -5,12 +5,75 @@
 | Date | 2026-12-19 |
 | Checkout | `backup-4.9` (uncommitted working tree, including this session's UI and notification work) |
 | Scope | Frontend, backend, security, database, architecture, validation and web standards, code quality, Docker and deployment |
-| Status | **Pass 1 of 2.** Every section below is based on evidence gathered in this session. §9 lists what was not yet inspected and is to be finished next session. |
+| Status | **Pass 1 of 2; two rounds of fixes applied 2026-12-20 (see §0).** Every section below is based on evidence gathered in this session. §9 lists what was not yet inspected and is to be finished next session. |
 | Method | Static reading of code, configuration, `database/schema.sql` and migrations; `npm audit --omit=dev` (frontend and server); `scripts/check-conformance.sh`; the Vitest and Jest suites; live checks against the local stack (dummy database `pcgg_hris_local`, Chrome headless). No production system was touched. |
 
 Standards used as the yardstick: OWASP ASVS 5.0 L1 (L2 for authentication and personal data), WCAG 2.2 AA, and the project's own `docs/setup/AGENTS.md`, `CLAUDE.md` and `.claude/rules/*`. Clause numbers are not cited unless certain, and nothing here claims certification.
 
 ---
+
+## 0. Fix status (updated 2026-12-20)
+
+Fixes applied after pass 1. Checks run afterwards:
+- Backend `npx jest`: 1,610 passed, 0 failed.
+- Frontend `npm test -- --run`: 788 passed, 0 failed (F-03 fixed).
+- `npm run build`: passed. `scripts/check-conformance.sh`: passed.
+- Live API: `Cache-Control: private, no-store` and `X-Request-Id` headers present; JSON request log; no failed startup migrations; announcement archive flow (delete → hidden → second delete 404).
+
+| ID | Status | What was done |
+|---|---|---|
+| S-01 | **Fixed** (1 residual) | `npm audit fix` plus `bcrypt` 6, `sharp` 0.35, `nodemailer` 10. Server production audit: 13 → **1** (`xlsx`, high, **no fix published on npm**; see "Still open"). |
+| S-02 | **Fixed** | `react-router-dom` 6.30 → 7.18.8 (the only fixed line). Frontend production audit: **0 vulnerabilities**. App uses only the v6-compatible APIs. |
+| S-03 | **Fixed** | Private-network and localhost CORS origins are allowed only when `NODE_ENV !== 'production'`. |
+| S-05 | **Fixed** | Attendance simulator is mounted in production only when `ATTENDANCE_SIMULATION_ENABLED=true` (compose default `false`). |
+| S-07 | **Fixed** | `fields`, `fieldSize` and `parts` limits added to every multer instance (`attendance`, `biometric-import`, `employees`, `pds-records`, shared `attachment-upload`). |
+| **S-10 (new)** | **Fixed** | Live hard-delete endpoints for HR records (`DELETE /api/announcements/:id`, `/administrative-cases/:id`, `/licenses/:id`, `/saln/:id`) now **archive** (`archived_at`, `archived_by`; migration `add-hr-record-archive-columns.sql`). Every read skips archived rows; the licence uniqueness index is now partial on active rows. The screens say "Archive". `openapi.yaml` documents the three live endpoints as archive operations. |
+| B-01 | **Fixed** | `SIGTERM`/`SIGINT` handler: stop accepting connections, close idle sockets, close the pg pool, forced exit after 25 s (within compose's 30 s). |
+| B-02 / Q-03 | **Partly fixed** | Per-request log is now one JSON line (`request_id`, method, full path without query, status, duration, `emp_id`) and `X-Request-Id` is returned. Other `console.log` calls remain. |
+| B-03 | **Fixed** | `Cache-Control: private, no-store` on every `/api` response (all deployments, not only behind nginx). |
+| B-04 | **Partly fixed** | Failed startup migrations are collected and logged as one `startup migrations failed` JSON error line (`pool.failedMigrations`). Not yet fail-fast. |
+| D-01 | **Fixed (scope corrected)** | Worse than first reported: `add-pds-strict-validation.sql` also **blanks government IDs, resets citizenship and drops height** for records that don't match its old strict formats. It failed (and rolled back) on every start; making it pass would have erased valid data. It is **removed from `STARTUP_MIGRATIONS`** (kept in `migrations/` for history, explained in `db.js`). Its TIN rule was already superseded by `relax-pds-tin-range.sql`. No data changed. |
+| D-02 | **Fixed (opt-in)** | `db.js` runs migrations with `MIGRATION_DATABASE_URL` when set. With split roles, it grants the app role `DELETE` only on `salary_grades`, `employment_types`, `license_types` and `issuing_authorities` after migrating. `scripts/docker/db-init/01-init-database.sh`: when `POSTGRES_OWNER_USER`/`POSTGRES_OWNER_PASSWORD` are set, an owner role owns the database and schema, and the app role gets `SELECT/INSERT/UPDATE` (no `TRUNCATE`, no `DELETE` on HR tables) with default privileges for future tables. Compose passes the new variables. **Unset = previous single-role behaviour.** Needs a fresh volume (or the §5.6 SQL) to adopt. |
+| D-03 | **Fixed** | Migration `add-foreign-key-indexes.sql` (9 join-path indexes, idempotent, run twice locally). |
+| F-03 | **Fixed** | `ui-layout.test.js` expected the pre-`503d7bc` table padding; updated to the current compact `6px 10px`. |
+| F-04 | **Fixed** | `vite.config.js` scopes Vitest to `src/**/*.test.{js,jsx}`; `npm test` no longer runs the server's Jest files. |
+| Q-02 | **Fixed** | Department and division roster dialogs now show an error with Retry (they failed silently); remaining "ignore" catches are logged or commented as intentional. The division dialog says "Archive" (it always archived). |
+| W-01 | **Fixed** | `index.html`: `robots noindex, nofollow`, description, theme colour. |
+
+### Second round (2026-12-20, with owner approval for everything open)
+
+Checks run afterwards:
+- Backend `npx jest`: 1,620 passed. Frontend `npm test -- --run`: 791 passed.
+- `npm run lint`: 0 errors. `npm run build`: passed. Conformance: passed.
+- `npm audit --omit=dev`: **0 vulnerabilities** (frontend and server).
+- Live: cookie login/CSRF/logout via the Vite proxy and in Chrome.
+
+| ID | Status | What was done |
+|---|---|---|
+| S-01 residual `xlsx` | **Fixed** | `xlsx` 0.20.3 from the official SheetJS CDN (same API; workbook import tests pass). Docker builds fetch it from `cdn.sheetjs.com`. |
+| S-04 | **Fixed** | Same-origin browsers now use an `HttpOnly; SameSite=Strict; Path=/api` session cookie (`Secure` in production) set on login and cleared by the new `POST /api/auth/logout`. Scripts only see the marker `cookie-session`. Cookie-authenticated writes need `X-HRIS-Request: 1` (CSRF; `server/middleware/session-cookie.js`). Split-origin deploys keep the bearer token automatically. Spec updated (`openapi.yaml`, `AGENTS.md`). |
+| B-04 | **Fixed** | Production exits on a failed startup migration (`MIGRATIONS_FAIL_FAST`, default true). |
+| D-02 adoption | **Tooling ready** | `scripts/docker/split-database-roles.sql` converts an existing database in one transaction (run as superuser after a backup). **Not executed here**: needs the production superuser; not run against any database in this session. |
+| D-04 | **Fixed** | `database/schema.sql` regenerated (schema only, no owners/grants/data) from the fully migrated dummy database: 58 → 79 tables, every added table traced to a migration. |
+| K-01 | **Fixed** | Node, nginx, PostgreSQL and Redis images pinned by multi-arch digest (`Dockerfile`, both compose files). |
+| K-02 | **No change needed** | `scripts/deploy.sh` already tags each build with the git revision and keeps `:previous` for automatic rollback; `latest` is only a moving pointer. |
+| G-01..G-03 | **Fixed** | `AGENTS.md`: relay rule with the notification subscriber, cookie session, deferred risks resolved, checklist items. `PRODUCT.md`: notification bell marked built. `.env.production.example`: new variables appended. |
+| Q-01 | **Fixed** | ESLint 9 (`eslint.config.js`, `npm run lint`, CI job in `.github/workflows/conformance.yml`). All 14 errors fixed, including **3 real bugs**: an undefined `grade` in `EmployeeDetail.jsx` (invalid-step warning crashed), and conditional React hooks in `BiometricSimulator.jsx` and `PayrollAdjustment.jsx`. ~1,480 warnings (unused variables, accessibility hints) remain as a burn-down list. |
+| F-01 | **Mitigated** | `src/a11y/label-linker.js` links stray form labels to their single field app-wide; `jsx-a11y` lint warnings list the source fixes still to make. |
+| B-05 | **Fixed** | `server/utils/http-errors.js` replaces six identical `sendError` copies; the four special-purpose ones stay. |
+| Announcement attachments | **Fixed** | Removing an attachment archives it (`archived_attachments`, file kept). |
+| Lookup deletes | **Kept, by decision** | `salary_grades`, `employment_types`, `license_types`, `issuing_authorities`: reference data, deletable only when unused, and each delete writes the full row to the audit trail. Not HR records. |
+| Security-rule deferred risks | **Fixed** | No shared default password (`createEmployeeUser` uses a random one when none is given); destructive seed/reset scripts refuse production/non-local databases (`server/utils/dev-only-guard.js`; the three alignment scripts keep their own `CONFIRM_*` guard). |
+
+### Still open
+
+| ID | Why | Next step |
+|---|---|---|
+| F-02 | 1,729 inline `style={{}}` props in 71 files; converting them needs page-by-page visual checks. | Dedicated pass; afterwards drop `'unsafe-inline'` from `style-src` (S-06). |
+| Lint warnings | ~1,480 warnings in older code. | Burn down per module; consider failing CI on new warnings later. |
+| B-02 | Other `console.log` calls in the server are startup/info lines. | Convert to the JSON log format when those files are touched. |
+| D-02 on production | Requires the production superuser. | Run `scripts/docker/split-database-roles.sql` after a backup, then set the three variables. |
+| §9 pass 2 | Review items (access control matrix, validation matrix, query plans, concurrency, print escaping, keyboard run). | Next audit session. |
 
 ## 1. Executive summary
 

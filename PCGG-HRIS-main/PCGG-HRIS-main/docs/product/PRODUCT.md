@@ -95,7 +95,9 @@ Open DTR correction, overtime, O.B. slip, case/license review, password-reset re
 announcement and request dashboard views receive live refresh signals without
 reloading the page.
 When the connection is unavailable, the user is informed and the views fall
-back to periodic refresh. The separate notification bell remains unbuilt.
+back to periodic refresh. [exists] A role-based notification bell and Notifications
+page tell each user about requests to review, decisions on their own requests and
+new announcements; the sidebar marks modules that hold unread notifications.
 
 ### Records Officer (not a system role today) [to confirm]
 Owns the GRDS/RDS retention periods and NAP Form No. 3 submissions. Needs a

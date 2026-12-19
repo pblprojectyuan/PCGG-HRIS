@@ -80,9 +80,9 @@ export default function LicenseManager() {
 
   const handleDelete = (id) => {
     showConfirm({
-      title: 'Delete Renewal Details',
-      message: 'Delete this renewal record? Its PDS eligibility entry will remain visible on this page.',
-      confirmLabel: 'Delete',
+      title: 'Archive renewal details',
+      message: 'Archive this renewal record? It will no longer be listed; the record is kept. Its PDS eligibility entry will remain visible on this page.',
+      confirmLabel: 'Archive',
       onConfirm: async () => {
         try {
           await apiDelete(`/licenses/${id}`)
@@ -236,7 +236,7 @@ export default function LicenseManager() {
                           className="btn btn-danger btn-sm"
                           onClick={() => handleDelete(lic.id)}
                         >
-                          Delete
+                          Archive
                         </button>}
                       </div>}
                     </td>

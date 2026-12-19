@@ -128,8 +128,8 @@ describe('audit trail service', () => {
       expect(pool.query).not.toHaveBeenCalled();
     });
 
-    test.each([-1, '-1', '0.5', 0.5, '1x', '', [], {}, null, true, Number.MAX_SAFE_INTEGER + 1])
-    ('rejects invalid offsets %p before querying', async offset => {
+    test.each([-1, '-1', '0.5', 0.5, '1x', '', [], {}, null, true, Number.MAX_SAFE_INTEGER + 1])(
+    'rejects invalid offsets %p before querying', async offset => {
       await expect(service[method]({ offset })).rejects.toMatchObject({ status: 400 });
       expect(pool.query).not.toHaveBeenCalled();
     });

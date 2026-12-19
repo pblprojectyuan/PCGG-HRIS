@@ -10,6 +10,7 @@
  */
 const express = require('express');
 const router = express.Router();
+const { sendError } = require('../utils/http-errors');
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const {
@@ -19,11 +20,6 @@ const {
 
 const employmentTypeService = createEmploymentTypeService(pool);
 
-function sendError(res, err, label) {
-  if (err.status && err.status < 500) return res.status(err.status).json({ error: err.message });
-  console.error(label, err);
-  return res.status(500).json({ error: 'An internal server error occurred.' });
-}
 
 // GET /api/employment-types - List employment types with usage counts
 router.get('/', authenticate, async (req, res) => {

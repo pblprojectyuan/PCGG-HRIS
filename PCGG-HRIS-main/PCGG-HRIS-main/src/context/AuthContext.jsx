@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react'
-import { apiPost, apiGet, setToken, clearToken, getToken } from '../utils/api'
+import { apiPost, apiGet, setToken, clearToken, hasSession } from '../utils/api'
 import { useSessionTransition } from '../motion/SessionTransition'
 
 const AuthContext = createContext(null)
@@ -19,8 +19,7 @@ export function AuthProvider({ children }) {
     let delay = 5000
     const restoreSession = async () => {
       if (!active || finished || inFlight) return
-      const token = getToken()
-      if (!token) {
+      if (!hasSession()) {
         finished = true
         setLoading(false)
         return
@@ -39,7 +38,7 @@ export function AuthProvider({ children }) {
         }
       } catch (error) {
         if (!active) return
-        if (!getToken()) {
+        if (!hasSession()) {
           finished = true
           setLoading(false)
         } else {
@@ -114,6 +113,9 @@ export function AuthProvider({ children }) {
     setUser(null)
     clearToken()
     sessionStorage.removeItem('hris_user')
+    // Expire the HttpOnly session cookie on the server (scripts cannot clear it).
+    Promise.resolve().then(() => apiPost('/auth/logout', {}))
+      .catch(() => { /* already signed out locally; the cookie expires within 8 h */ })
   }
 
   // Resolves once the session is cleared; with the transition mounted that happens under the

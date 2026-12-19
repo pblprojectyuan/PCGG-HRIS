@@ -5,7 +5,7 @@ import { SESSION_TRANSITION_MS, SessionTransitionProvider, useSessionTransition 
 import { AuthProvider, useAuth } from '../context/AuthContext'
 
 const api = vi.hoisted(() => ({
-  apiPost: vi.fn(), apiGet: vi.fn(), setToken: vi.fn(), clearToken: vi.fn(), getToken: vi.fn(() => null),
+  apiPost: vi.fn(), apiGet: vi.fn(), setToken: vi.fn(), clearToken: vi.fn(), getToken: vi.fn(() => null), hasSession: vi.fn(() => false),
 }))
 vi.mock('../utils/api', () => api)
 

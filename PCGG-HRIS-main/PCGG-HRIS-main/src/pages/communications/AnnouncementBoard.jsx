@@ -162,9 +162,9 @@ export default function AnnouncementBoard() {
 
   const handleDelete = (ann) => {
     showConfirm({
-      title: 'Delete Communication',
-      message: `Delete "${ann.title}"? This cannot be undone.`,
-      confirmLabel: 'Delete',
+      title: 'Archive communication',
+      message: `Archive "${ann.title}"? It will no longer be shown to employees. The record and its attachments are kept.`,
+      confirmLabel: 'Archive',
       onConfirm: async () => {
         try {
           await apiDelete(`/announcements/${ann.id}`)
@@ -410,9 +410,9 @@ export default function AnnouncementBoard() {
                       <button
                         className="btn btn-danger btn-sm"
                         onClick={() => handleDelete(ann)}
-                        title="Delete"
+                        aria-label={`Archive ${ann.title}`}
                       >
-                        Delete
+                        Archive
                       </button>
                     </div>
                   )}
@@ -487,9 +487,9 @@ function DetailModal({ ann, hrUser, onClose, onRefresh }) {
 
   const handleDeleteAttachment = (idx) => {
     showConfirm({
-      title: 'Delete Attachment',
-      message: 'Are you sure you want to delete this attachment?',
-      confirmLabel: 'Delete',
+      title: 'Remove attachment',
+      message: 'Remove this attachment from the announcement? It will no longer be shown; the file is kept on record.',
+      confirmLabel: 'Remove',
       onConfirm: async () => {
         try {
           await apiDelete(`/announcements/${ann.id}/attachment/${idx}`)

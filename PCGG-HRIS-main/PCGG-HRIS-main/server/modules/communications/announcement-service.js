@@ -264,18 +264,27 @@ function createAnnouncementService(pool, { deleteStoredFile = () => {} } = {}) {
     return attachments;
   }
 
-  async function removeAttachment(id, idxParam) {
+  // Removing an attachment archives it (records retention): the file stays on
+  // disk and the entry moves to archived_attachments with who/when, so it is
+  // no longer listed or downloadable but can be recovered.
+  async function removeAttachment(id, idxParam, user = null) {
     const idx = parseInt(idxParam);
     const attachments = await loadAttachments(id);
 
-    if (idx < 0 || idx >= attachments.length) {
+    if (!Number.isInteger(idx) || idx < 0 || idx >= attachments.length) {
       throw createError('Attachment not found.', 404);
     }
 
-    deleteStoredFile(attachments[idx].filename);
-
-    attachments.splice(idx, 1);
-    await saveAttachments(id, attachments);
+    const [removed] = attachments.splice(idx, 1);
+    const archivedEntry = { ...removed, archived_at: new Date().toISOString(), archived_by: user?.emp_id || null };
+    await pool.query(
+      `UPDATE announcements
+       SET attachments = $1,
+           archived_attachments = COALESCE(archived_attachments, '[]'::jsonb) || $2::jsonb,
+           updated_at = NOW()
+       WHERE id = $3 AND archived_at IS NULL`,
+      [JSON.stringify(attachments), JSON.stringify([archivedEntry]), id]
+    );
     return attachments;
   }
 

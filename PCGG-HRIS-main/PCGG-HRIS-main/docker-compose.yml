@@ -33,7 +33,7 @@ x-hardening: &hardening
 services:
   # ---------------------------------------------------------------------------
   proxy:
-    image: nginx:1.27-alpine
+    image: nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
     <<: *hardening
     restart: unless-stopped
     depends_on:
@@ -112,6 +112,8 @@ services:
       # role's URL so startup migrations run as the owner and the app role keeps
       # data-only rights. Leave empty to keep the single-role setup.
       MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-}
+      # Production stops if a registered migration fails ("false" = log and continue).
+      MIGRATIONS_FAIL_FAST: ${MIGRATIONS_FAIL_FAST:-true}
       # Traffic never leaves the isolated "backend" bridge network.
       DATABASE_SSL: "false"
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
@@ -183,7 +185,7 @@ services:
 
   # ---------------------------------------------------------------------------
   db:
-    image: postgres:18-alpine
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     <<: *hardening
     restart: unless-stopped
     environment:
@@ -264,7 +266,7 @@ services:
 
   # ---------------------------------------------------------------------------
   redis:
-    image: redis:7.4-alpine
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     <<: *hardening
     restart: unless-stopped
     # The image only drops root when its first arg is "redis-server"; the

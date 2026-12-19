@@ -6,6 +6,7 @@
  */
 const express = require('express');
 const router = express.Router();
+const { sendError } = require('../utils/http-errors');
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { HR_ROLES } = require('../middleware/access');
@@ -16,13 +17,6 @@ const licenseService = createLicenseService(pool);
 const reviewService = createComplianceReviewService(pool);
 
 // Forwards client-safe service errors (status < 500); everything else is a generic 500.
-function sendError(res, err, label) {
-  if (err.status && err.status < 500) {
-    return res.status(err.status).json({ error: err.message });
-  }
-  console.error(`${label} error:`, err);
-  return res.status(500).json({ error: 'An internal server error occurred.' });
-}
 
 // GET /api/licenses — List licenses (query: emp_id, status, expiring_soon (days))
 // HR only: rows carry other employees' license numbers (AGENTS.md §5; the

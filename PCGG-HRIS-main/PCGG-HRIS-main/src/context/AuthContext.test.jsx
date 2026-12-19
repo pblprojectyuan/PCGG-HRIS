@@ -8,6 +8,7 @@ vi.mock('../utils/api', () => ({
   apiGet: vi.fn(),
   apiPost: vi.fn(),
   getToken: () => sessionStorage.getItem('hris_token'),
+  hasSession: () => Boolean(sessionStorage.getItem('hris_token')),
   setToken: value => sessionStorage.setItem('hris_token', value),
   clearToken: () => sessionStorage.removeItem('hris_token'),
 }))

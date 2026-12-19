@@ -10,12 +10,14 @@
 # Build:  docker compose --env-file .env.production build app
 # =============================================================================
 
-ARG NODE_VERSION=20
+# Pinned by digest (multi-arch index) so every build uses the exact same base.
+# Refresh deliberately: docker buildx imagetools inspect node:20-bookworm-slim
+ARG NODE_IMAGE=node:20-bookworm-slim@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0
 
 # -----------------------------------------------------------------------------
 # Stage 1 — build the React SPA
 # -----------------------------------------------------------------------------
-FROM node:${NODE_VERSION}-bookworm-slim AS web-build
+FROM ${NODE_IMAGE} AS web-build
 WORKDIR /build
 
 COPY PCGG-HRIS-main/PCGG-HRIS-main/package.json PCGG-HRIS-main/PCGG-HRIS-main/package-lock.json ./
@@ -37,7 +39,7 @@ RUN NODE_ENV=production npm run build
 # -----------------------------------------------------------------------------
 # Stage 2 — backend production dependencies
 # -----------------------------------------------------------------------------
-FROM node:${NODE_VERSION}-bookworm-slim AS server-deps
+FROM ${NODE_IMAGE} AS server-deps
 WORKDIR /build/server
 
 # Toolchain is only a fallback for native modules (bcrypt) when no prebuilt
@@ -53,7 +55,7 @@ RUN npm ci --omit=dev --no-audit --no-fund \
 # -----------------------------------------------------------------------------
 # Stage 3 — runtime
 # -----------------------------------------------------------------------------
-FROM node:${NODE_VERSION}-bookworm-slim AS runtime
+FROM ${NODE_IMAGE} AS runtime
 
 ENV NODE_ENV=production \
     PORT=3000 \

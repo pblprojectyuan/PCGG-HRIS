@@ -9,7 +9,9 @@ ALTER TABLE employee_licenses    ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPT
 ALTER TABLE saln_records         ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ,
                                  ADD COLUMN IF NOT EXISTS archived_by VARCHAR(50);
 ALTER TABLE announcements        ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ,
-                                 ADD COLUMN IF NOT EXISTS archived_by VARCHAR(50);
+                                 ADD COLUMN IF NOT EXISTS archived_by VARCHAR(50),
+                                 -- removed attachments: entry + archived_at/by; the file is kept
+                                 ADD COLUMN IF NOT EXISTS archived_attachments JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 -- An archived licence must not block a new licence for the same PDS
 -- eligibility, so the uniqueness applies to active rows only.

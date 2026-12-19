@@ -5,6 +5,7 @@
  */
 const express = require('express');
 const router = express.Router();
+const { sendError } = require('../utils/http-errors');
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { PAYROLL_ROLES } = require('../middleware/access');
@@ -13,13 +14,6 @@ const { createDeductionService } = require('../modules/compensation/deduction-se
 const deductionService = createDeductionService(pool);
 
 // Validation errors from the service (status < 500) reach the user as-is.
-function sendError(res, err, label) {
-  if (Number.isInteger(err.status) && err.status < 500) {
-    return res.status(err.status).json({ error: err.message });
-  }
-  console.error(`${label} error:`, err);
-  return res.status(500).json({ error: 'An internal server error occurred.' });
-}
 
 // ============================================
 // DEDUCTION TYPES MANAGEMENT

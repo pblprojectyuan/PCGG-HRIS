@@ -436,8 +436,16 @@ it here and in `docs/security/SECURITY-AUDIT-*.md`.
 - Base URL is relative `/api` (Vite proxies to `:3001` in dev; Express serves `dist/`
   in a single-host deploy). `VITE_API_BASE` is a build-time override only for the
   split Vercel/Render deploy.
-- The token lives in `sessionStorage` (`hris_token`); a 401 outside the auth flow
-  clears the session and redirects to `/login`. Don't cache tokens anywhere else.
+- Same-origin deploys (single-host and local dev): the session JWT is an `HttpOnly;
+  SameSite=Strict; Path=/api` cookie (`hris_session`, `Secure` in production) set by
+  `POST /api/auth/login` and cleared by `POST /api/auth/logout`; scripts never see it.
+  `sessionStorage.hris_token` holds only the non-secret marker `cookie-session`.
+  Cookie-authenticated writes must send `X-HRIS-Request: 1` (CSRF; `src/utils/api.js`
+  adds it, `server/middleware/session-cookie.js` enforces it).
+- Split Vercel/Render deploy (`VITE_API_BASE` on another origin): the cookie cannot
+  travel cross-site, so the bearer token stays in `sessionStorage` (`hris_token`).
+- A 401 outside the auth flow clears the session and redirects to `/login`. Don't
+  cache tokens anywhere else.
 
 ---
 
@@ -638,14 +646,17 @@ Rules for the system:
 
 ### Known deferred risks (track; do not silently "fix" without approval)
 
-- Shared default password `pcgg1234` in `modules/identity/identity-service.js`
-  (`createEmployeeUser`) and all `server/seed-*.js`. Replace with generated temporary
-  passwords or forced first-login reset **before production**.
-- `xlsx@0.18.5` has unfixed CVEs (HR-only biometric import). Evaluate a maintained
-  parser before production.
-- `server/seed*.js`, `clean-and-reseed.js` and `database/pcgg_hris_dummy.sql` must
-  never run against a production database. The seed scripts wipe tables and have no
-  production guard yet (§6 "Data environments").
+Resolved 2026-12-20 with owner approval (see `docs/system/2026-12-19_SYSTEM_AUDIT.md` §0):
+- `createEmployeeUser` no longer falls back to `pcgg1234`: without an initial password
+  the account gets a random one nobody knows (HR issues a reset). The dev-only seed
+  scripts still use the demo password on the dummy database.
+- `xlsx` is installed from the SheetJS CDN at 0.20.3 (fixed); the npm 0.18.5 line is gone.
+- Destructive seed/reset scripts call `server/utils/dev-only-guard.js`: they refuse
+  `NODE_ENV=production` or a non-local `DATABASE_URL` unless `HRIS_ALLOW_DEV_SCRIPT`
+  names that exact script. Scripts with their own `CONFIRM_*=fictional-data-only`
+  guard (plantilla/title/organization alignment) keep that guard instead.
+  `server/seed*.js`, `clean-and-reseed.js` and `database/pcgg_hris_dummy.sql` must
+  still never be run against a production database (§6 "Data environments").
 
 ---
 
@@ -853,10 +864,13 @@ Not provisioned yet. When it is, it is built like this, never from the dummy dum
 - Publish with `outboxService.enqueue(client, event)` **inside the same transaction**
   as the state change (pass the transaction `client`, not the pool).
 - `outbox-relay.js` polls `domain_outbox` with `FOR UPDATE SKIP LOCKED`, leases rows,
-  dispatches through `domainEventBus`, retries with exponential backoff. It only
-  starts when `DOMAIN_OUTBOX_RELAY_ENABLED=true` and only claims event types that have
-  a subscriber. Delivery is at-least-once: **handlers must be idempotent by `event_id`**.
-  No production subscriber is registered today; the planned events and first consumers are in
+  dispatches through `domainEventBus`, retries with exponential backoff. It starts when
+  `DOMAIN_OUTBOX_RELAY_ENABLED=true`, **or** when in-app notifications are on
+  (`NOTIFICATIONS_ENABLED` is not `false`; approved 2026-12-20), and only claims event
+  types that have a subscriber. Delivery is at-least-once: **handlers must be idempotent
+  by `event_id`**. The registered production subscriber is
+  `modules/communications/notification-events.js` (request and announcement
+  notifications; see `docs/system/NOTIFICATIONS.md`); further planned events and consumers are in
   [`../architecture/DDD-MODULAR-MONOLITH.md`](../architecture/DDD-MODULAR-MONOLITH.md) §5 and §8.
 - Register handlers with `domainEventBus.subscribe(eventType, handler)` in the owning
   module and wire them in `server/index.js`. Never process events synchronously inside
@@ -1281,11 +1295,13 @@ Notes:
 
 ## 11. Pre-production security checklist
 
-- `modules/identity/identity-service.js` `createEmployeeUser` (used by
-  `server/routes/employees.js` POST `/`) falls back to the shared default password
-  `pcgg1234` (also used throughout `server/seed-*.js`). Replace with generated random
-  temporary passwords or forced first-login reset before full-scale deployment.
-- Replace or isolate `xlsx@0.18.5`.
+- Done 2026-12-20: no shared default password in `createEmployeeUser`; `xlsx` 0.20.3
+  from the SheetJS CDN; seed/reset scripts guarded (`server/utils/dev-only-guard.js`).
+- Confirm `ATTENDANCE_SIMULATION_ENABLED` is unset/`false` in production.
+- Prefer split database roles: initialise with `POSTGRES_OWNER_USER`/`_PASSWORD` and
+  set `MIGRATION_DATABASE_URL`, so the app role cannot run DDL or delete HR rows
+  (`scripts/docker/db-init/01-init-database.sh`; existing databases:
+  `docs/system/2026-12-19_SYSTEM_AUDIT.md` §5.6).
 - Confirm `DATABASE_SSL=true` without `DATABASE_SSL_INSECURE`.
 - Confirm `CORS_ORIGINS` lists only production domains; `APP_URL` is the public SPA URL.
 - Rotate `JWT_SECRET`, `HRDD_API_KEY`, `CROSSCHEX_API_SECRET` and

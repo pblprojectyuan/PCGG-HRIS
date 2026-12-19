@@ -71,9 +71,9 @@ export default function AdministrativeCases() {
 
   const handleDelete = (id) => {
     showConfirm({
-      title: 'Delete Case Record',
-      message: 'Are you sure you want to delete this case record? This cannot be undone.',
-      confirmLabel: 'Delete',
+      title: 'Archive case record',
+      message: 'Archive this case record? It will no longer be listed. The record is kept for retention.',
+      confirmLabel: 'Archive',
       onConfirm: async () => {
         try {
           await apiDelete(`/administrative-cases/${id}`)
@@ -228,8 +228,9 @@ export default function AdministrativeCases() {
                       <button
                         className="btn btn-danger btn-sm"
                         onClick={() => handleDelete(c.id)}
+                        aria-label={`Archive case ${c.case_number || c.id}`}
                       >
-                        Delete
+                        Archive
                       </button>
                     </div>
                   </td>

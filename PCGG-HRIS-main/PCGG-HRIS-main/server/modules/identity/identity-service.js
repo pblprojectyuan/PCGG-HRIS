@@ -1,10 +1,15 @@
+const { randomBytes } = require('crypto');
 const { validateAccountRole } = require('./account-roles');
 
 function createIdentityService({ hashPassword }) {
   async function createEmployeeUser(client, { emp_id, password, role = 'Regular Employee' }) {
     validateAccountRole(role);
     // Create user credentials
-    const passwordHash = await hashPassword(password || 'pcgg1234', 12);
+    // No shared default password (security rules "known deferred risks"): when
+    // no initial password is given, the account gets a random one nobody knows,
+    // so it cannot be used until HR issues a password reset.
+    const initialPassword = password || randomBytes(32).toString('base64url');
+    const passwordHash = await hashPassword(initialPassword, 12);
     await client.query(
       'INSERT INTO users (emp_id, password_hash, role, email_verified, must_change_password) VALUES ($1, $2, $3, FALSE, TRUE)',
       [emp_id, passwordHash, role]

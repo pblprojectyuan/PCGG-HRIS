@@ -179,15 +179,18 @@ describe('communications announcement service', () => {
     await expect(service.addAttachment(hr, 9, {})).rejects.toMatchObject({ status: 404, message: 'Announcement not found.' });
   });
 
-  test('removeAttachment deletes the stored file then the metadata entry', async () => {
+  test('removeAttachment archives the entry and keeps the stored file (records retention)', async () => {
     pool.query
       .mockResolvedValueOnce({ rows: [{ attachments: [{ filename: 'a' }, { filename: 'b' }] }] })
       .mockResolvedValueOnce({ rows: [] });
 
-    const remaining = await service.removeAttachment(1, '0');
+    const remaining = await service.removeAttachment(1, '0', { emp_id: 'HR-1' });
 
-    expect(deleteStoredFile).toHaveBeenCalledWith('a');
+    expect(deleteStoredFile).not.toHaveBeenCalled();
     expect(remaining).toEqual([{ filename: 'b' }]);
+    const [sql, params] = pool.query.mock.calls[1];
+    expect(sql).toContain('archived_attachments = COALESCE(archived_attachments');
+    expect(JSON.parse(params[1])).toEqual([expect.objectContaining({ filename: 'a', archived_by: 'HR-1', archived_at: expect.any(String) })]);
 
     pool.query.mockResolvedValueOnce({ rows: [{ attachments: [{ filename: 'a' }] }] });
     await expect(service.removeAttachment(1, '5')).rejects.toMatchObject({ status: 404, message: 'Attachment not found.' });

@@ -275,15 +275,6 @@ export default function PayrollAdjustment() {
   const [editingAdj,  setEditingAdj]  = useState(null)
   const [confirmDel,  setConfirmDel]  = useState(null) // adjustment to delete
 
-  // Access guard
-  if (!isPayroll() && !isHR()) {
-    return (
-      <div className="page-content">
-        <div className="alert alert-danger">Access Denied: Only Payroll Officers and HR Administrators can manage payroll adjustments.</div>
-      </div>
-    )
-  }
-
   const load = async () => {
     setLoading(true)
     setError('')
@@ -316,7 +307,17 @@ export default function PayrollAdjustment() {
     }
   }
 
-  useEffect(() => { load() }, [payrollId])
+  const allowed = isPayroll() || isHR()
+  useEffect(() => { if (allowed) load() }, [payrollId, allowed])
+
+  // Access guard (after every hook: React requires the same hooks on each render).
+  if (!allowed) {
+    return (
+      <div className="page-content">
+        <div className="alert alert-danger">Access Denied: Only Payroll Officers and HR Administrators can manage payroll adjustments.</div>
+      </div>
+    )
+  }
 
   const handleDelete = async () => {
     if (!confirmDel) return

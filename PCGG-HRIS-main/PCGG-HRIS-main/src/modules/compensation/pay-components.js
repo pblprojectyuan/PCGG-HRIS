@@ -75,17 +75,19 @@ export function calculateEmployeeDeduction(deduction, basicPay, grossPay) {
       amount = splitMonthly(parseFloat(deduction.fixed_amount || 0))
       break
 
-    case 'PERCENTAGE_BASIC':
+    case 'PERCENTAGE_BASIC': {
       // Calculate as percentage of basic pay
       const rateBasic = parseFloat(deduction.rate || 0)
       amount = (basicPay * rateBasic) / 100
       break
+    }
 
-    case 'PERCENTAGE_GROSS':
+    case 'PERCENTAGE_GROSS': {
       // Calculate as percentage of gross pay
       const rateGross = parseFloat(deduction.rate || 0)
       amount = (grossPay * rateGross) / 100
       break
+    }
 
     case 'FORMULA':
       // Placeholder for formula evaluation (not yet implemented)

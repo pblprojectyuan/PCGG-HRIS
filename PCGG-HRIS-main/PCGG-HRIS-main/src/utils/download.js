@@ -1,5 +1,6 @@
 export function downloadFilename(value) {
   const basename = String(value || '').normalize('NFC').split(/[\\/]/).pop()
+  // eslint-disable-next-line no-control-regex -- strips control characters from file names on purpose
   const cleaned = basename.replace(/[<>:"|?*\u0000-\u001f\u007f]/g, '_').replace(/[. ]+$/g, '').trim()
   if (!cleaned || cleaned === '.' || cleaned === '..') return 'download'
   return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(cleaned) ? `_${cleaned}` : cleaned

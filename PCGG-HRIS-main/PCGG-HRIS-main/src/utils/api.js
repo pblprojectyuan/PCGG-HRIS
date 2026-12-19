@@ -30,16 +30,48 @@ function trackRequest(promise) {
   return promise;
 }
 
+// ---- Session credential ----
+// Same-origin API (the production single-origin deploy and local dev via the
+// Vite proxy): the session lives in an HttpOnly cookie set by the server, so
+// no script can read it. Only a non-secret "signed in" marker is kept here.
+// Cross-origin API (split Vercel/Render deploy): a SameSite=Strict cookie
+// cannot travel cross-site, so the bearer token is kept as before.
+const SESSION_MARKER = 'cookie-session';
+const COOKIE_SESSION = (() => {
+  if (!/^https?:\/\//i.test(API_BASE)) return true;
+  try { return typeof window !== 'undefined' && new URL(API_BASE).origin === window.location.origin; } catch { return false; }
+})();
+
+// Custom header required on cookie-authenticated writes (CSRF defence, see
+// server/middleware/session-cookie.js). Harmless on bearer requests.
+const CSRF_HEADERS = { 'X-HRIS-Request': '1' };
+
 function getToken() {
   return sessionStorage.getItem('hris_token');
 }
 
+// The bearer token to send, or null when the cookie carries the session.
+function bearerToken() {
+  const token = getToken();
+  return token && token !== SESSION_MARKER ? token : null;
+}
+
+function authHeaders() {
+  const token = bearerToken();
+  return { ...CSRF_HEADERS, ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+}
+
 function setToken(token) {
-  sessionStorage.setItem('hris_token', token);
+  sessionStorage.setItem('hris_token', COOKIE_SESSION ? SESSION_MARKER : token);
 }
 
 function clearToken() {
   sessionStorage.removeItem('hris_token');
+}
+
+// True while the user is signed in (cookie marker or bearer token present).
+function hasSession() {
+  return Boolean(getToken());
 }
 
 function api(endpoint, options = {}) {
@@ -47,15 +79,14 @@ function api(endpoint, options = {}) {
 }
 
 async function apiRequest(endpoint, options = {}) {
-  const token = getToken();
-
   const config = {
+    credentials: 'same-origin',
+    ...options,
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...authHeaders(),
       ...options.headers,
     },
-    ...options,
   };
 
   // Handle FormData (for file uploads) - don't stringify and remove Content-Type header
@@ -120,11 +151,11 @@ function apiBlob(endpoint, options = {}) {
 }
 
 async function apiBlobRequest(endpoint, options = {}) {
-  const token = getToken();
   const response = await fetch(`${API_BASE}${endpoint}`, {
+    credentials: 'same-origin',
     ...options,
     headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...authHeaders(),
       ...options.headers,
     },
   });
@@ -149,11 +180,11 @@ async function apiBlobRequest(endpoint, options = {}) {
 }
 
 async function apiStream(endpoint, options = {}) {
-  const token = getToken();
   const response = await fetch(`${API_BASE}${endpoint}`, {
+    credentials: 'same-origin',
     ...options,
     headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...authHeaders(),
       ...options.headers,
     },
   });
@@ -173,11 +204,10 @@ async function apiStream(endpoint, options = {}) {
  * { loaded, total } in bytes as the request body is sent.
  */
 function apiUpload(endpoint, body, { method = 'POST', onProgress, headers = {} } = {}) {
-  const token = getToken();
   return trackRequest(new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(method, `${API_BASE}${endpoint}`);
-    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    for (const [name, value] of Object.entries(authHeaders())) xhr.setRequestHeader(name, value);
     for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
     if (!(body instanceof FormData)) xhr.setRequestHeader('Content-Type', 'application/json');
 
@@ -227,7 +257,7 @@ const apiPut = (endpoint, body) => api(endpoint, { method: 'PUT', body });
 
 const apiDelete = (endpoint) => api(endpoint, { method: 'DELETE' });
 
-export { api, apiGet, apiPost, apiPut, apiDelete, apiBlob, apiStream, apiUpload, getToken, setToken, clearToken, API_BASE, PDS_COMPLIANCE_CHANGED, REQUEST_ACTIVITY };
+export { api, apiGet, apiPost, apiPut, apiDelete, apiBlob, apiStream, apiUpload, getToken, setToken, clearToken, hasSession, API_BASE, PDS_COMPLIANCE_CHANGED, REQUEST_ACTIVITY };
 
 /**
  * Format a date value (ISO timestamp or date string) to YYYY-MM-DD

@@ -27,7 +27,8 @@ describe('shared module layout', () => {
     expect(rule('body')).toContain('font-size: 14px')
     expect(rule('.info-item p')).toContain('font-size: 14px')
     expect(rule('td')).toContain('font-size: 13px')
-    expect(css).toMatch(/@media screen\s*\{[\s\S]*padding: 16px 18px/)
+    // Compact on-screen table cells (commit 503d7bc "Make data tables more compact").
+    expect(css).toMatch(/@media screen\s*\{\s*th,\s*td\s*\{\s*padding: 6px 10px/)
     expect(rule('.dtr-print *')).toContain('font-size: 8px')
     expect(rule('.payslip-print *')).toContain('font-size: 7.5px')
   })

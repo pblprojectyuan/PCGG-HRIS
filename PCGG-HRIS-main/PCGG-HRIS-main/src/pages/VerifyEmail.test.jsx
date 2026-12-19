@@ -9,7 +9,7 @@ import Login from './Login'
 const mocks = vi.hoisted(() => ({
   apiPost: vi.fn(), getToken: vi.fn(), refreshUser: vi.fn(), logout: vi.fn(), resendVerification: vi.fn(), login: vi.fn(), user: null,
 }))
-vi.mock('../utils/api', () => ({ apiPost: mocks.apiPost, getToken: mocks.getToken }))
+vi.mock('../utils/api', () => ({ apiPost: mocks.apiPost, hasSession: () => Boolean(mocks.getToken()) }))
 vi.mock('../context/AuthContext', () => ({ useAuth: () => mocks }))
 
 function open() {

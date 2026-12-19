@@ -5,6 +5,7 @@
  * GET  /api/auth/me       — Get current user info from token
  */
 const express = require('express');
+const { setSessionCookie, clearSessionCookie } = require('../middleware/session-cookie');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
@@ -49,12 +50,23 @@ router.post('/login', validateLogin, budgets.login, async (req, res) => {
       remoteAddress: req.connection.remoteAddress,
       userAgent: req.headers['user-agent'],
     });
+    // Browsers keep the session in an HttpOnly cookie (scripts cannot read it).
+    // The token stays in the body for API clients and split-origin deploys.
+    if (result && result.success && result.token) setSessionCookie(res, result.token);
     res.json(result);
   } catch (err) {
     if (err.status) return res.status(err.status).json({ success: false, error: err.message });
     console.error('Login error:', err);
     res.status(500).json({ success: false, error: 'Server error during login.' });
   }
+});
+
+// POST /api/auth/logout — Clear the browser session cookie. Public like login:
+// it only expires the caller's own cookie and needs no valid session. The
+// JWT itself expires after 8 h; password changes revoke it via session_version.
+router.post('/logout', (req, res) => {
+  clearSessionCookie(res);
+  res.json({ success: true });
 });
 
 // GET /api/auth/me — Get current user from token

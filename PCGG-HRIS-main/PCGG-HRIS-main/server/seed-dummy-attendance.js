@@ -1,3 +1,4 @@
+require('./utils/dev-only-guard').assertDevOnly(module, __filename); // dev-only: refuses production/non-local DBs
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { Client } = require('pg');

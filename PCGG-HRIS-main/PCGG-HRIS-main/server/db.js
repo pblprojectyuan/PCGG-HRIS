@@ -189,6 +189,11 @@ async function runStartupMigrations() {
       count: failed.length, files: failed,
     }));
   }
+  // Production refuses to serve on a schema that differs from the spec (audit
+  // B-04). MIGRATIONS_FAIL_FAST=false keeps the old log-and-continue behaviour.
+  if (failed.length && process.env.NODE_ENV === 'production' && process.env.MIGRATIONS_FAIL_FAST !== 'false') {
+    throw new Error(`Startup migrations failed: ${failed.join(', ')}`);
+  }
 }
 
 // Transient database startup outages should not terminate the HTTP process.

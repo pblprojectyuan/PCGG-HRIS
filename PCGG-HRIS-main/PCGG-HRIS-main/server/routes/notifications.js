@@ -12,6 +12,7 @@
  */
 const express = require('express');
 const router = express.Router();
+const { sendError } = require('../utils/http-errors');
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { HR_ROLES } = require('../middleware/access');
@@ -19,11 +20,6 @@ const { createNotificationService } = require('../modules/communications/notific
 
 const notificationService = createNotificationService(pool);
 
-function sendError(res, err, label) {
-  if (err.status && err.status < 500) return res.status(err.status).json({ error: err.message });
-  console.error(`${label} error:`, err);
-  return res.status(500).json({ error: 'An internal server error occurred.' });
-}
 
 router.get('/unread-count', authenticate, async (req, res) => {
   try {

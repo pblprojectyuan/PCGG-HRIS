@@ -525,10 +525,32 @@ paths:
                 properties:
                   status: { type: string, example: ok }
 
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: Sign out (clear the browser session cookie)
+      description: |
+        Public, like login: it only expires the caller's own `hris_session` cookie
+        (`Max-Age=0`) and needs no valid session. Bearer-token clients simply discard
+        their token. Shape: { success: true }.
+      tags: [identity]
+      x-context: identity
+      security: []
+      responses:
+        '200': { description: Cookie cleared. }
+
   /auth/login:
     post:
       operationId: login
       summary: Password login; returns a session JWT
+      description: |
+        On success the session JWT is returned in the body (for API clients and
+        split-origin deployments) and also set as an `hris_session` cookie:
+        `HttpOnly; SameSite=Strict; Path=/api; Max-Age=28800`, plus `Secure` in
+        production. Browsers on the same origin authenticate with the cookie, so
+        page scripts never hold the token. Cookie-authenticated requests that
+        change data (anything but GET/HEAD/OPTIONS) must send the header
+        `X-HRIS-Request: 1`, otherwise 403 `CSRF_HEADER_REQUIRED`.
       tags: [identity]
       x-context: identity
       security: []
@@ -2826,6 +2848,29 @@ paths:
       responses:
         '200': { description: 'Existing response shape: { message, attachments }.' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /announcements/{id}/attachment/{idx}:
+    delete:
+      operationId: archiveAnnouncementAttachment
+      summary: Remove an attachment from an announcement
+      description: |
+        Roles: Super Administrator, HR Administrator. The attachment is archived, not
+        deleted: the stored file is kept and the entry moves to the announcement's
+        archived attachments (with archived_at/archived_by), so it is no longer listed
+        or downloadable. `idx` is the position in the current attachment list.
+        Shape: the remaining attachments.
+      tags: [communications]
+      x-context: communications
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: idx, in: path, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200': { description: Remaining attachments. }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }

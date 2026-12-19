@@ -1,3 +1,4 @@
+require('./utils/dev-only-guard').assertDevOnly(module, __filename); // dev-only: refuses production/non-local DBs
 /**
  * Enriches the 10 test employees with data needed for dashboard statistics:
  *   - employee_type  (Employment Status chart)

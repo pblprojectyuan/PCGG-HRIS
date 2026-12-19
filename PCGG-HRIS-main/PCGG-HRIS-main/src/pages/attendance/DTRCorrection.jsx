@@ -794,7 +794,6 @@ function SupportingDocument({ correction }) {
             data={preview}
             type="application/pdf"
             title={`Supporting document for ${correction.correction_id}`}
-            onError={() => setPreviewError('Could not display the supporting PDF. Try downloading it.')}
             style={{ display: 'block', width: '100%', height: 400, border: 0, marginTop: 8 }}
           >PDF preview is unavailable. Download the supporting document instead.</object>
         ) : <p role="status">Loading supporting {isImage ? 'image' : 'PDF'}...</p>

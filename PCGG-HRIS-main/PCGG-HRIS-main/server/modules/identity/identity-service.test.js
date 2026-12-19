@@ -23,7 +23,11 @@ test('creates employee credentials using a generated hash and existing defaults'
 
   await service.createEmployeeUser(client, { emp_id: 'EMP-1' });
 
-  expect(hashPassword).toHaveBeenCalledWith('pcgg1234', 12);
+  // No shared default: a long random password nobody knows.
+  const [generated, cost] = hashPassword.mock.calls[0];
+  expect(generated).not.toBe('pcgg1234');
+  expect(generated.length).toBeGreaterThanOrEqual(40);
+  expect(cost).toBe(12);
   expect(client.query).toHaveBeenCalledWith(
     'INSERT INTO users (emp_id, password_hash, role, email_verified, must_change_password) VALUES ($1, $2, $3, FALSE, TRUE)',
     ['EMP-1', 'hashed-default', 'Regular Employee']

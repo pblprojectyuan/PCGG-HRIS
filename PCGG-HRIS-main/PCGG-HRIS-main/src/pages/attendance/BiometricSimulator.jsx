@@ -50,6 +50,12 @@ export default function BiometricSimulator() {
     load()
   }, [])
 
+  // Hooks first: React requires the same hooks on every render, before any early return.
+  const [clearDate, setClearDate] = useState(new Date().toISOString().split('T')[0])
+  const [clearMode, setClearMode] = useState('date') // 'date' | 'month'
+  const [clearMonth, setClearMonth] = useState(new Date().toISOString().slice(0, 7))
+  const [clearing, setClearing] = useState(false)
+
   if (!isHR()) {
     return (
       <div className="page-content">
@@ -286,10 +292,6 @@ export default function BiometricSimulator() {
     })
   }
 
-  const [clearDate, setClearDate] = useState(new Date().toISOString().split('T')[0])
-  const [clearMode, setClearMode] = useState('date') // 'date' | 'month'
-  const [clearMonth, setClearMonth] = useState(new Date().toISOString().slice(0, 7))
-  const [clearing, setClearing] = useState(false)
 
   const handleClearAttendance = () => {
     const target = clearMode === 'date' ? clearDate : clearMonth

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { apiPost, getToken } from '../utils/api'
+import { apiPost, hasSession } from '../utils/api'
 import './VerifyEmail.css'
 
 export default function VerifyEmail() {
@@ -28,7 +28,7 @@ export default function VerifyEmail() {
       navigate({ pathname: location.pathname, search: search ? `?${search}` : '', hash: hash ? `#${hash}` : '' }, { replace: true, state: null })
       setLoading('verify')
       apiPost('/auth/verify-email', { token }).then(async () => {
-        if (getToken()) {
+        if (hasSession()) {
           try {
             await refreshUser()
             navigate('/dashboard', { replace: true })

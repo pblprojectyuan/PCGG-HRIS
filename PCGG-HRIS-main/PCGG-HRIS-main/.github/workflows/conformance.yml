@@ -34,3 +34,16 @@ jobs:
 
       - name: Run conformance checks
         run: bash scripts/check-conformance.sh "${{ github.event.pull_request.base.sha || github.event.before }}"
+
+  lint:
+    # ESLint (eslint.config.js): errors fail the build; warnings in older code are
+    # reported but tolerated while they are burned down (audit 2026-12-19 Q-01).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint -- --max-warnings=-1

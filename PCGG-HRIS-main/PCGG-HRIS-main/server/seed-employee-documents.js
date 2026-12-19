@@ -1,3 +1,4 @@
+require('./utils/dev-only-guard').assertDevOnly(module, __filename); // dev-only: refuses production/non-local DBs
 /**
  * Seed Script: sample employee documents (DEV ONLY, synthetic files).
  *

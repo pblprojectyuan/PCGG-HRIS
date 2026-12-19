@@ -140,7 +140,7 @@ export default function EmployeeDetail() {
     }
     const maxStep = Number(selectedSalaryGrade) === 33 ? 2 : 8
     if (stepNum < 1 || stepNum > maxStep) {
-      showAlert(`Invalid step. For SG ${grade}, valid steps are 1–${maxStep}.`, 'Invalid Step')
+      showAlert(`Invalid step. For SG ${selectedSalaryGrade}, valid steps are 1–${maxStep}.`, 'Invalid Step')
       return
     }
     setForm(f => ({ ...f, step: stepNum }))

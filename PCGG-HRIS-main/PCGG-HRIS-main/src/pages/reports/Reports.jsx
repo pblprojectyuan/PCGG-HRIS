@@ -124,7 +124,7 @@ export default function Reports() {
         })
         break
         
-      case 'remittances':
+      case 'remittances': {
         filename = `Government_Remittances_${new Date().toISOString().split('T')[0]}.pdf`
         const remitData = released.reduce((acc, p) => {
           const prev = acc.find(a => a.emp_id === p.emp_id)
@@ -172,6 +172,7 @@ export default function Reports() {
           }
         })
         break
+      }
         
       case 'salary-distribution':
         if (!sgReport) {

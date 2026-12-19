@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, configure } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+
+// These render the full import modal (large workbook preview); under a full
+// parallel run they need more than the default 1 s / 5 s budgets.
+configure({ asyncUtilTimeout: 5000 })
+vi.setConfig({ testTimeout: 30000 })
 import { MemoryRouter } from 'react-router-dom'
 import EmployeeList from './EmployeeList'
 

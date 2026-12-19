@@ -17,6 +17,7 @@ function createError(message, status = 400) {
 }
 
 function text(value, max) {
+  // eslint-disable-next-line no-control-regex -- strips control characters on purpose
   return String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, max);
 }
 

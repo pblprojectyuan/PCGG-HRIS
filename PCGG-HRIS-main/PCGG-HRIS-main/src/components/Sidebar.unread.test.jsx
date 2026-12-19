@@ -67,5 +67,6 @@ test('the first load sets a baseline (no pulse); a later new notification pulses
   apiGet.mockResolvedValue(reply([{ category: 'leave', action_url: '/leave', count: 2 }]))
   window.dispatchEvent(new Event('hris:notifications-changed'))
   await screen.findByRole('link', { name: /Leave, 2 unread notifications/ }, WAIT)
-  expect(leave.querySelector('.sidebar-node__dot.is-new')).toBeTruthy()
+  // The pulse is applied one render after the count rises.
+  await waitFor(() => expect(screen.getByRole('link', { name: /Leave, 2 unread notifications/ }).querySelector('.sidebar-node__dot.is-new')).toBeTruthy(), WAIT)
 })

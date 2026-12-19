@@ -38,7 +38,7 @@
     "redis": "^5.0.0",
     "sharp": "^0.35.6",
     "tlds": "^1.261.0",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "fast-check": "^4.7.0",

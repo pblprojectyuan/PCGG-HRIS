@@ -158,7 +158,7 @@ app.use((req, res, next) => {
       msg: 'request',
       request_id: requestId,
       method: req.method,
-      path: req.path,
+      path: (req.originalUrl || req.url).split('?')[0], // full path, never the query string
       status: res.statusCode,
       duration_ms: Number((process.hrtime.bigint() - started) / 1000000n),
       emp_id: req.user?.emp_id,

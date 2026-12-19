@@ -2,9 +2,9 @@
 -- PostgreSQL database dump
 --
 
-\restrict yGhcSR5LQXzyo9kJDu2ZosrheKymi9Yo9ubJ1gLjKh7RIT2l8DvFTs9ddlIPLTx
+\restrict PSqUko0DPVmCERuP6BSdgbT8xR9gYp4LZAzkXnPwXbldkUTEAGNVLpPoGp2CTpD
 
--- Dumped from database version 18.6 (4e955f5)
+-- Dumped from database version 18.6
 -- Dumped by pg_dump version 18.6
 
 SET statement_timeout = 0;
@@ -18,6 +18,66 @@ SET check_function_bodies = false;
 SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
+
+--
+-- Name: hris_live_refresh_signal(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.hris_live_refresh_signal() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  row_data jsonb;
+  employee_department text;
+  published boolean;
+  not_expired boolean;
+BEGIN
+  IF TG_ARGV[0] = 'password-resets' AND TG_OP = 'UPDATE' AND
+     to_jsonb(NEW)->>'status' IS NOT DISTINCT FROM to_jsonb(OLD)->>'status' THEN
+    RETURN NULL;
+  END IF;
+  FOR row_data IN
+    SELECT value FROM jsonb_array_elements(
+      CASE TG_OP
+        WHEN 'INSERT' THEN jsonb_build_array(to_jsonb(NEW))
+        WHEN 'DELETE' THEN jsonb_build_array(to_jsonb(OLD))
+        ELSE CASE WHEN TG_ARGV[0] = 'internal-reports' THEN jsonb_build_array(to_jsonb(NEW))
+             ELSE jsonb_build_array(to_jsonb(OLD), to_jsonb(NEW)) END
+      END
+    )
+  LOOP
+    IF TG_ARGV[0] = 'announcements' THEN
+      published := COALESCE((row_data->>'is_published')::boolean, false);
+      not_expired := row_data->>'expiry_date' IS NULL OR (row_data->>'expiry_date')::date >= CURRENT_DATE;
+      PERFORM pg_notify('hris_live_refresh', jsonb_build_object(
+        'version', 1, 'topic', 'announcements', 'published', published AND not_expired,
+        'audience', row_data->>'target_audience', 'department', row_data->>'department'
+      )::text);
+    ELSIF TG_ARGV[0] = 'internal-reports' THEN
+      PERFORM pg_notify('hris_live_refresh', jsonb_build_object(
+        'version', 1, 'topic', 'internal-reports', 'employee', row_data->>'filed_by',
+        'excluded', row_data->'subject_emp_ids'
+      )::text);
+    ELSIF TG_ARGV[0] = 'password-resets' THEN
+      PERFORM pg_notify('hris_live_refresh', jsonb_build_object(
+        'version', 1, 'topic', 'password-resets'
+      )::text);
+    ELSIF TG_ARGV[0] = 'announcement-reads' THEN
+      PERFORM pg_notify('hris_live_refresh', jsonb_build_object(
+        'version', 1, 'topic', 'announcement-reads', 'employee', row_data->>'emp_id'
+      )::text);
+    ELSE
+      SELECT department INTO employee_department FROM employees WHERE emp_id = row_data->>'emp_id';
+      PERFORM pg_notify('hris_live_refresh', jsonb_build_object(
+        'version', 1, 'topic', TG_ARGV[0], 'employee', row_data->>'emp_id',
+        'department', employee_department
+      )::text);
+    END IF;
+  END LOOP;
+  RETURN NULL;
+END;
+$$;
+
 
 --
 -- Name: org_guard_plantilla_delete(); Type: FUNCTION; Schema: public; Owner: -
@@ -201,6 +261,21 @@ BEGIN
     THEN 'FILLED' ELSE 'VACANT' END;
   RETURN NEW;
 END $$;
+
+
+--
+-- Name: pds_compliance_due_at(timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.pds_compliance_due_at(started timestamp with time zone) RETURNS timestamp with time zone
+    LANGUAGE sql STABLE STRICT
+    AS $$
+  SELECT ((started AT TIME ZONE 'Asia/Manila') + days * INTERVAL '1 day')
+         AT TIME ZONE 'Asia/Manila'
+  FROM generate_series(1, 7) AS days
+  WHERE EXTRACT(ISODOW FROM (started AT TIME ZONE 'Asia/Manila') + days * INTERVAL '1 day') < 6
+  ORDER BY days OFFSET 2 LIMIT 1
+$$;
 
 
 --
@@ -455,6 +530,38 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
+-- Name: administrative_case_types; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.administrative_case_types (
+    id integer NOT NULL,
+    name character varying(100) NOT NULL,
+    created_by character varying(20),
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: administrative_case_types_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.administrative_case_types_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: administrative_case_types_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.administrative_case_types_id_seq OWNED BY public.administrative_case_types.id;
+
+
+--
 -- Name: administrative_cases; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -476,6 +583,9 @@ CREATE TABLE public.administrative_cases (
     is_confidential boolean DEFAULT true NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    case_type_id integer,
+    archived_at timestamp with time zone,
+    archived_by character varying(50),
     CONSTRAINT administrative_cases_severity_check CHECK (((severity)::text = ANY (ARRAY[('Minor'::character varying)::text, ('Moderate'::character varying)::text, ('Serious'::character varying)::text, ('Grave'::character varying)::text]))),
     CONSTRAINT administrative_cases_status_check CHECK (((status)::text = ANY (ARRAY[('Under Investigation'::character varying)::text, ('Hearing Scheduled'::character varying)::text, ('Hearing Completed'::character varying)::text, ('Resolved'::character varying)::text, ('Closed'::character varying)::text, ('Dismissed'::character varying)::text])))
 );
@@ -554,6 +664,9 @@ CREATE TABLE public.announcements (
     created_by character varying(20),
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    archived_at timestamp with time zone,
+    archived_by character varying(50),
+    archived_attachments jsonb DEFAULT '[]'::jsonb NOT NULL,
     CONSTRAINT announcements_announcement_type_check CHECK (((announcement_type)::text = ANY (ARRAY[('Announcement'::character varying)::text, ('Memorandum'::character varying)::text, ('Circular'::character varying)::text, ('Order'::character varying)::text]))),
     CONSTRAINT announcements_priority_check CHECK (((priority)::text = ANY (ARRAY[('Low'::character varying)::text, ('Normal'::character varying)::text, ('High'::character varying)::text, ('Urgent'::character varying)::text])))
 );
@@ -592,7 +705,12 @@ CREATE TABLE public.attendance (
     time_out character varying(10),
     status character varying(20),
     source character varying(50) DEFAULT 'ZKTeco Biometrics'::character varying,
-    created_at timestamp with time zone DEFAULT now()
+    created_at timestamp with time zone DEFAULT now(),
+    archived_at timestamp with time zone,
+    archived_by character varying(20),
+    remarks text,
+    is_simulated boolean DEFAULT false NOT NULL,
+    simulation_minutes numeric
 );
 
 
@@ -655,6 +773,87 @@ CREATE SEQUENCE public.attendance_id_seq
 --
 
 ALTER SEQUENCE public.attendance_id_seq OWNED BY public.attendance.id;
+
+
+--
+-- Name: attendance_simulation_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.attendance_simulation_sessions (
+    id bigint NOT NULL,
+    emp_id character varying(20) NOT NULL,
+    mode text NOT NULL,
+    effective_time_in timestamp with time zone NOT NULL,
+    effective_time_out timestamp with time zone,
+    actual_time_in timestamp with time zone NOT NULL,
+    actual_time_out timestamp with time zone,
+    is_simulated boolean DEFAULT true NOT NULL,
+    duration_minutes numeric GENERATED ALWAYS AS ((EXTRACT(epoch FROM (effective_time_out - effective_time_in)) / (60)::numeric)) STORED,
+    archived_at timestamp with time zone,
+    archived_by character varying(20),
+    affects_attendance boolean DEFAULT false NOT NULL,
+    CONSTRAINT attendance_simulation_sessions_check CHECK (((effective_time_out IS NULL) OR (effective_time_out >= effective_time_in))),
+    CONSTRAINT attendance_simulation_sessions_check1 CHECK (((effective_time_out IS NULL) = (actual_time_out IS NULL))),
+    CONSTRAINT attendance_simulation_sessions_is_simulated_check CHECK (is_simulated),
+    CONSTRAINT attendance_simulation_sessions_mode_check CHECK ((mode = ANY (ARRAY['regular'::text, 'wfh'::text])))
+);
+
+
+--
+-- Name: attendance_simulation_sessions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.attendance_simulation_sessions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: attendance_simulation_sessions_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.attendance_simulation_sessions_id_seq OWNED BY public.attendance_simulation_sessions.id;
+
+
+--
+-- Name: attendance_statuses; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.attendance_statuses (
+    id integer NOT NULL,
+    name character varying(20) NOT NULL,
+    description text,
+    is_system boolean DEFAULT false NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
+    created_by character varying(20),
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    code character varying(40),
+    sort_order integer DEFAULT 0 NOT NULL
+);
+
+
+--
+-- Name: attendance_statuses_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.attendance_statuses_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: attendance_statuses_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.attendance_statuses_id_seq OWNED BY public.attendance_statuses.id;
 
 
 --
@@ -732,6 +931,131 @@ ALTER SEQUENCE public.audit_trail_id_seq OWNED BY public.audit_trail.id;
 
 
 --
+-- Name: biometric_punches; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.biometric_punches (
+    id integer CONSTRAINT biometric_punches_id_not_null1 NOT NULL,
+    device_sn character varying(50) CONSTRAINT biometric_punches_device_sn_not_null1 NOT NULL,
+    device_name character varying(100),
+    workno character varying(50) CONSTRAINT biometric_punches_workno_not_null1 NOT NULL,
+    emp_id character varying(20),
+    check_time_utc timestamp with time zone CONSTRAINT biometric_punches_check_time_utc_not_null1 NOT NULL,
+    punch_date date CONSTRAINT biometric_punches_punch_date_not_null1 NOT NULL,
+    check_type character varying(20),
+    verify_mode character varying(20),
+    source character varying(30) DEFAULT 'crosschex'::character varying CONSTRAINT biometric_punches_source_not_null1 NOT NULL,
+    raw_payload jsonb,
+    created_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: biometric_punches_raw; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.biometric_punches_raw (
+    id integer CONSTRAINT biometric_punches_id_not_null NOT NULL,
+    device_sn character varying(50) CONSTRAINT biometric_punches_device_sn_not_null NOT NULL,
+    device_name character varying(100),
+    workno character varying(50) CONSTRAINT biometric_punches_workno_not_null NOT NULL,
+    emp_id character varying(20),
+    check_time_utc timestamp with time zone CONSTRAINT biometric_punches_check_time_utc_not_null NOT NULL,
+    punch_date date CONSTRAINT biometric_punches_punch_date_not_null NOT NULL,
+    check_type character varying(20) DEFAULT ''::character varying NOT NULL,
+    verify_mode character varying(20),
+    source character varying(30) DEFAULT 'crosschex'::character varying CONSTRAINT biometric_punches_source_not_null NOT NULL,
+    raw_payload jsonb,
+    created_at timestamp with time zone DEFAULT now(),
+    vendor_record_id character varying(80),
+    error_code character varying(40),
+    matched_at timestamp with time zone
+);
+
+
+--
+-- Name: biometric_punches_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.biometric_punches_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: biometric_punches_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.biometric_punches_id_seq OWNED BY public.biometric_punches_raw.id;
+
+
+--
+-- Name: biometric_punches_id_seq1; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.biometric_punches_id_seq1
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: biometric_punches_id_seq1; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.biometric_punches_id_seq1 OWNED BY public.biometric_punches.id;
+
+
+--
+-- Name: compliance_review_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.compliance_review_requests (
+    id bigint NOT NULL,
+    kind text NOT NULL,
+    emp_id text NOT NULL,
+    filed_by text NOT NULL,
+    payload jsonb NOT NULL,
+    eligibility_snapshot jsonb,
+    status text DEFAULT 'Pending'::text NOT NULL,
+    reviewed_by text,
+    review_remarks text,
+    reviewed_at timestamp with time zone,
+    result_id bigint,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    internal_report_id bigint,
+    CONSTRAINT compliance_review_requests_kind_check CHECK ((kind = ANY (ARRAY['case'::text, 'license'::text]))),
+    CONSTRAINT compliance_review_requests_status_check CHECK ((status = ANY (ARRAY['Pending'::text, 'Approved'::text, 'Rejected'::text])))
+);
+
+
+--
+-- Name: compliance_review_requests_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.compliance_review_requests_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: compliance_review_requests_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.compliance_review_requests_id_seq OWNED BY public.compliance_review_requests.id;
+
+
+--
 -- Name: credential_uploads; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -771,6 +1095,40 @@ CREATE SEQUENCE public.credential_uploads_upload_id_seq
 --
 
 ALTER SEQUENCE public.credential_uploads_upload_id_seq OWNED BY public.credential_uploads.upload_id;
+
+
+--
+-- Name: crosschex_webhook_log; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.crosschex_webhook_log (
+    id integer NOT NULL,
+    headers jsonb,
+    body jsonb,
+    accepted boolean,
+    reject_reason character varying(200),
+    created_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: crosschex_webhook_log_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.crosschex_webhook_log_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: crosschex_webhook_log_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.crosschex_webhook_log_id_seq OWNED BY public.crosschex_webhook_log.id;
 
 
 --
@@ -869,7 +1227,14 @@ CREATE TABLE public.deduction_types (
     effective_to date,
     created_by character varying(20),
     created_at timestamp with time zone DEFAULT now(),
-    updated_at timestamp with time zone DEFAULT now()
+    updated_at timestamp with time zone DEFAULT now(),
+    category character varying(20) DEFAULT 'OTHER'::character varying NOT NULL,
+    lender character varying(80),
+    max_amount numeric(14,2),
+    max_note character varying(200),
+    frequency character varying(12) DEFAULT 'PER_PERIOD'::character varying NOT NULL,
+    CONSTRAINT chk_deduction_types_category CHECK (((category)::text = ANY ((ARRAY['STATUTORY'::character varying, 'LOAN'::character varying, 'DUES'::character varying, 'OTHER'::character varying])::text[]))),
+    CONSTRAINT chk_deduction_types_frequency CHECK (((frequency)::text = ANY ((ARRAY['PER_PERIOD'::character varying, 'MONTHLY'::character varying, 'ONE_TIME'::character varying])::text[])))
 );
 
 
@@ -904,7 +1269,9 @@ CREATE TABLE public.departments (
     description text,
     is_active boolean DEFAULT true,
     created_at timestamp without time zone DEFAULT now(),
-    updated_at timestamp without time zone DEFAULT now()
+    updated_at timestamp without time zone DEFAULT now(),
+    archived_at timestamp with time zone,
+    archived_by character varying(20)
 );
 
 
@@ -939,7 +1306,9 @@ CREATE TABLE public.divisions (
     code character varying(40),
     is_active boolean DEFAULT true NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    archived_at timestamp with time zone,
+    archived_by character varying(20)
 );
 
 
@@ -998,6 +1367,64 @@ ALTER SEQUENCE public.document_access_log_id_seq OWNED BY public.document_access
 
 
 --
+-- Name: document_subfolders; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.document_subfolders (
+    slot smallint NOT NULL,
+    name character varying(100) NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT document_subfolders_name_check CHECK ((btrim((name)::text) <> ''::text)),
+    CONSTRAINT document_subfolders_slot_check CHECK ((slot >= 1))
+);
+
+
+--
+-- Name: domain_outbox; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.domain_outbox (
+    id bigint NOT NULL,
+    event_id uuid NOT NULL,
+    event_type character varying(150) NOT NULL,
+    event_version smallint DEFAULT 1 NOT NULL,
+    aggregate_type character varying(100) NOT NULL,
+    aggregate_id character varying(100) NOT NULL,
+    payload jsonb NOT NULL,
+    occurred_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    published_at timestamp with time zone,
+    delivery_attempts integer DEFAULT 0 NOT NULL,
+    available_at timestamp with time zone DEFAULT now() NOT NULL,
+    locked_until timestamp with time zone,
+    lock_token uuid,
+    last_error text,
+    CONSTRAINT domain_outbox_delivery_attempts_check CHECK ((delivery_attempts >= 0)),
+    CONSTRAINT domain_outbox_event_version_check CHECK ((event_version > 0))
+);
+
+
+--
+-- Name: domain_outbox_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.domain_outbox_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: domain_outbox_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.domain_outbox_id_seq OWNED BY public.domain_outbox.id;
+
+
+--
 -- Name: dtr_corrections; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1017,6 +1444,12 @@ CREATE TABLE public.dtr_corrections (
     approved_date date,
     remarks text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    archived_at timestamp with time zone,
+    archived_by character varying(20),
+    filed_by character varying(20),
+    filed_by_role character varying(40),
+    approved_value character varying(100),
+    review_remarks text,
     CONSTRAINT dtr_corrections_status_check CHECK (((status)::text = ANY (ARRAY[('Pending'::character varying)::text, ('Approved'::character varying)::text, ('Rejected'::character varying)::text])))
 );
 
@@ -1099,6 +1532,20 @@ CREATE TABLE public.email_verification_tokens (
 
 
 --
+-- Name: employee_compliance_deadlines; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.employee_compliance_deadlines (
+    emp_id character varying(20) NOT NULL,
+    source character varying(20) NOT NULL,
+    started_at timestamp with time zone DEFAULT now() NOT NULL,
+    due_at timestamp with time zone NOT NULL,
+    CONSTRAINT employee_compliance_deadlines_check CHECK ((due_at > started_at)),
+    CONSTRAINT employee_compliance_deadlines_source_check CHECK (((source)::text = ANY ((ARRAY['manual'::character varying, 'csv_import'::character varying, 'pds_xlsx_import'::character varying, 'legacy'::character varying])::text[])))
+);
+
+
+--
 -- Name: employee_deductions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1113,7 +1560,8 @@ CREATE TABLE public.employee_deductions (
     status character varying(20) DEFAULT 'Active'::character varying,
     notes text,
     created_at timestamp with time zone DEFAULT now(),
-    updated_at timestamp with time zone DEFAULT now()
+    updated_at timestamp with time zone DEFAULT now(),
+    principal_amount numeric(14,2)
 );
 
 
@@ -1138,6 +1586,17 @@ ALTER SEQUENCE public.employee_deductions_id_seq OWNED BY public.employee_deduct
 
 
 --
+-- Name: employee_document_folders; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.employee_document_folders (
+    emp_id character varying(20) NOT NULL,
+    slot smallint NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: employee_documents; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1156,7 +1615,13 @@ CREATE TABLE public.employee_documents (
     is_confidential boolean DEFAULT true,
     version integer DEFAULT 1,
     replaced_by integer,
-    created_at timestamp with time zone DEFAULT now()
+    created_at timestamp with time zone DEFAULT now(),
+    subfolder_slot smallint,
+    updated_at timestamp with time zone DEFAULT now(),
+    archived_at timestamp with time zone,
+    archived_by character varying(20),
+    archive_reason character varying(255),
+    pds_entry_key character varying(64)
 );
 
 
@@ -1236,6 +1701,9 @@ CREATE TABLE public.employee_licenses (
     notes text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    pds_eligibility_id character varying(80),
+    archived_at timestamp with time zone,
+    archived_by character varying(50),
     CONSTRAINT employee_licenses_status_check CHECK (((status)::text = ANY (ARRAY[('Active'::character varying)::text, ('Expired'::character varying)::text, ('Suspended'::character varying)::text, ('Revoked'::character varying)::text])))
 );
 
@@ -1272,6 +1740,8 @@ CREATE TABLE public.employee_shifts (
     end_date date,
     assigned_by character varying(20),
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    archived_at timestamp with time zone,
+    archived_by character varying(20),
     CONSTRAINT chk_shift_dates CHECK (((end_date IS NULL) OR (end_date >= effective_date)))
 );
 
@@ -1336,7 +1806,7 @@ CREATE TABLE public.employees (
     CONSTRAINT chk_pds_father_name_extension CHECK (((pds IS NULL) OR ((pds #> '{father,name_extension}'::text[]) IS NULL) OR (((pds -> 'father'::text) ->> 'name_extension'::text) = ''::text) OR (((pds -> 'father'::text) ->> 'name_extension'::text) = ANY (ARRAY['Jr.'::text, 'Sr.'::text, 'I'::text, 'II'::text, 'III'::text, 'IV'::text, 'Other'::text])))),
     CONSTRAINT chk_pds_gsis CHECK (((pds IS NULL) OR (NOT (pds ? 'gsis_no'::text)) OR ((pds ->> 'gsis_no'::text) = ''::text) OR ((pds ->> 'gsis_no'::text) ~ '^\d{10}$'::text))),
     CONSTRAINT chk_pds_height_cm CHECK (((pds IS NULL) OR (NOT (pds ? 'height_cm'::text)) OR ((pds ->> 'height_cm'::text) = ''::text) OR (((pds ->> 'height_cm'::text) ~ '^\d+(\.\d+)?$'::text) AND ((((pds ->> 'height_cm'::text))::numeric >= (50)::numeric) AND (((pds ->> 'height_cm'::text))::numeric <= (250)::numeric))))),
-    CONSTRAINT chk_pds_mobile CHECK (((pds IS NULL) OR (NOT (pds ? 'mobile_no'::text)) OR ((pds ->> 'mobile_no'::text) = ''::text) OR ((pds ->> 'mobile_no'::text) ~ '^\+639\d{9}$'::text))),
+    CONSTRAINT chk_pds_mobile CHECK (((pds IS NULL) OR (NOT (pds ? 'mobile_no'::text)) OR ((pds ->> 'mobile_no'::text) = ''::text) OR ((pds ->> 'mobile_no'::text) ~ '^\+[1-9]\d{6,14}$'::text))),
     CONSTRAINT chk_pds_mother_name_extension CHECK (((pds IS NULL) OR ((pds #> '{mother,name_extension}'::text[]) IS NULL) OR (((pds -> 'mother'::text) ->> 'name_extension'::text) = ''::text) OR (((pds -> 'mother'::text) ->> 'name_extension'::text) = ANY (ARRAY['Jr.'::text, 'Sr.'::text, 'I'::text, 'II'::text, 'III'::text, 'IV'::text, 'Other'::text])))),
     CONSTRAINT chk_pds_name_extension CHECK (((pds IS NULL) OR (NOT (pds ? 'name_extension'::text)) OR ((pds ->> 'name_extension'::text) = ''::text) OR ((pds ->> 'name_extension'::text) = ANY (ARRAY['Jr.'::text, 'Sr.'::text, 'I'::text, 'II'::text, 'III'::text, 'IV'::text, 'Other'::text])))),
     CONSTRAINT chk_pds_pagibig CHECK (((pds IS NULL) OR (NOT (pds ? 'pagibig_id'::text)) OR ((pds ->> 'pagibig_id'::text) = ''::text) OR ((pds ->> 'pagibig_id'::text) ~ '^\d{4}-\d{4}-\d{4}$'::text))),
@@ -1344,7 +1814,7 @@ CREATE TABLE public.employees (
     CONSTRAINT chk_pds_spouse_name_extension CHECK (((pds IS NULL) OR ((pds #> '{spouse,name_extension}'::text[]) IS NULL) OR (((pds -> 'spouse'::text) ->> 'name_extension'::text) = ''::text) OR (((pds -> 'spouse'::text) ->> 'name_extension'::text) = ANY (ARRAY['Jr.'::text, 'Sr.'::text, 'I'::text, 'II'::text, 'III'::text, 'IV'::text, 'Other'::text])))),
     CONSTRAINT chk_pds_sss CHECK (((pds IS NULL) OR (NOT (pds ? 'sss_no'::text)) OR ((pds ->> 'sss_no'::text) = ''::text) OR ((pds ->> 'sss_no'::text) ~ '^\d{2}-\d{7}-\d{1}$'::text))),
     CONSTRAINT chk_pds_structure CHECK (public.org_valid_pds_shape(pds)),
-    CONSTRAINT chk_pds_tin CHECK (((pds IS NULL) OR (NOT (pds ? 'tin_no'::text)) OR ((pds ->> 'tin_no'::text) = ''::text) OR ((pds ->> 'tin_no'::text) ~ '^\d{3}-\d{3}-\d{3}(-\d{4})?$'::text))),
+    CONSTRAINT chk_pds_tin CHECK (((pds IS NULL) OR (NOT (pds ? 'tin_no'::text)) OR ((pds ->> 'tin_no'::text) = ''::text) OR ((pds ->> 'tin_no'::text) ~ '^(\d{9,12}|\d{3}-\d{3}-\d{3}(-\d{4})?)$'::text))),
     CONSTRAINT employees_step_check CHECK (((step >= 1) AND (step <= 8)))
 );
 
@@ -1367,6 +1837,57 @@ CREATE SEQUENCE public.employees_id_seq
 --
 
 ALTER SEQUENCE public.employees_id_seq OWNED BY public.employees.id;
+
+
+--
+-- Name: employment_actions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.employment_actions (
+    id bigint NOT NULL,
+    emp_id character varying(20) NOT NULL,
+    action_type character varying(20) NOT NULL,
+    status character varying(20) DEFAULT 'SCHEDULED'::character varying NOT NULL,
+    effective_date date NOT NULL,
+    apply_on date NOT NULL,
+    reason text NOT NULL,
+    target_plantilla_id integer,
+    target_step integer,
+    old_value jsonb NOT NULL,
+    new_value jsonb,
+    checklist jsonb DEFAULT '{}'::jsonb NOT NULL,
+    processing_error text,
+    created_by character varying(20),
+    completed_at timestamp with time zone,
+    cancelled_at timestamp with time zone,
+    cancelled_by character varying(20),
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT employment_actions_action_type_check CHECK (((action_type)::text = ANY (ARRAY[('OFFBOARDING'::character varying)::text, ('PROMOTION'::character varying)::text]))),
+    CONSTRAINT employment_actions_check CHECK ((((action_type)::text <> 'PROMOTION'::text) OR (target_plantilla_id IS NOT NULL))),
+    CONSTRAINT employment_actions_check1 CHECK ((((action_type)::text <> 'OFFBOARDING'::text) OR (target_plantilla_id IS NULL))),
+    CONSTRAINT employment_actions_status_check CHECK (((status)::text = ANY (ARRAY[('SCHEDULED'::character varying)::text, ('COMPLETED'::character varying)::text, ('CANCELLED'::character varying)::text, ('FAILED'::character varying)::text]))),
+    CONSTRAINT employment_actions_target_step_check CHECK (((target_step >= 1) AND (target_step <= 8)))
+);
+
+
+--
+-- Name: employment_actions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.employment_actions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: employment_actions_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.employment_actions_id_seq OWNED BY public.employment_actions.id;
 
 
 --
@@ -1497,6 +2018,10 @@ CREATE TABLE public.holidays (
     description text,
     created_by character varying(20),
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    archived_at timestamp with time zone,
+    archived_by character varying(20),
+    calendar_key character varying(60),
+    is_auto_generated boolean DEFAULT false NOT NULL,
     CONSTRAINT holidays_holiday_type_check CHECK (((holiday_type)::text = ANY (ARRAY[('Regular Holiday'::character varying)::text, ('Special Non-Working Holiday'::character varying)::text, ('Special Working Holiday'::character varying)::text, ('Local Holiday'::character varying)::text])))
 );
 
@@ -1519,6 +2044,77 @@ CREATE SEQUENCE public.holidays_id_seq
 --
 
 ALTER SEQUENCE public.holidays_id_seq OWNED BY public.holidays.id;
+
+
+--
+-- Name: hris_live_refresh_identity; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.hris_live_refresh_identity (
+    singleton boolean DEFAULT true NOT NULL,
+    instance_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    CONSTRAINT hris_live_refresh_identity_singleton_check CHECK (singleton)
+);
+
+
+--
+-- Name: integration_sync_state; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.integration_sync_state (
+    integration character varying(30) NOT NULL,
+    last_poll_at timestamp with time zone,
+    last_poll_status character varying(20),
+    last_poll_count integer DEFAULT 0,
+    last_webhook_at timestamp with time zone,
+    poll_watermark timestamp with time zone,
+    token_cached_until timestamp with time zone,
+    last_error text,
+    consecutive_failures integer DEFAULT 0,
+    updated_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: internal_reports; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.internal_reports (
+    id bigint NOT NULL,
+    filed_by text NOT NULL,
+    subject_emp_ids text[] DEFAULT '{}'::text[] NOT NULL,
+    title text NOT NULL,
+    description text NOT NULL,
+    status text DEFAULT 'Pending'::text NOT NULL,
+    review_remarks text,
+    reviewed_by text,
+    reviewed_at timestamp with time zone,
+    review_request_id bigint,
+    case_id bigint,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    filed_subject_emp_ids text[],
+    CONSTRAINT internal_reports_status_check CHECK ((status = ANY (ARRAY['Pending'::text, 'Awaiting HR Approval'::text, 'Case Opened'::text, 'Closed'::text])))
+);
+
+
+--
+-- Name: internal_reports_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.internal_reports_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: internal_reports_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.internal_reports_id_seq OWNED BY public.internal_reports.id;
 
 
 --
@@ -1591,6 +2187,45 @@ ALTER SEQUENCE public.leave_balances_id_seq OWNED BY public.leave_balances.id;
 
 
 --
+-- Name: leave_credit_ledger; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leave_credit_ledger (
+    id integer NOT NULL,
+    emp_id character varying(20) NOT NULL,
+    leave_request_id integer,
+    credit_type character varying(2) NOT NULL,
+    change_days numeric(8,3) NOT NULL,
+    balance_before numeric(8,3) NOT NULL,
+    balance_after numeric(8,3) NOT NULL,
+    reason character varying(40) NOT NULL,
+    performed_by character varying(20),
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT leave_credit_ledger_credit_type_check CHECK (((credit_type)::text = ANY ((ARRAY['VL'::character varying, 'SL'::character varying])::text[])))
+);
+
+
+--
+-- Name: leave_credit_ledger_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.leave_credit_ledger_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: leave_credit_ledger_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.leave_credit_ledger_id_seq OWNED BY public.leave_credit_ledger.id;
+
+
+--
 -- Name: leave_requests; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1603,9 +2238,9 @@ CREATE TABLE public.leave_requests (
     salary_at_filing numeric(12,2),
     leave_type character varying(50) NOT NULL,
     leave_details jsonb,
-    start_date date NOT NULL,
-    end_date date NOT NULL,
-    days numeric(4,1),
+    start_date date,
+    end_date date,
+    days numeric(6,1),
     reason text,
     commutation character varying(30),
     status character varying(20) DEFAULT 'Pending'::character varying,
@@ -1613,7 +2248,21 @@ CREATE TABLE public.leave_requests (
     approved_by character varying(20),
     approved_date date,
     hr_action jsonb,
-    created_at timestamp with time zone DEFAULT now()
+    created_at timestamp with time zone DEFAULT now(),
+    leave_code character varying(20),
+    working_dates jsonb DEFAULT '[]'::jsonb NOT NULL,
+    attachments jsonb DEFAULT '[]'::jsonb NOT NULL,
+    filing_flags jsonb DEFAULT '[]'::jsonb NOT NULL,
+    required_documents jsonb DEFAULT '[]'::jsonb NOT NULL,
+    filed_by character varying(20),
+    filed_by_role character varying(40),
+    review_remarks text,
+    cancelled_at timestamp with time zone,
+    cancelled_by character varying(20),
+    cancel_reason text,
+    updated_at timestamp with time zone DEFAULT now(),
+    archived_at timestamp with time zone,
+    archived_by character varying(20)
 );
 
 
@@ -1712,6 +2361,50 @@ ALTER SEQUENCE public.migration_log_id_seq OWNED BY public.migration_log.id;
 
 
 --
+-- Name: notifications; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.notifications (
+    id bigint NOT NULL,
+    emp_id character varying(50) NOT NULL,
+    actor_emp_id character varying(50),
+    category character varying(30) NOT NULL,
+    priority character varying(10) DEFAULT 'normal'::character varying NOT NULL,
+    title character varying(160) NOT NULL,
+    message character varying(600) NOT NULL,
+    action_url character varying(300),
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    dedupe_key character varying(200),
+    is_read boolean DEFAULT false NOT NULL,
+    read_at timestamp with time zone,
+    dismissed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT notifications_action_url_check CHECK (((action_url IS NULL) OR (((action_url)::text ~~ '/%'::text) AND ((action_url)::text !~~ '//%'::text)))),
+    CONSTRAINT notifications_category_check CHECK (((category)::text = ANY ((ARRAY['leave'::character varying, 'overtime'::character varying, 'pass_slip'::character varying, 'dtr_correction'::character varying, 'announcement'::character varying, 'security'::character varying, 'system'::character varying])::text[]))),
+    CONSTRAINT notifications_priority_check CHECK (((priority)::text = ANY ((ARRAY['low'::character varying, 'normal'::character varying, 'high'::character varying, 'urgent'::character varying])::text[])))
+);
+
+
+--
+-- Name: notifications_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.notifications_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: notifications_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.notifications_id_seq OWNED BY public.notifications.id;
+
+
+--
 -- Name: onboarding_tasks; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1770,6 +2463,9 @@ CREATE TABLE public.overtime_requests (
     converted_to_cto boolean DEFAULT false NOT NULL,
     remarks text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    filed_by text,
+    filed_by_role text,
+    memo_attachment jsonb,
     CONSTRAINT overtime_requests_compensation_type_check CHECK (((compensation_type)::text = ANY (ARRAY[('Pay'::character varying)::text, ('CTO'::character varying)::text]))),
     CONSTRAINT overtime_requests_status_check CHECK (((status)::text = ANY (ARRAY[('Pending'::character varying)::text, ('Approved'::character varying)::text, ('Rejected'::character varying)::text])))
 );
@@ -1813,6 +2509,8 @@ CREATE TABLE public.pass_slips (
     approved_date date,
     remarks text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    filed_by text,
+    filed_by_role text,
     CONSTRAINT pass_slips_status_check CHECK (((status)::text = ANY (ARRAY[('Pending'::character varying)::text, ('Approved'::character varying)::text, ('Rejected'::character varying)::text])))
 );
 
@@ -1835,6 +2533,58 @@ CREATE SEQUENCE public.pass_slips_id_seq
 --
 
 ALTER SEQUENCE public.pass_slips_id_seq OWNED BY public.pass_slips.id;
+
+
+--
+-- Name: password_change_challenges; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.password_change_challenges (
+    emp_id character varying(20) NOT NULL,
+    code_hash text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    session_version integer NOT NULL,
+    used boolean DEFAULT false NOT NULL
+);
+
+
+--
+-- Name: password_reset_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.password_reset_requests (
+    id bigint NOT NULL,
+    emp_id character varying(20) NOT NULL,
+    status character varying(20) DEFAULT 'Pending'::character varying NOT NULL,
+    requested_at timestamp with time zone DEFAULT now() NOT NULL,
+    reviewed_by character varying(20),
+    reviewed_at timestamp with time zone,
+    code_hash text,
+    expires_at timestamp with time zone,
+    attempts integer DEFAULT 0 NOT NULL,
+    session_version integer,
+    completed_at timestamp with time zone
+);
+
+
+--
+-- Name: password_reset_requests_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.password_reset_requests_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: password_reset_requests_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.password_reset_requests_id_seq OWNED BY public.password_reset_requests.id;
 
 
 --
@@ -1887,6 +2637,8 @@ CREATE TABLE public.payroll_adjustments (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now(),
     earning_type_id integer,
+    archived_at timestamp with time zone,
+    archived_by character varying(20),
     CONSTRAINT payroll_adjustments_adjustment_type_check CHECK (((adjustment_type)::text = ANY (ARRAY[('addition'::character varying)::text, ('deduction'::character varying)::text]))),
     CONSTRAINT payroll_adjustments_amount_check CHECK ((amount > (0)::numeric))
 );
@@ -1995,6 +2747,43 @@ ALTER SEQUENCE public.payroll_schedules_id_seq OWNED BY public.payroll_schedules
 
 
 --
+-- Name: pds_records; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.pds_records (
+    id bigint NOT NULL,
+    data jsonb NOT NULL,
+    source_sha256 text NOT NULL,
+    source_name text,
+    imported_at timestamp with time zone DEFAULT now() NOT NULL,
+    surname text GENERATED ALWAYS AS (((data -> 'personal'::text) ->> 'surname'::text)) STORED,
+    first_name text GENERATED ALWAYS AS (((data -> 'personal'::text) ->> 'first_name'::text)) STORED,
+    tin_no text GENERATED ALWAYS AS (((data -> 'personal'::text) ->> 'tin_no'::text)) STORED,
+    source_xlsx bytea,
+    emp_id character varying(20)
+);
+
+
+--
+-- Name: pds_records_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.pds_records_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: pds_records_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.pds_records_id_seq OWNED BY public.pds_records.id;
+
+
+--
 -- Name: performance_reviews; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2047,6 +2836,8 @@ CREATE TABLE public.plantilla_positions (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     plantilla_sub_unit_id integer,
+    archived_at timestamp with time zone,
+    archived_by character varying(20),
     CONSTRAINT plantilla_positions_appointment_status_check CHECK (((appointment_status)::text = ANY (ARRAY[('PERMANENT'::character varying)::text, ('CO-TERMINUS'::character varying)::text, ('CONTRACTUAL'::character varying)::text, ('CASUAL'::character varying)::text]))),
     CONSTRAINT plantilla_positions_occupancy_status_check CHECK (((occupancy_status)::text = ANY (ARRAY[('FILLED'::character varying)::text, ('VACANT'::character varying)::text]))),
     CONSTRAINT plantilla_positions_salary_grade_check CHECK (((salary_grade >= 1) AND (salary_grade <= 33)))
@@ -2112,6 +2903,24 @@ CREATE SEQUENCE public.positions_id_seq
 --
 
 ALTER SEQUENCE public.positions_id_seq OWNED BY public.positions.id;
+
+
+--
+-- Name: profile_photos; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.profile_photos (
+    id uuid NOT NULL,
+    emp_id character varying(20) NOT NULL,
+    filepath text NOT NULL,
+    mimetype character varying(40) NOT NULL,
+    file_size integer NOT NULL,
+    uploaded_at timestamp with time zone DEFAULT now() NOT NULL,
+    archived_at timestamp with time zone,
+    archived_by character varying(20),
+    CONSTRAINT profile_photos_file_size_check CHECK (((file_size >= 1) AND (file_size <= 1048576))),
+    CONSTRAINT profile_photos_mimetype_check CHECK (((mimetype)::text = 'image/jpeg'::text))
+);
 
 
 --
@@ -2393,6 +3202,8 @@ CREATE TABLE public.saln_records (
     notes text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    archived_at timestamp with time zone,
+    archived_by character varying(50),
     CONSTRAINT saln_records_status_check CHECK (((status)::text = ANY (ARRAY[('Pending'::character varying)::text, ('Submitted'::character varying)::text, ('Under Review'::character varying)::text, ('Approved'::character varying)::text, ('Rejected'::character varying)::text]))),
     CONSTRAINT saln_records_year_check CHECK (((year >= 1990) AND (year <= 2100)))
 );
@@ -2476,6 +3287,8 @@ CREATE TABLE public.shift_change_requests (
     approved_date date,
     remarks text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    archived_at timestamp with time zone,
+    archived_by character varying(20),
     CONSTRAINT chk_shift_change_dates CHECK (((end_date IS NULL) OR (end_date >= effective_date))),
     CONSTRAINT shift_change_requests_change_type_check CHECK (((change_type)::text = ANY (ARRAY[('Temporary'::character varying)::text, ('Permanent'::character varying)::text]))),
     CONSTRAINT shift_change_requests_status_check CHECK (((status)::text = ANY (ARRAY[('Pending'::character varying)::text, ('Approved'::character varying)::text, ('Rejected'::character varying)::text])))
@@ -2519,6 +3332,8 @@ CREATE TABLE public.shift_templates (
     shift_type character varying(10) DEFAULT 'FIXED'::character varying NOT NULL,
     flexi_window_start time without time zone,
     required_hours numeric(4,2) DEFAULT 8.00 NOT NULL,
+    archived_at timestamp with time zone,
+    archived_by character varying(20),
     CONSTRAINT chk_shift_time CHECK ((((shift_type)::text = 'FLEXI'::text) OR (time_out > time_in))),
     CONSTRAINT shift_templates_break_duration_check CHECK ((break_duration >= 0)),
     CONSTRAINT shift_templates_shift_type_check CHECK (((shift_type)::text = ANY (ARRAY[('FIXED'::character varying)::text, ('FLEXI'::character varying)::text])))
@@ -2675,7 +3490,9 @@ CREATE TABLE public.users (
     email_verified boolean DEFAULT true NOT NULL,
     mfa_enabled boolean DEFAULT false NOT NULL,
     mfa_secret character varying(64),
-    mfa_pending_secret character varying(64)
+    mfa_pending_secret character varying(64),
+    must_change_password boolean DEFAULT false NOT NULL,
+    session_version integer DEFAULT 0 NOT NULL
 );
 
 
@@ -2711,6 +3528,8 @@ CREATE TABLE public.work_suspensions (
     affected_areas text,
     announced_by character varying(20),
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    archived_at timestamp with time zone,
+    archived_by character varying(20),
     CONSTRAINT work_suspensions_suspension_type_check CHECK (((suspension_type)::text = ANY (ARRAY[('Weather'::character varying)::text, ('Emergency'::character varying)::text, ('Government Order'::character varying)::text, ('Other'::character varying)::text])))
 );
 
@@ -2733,6 +3552,13 @@ CREATE SEQUENCE public.work_suspensions_id_seq
 --
 
 ALTER SEQUENCE public.work_suspensions_id_seq OWNED BY public.work_suspensions.id;
+
+
+--
+-- Name: administrative_case_types id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.administrative_case_types ALTER COLUMN id SET DEFAULT nextval('public.administrative_case_types_id_seq'::regclass);
 
 
 --
@@ -2771,6 +3597,20 @@ ALTER TABLE ONLY public.attendance_flags ALTER COLUMN flag_id SET DEFAULT nextva
 
 
 --
+-- Name: attendance_simulation_sessions id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attendance_simulation_sessions ALTER COLUMN id SET DEFAULT nextval('public.attendance_simulation_sessions_id_seq'::regclass);
+
+
+--
+-- Name: attendance_statuses id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attendance_statuses ALTER COLUMN id SET DEFAULT nextval('public.attendance_statuses_id_seq'::regclass);
+
+
+--
 -- Name: audit_logs id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -2785,10 +3625,38 @@ ALTER TABLE ONLY public.audit_trail ALTER COLUMN id SET DEFAULT nextval('public.
 
 
 --
+-- Name: biometric_punches id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.biometric_punches ALTER COLUMN id SET DEFAULT nextval('public.biometric_punches_id_seq1'::regclass);
+
+
+--
+-- Name: biometric_punches_raw id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.biometric_punches_raw ALTER COLUMN id SET DEFAULT nextval('public.biometric_punches_id_seq'::regclass);
+
+
+--
+-- Name: compliance_review_requests id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.compliance_review_requests ALTER COLUMN id SET DEFAULT nextval('public.compliance_review_requests_id_seq'::regclass);
+
+
+--
 -- Name: credential_uploads upload_id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.credential_uploads ALTER COLUMN upload_id SET DEFAULT nextval('public.credential_uploads_upload_id_seq'::regclass);
+
+
+--
+-- Name: crosschex_webhook_log id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.crosschex_webhook_log ALTER COLUMN id SET DEFAULT nextval('public.crosschex_webhook_log_id_seq'::regclass);
 
 
 --
@@ -2831,6 +3699,13 @@ ALTER TABLE ONLY public.divisions ALTER COLUMN id SET DEFAULT nextval('public.di
 --
 
 ALTER TABLE ONLY public.document_access_log ALTER COLUMN id SET DEFAULT nextval('public.document_access_log_id_seq'::regclass);
+
+
+--
+-- Name: domain_outbox id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.domain_outbox ALTER COLUMN id SET DEFAULT nextval('public.domain_outbox_id_seq'::regclass);
 
 
 --
@@ -2890,6 +3765,13 @@ ALTER TABLE ONLY public.employees ALTER COLUMN id SET DEFAULT nextval('public.em
 
 
 --
+-- Name: employment_actions id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employment_actions ALTER COLUMN id SET DEFAULT nextval('public.employment_actions_id_seq'::regclass);
+
+
+--
 -- Name: employment_history id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -2918,6 +3800,13 @@ ALTER TABLE ONLY public.holidays ALTER COLUMN id SET DEFAULT nextval('public.hol
 
 
 --
+-- Name: internal_reports id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.internal_reports ALTER COLUMN id SET DEFAULT nextval('public.internal_reports_id_seq'::regclass);
+
+
+--
 -- Name: issuing_authorities id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -2929,6 +3818,13 @@ ALTER TABLE ONLY public.issuing_authorities ALTER COLUMN id SET DEFAULT nextval(
 --
 
 ALTER TABLE ONLY public.leave_balances ALTER COLUMN id SET DEFAULT nextval('public.leave_balances_id_seq'::regclass);
+
+
+--
+-- Name: leave_credit_ledger id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leave_credit_ledger ALTER COLUMN id SET DEFAULT nextval('public.leave_credit_ledger_id_seq'::regclass);
 
 
 --
@@ -2953,6 +3849,13 @@ ALTER TABLE ONLY public.migration_log ALTER COLUMN id SET DEFAULT nextval('publi
 
 
 --
+-- Name: notifications id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notifications ALTER COLUMN id SET DEFAULT nextval('public.notifications_id_seq'::regclass);
+
+
+--
 -- Name: onboarding_tasks id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -2971,6 +3874,13 @@ ALTER TABLE ONLY public.overtime_requests ALTER COLUMN id SET DEFAULT nextval('p
 --
 
 ALTER TABLE ONLY public.pass_slips ALTER COLUMN id SET DEFAULT nextval('public.pass_slips_id_seq'::regclass);
+
+
+--
+-- Name: password_reset_requests id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.password_reset_requests ALTER COLUMN id SET DEFAULT nextval('public.password_reset_requests_id_seq'::regclass);
 
 
 --
@@ -2999,6 +3909,13 @@ ALTER TABLE ONLY public.payroll_records ALTER COLUMN id SET DEFAULT nextval('pub
 --
 
 ALTER TABLE ONLY public.payroll_schedules ALTER COLUMN id SET DEFAULT nextval('public.payroll_schedules_id_seq'::regclass);
+
+
+--
+-- Name: pds_records id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pds_records ALTER COLUMN id SET DEFAULT nextval('public.pds_records_id_seq'::regclass);
 
 
 --
@@ -3135,6 +4052,14 @@ ALTER TABLE ONLY public.work_suspensions ALTER COLUMN id SET DEFAULT nextval('pu
 
 
 --
+-- Name: administrative_case_types administrative_case_types_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.administrative_case_types
+    ADD CONSTRAINT administrative_case_types_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: administrative_cases administrative_cases_case_number_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3207,6 +4132,22 @@ ALTER TABLE ONLY public.attendance
 
 
 --
+-- Name: attendance_simulation_sessions attendance_simulation_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attendance_simulation_sessions
+    ADD CONSTRAINT attendance_simulation_sessions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: attendance_statuses attendance_statuses_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attendance_statuses
+    ADD CONSTRAINT attendance_statuses_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: audit_logs audit_logs_log_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3231,11 +4172,43 @@ ALTER TABLE ONLY public.audit_trail
 
 
 --
+-- Name: biometric_punches_raw biometric_punches_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.biometric_punches_raw
+    ADD CONSTRAINT biometric_punches_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: biometric_punches biometric_punches_pkey1; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.biometric_punches
+    ADD CONSTRAINT biometric_punches_pkey1 PRIMARY KEY (id);
+
+
+--
+-- Name: compliance_review_requests compliance_review_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.compliance_review_requests
+    ADD CONSTRAINT compliance_review_requests_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: credential_uploads credential_uploads_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.credential_uploads
     ADD CONSTRAINT credential_uploads_pkey PRIMARY KEY (upload_id);
+
+
+--
+-- Name: crosschex_webhook_log crosschex_webhook_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.crosschex_webhook_log
+    ADD CONSTRAINT crosschex_webhook_log_pkey PRIMARY KEY (id);
 
 
 --
@@ -3327,6 +4300,30 @@ ALTER TABLE ONLY public.document_access_log
 
 
 --
+-- Name: document_subfolders document_subfolders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.document_subfolders
+    ADD CONSTRAINT document_subfolders_pkey PRIMARY KEY (slot);
+
+
+--
+-- Name: domain_outbox domain_outbox_event_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.domain_outbox
+    ADD CONSTRAINT domain_outbox_event_id_key UNIQUE (event_id);
+
+
+--
+-- Name: domain_outbox domain_outbox_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.domain_outbox
+    ADD CONSTRAINT domain_outbox_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: dtr_corrections dtr_corrections_correction_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3367,11 +4364,27 @@ ALTER TABLE ONLY public.email_verification_tokens
 
 
 --
+-- Name: employee_compliance_deadlines employee_compliance_deadlines_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employee_compliance_deadlines
+    ADD CONSTRAINT employee_compliance_deadlines_pkey PRIMARY KEY (emp_id);
+
+
+--
 -- Name: employee_deductions employee_deductions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.employee_deductions
     ADD CONSTRAINT employee_deductions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: employee_document_folders employee_document_folders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employee_document_folders
+    ADD CONSTRAINT employee_document_folders_pkey PRIMARY KEY (emp_id, slot);
 
 
 --
@@ -3420,6 +4433,14 @@ ALTER TABLE ONLY public.employees
 
 ALTER TABLE ONLY public.employees
     ADD CONSTRAINT employees_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: employment_actions employment_actions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employment_actions
+    ADD CONSTRAINT employment_actions_pkey PRIMARY KEY (id);
 
 
 --
@@ -3487,6 +4508,30 @@ ALTER TABLE ONLY public.holidays
 
 
 --
+-- Name: hris_live_refresh_identity hris_live_refresh_identity_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.hris_live_refresh_identity
+    ADD CONSTRAINT hris_live_refresh_identity_pkey PRIMARY KEY (singleton);
+
+
+--
+-- Name: integration_sync_state integration_sync_state_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.integration_sync_state
+    ADD CONSTRAINT integration_sync_state_pkey PRIMARY KEY (integration);
+
+
+--
+-- Name: internal_reports internal_reports_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.internal_reports
+    ADD CONSTRAINT internal_reports_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: issuing_authorities issuing_authorities_name_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3516,6 +4561,14 @@ ALTER TABLE ONLY public.leave_balances
 
 ALTER TABLE ONLY public.leave_balances
     ADD CONSTRAINT leave_balances_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: leave_credit_ledger leave_credit_ledger_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leave_credit_ledger
+    ADD CONSTRAINT leave_credit_ledger_pkey PRIMARY KEY (id);
 
 
 --
@@ -3556,6 +4609,14 @@ ALTER TABLE ONLY public.license_types
 
 ALTER TABLE ONLY public.migration_log
     ADD CONSTRAINT migration_log_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: notifications notifications_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notifications
+    ADD CONSTRAINT notifications_pkey PRIMARY KEY (id);
 
 
 --
@@ -3607,6 +4668,22 @@ ALTER TABLE ONLY public.pass_slips
 
 
 --
+-- Name: password_change_challenges password_change_challenges_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.password_change_challenges
+    ADD CONSTRAINT password_change_challenges_pkey PRIMARY KEY (emp_id);
+
+
+--
+-- Name: password_reset_requests password_reset_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.password_reset_requests
+    ADD CONSTRAINT password_reset_requests_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: password_reset_tokens password_reset_tokens_emp_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3655,19 +4732,27 @@ ALTER TABLE ONLY public.payroll_schedules
 
 
 --
+-- Name: pds_records pds_records_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pds_records
+    ADD CONSTRAINT pds_records_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: pds_records pds_records_source_sha256_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pds_records
+    ADD CONSTRAINT pds_records_source_sha256_key UNIQUE (source_sha256);
+
+
+--
 -- Name: performance_reviews performance_reviews_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.performance_reviews
     ADD CONSTRAINT performance_reviews_pkey PRIMARY KEY (review_id);
-
-
---
--- Name: plantilla_positions plantilla_positions_item_number_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.plantilla_positions
-    ADD CONSTRAINT plantilla_positions_item_number_key UNIQUE (item_number);
 
 
 --
@@ -3692,6 +4777,14 @@ ALTER TABLE ONLY public.positions
 
 ALTER TABLE ONLY public.positions
     ADD CONSTRAINT positions_title_key UNIQUE (title);
+
+
+--
+-- Name: profile_photos profile_photos_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.profile_photos
+    ADD CONSTRAINT profile_photos_pkey PRIMARY KEY (id);
 
 
 --
@@ -3887,6 +4980,48 @@ ALTER TABLE ONLY public.work_suspensions
 
 
 --
+-- Name: attendance_simulation_daily; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX attendance_simulation_daily ON public.attendance USING btree (emp_id, date) WHERE (is_simulated AND (archived_at IS NULL));
+
+
+--
+-- Name: attendance_simulation_employee_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX attendance_simulation_employee_time ON public.attendance_simulation_sessions USING btree (emp_id, effective_time_in) WHERE (archived_at IS NULL);
+
+
+--
+-- Name: attendance_simulation_one_open; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX attendance_simulation_one_open ON public.attendance_simulation_sessions USING btree (emp_id) WHERE ((effective_time_out IS NULL) AND (archived_at IS NULL));
+
+
+--
+-- Name: compliance_review_internal_report_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX compliance_review_internal_report_idx ON public.compliance_review_requests USING btree (internal_report_id);
+
+
+--
+-- Name: compliance_review_requests_kind_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX compliance_review_requests_kind_status_idx ON public.compliance_review_requests USING btree (kind, status, created_at);
+
+
+--
+-- Name: employee_compliance_due; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX employee_compliance_due ON public.employee_compliance_deadlines USING btree (due_at, emp_id);
+
+
+--
 -- Name: idx_announcement_reads_ann; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3922,6 +5057,20 @@ CREATE INDEX idx_announcements_type ON public.announcements USING btree (announc
 
 
 --
+-- Name: idx_attendance_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_attendance_active ON public.attendance USING btree (emp_id, date) WHERE (archived_at IS NULL);
+
+
+--
+-- Name: idx_attendance_active_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_attendance_active_date ON public.attendance USING btree (date) WHERE (archived_at IS NULL);
+
+
+--
 -- Name: idx_attendance_emp_date; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3947,6 +5096,20 @@ CREATE INDEX idx_attendance_flags_month ON public.attendance_flags USING btree (
 --
 
 CREATE INDEX idx_attendance_flags_status ON public.attendance_flags USING btree (review_status);
+
+
+--
+-- Name: idx_attendance_statuses_code; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_attendance_statuses_code ON public.attendance_statuses USING btree (code);
+
+
+--
+-- Name: idx_attendance_statuses_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_attendance_statuses_name ON public.attendance_statuses USING btree (lower((name)::text));
 
 
 --
@@ -3992,6 +5155,34 @@ CREATE INDEX idx_audit_trail_performed ON public.audit_trail USING btree (perfor
 
 
 --
+-- Name: idx_biometric_punches_emp_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_biometric_punches_emp_date ON public.biometric_punches_raw USING btree (emp_id, punch_date);
+
+
+--
+-- Name: idx_biometric_punches_raw_emp_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_biometric_punches_raw_emp_date ON public.biometric_punches_raw USING btree (emp_id, punch_date);
+
+
+--
+-- Name: idx_biometric_punches_raw_unmapped; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_biometric_punches_raw_unmapped ON public.biometric_punches_raw USING btree (workno) WHERE (emp_id IS NULL);
+
+
+--
+-- Name: idx_biometric_punches_unmapped; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_biometric_punches_unmapped ON public.biometric_punches_raw USING btree (workno) WHERE (emp_id IS NULL);
+
+
+--
 -- Name: idx_cases_emp; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4017,6 +5208,13 @@ CREATE INDEX idx_cases_severity ON public.administrative_cases USING btree (seve
 --
 
 CREATE INDEX idx_cases_status ON public.administrative_cases USING btree (status);
+
+
+--
+-- Name: idx_cases_type_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_cases_type_id ON public.administrative_cases USING btree (case_type_id);
 
 
 --
@@ -4069,6 +5267,13 @@ CREATE INDEX idx_deduction_types_active ON public.deduction_types USING btree (i
 
 
 --
+-- Name: idx_deduction_types_category; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_deduction_types_category ON public.deduction_types USING btree (category);
+
+
+--
 -- Name: idx_deduction_types_code; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4097,6 +5302,13 @@ CREATE INDEX idx_doc_access_log_user ON public.document_access_log USING btree (
 
 
 --
+-- Name: idx_domain_outbox_pending; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_domain_outbox_pending ON public.domain_outbox USING btree (available_at, id) WHERE (published_at IS NULL);
+
+
+--
 -- Name: idx_dtr_correction_emp; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4108,6 +5320,13 @@ CREATE INDEX idx_dtr_correction_emp ON public.dtr_corrections USING btree (emp_i
 --
 
 CREATE INDEX idx_dtr_correction_status ON public.dtr_corrections USING btree (status);
+
+
+--
+-- Name: idx_dtr_corrections_attendance; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_dtr_corrections_attendance ON public.dtr_corrections USING btree (attendance_id);
 
 
 --
@@ -4153,6 +5372,13 @@ CREATE INDEX idx_emp_docs_emp ON public.employee_documents USING btree (emp_id);
 
 
 --
+-- Name: idx_emp_docs_folder_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_emp_docs_folder_active ON public.employee_documents USING btree (emp_id, subfolder_slot, upload_date DESC) WHERE (archived_at IS NULL);
+
+
+--
 -- Name: idx_emp_docs_type; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4188,6 +5414,41 @@ CREATE INDEX idx_emp_shifts_emp ON public.employee_shifts USING btree (emp_id);
 
 
 --
+-- Name: idx_employee_deductions_type; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_employee_deductions_type ON public.employee_deductions USING btree (deduction_type_id);
+
+
+--
+-- Name: idx_employee_documents_pds_proof; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_employee_documents_pds_proof ON public.employee_documents USING btree (emp_id, subfolder_slot, pds_entry_key) WHERE ((archived_at IS NULL) AND (pds_entry_key IS NOT NULL));
+
+
+--
+-- Name: idx_employee_earnings_type; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_employee_earnings_type ON public.employee_earnings USING btree (earning_type_id);
+
+
+--
+-- Name: idx_employee_shifts_shift; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_employee_shifts_shift ON public.employee_shifts USING btree (shift_id);
+
+
+--
+-- Name: idx_employees_deployed_department; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_employees_deployed_department ON public.employees USING btree (deployed_department_id);
+
+
+--
 -- Name: idx_employees_deployed_division; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4199,6 +5460,13 @@ CREATE INDEX idx_employees_deployed_division ON public.employees USING btree (de
 --
 
 CREATE INDEX idx_employees_deployed_sub_unit ON public.employees USING btree (deployed_sub_unit_id);
+
+
+--
+-- Name: idx_employees_official_department; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_employees_official_department ON public.employees USING btree (official_department_id);
 
 
 --
@@ -4244,6 +5512,20 @@ CREATE INDEX idx_employees_type ON public.employees USING btree (employee_type);
 
 
 --
+-- Name: idx_employment_actions_due; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_employment_actions_due ON public.employment_actions USING btree (apply_on, id) WHERE ((status)::text = 'SCHEDULED'::text);
+
+
+--
+-- Name: idx_employment_actions_employee; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_employment_actions_employee ON public.employment_actions USING btree (emp_id, created_at DESC);
+
+
+--
 -- Name: idx_employment_history_date; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4286,6 +5568,13 @@ CREATE INDEX idx_external_leave_status ON public.external_leave_records USING bt
 
 
 --
+-- Name: idx_holidays_calendar_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_holidays_calendar_key ON public.holidays USING btree (calendar_key);
+
+
+--
 -- Name: idx_holidays_date; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4300,10 +5589,31 @@ CREATE INDEX idx_holidays_type ON public.holidays USING btree (holiday_type);
 
 
 --
+-- Name: idx_leave_credit_ledger_emp; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_leave_credit_ledger_emp ON public.leave_credit_ledger USING btree (emp_id, created_at);
+
+
+--
+-- Name: idx_leave_requests_dates; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_leave_requests_dates ON public.leave_requests USING btree (start_date, end_date);
+
+
+--
 -- Name: idx_leave_requests_emp; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_leave_requests_emp ON public.leave_requests USING btree (emp_id);
+
+
+--
+-- Name: idx_leave_requests_emp_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_leave_requests_emp_status ON public.leave_requests USING btree (emp_id, status);
 
 
 --
@@ -4346,6 +5656,13 @@ CREATE INDEX idx_migration_log_date ON public.migration_log USING btree (migrati
 --
 
 CREATE INDEX idx_migration_log_emp ON public.migration_log USING btree (emp_id);
+
+
+--
+-- Name: idx_notifications_inbox; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_notifications_inbox ON public.notifications USING btree (emp_id, is_read, created_at DESC) WHERE (dismissed_at IS NULL);
 
 
 --
@@ -4419,6 +5736,13 @@ CREATE INDEX idx_payroll_adj_payroll ON public.payroll_adjustments USING btree (
 
 
 --
+-- Name: idx_payroll_adjustments_earning_type; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_payroll_adjustments_earning_type ON public.payroll_adjustments USING btree (earning_type_id);
+
+
+--
 -- Name: idx_payroll_archived; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4437,6 +5761,13 @@ CREATE INDEX idx_payroll_emp ON public.payroll_records USING btree (emp_id);
 --
 
 CREATE INDEX idx_payroll_period ON public.payroll_records USING btree (period_start, period_end);
+
+
+--
+-- Name: idx_payroll_records_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_payroll_records_active ON public.payroll_records USING btree (payroll_id) WHERE (archived_at IS NULL);
 
 
 --
@@ -4479,6 +5810,13 @@ CREATE INDEX idx_performance_reviews_emp ON public.performance_reviews USING btr
 --
 
 CREATE INDEX idx_plantilla_division ON public.plantilla_positions USING btree (plantilla_division_id);
+
+
+--
+-- Name: idx_plantilla_positions_dept_sub; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_plantilla_positions_dept_sub ON public.plantilla_positions USING btree (plantilla_department_id, plantilla_sub_unit_id);
 
 
 --
@@ -4643,6 +5981,13 @@ CREATE INDEX idx_shift_change_emp ON public.shift_change_requests USING btree (e
 
 
 --
+-- Name: idx_shift_change_requests_requested_shift; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_shift_change_requests_requested_shift ON public.shift_change_requests USING btree (requested_shift_id);
+
+
+--
 -- Name: idx_shift_change_status; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4699,6 +6044,83 @@ CREATE INDEX idx_training_emp ON public.training_records USING btree (emp_id);
 
 
 --
+-- Name: internal_reports_case_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX internal_reports_case_idx ON public.internal_reports USING btree (case_id);
+
+
+--
+-- Name: internal_reports_filer_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX internal_reports_filer_idx ON public.internal_reports USING btree (filed_by, created_at DESC);
+
+
+--
+-- Name: internal_reports_review_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX internal_reports_review_idx ON public.internal_reports USING btree (review_request_id);
+
+
+--
+-- Name: internal_reports_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX internal_reports_status_idx ON public.internal_reports USING btree (status, created_at);
+
+
+--
+-- Name: password_reset_requests_open_emp_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX password_reset_requests_open_emp_idx ON public.password_reset_requests USING btree (emp_id) WHERE ((status)::text = ANY (ARRAY[('Pending'::character varying)::text, ('Approved'::character varying)::text]));
+
+
+--
+-- Name: pds_records_data_gin_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX pds_records_data_gin_idx ON public.pds_records USING gin (data jsonb_path_ops);
+
+
+--
+-- Name: pds_records_employee_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX pds_records_employee_idx ON public.pds_records USING btree (emp_id, imported_at DESC) WHERE (emp_id IS NOT NULL);
+
+
+--
+-- Name: pds_records_name_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX pds_records_name_idx ON public.pds_records USING btree (surname, first_name);
+
+
+--
+-- Name: profile_photos_current_account; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX profile_photos_current_account ON public.profile_photos USING btree (emp_id) WHERE (archived_at IS NULL);
+
+
+--
+-- Name: uq_admin_case_types_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_admin_case_types_name ON public.administrative_case_types USING btree (lower(btrim((name)::text)));
+
+
+--
+-- Name: uq_biometric_punches_raw_dedupe; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_biometric_punches_raw_dedupe ON public.biometric_punches_raw USING btree (device_sn, workno, check_time_utc, check_type);
+
+
+--
 -- Name: uq_division_department; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4706,10 +6128,52 @@ CREATE UNIQUE INDEX uq_division_department ON public.divisions USING btree (id, 
 
 
 --
+-- Name: uq_employee_licenses_pds_eligibility; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_employee_licenses_pds_eligibility ON public.employee_licenses USING btree (emp_id, pds_eligibility_id) WHERE ((pds_eligibility_id IS NOT NULL) AND (archived_at IS NULL));
+
+
+--
 -- Name: uq_employee_plantilla; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX uq_employee_plantilla ON public.employees USING btree (plantilla_id) WHERE (plantilla_id IS NOT NULL);
+
+
+--
+-- Name: uq_employment_actions_scheduled_employee; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_employment_actions_scheduled_employee ON public.employment_actions USING btree (emp_id) WHERE ((status)::text = 'SCHEDULED'::text);
+
+
+--
+-- Name: uq_employment_actions_scheduled_seat; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_employment_actions_scheduled_seat ON public.employment_actions USING btree (target_plantilla_id) WHERE (((status)::text = 'SCHEDULED'::text) AND ((action_type)::text = 'PROMOTION'::text));
+
+
+--
+-- Name: uq_notifications_dedupe; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_notifications_dedupe ON public.notifications USING btree (emp_id, dedupe_key) WHERE (dedupe_key IS NOT NULL);
+
+
+--
+-- Name: uq_plantilla_item_code; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_plantilla_item_code ON public.plantilla_positions USING btree (item_code) WHERE (item_code IS NOT NULL);
+
+
+--
+-- Name: uq_plantilla_uncoded_item_number; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_plantilla_uncoded_item_number ON public.plantilla_positions USING btree (item_number) WHERE (item_code IS NULL);
 
 
 --
@@ -4755,6 +6219,83 @@ CREATE UNIQUE INDEX uq_sub_units_division_name ON public.sub_units USING btree (
 
 
 --
+-- Name: announcement_reads hris_live_refresh; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER hris_live_refresh AFTER INSERT OR DELETE OR UPDATE ON public.announcement_reads FOR EACH ROW EXECUTE FUNCTION public.hris_live_refresh_signal('announcement-reads');
+
+
+--
+-- Name: announcements hris_live_refresh; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER hris_live_refresh AFTER INSERT OR DELETE OR UPDATE ON public.announcements FOR EACH ROW EXECUTE FUNCTION public.hris_live_refresh_signal('announcements');
+
+
+--
+-- Name: compliance_review_requests hris_live_refresh; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER hris_live_refresh AFTER INSERT OR DELETE OR UPDATE ON public.compliance_review_requests FOR EACH ROW EXECUTE FUNCTION public.hris_live_refresh_signal('compliance-review');
+
+
+--
+-- Name: dtr_corrections hris_live_refresh; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER hris_live_refresh AFTER INSERT OR DELETE OR UPDATE ON public.dtr_corrections FOR EACH ROW EXECUTE FUNCTION public.hris_live_refresh_signal('dtr');
+
+
+--
+-- Name: internal_reports hris_live_refresh; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER hris_live_refresh AFTER INSERT OR DELETE OR UPDATE ON public.internal_reports FOR EACH ROW EXECUTE FUNCTION public.hris_live_refresh_signal('internal-reports');
+
+
+--
+-- Name: leave_requests hris_live_refresh; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER hris_live_refresh AFTER INSERT OR DELETE OR UPDATE ON public.leave_requests FOR EACH ROW EXECUTE FUNCTION public.hris_live_refresh_signal('leave');
+
+
+--
+-- Name: notifications hris_live_refresh; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER hris_live_refresh AFTER INSERT OR UPDATE ON public.notifications FOR EACH ROW EXECUTE FUNCTION public.hris_live_refresh_signal('notifications');
+
+
+--
+-- Name: overtime_requests hris_live_refresh; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER hris_live_refresh AFTER INSERT OR DELETE OR UPDATE ON public.overtime_requests FOR EACH ROW EXECUTE FUNCTION public.hris_live_refresh_signal('overtime');
+
+
+--
+-- Name: pass_slips hris_live_refresh; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER hris_live_refresh AFTER INSERT OR DELETE OR UPDATE ON public.pass_slips FOR EACH ROW EXECUTE FUNCTION public.hris_live_refresh_signal('pass-slips');
+
+
+--
+-- Name: password_reset_requests hris_live_refresh; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER hris_live_refresh AFTER INSERT OR DELETE OR UPDATE ON public.password_reset_requests FOR EACH ROW EXECUTE FUNCTION public.hris_live_refresh_signal('password-resets');
+
+
+--
+-- Name: saln_records hris_live_refresh; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER hris_live_refresh AFTER INSERT OR DELETE OR UPDATE ON public.saln_records FOR EACH ROW EXECUTE FUNCTION public.hris_live_refresh_signal('saln');
+
+
+--
 -- Name: employees org_employee_after; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -4772,7 +6313,7 @@ CREATE TRIGGER org_employee_before BEFORE INSERT OR UPDATE ON public.employees F
 -- Name: plantilla_positions org_plantilla_after; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER org_plantilla_after AFTER UPDATE OF position_title, salary_grade, appointment_status, plantilla_department_id, plantilla_division_id ON public.plantilla_positions FOR EACH ROW WHEN (((((((old.position_title)::text IS DISTINCT FROM (new.position_title)::text) OR (old.salary_grade IS DISTINCT FROM new.salary_grade)) OR ((old.appointment_status)::text IS DISTINCT FROM (new.appointment_status)::text)) OR (old.plantilla_department_id IS DISTINCT FROM new.plantilla_department_id)) OR (old.plantilla_division_id IS DISTINCT FROM new.plantilla_division_id))) EXECUTE FUNCTION public.org_refresh_occupant();
+CREATE TRIGGER org_plantilla_after AFTER UPDATE OF position_title, salary_grade, appointment_status, plantilla_department_id, plantilla_division_id ON public.plantilla_positions FOR EACH ROW WHEN ((((old.position_title)::text IS DISTINCT FROM (new.position_title)::text) OR (old.salary_grade IS DISTINCT FROM new.salary_grade) OR ((old.appointment_status)::text IS DISTINCT FROM (new.appointment_status)::text) OR (old.plantilla_department_id IS DISTINCT FROM new.plantilla_department_id) OR (old.plantilla_division_id IS DISTINCT FROM new.plantilla_division_id))) EXECUTE FUNCTION public.org_refresh_occupant();
 
 
 --
@@ -4822,6 +6363,22 @@ CREATE TRIGGER trigger_performance_review_added AFTER INSERT ON public.performan
 --
 
 CREATE TRIGGER trigger_training_verified AFTER INSERT OR UPDATE ON public.training_records FOR EACH ROW EXECUTE FUNCTION public.queue_recalc_on_training_verified();
+
+
+--
+-- Name: administrative_case_types administrative_case_types_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.administrative_case_types
+    ADD CONSTRAINT administrative_case_types_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.employees(emp_id);
+
+
+--
+-- Name: administrative_cases administrative_cases_case_type_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.administrative_cases
+    ADD CONSTRAINT administrative_cases_case_type_id_fkey FOREIGN KEY (case_type_id) REFERENCES public.administrative_case_types(id);
 
 
 --
@@ -4894,6 +6451,38 @@ ALTER TABLE ONLY public.attendance_flags
 
 ALTER TABLE ONLY public.attendance_flags
     ADD CONSTRAINT attendance_flags_reviewed_by_fkey FOREIGN KEY (reviewed_by) REFERENCES public.employees(emp_id);
+
+
+--
+-- Name: attendance_simulation_sessions attendance_simulation_sessions_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attendance_simulation_sessions
+    ADD CONSTRAINT attendance_simulation_sessions_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.employees(emp_id);
+
+
+--
+-- Name: biometric_punches_raw biometric_punches_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.biometric_punches_raw
+    ADD CONSTRAINT biometric_punches_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.employees(emp_id) ON DELETE SET NULL;
+
+
+--
+-- Name: biometric_punches biometric_punches_emp_id_fkey1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.biometric_punches
+    ADD CONSTRAINT biometric_punches_emp_id_fkey1 FOREIGN KEY (emp_id) REFERENCES public.employees(emp_id) ON DELETE SET NULL;
+
+
+--
+-- Name: compliance_review_requests compliance_review_requests_internal_report_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.compliance_review_requests
+    ADD CONSTRAINT compliance_review_requests_internal_report_id_fkey FOREIGN KEY (internal_report_id) REFERENCES public.internal_reports(id);
 
 
 --
@@ -4993,11 +6582,27 @@ ALTER TABLE ONLY public.dtr_corrections
 
 
 --
+-- Name: dtr_corrections dtr_corrections_filed_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dtr_corrections
+    ADD CONSTRAINT dtr_corrections_filed_by_fkey FOREIGN KEY (filed_by) REFERENCES public.employees(emp_id);
+
+
+--
 -- Name: email_verification_tokens email_verification_tokens_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.email_verification_tokens
     ADD CONSTRAINT email_verification_tokens_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.users(emp_id) ON DELETE CASCADE;
+
+
+--
+-- Name: employee_compliance_deadlines employee_compliance_deadlines_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employee_compliance_deadlines
+    ADD CONSTRAINT employee_compliance_deadlines_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.employees(emp_id);
 
 
 --
@@ -5014,6 +6619,22 @@ ALTER TABLE ONLY public.employee_deductions
 
 ALTER TABLE ONLY public.employee_deductions
     ADD CONSTRAINT employee_deductions_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.employees(emp_id) ON DELETE CASCADE;
+
+
+--
+-- Name: employee_document_folders employee_document_folders_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employee_document_folders
+    ADD CONSTRAINT employee_document_folders_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.employees(emp_id) ON DELETE CASCADE;
+
+
+--
+-- Name: employee_document_folders employee_document_folders_slot_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employee_document_folders
+    ADD CONSTRAINT employee_document_folders_slot_fkey FOREIGN KEY (slot) REFERENCES public.document_subfolders(slot);
 
 
 --
@@ -5153,6 +6774,38 @@ ALTER TABLE ONLY public.employees
 
 
 --
+-- Name: employment_actions employment_actions_cancelled_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employment_actions
+    ADD CONSTRAINT employment_actions_cancelled_by_fkey FOREIGN KEY (cancelled_by) REFERENCES public.employees(emp_id) ON DELETE SET NULL;
+
+
+--
+-- Name: employment_actions employment_actions_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employment_actions
+    ADD CONSTRAINT employment_actions_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.employees(emp_id) ON DELETE SET NULL;
+
+
+--
+-- Name: employment_actions employment_actions_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employment_actions
+    ADD CONSTRAINT employment_actions_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.employees(emp_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: employment_actions employment_actions_target_plantilla_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employment_actions
+    ADD CONSTRAINT employment_actions_target_plantilla_id_fkey FOREIGN KEY (target_plantilla_id) REFERENCES public.plantilla_positions(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: employment_history employment_history_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5198,6 +6851,14 @@ ALTER TABLE ONLY public.employees
 
 ALTER TABLE ONLY public.employees
     ADD CONSTRAINT fk_employee_deployment_sub_division FOREIGN KEY (deployed_sub_unit_id, deployed_division_id) REFERENCES public.sub_units(id, division_id);
+
+
+--
+-- Name: employee_documents fk_employee_documents_folder; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employee_documents
+    ADD CONSTRAINT fk_employee_documents_folder FOREIGN KEY (emp_id, subfolder_slot) REFERENCES public.employee_document_folders(emp_id, slot);
 
 
 --
@@ -5249,6 +6910,22 @@ ALTER TABLE ONLY public.leave_balances
 
 
 --
+-- Name: leave_credit_ledger leave_credit_ledger_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leave_credit_ledger
+    ADD CONSTRAINT leave_credit_ledger_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.employees(emp_id);
+
+
+--
+-- Name: leave_credit_ledger leave_credit_ledger_leave_request_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leave_credit_ledger
+    ADD CONSTRAINT leave_credit_ledger_leave_request_id_fkey FOREIGN KEY (leave_request_id) REFERENCES public.leave_requests(id);
+
+
+--
 -- Name: leave_requests leave_requests_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5257,11 +6934,35 @@ ALTER TABLE ONLY public.leave_requests
 
 
 --
+-- Name: leave_requests leave_requests_filed_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leave_requests
+    ADD CONSTRAINT leave_requests_filed_by_fkey FOREIGN KEY (filed_by) REFERENCES public.employees(emp_id);
+
+
+--
 -- Name: migration_log migration_log_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.migration_log
     ADD CONSTRAINT migration_log_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.employees(emp_id) ON DELETE CASCADE;
+
+
+--
+-- Name: notifications notifications_actor_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notifications
+    ADD CONSTRAINT notifications_actor_emp_id_fkey FOREIGN KEY (actor_emp_id) REFERENCES public.employees(emp_id);
+
+
+--
+-- Name: notifications notifications_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notifications
+    ADD CONSTRAINT notifications_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.employees(emp_id);
 
 
 --
@@ -5302,6 +7003,30 @@ ALTER TABLE ONLY public.pass_slips
 
 ALTER TABLE ONLY public.pass_slips
     ADD CONSTRAINT pass_slips_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.employees(emp_id) ON DELETE CASCADE;
+
+
+--
+-- Name: password_change_challenges password_change_challenges_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.password_change_challenges
+    ADD CONSTRAINT password_change_challenges_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.users(emp_id);
+
+
+--
+-- Name: password_reset_requests password_reset_requests_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.password_reset_requests
+    ADD CONSTRAINT password_reset_requests_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.users(emp_id);
+
+
+--
+-- Name: password_reset_requests password_reset_requests_reviewed_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.password_reset_requests
+    ADD CONSTRAINT password_reset_requests_reviewed_by_fkey FOREIGN KEY (reviewed_by) REFERENCES public.users(emp_id);
 
 
 --
@@ -5358,6 +7083,14 @@ ALTER TABLE ONLY public.payroll_records
 
 ALTER TABLE ONLY public.payroll_records
     ADD CONSTRAINT payroll_records_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.employees(emp_id) ON DELETE CASCADE;
+
+
+--
+-- Name: pds_records pds_records_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pds_records
+    ADD CONSTRAINT pds_records_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.employees(emp_id);
 
 
 --
@@ -5422,6 +7155,22 @@ ALTER TABLE ONLY public.positions
 
 ALTER TABLE ONLY public.positions
     ADD CONSTRAINT positions_salary_grade_id_fkey FOREIGN KEY (salary_grade_id) REFERENCES public.salary_grades(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: profile_photos profile_photos_archived_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.profile_photos
+    ADD CONSTRAINT profile_photos_archived_by_fkey FOREIGN KEY (archived_by) REFERENCES public.users(emp_id);
+
+
+--
+-- Name: profile_photos profile_photos_emp_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.profile_photos
+    ADD CONSTRAINT profile_photos_emp_id_fkey FOREIGN KEY (emp_id) REFERENCES public.users(emp_id);
 
 
 --
@@ -5588,5 +7337,5 @@ ALTER TABLE ONLY public.work_suspensions
 -- PostgreSQL database dump complete
 --
 
-\unrestrict yGhcSR5LQXzyo9kJDu2ZosrheKymi9Yo9ubJ1gLjKh7RIT2l8DvFTs9ddlIPLTx
+\unrestrict PSqUko0DPVmCERuP6BSdgbT8xR9gYp4LZAzkXnPwXbldkUTEAGNVLpPoGp2CTpD
 

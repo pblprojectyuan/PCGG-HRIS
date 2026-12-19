@@ -11,6 +11,7 @@
  */
 const express = require('express');
 const router = express.Router();
+const { sendError } = require('../utils/http-errors');
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { createRequestEventPublisher } = require('../utils/request-events');
@@ -41,13 +42,6 @@ const announcementService = createAnnouncementService(pool, {
 });
 
 // Forwards client-safe service errors (status < 500); everything else is a generic 500.
-function sendError(res, err, label) {
-  if (err.status && err.status < 500) {
-    return res.status(err.status).json({ error: err.message });
-  }
-  console.error(`${label} error:`, err);
-  return res.status(500).json({ error: 'An internal server error occurred.' });
-}
 
 const upload = createAttachmentUpload({
   directory: uploadsDir,
@@ -168,7 +162,7 @@ router.delete(
   requireRole('Super Administrator', 'HR Administrator'),
   async (req, res) => {
     try {
-      const attachments = await announcementService.removeAttachment(req.params.id, req.params.idx);
+      const attachments = await announcementService.removeAttachment(req.params.id, req.params.idx, req.user);
       res.json({ message: 'Attachment deleted successfully.', attachments });
     } catch (err) {
       sendError(res, err, 'DELETE /announcements/:id/attachment/:idx');

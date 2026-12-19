@@ -6,6 +6,7 @@
  */
 const express = require('express');
 const router = express.Router();
+const { sendError } = require('../utils/http-errors');
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { createAdministrativeCaseService } = require('../modules/compliance-records/administrative-case-service');
@@ -15,13 +16,6 @@ const caseService = createAdministrativeCaseService(pool);
 const reviewService = createComplianceReviewService(pool);
 
 // Forwards client-safe service errors (status < 500); everything else is a generic 500.
-function sendError(res, err, label) {
-  if (err.status && err.status < 500) {
-    return res.status(err.status).json({ error: err.message });
-  }
-  console.error(`${label} error:`, err);
-  return res.status(500).json({ error: 'An internal server error occurred.' });
-}
 
 // GET /api/administrative-cases — List cases (query: emp_id, status, severity, date_from, date_to)
 router.get(

@@ -102,7 +102,7 @@ describe('PDS-backed license overview', () => {
     expect(within(row).getByText('No validity date')).toBeTruthy()
     expect(within(row).getByRole('link', { name: 'View in PDS' }).getAttribute('href'))
       .toBe('/employees/TEST-1?tab=pds')
-    expect(within(row).queryByRole('button', { name: 'Delete' })).toBeNull()
+    expect(within(row).queryByRole('button', { name: 'Archive' })).toBeNull()
     expect(apiPost).not.toHaveBeenCalled()
   })
 

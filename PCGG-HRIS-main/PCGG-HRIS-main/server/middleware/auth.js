@@ -5,6 +5,7 @@
  * Attach to any route that requires a logged-in user.
  */
 const jwt = require('jsonwebtoken');
+const { readSessionCookie, passesCsrfCheck } = require('./session-cookie');
 const { createAuthenticatedBudgets } = require('./request-budgets');
 const pool = require('../db');
 const { createSessionSecurityService } = require('../modules/identity/session-security-service');
@@ -32,12 +33,19 @@ const restrictedPaths = new Set([
 async function authenticate(req, res, next) {
   if (req[checkedSession]) return next();
   const authHeader = req.headers.authorization;
-
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'No token provided. Please log in.' });
+  // Bearer header (API clients, split-origin deploys) or the HttpOnly session
+  // cookie (browser on the same origin). See middleware/session-cookie.js.
+  let token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
+  if (!token) {
+    token = readSessionCookie(req);
+    if (token && !passesCsrfCheck(req)) {
+      return res.status(403).json({ error: 'Request blocked: missing request header. Reload the page and try again.', code: 'CSRF_HEADER_REQUIRED' });
+    }
   }
 
-  const token = authHeader.split(' ')[1];
+  if (!token) {
+    return res.status(401).json({ error: 'No token provided. Please log in.' });
+  }
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
