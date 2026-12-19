@@ -508,69 +508,6 @@ paths:
         '413': { description: Workforce or complete approval queue exceeds its 1000-record budget. }
         '500': { description: Workforce requests could not be loaded. }
 
-  /dashboard/qmodsim:
-    get:
-      operationId: getSyntheticQmodsimAnalytics
-      summary: Run the seeded QMODSIM test scenario
-      tags: [reporting]
-      x-context: reporting
-      security: [{ bearerAuth: [] }]
-      description: |
-        HR Administrator and Super Administrator only. Loads the versioned
-        scenario from `qmodsim_test_scenarios` and combines it with bounded
-        attendance aggregates, active headcount, and seeded model observations.
-        M4 and M6 use illustrative assumptions and generated synthetic samples;
-        no biometric templates or scanner samples are loaded. All outputs are
-        model estimates, not verified security controls or operational outcomes,
-        and must not be used for employment, payroll, biometric, security, or
-        policy decisions. Results are cached for at most one minute;
-        simultaneous runs are shared.
-        No request body or query parameters are accepted.
-      responses:
-        '200':
-          description: Scenario metadata, provenance, model inputs and results for all seven QMODSIM models.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [scenario, provenance, model_inputs, results]
-                properties:
-                  scenario:
-                    type: object
-                    required: [id, version, source, created_at]
-                    properties:
-                      id: { type: string, example: pcgg-demo-v2 }
-                      version: { type: integer, example: 2 }
-                      source: { type: string, enum: [database_observations] }
-                      created_at: { type: string, format: date-time }
-                  provenance: { type: object, description: Per-input sources and limitations. }
-                  model_inputs: { type: object }
-                  results:
-                    type: object
-                    required: [m1, m2, m3, m4, m5, m6, m7]
-                    properties:
-                      m1: { type: object, description: NHPP arrival and service-time estimates from aggregate observations and assumptions. }
-                      m2: { type: object, description: Finite-capacity queue estimates using seeded scan-observation inputs. }
-                      m3: { type: object, description: Smoothed attendance-state stationary distribution from aggregate transitions. }
-                      m4: { type: object, description: Synthetic FAIR loss, confidence interval, exceedance curve and ROSI scenarios. }
-                      m5: { type: object, description: Assumption-based inspection-game strategies and equilibrium check. }
-                      m6: { type: object, description: Generated-sample entropy, token-strength and biometric ROC estimates. }
-                      m7: { type: object, description: Reliability-chain estimates using seeded stage observations. }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '429':
-          description: Authenticated request budget exceeded.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '503':
-          description: Synthetic fixture, Python runtime or model runner unavailable.
-          headers:
-            Retry-After:
-              schema: { type: integer, example: 5 }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
   /health:
     get:
       operationId: getHealth

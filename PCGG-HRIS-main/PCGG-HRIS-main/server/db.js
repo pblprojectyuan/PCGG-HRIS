@@ -126,7 +126,6 @@ const STARTUP_MIGRATIONS = [
   'relax-pds-tin-range.sql',
   'allow-international-pds-mobile.sql',
   'link-pds-records-to-employees.sql',
-  'remove-obsolete-model-tables.sql',
   'add-leave-applications.sql',       // CS Form 6 leave filing/approval + VL/SL credit ledger
   'add-overtime-memo.sql',            // supporting memo attachment on overtime filings
   'add-attendance-statuses.sql',      // managed attendance status list (DTR remarks)
@@ -135,8 +134,6 @@ const STARTUP_MIGRATIONS = [
   'add-document-folders-education-ids-archives.sql', // 201-file folders 5-9: education, government IDs, leave/overtime/other archives
   'add-foreign-key-indexes.sql',      // join-path FK indexes (audit 2026-12-19 D-03)
   'add-hr-record-archive-columns.sql', // cases/licences/SALN/announcements archive instead of DELETE (S-10)
-  'add-qmodsim-test-scenario.sql',
-  'add-qmodsim-observations.sql',
 ];
 
 // With split database roles (MIGRATION_DATABASE_URL), the app role has no DELETE
@@ -191,9 +188,12 @@ async function runStartupMigrations() {
       count: failed.length, files: failed,
     }));
   }
-  // Production refuses to serve on a schema that differs from the spec (audit
-  // B-04). MIGRATIONS_FAIL_FAST=false keeps the old log-and-continue behaviour.
-  if (failed.length && process.env.NODE_ENV === 'production' && process.env.MIGRATIONS_FAIL_FAST !== 'false') {
+  // Opt-in (audit B-04): MIGRATIONS_FAIL_FAST=true makes production refuse to
+  // serve on a schema that differs from the spec. Off by default so a hosted
+  // deploy (Render + Neon) never crash-loops over one failed migration; the
+  // failure is still logged above as 'startup migrations failed'. The Docker
+  // Compose stack turns it on explicitly.
+  if (failed.length && process.env.NODE_ENV === 'production' && process.env.MIGRATIONS_FAIL_FAST === 'true') {
     throw new Error(`Startup migrations failed: ${failed.join(', ')}`);
   }
 }

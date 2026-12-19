@@ -52,7 +52,7 @@ Checks run afterwards:
 |---|---|---|
 | S-01 residual `xlsx` | **Fixed** | `xlsx` 0.20.3 from the official SheetJS CDN (same API; workbook import tests pass). Docker builds fetch it from `cdn.sheetjs.com`. |
 | S-04 | **Fixed** | Same-origin browsers now use an `HttpOnly; SameSite=Strict; Path=/api` session cookie (`Secure` in production) set on login and cleared by the new `POST /api/auth/logout`. Scripts only see the marker `cookie-session`. Cookie-authenticated writes need `X-HRIS-Request: 1` (CSRF; `server/middleware/session-cookie.js`). Split-origin deploys keep the bearer token automatically. Spec updated (`openapi.yaml`, `AGENTS.md`). |
-| B-04 | **Fixed** | Production exits on a failed startup migration (`MIGRATIONS_FAIL_FAST`, default true). |
+| B-04 | **Fixed** | Production exits on a failed startup migration when `MIGRATIONS_FAIL_FAST=true` (opt-in; the Compose stack sets it, hosted deploys such as Render do not). |
 | D-02 adoption | **Tooling ready** | `scripts/docker/split-database-roles.sql` converts an existing database in one transaction (run as superuser after a backup). **Not executed here**: needs the production superuser; not run against any database in this session. |
 | D-04 | **Fixed** | `database/schema.sql` regenerated (schema only, no owners/grants/data) from the fully migrated dummy database: 58 → 79 tables, every added table traced to a migration. |
 | K-01 | **Fixed** | Node, nginx, PostgreSQL and Redis images pinned by multi-arch digest (`Dockerfile`, both compose files). |

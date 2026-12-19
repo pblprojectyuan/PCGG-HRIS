@@ -7,7 +7,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import jsxA11y from 'eslint-plugin-jsx-a11y'
 
 export default [
-  { ignores: ['dist/**', 'node_modules/**', 'server/node_modules/**', 'server/uploads/**', 'coverage/**', 'qmodsim/**'] },
+  { ignores: ['dist/**', 'node_modules/**', 'server/node_modules/**', 'server/uploads/**', 'coverage/**'] },
 
   // Frontend (React, browser, ES modules)
   {

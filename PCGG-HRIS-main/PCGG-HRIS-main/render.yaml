@@ -1,7 +1,7 @@
-# Render Blueprint for the PCGG HRIS API and its bundled QMODSIM runtime
+# Render Blueprint for the PCGG HRIS API
 # -------------------------------------------------
 # This service builds from the repository root so its Docker image contains
-# the app and sibling qmodsim package. The database is Neon (external) — set DATABASE_URL
+# the app. The database is Neon (external) — set DATABASE_URL
 # and CORS_ORIGINS in the Render dashboard after the first deploy.
 #
 # Deploy: push this repo to GitHub, then in Render click
